@@ -811,14 +811,69 @@ def existing_presentation_probe(page, capture):
     expect(terms.locator('[data-action=back]')).to_be_visible()
     assert terms.locator('.page-title,.pm-policy-meta,[data-policy-meta],.page-head b').count() == 0
     consent = terms.evaluate('node=>({back:node.querySelectorAll("[data-action=back]").length,checkbox:node.querySelectorAll("[name=terms-check]").length})')
-    page.keyboard.press('Escape')
+    check = terms.locator('[name=terms-check]')
+    signup = page.locator('.product-auth-sheet')
+    expect(terms.locator('[data-term=required]')).to_have_attribute('aria-pressed', 'true')
+    terms.locator('.bottom-actions [data-action=back]').click()
+    expect(signup.locator('[name=required-consent]')).not_to_be_checked()
+    signup.locator('[data-action=open-terms]').click()
+    for stage in ('privacy', 'optional'):
+        expect(check).to_be_enabled()
+        check.click()
+        expect(terms.locator('[data-term=' + stage + ']')).to_have_attribute('aria-pressed', 'true')
+    expect(check).not_to_be_checked()
+    terms.locator('[data-action=terms-done]').click()
+    expect(signup.locator('[name=required-consent]')).to_be_checked()
+    expect(signup.locator('[name=marketing-consent]')).not_to_be_checked()
     # A fresh authored read route has no retained signup terms session.
     page.goto(page.url.split('?')[0] + '?view=research-r3&screen=terms&state=required')
     terms = page.locator('.product-auth-sheet .terms-page')
     expect(terms).to_be_visible()
     assert terms.locator('.page-title,.pm-policy-meta,[data-policy-meta],.page-head,.check-row,.bottom-actions').count() == 0
-    filters = terms.locator('.segmented>button').evaluate_all('nodes=>nodes.map(n=>({background:getComputedStyle(n).backgroundColor,color:getComputedStyle(n).color}))')
-    assert len(filters) == 3 and all(x['background'] == 'rgb(32, 39, 43)' and x['color'] == 'rgb(255, 255, 255)' for x in filters), filters
+    rail = terms.locator('.segmented')
+    expect(rail).to_have_css('background-color', 'rgb(241, 243, 246)')
+    tabs = rail.locator('button[data-term]')
+    expect(tabs).to_have_count(3)
+    filters = []
+    for active in ('required', 'privacy', 'optional'):
+        tab = rail.locator('[data-term=' + active + ']')
+        tab.press('Enter')
+        expect(tab).to_have_attribute('aria-pressed', 'true')
+        readings = tabs.evaluate_all('''nodes => nodes.map(n => ({
+            term:n.dataset.term, pressed:n.getAttribute('aria-pressed'),
+            background:getComputedStyle(n).backgroundColor, color:getComputedStyle(n).color
+        }))''')
+        for item in readings:
+            if item['term'] == active:
+                assert (item['pressed'], item['background'], item['color']) == ('true', 'rgb(255, 255, 255)', 'rgb(37, 79, 201)'), readings
+            else:
+                assert (item['pressed'], item['background'], item['color']) == ('false', 'rgba(0, 0, 0, 0)', 'rgb(88, 101, 116)'), readings
+        filters.append(readings)
+
+    CAPTURE_TOOLS.settle(page)
+    index = terms.locator('.pm-scroll-index')
+    index.scroll_into_view_if_needed()
+    ticks = index.locator('.pm-scroll-tick')
+    expect(index).to_be_visible()
+    ticks.first.press('End')
+    expect(ticks.last).to_be_focused()
+    ticks.last.press('Home')
+    expect(ticks.first).to_be_focused()
+    reading = terms.locator('.terms-body')
+    before_drag = reading.evaluate('node => node.scrollTop')
+    bounds = index.bounding_box()
+    x = bounds['x'] + bounds['width'] / 2
+    page.mouse.move(x, bounds['y'] + 3)
+    page.mouse.down()
+    try:
+        page.mouse.move(x, bounds['y'] + bounds['height'] * .75, steps=12)
+        after_drag = reading.evaluate('node => node.scrollTop')
+        assert after_drag > before_drag, {'before': before_drag, 'after': after_drag, 'rail': bounds,
+                                          'scrollRange': reading.evaluate('node => node.scrollHeight - node.clientHeight'),
+                                          'dragging': index.get_attribute('data-dragging')}
+    finally:
+        page.mouse.up()
+    rail.locator('[data-term=required]').click()
     page.screenshot(path=str(OUT / 'terms-read-context-390.png'), full_page=True)
     return {'business': business, 'company': company, 'signupTerms': consent, 'readTermsFilters': filters}
 

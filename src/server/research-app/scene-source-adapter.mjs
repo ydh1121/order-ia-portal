@@ -6,6 +6,11 @@ import {researchBusinessClassificationSource} from './business-classification-so
 /** Composition seams only. Released renderers, event bodies and motions stay
  * sealed; the single app header owns its brand controller for its whole life. */
 const once=(source,before,after)=>{if(source.split(before).length!==2)throw Error('RESEARCH_SCENE_SOURCE_CHANGED:'+before.slice(0,80));return source.replace(before,after);};
+export function researchBusinessFieldCopy(source){
+  return source.replaceAll('사업자등록번호 10자리를 확인해 주세요.','사업자등록번호를 확인해 주세요')
+    .replaceAll('사업자등록번호를 확인해 주세요.','사업자등록번호를 확인해 주세요')
+    .replaceAll('사업자등록증의 상호를 확인해 주세요.','사업자등록증의 상호를 확인해 주세요');
+}
 export function researchSceneSource(screen,source){
   if(screen==='onboarding'){
     source=once(source,'const brandMenu=w.mountBrandAccountMenu?.(brand,','const brandMenu=api.applicationHeader?.menu||w.mountBrandAccountMenu?.(brand,');
@@ -18,7 +23,7 @@ export function researchSceneSource(screen,source){
     source=once(source,'const view=mount(host,{','const view=mount(host,{brand:false,');
   }
   if(screen==='business'){
-    source=researchBusinessClassificationSource(source);
+    source=researchBusinessFieldCopy(researchBusinessClassificationSource(source));
     source=once(source,
     "for(const element of root.children)if(element!==panel&&!['STYLE','SCRIPT'].includes(element.tagName)){background.set(element,element.inert);element.inert=true;}",
     // The authored sheet used to be a direct child. In the application it is

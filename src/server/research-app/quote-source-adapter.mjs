@@ -371,7 +371,9 @@ function clearPrivateResult(){`);
   }
   if(path==='web/simple-quote-ui.mjs'){
     source=once(source,'export function createSimpleQuoteUI({bridge}){','export function createSimpleQuoteUI({bridge,researchEnvironment=null}){'+environmentBindings);
-    source=once(source,'return Object.freeze({render,resetLocal,','return Object.freeze({destroy(){resetLocal();numeric?.destroy();},render,resetLocal,');
+    // Native removal blurs a focused site count after the workspace has released its validators.
+    source=once(source,"$('simple-site-count').addEventListener('blur',()=>finishCount());","$('simple-site-count').addEventListener('blur',finishCount);");
+    source=once(source,'return Object.freeze({render,resetLocal,',"return Object.freeze({destroy(){$('simple-site-count')?.removeEventListener('blur',finishCount);resetLocal();numeric?.destroy();},render,resetLocal,");
     return source;
   }
   if(path==='web/storage.mjs'){

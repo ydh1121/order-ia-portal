@@ -513,3 +513,23 @@ test('issued result gate uses the live actor and re-reads the same quote after v
     workspace.dispose();
   }finally{f.close();}
 });
+
+test('disposing a focused simple Q3 site count releases its blur validator before a detailed remount',async()=>{
+  const f=setup();
+  try{
+    const simple=await f.mount('simple',{step:'q3'});
+    const count=f.root.querySelector('#simple-site-count');
+    f.root.querySelector('#add-site').click();
+    assert.equal(count.value,'2');
+    assert.equal(f.win.document.activeElement,count);
+    // Chromium fires blur on removal of the focused input. JSDOM retains the
+    // detached node without firing that event, so deliver it at the same boundary.
+    simple.dispose();
+    count.dispatchEvent(new f.win.FocusEvent('blur'));
+    const detailed=await f.mount('detailed',{step:'q3'});
+    f.root.querySelector('#add-site').click();
+    assert.equal(f.root.querySelector('#site-editor-dialog').open,true);
+    detailed.dispose();
+    assert.deepEqual(f.failures,[]);
+  }finally{f.close();}
+});
