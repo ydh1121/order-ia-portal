@@ -39,7 +39,7 @@ export function researchOnboardingSource(source){
   source=once(source,'    if(quick){\n      noticeState(brandMenu?.inspect());',`    const unsubscribeNotice=api.applicationHeader?.subscribe?.(noticeState);
     if(quick){
       noticeState(brandMenu?.inspect());`);
-  source=section(source,'    function show(open){',"    on(shell,'click',e=>{",`    function show(open){
+  source=section(source,'    function show(open){',"    on(shell,'click',e=>{",`    function show(open,{immediate=false,restoreFocus=true}={}){
       const wasHidden=shade.hidden||companyEpoch===0,version=++companyEpoch;
       const fromOpacity=wasHidden?'0':getComputedStyle(shade).opacity;
       const fromTransform=wasHidden?'translateY(100%)':getComputedStyle(modal).transform;
@@ -68,9 +68,9 @@ export function researchOnboardingSource(source){
         modeIcons?.resume();brandMenu?.resume();
         for(const animation of paused)animation.play();paused=[];
         for(const svg of stage.querySelectorAll('svg'))svg.unpauseAnimations?.();
-        if(opener.isConnected)opener.focus({preventScroll:true});
+        if(restoreFocus&&opener.isConnected)opener.focus({preventScroll:true});
       };
-      if(api.reduced?.()||!shade.animate){finish();return;}
+      if(immediate||api.reduced?.()||!shade.animate){finish();return;}
       const timing={duration:open?300:240,easing:'cubic-bezier(0.22, 1, 0.36, 1)',fill:'both'};
       const motions=[shade.animate([{opacity:fromOpacity},{opacity:open?1:0}],timing),
         modal.animate([{transform:fromTransform},{transform:open?'translateY(0)':'translateY(100%)'}],timing)];
@@ -81,6 +81,12 @@ export function researchOnboardingSource(source){
       });
     }
 `);
+  source=once(source,"const [target,s]=b.dataset.mfGo.split('/');",`const [target,s]=b.dataset.mfGo.split('/');
+        if(target==='terms'&&!shade.hidden){
+          const height=modal.getBoundingClientRect().height;
+          show(false,{immediate:true,restoreFocus:false});
+          root.dispatchEvent(new CustomEvent('order:footer-terms',{bubbles:true,detail:{height,restore(){if(!ctl.signal.aborted){show(true,{immediate:true});b.focus({preventScroll:true});}}}}));
+        }`);
   source=once(source,'return ()=>{endDrag();clearTimeout(clickReset);cancelMode();','return ()=>{restoreCompanyHeader();unsubscribeNotice?.();endDrag();clearTimeout(clickReset);cancelMode();');
   source=once(source,"    if(state==='company')show(true);","    on(root,'order:research-leave',()=>{if(!shade.hidden)show(false);});\n    if(state==='company')show(true);");
   source=once(source,'return ()=>{restoreCompanyHeader();',"return ()=>{companyEpoch++;companyMotion?.cancel();if(shade.hidePopover&&shade.matches(':popover-open'))shade.hidePopover();if(api.applicationHeader)brandMenu?.resume();restoreCompanyHeader();");

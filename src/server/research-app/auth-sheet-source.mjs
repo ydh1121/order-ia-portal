@@ -39,11 +39,28 @@ export function researchAuthSheetSource(source){
   result=replaceSyntax(result,/namespace\s*\(\s*scene\s*,\s*id\s*\)\s*;/g,'namespace(scene,id);disposePolish=window.ORDER_RESEARCH_AUTH_POLISH.mount(holder,viewApi);');
   result=replaceSyntax(result,/\(\s*\)\s*=>\s*api\.select\(\s*(['"])onboarding\1\s*,\s*(['"])member-\2\s*\+\s*originState\.slice\(\s*-1\s*\)\s*\)/g,"()=>api.select('onboarding',id==='otp'&&next==='verified'?'member-4':'member-'+originState.slice(-1))");
   result=replaceOne(result,"if(!signal?.aborted&&result?.confirmed===true)callback?.();","if(!signal?.aborted&&result?.confirmed===true)return w.ORDER_RESEARCH_AUTH_POLISH.finish(btn,callback,signal);");
-  result=replaceOne(result,"index=w.ORDER_ADMIN_MOTION?.mountScrollIndex(root,{reduced:api.reduced,regionSelector:'.terms-body',headingSelector:'h3'});",'index=null;');
+
   result=replaceOne(result,'비밀번호를 확인해 주세요.','비밀번호가 틀렸어요.');
   result=replaceOne(result,'이메일을 확인해 주세요.','등록된 이메일 정보가 없어요.');
-  result=replaceOne(result,"const c=new AbortController(),session=pendingTermsSession,check=root.querySelector('[name=terms-check]');","const c=new AbortController(),session=pendingTermsSession,check=root.querySelector('[name=terms-check]');root.dataset.termsContext=session?.draft||api.reviewScenario&&s==='missing'?'consent':'read';");
-  result=replaceOne(result,"if(!ready)return;","if(!ready)return;if(root.dataset.termsContext==='read'){api.select('login','closed');return;}");
+  result=replaceOne(result,"const c=new AbortController(),session=pendingTermsSession,check=root.querySelector('[name=terms-check]');",`const c=new AbortController(),session=pendingTermsSession||(api.reviewScenario&&s==='missing'?{checks:{},review:true}:null),check=root.querySelector('[name=terms-check]');
+    root.dataset.termsContext=session?'consent':'read';
+    if(session?.draft){session.checks.required??=session.draft.required;session.checks.privacy??=session.draft.required;session.checks.optional??=session.draft.marketing;}`);
+  result=replaceOne(result,"if(session?.draft&&interactive(api))check.checked=session.checks[s]??(s==='optional'?session.draft.marketing:session.draft.required);",
+    "if(session&&interactive(api))check.checked=Boolean(session.checks[s==='missing'?'required':s]);");
+  result=replaceOne(result,"if(session)session.checks[s]=check.checked;","if(session)session.checks[policyId]=check.checked;");
+  result=replaceOne(result,"if(!ready)return;","if(!ready)return;if(!session){api.select('login','closed');return;}");
+  result=replaceOne(result,"if(session?.draft){if(s==='optional')session.draft.marketing=check.checked;else session.draft.required=true;}",`session.checks[policyId]=check.checked;
+        const missing=['required','privacy'].find(id=>!session.checks[id]);
+        if(missing){openTerms(api,session,missing);return;}
+        if(policyId!=='optional'){openTerms(api,session,'optional');return;}
+        if(session.draft){session.draft.required=true;session.draft.marketing=check.checked;}`);
+  result=replaceOne(result,"root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}},{signal:c.signal});",
+    `root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}
+      if(!ready||!session)return;session.checks[policyId]=check.checked;
+      if(session.draft){session.draft.required=Boolean(session.checks.required&&session.checks.privacy);session.draft.marketing=Boolean(session.checks.optional);}
+      if(check.checked&&policyId!=='optional')openTerms(api,session,policyId==='required'?'privacy':'optional');},{signal:c.signal});`);
+  result=replaceOne(result,'[필수] 내용을 확인하고 동의해요','[필수] 내용을 확인하고 동의해주세요');
+  result=replaceOne(result,"label.textContent=meterText[level];","label.textContent=input.value&&Array.from(input.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':meterText[level];");
   result=result.replaceAll("meetsPasswordRule(p.value)?'':passwordRule", "meetsPasswordRule(p.value)?'':p.value&&Array.from(p.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':passwordRule");
   result=result.replaceAll('영문·숫자·특수문자를 포함해 10자 이상 입력해 주세요.','영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요.')
     .replaceAll('이메일 양식을 확인해 주세요.','이메일 양식을 확인해 주세요')

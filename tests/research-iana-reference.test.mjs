@@ -36,7 +36,7 @@ after(()=>rm(directory,{recursive:true,force:true}));
 test('pinned regular manifest/raw bytes have original Git identities and exact browser envelope serialization',()=>{
   const p=REGULAR_IANA_REFERENCE_PROVENANCE;
   assert.equal(p.repository,'ydh1121/order');
-  assert.equal(p.commit,'a5eec9e3c108b40940a65a617000855a2b00f8fa');
+  assert.equal(p.commit,'e288408a009b6c8066291f3616b710ff71718aef');
   for(const [source,identity]of [[REGULAR_IANA_MANIFEST_TEXT,p.manifest],[REGULAR_IANA_RAW_TEXT,p.raw]]){
     assert.equal(blob(source),identity.gitBlobSha1);
     assert.equal(sha(source),identity.sha256);
@@ -44,7 +44,7 @@ test('pinned regular manifest/raw bytes have original Git identities and exact b
   }
   assert.equal(p.raw.sha256,regularIanaReference.manifest.sourceSha256);
   assert.equal(p.raw.bytes,regularIanaReference.manifest.sourceBytes);
-  assert.equal(regularIanaReference.manifest.version,'2026112100');
+  assert.equal(regularIanaReference.manifest.version,'2026112800');
   assert.equal(regularIanaReference.manifest.tldCount,1435);
   assert.equal(regularIanaReferenceJson,JSON.stringify({
     schemaVersion:1,manifest:JSON.parse(REGULAR_IANA_MANIFEST_TEXT),rawText:REGULAR_IANA_RAW_TEXT
@@ -60,11 +60,11 @@ test('pinned regular manifest/raw bytes have original Git identities and exact b
 
 test('the original regular browser parser and email validator reject removed TLD and altered reference bytes',async()=>{
   const reference=await iana.verifyBrowserIana(regularIanaReference,{crypto:webcrypto});
-  assert.equal(reference.version,'2026112100');assert.equal(reference.tlds.length,1435);
+  assert.equal(reference.version,'2026112800');assert.equal(reference.tlds.length,1435);
   assert.equal(iana.browserIanaFreshness(reference,now).state,'FRESH');
   const previous=await iana.verifyBrowserIana(originalEnvelope,{crypto:webcrypto});
   const raw='buyer@example.xihuan';
-  assert.equal(email.validateEmailSyntax({raw},{tldData:previous,nowMs:now}).status,'VALID');
+  assert.equal(email.validateEmailSyntax({raw},{tldData:previous,nowMs:Date.parse(originalEnvelope.manifest.collectedAt)+1000}).status,'VALID');
   const result=email.validateEmailSyntax({raw},{tldData:reference,nowMs:now});
   assert.equal(result.status,'INVALID');assert.deepEqual(result.reasonCodes,['TLD_NOT_DELEGATED']);
   assert.equal(result.evidence.ownershipVerified,false);

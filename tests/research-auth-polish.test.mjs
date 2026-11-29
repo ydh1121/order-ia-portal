@@ -83,7 +83,9 @@ test('auth fields share the current copy and short passwords receive their speci
   const checked=f.sheet().querySelector('.recovery-methods input:checked').closest('label');
   assert.equal(f.w.getComputedStyle(checked).backgroundColor,'rgb(255, 255, 255)');
   f.controller.open('signup','empty');f.type('[name=email]','qa@example.com');
-  f.type('[name=password]','Short!1');f.type('[name=password-confirm]','Short!1');
+  f.type('[name=password]','Short!1');
+  assert.equal(f.sheet().querySelector('.meter-label').textContent,'비밀번호는 10자 이상 입력해 주세요.');
+  f.type('[name=password-confirm]','Short!1');
   f.sheet().querySelector('[data-action=submit-signup]').click();await flush();
   assert.match(f.sheet().querySelector('[name=password]').closest('.field').querySelector('.inline-field-state').textContent,/비밀번호는 10자 이상/);
 });
@@ -144,7 +146,9 @@ test('OTP countdown expires all digits and verify while keeping resend available
 test('signup success shows its response deadline and inbox advice, and cancels its timer on dismissal',async t=>{
   const f=await setup(t);await f.open('signup','success');
   const copy=f.sheet().querySelector('[data-auth-expiry]');
-  assert.match(copy.textContent,/15분 00초/);assert.match(copy.textContent,/\n\n스팸메일함과 휴면 메일함/);
+  assert.match(copy.querySelector('[role=timer]').textContent,/15분 00초/);
+  assert.equal(f.w.getComputedStyle(copy.querySelector('[role=timer]')).borderRadius,'8px');
+  assert.match(copy.textContent,/15분 00초/);assert.match(copy.querySelector('.signup-mail-help').textContent,/스팸메일함/);assert.equal(copy.querySelector('.signup-mail-resend').textContent,'인증번호 다시 받기');
   await f.advance(1000);assert.match(copy.textContent,/14분 59초/);
   f.controller.close({immediate:true});const last=copy.textContent;await f.advance(2000);assert.equal(copy.textContent,last);assert.equal(f.sheet(),null);
 });
@@ -200,7 +204,7 @@ test('footer terms stay read-only while signup terms keep their consent and retu
   assert.equal(page.querySelector('.page-head'),null);assert.equal(page.querySelector('.page-title'),null);assert.equal(page.querySelector('[data-policy-meta]'),null);
   await f.open('signup','empty');f.sheet().querySelector('[data-action=open-terms]').click();await flush();page=f.sheet().querySelector('.terms-page');
   assert.equal(f.sheet().dataset.termsContext,'consent');assert.notEqual(f.w.getComputedStyle(page.querySelector('.check-row')).display,'none');
-  assert.equal(page.querySelector('.page-head').children.length,1);assert.ok(page.querySelector('[data-action=back]'));
+  assert.equal(page.querySelector('.page-head'),null);assert.ok(page.querySelector('.bottom-actions>[data-action=back]'));
 });
 
 test('password strength bridges changed capsules on entry and removal and honors reduced motion',async t=>{
@@ -237,18 +241,21 @@ test('closing a pending auth view disposes presentation and prevents a late resp
   resolve({confirmed:true});await flush();await f.advance(1000);assert.equal(f.sheet(),null);assert.deepEqual(f.navigation,[]);
 });
 
-test('terms keep three filters and readable sections without recreating numbered navigation',async t=>{
+test('terms read the published sections, retain the signup draft and advance through both required agreements',async t=>{
   const f=await setup(t);let scrollIndices=0;f.w.ORDER_ADMIN_MOTION={mountScrollIndex(){scrollIndices++;return {destroy(){}};}};
   await f.open('signup','empty');f.type('[name=email]','draft@example.com');f.type('[name=password]','Saved-pass-123!');f.type('[name=password-confirm]','Saved-pass-123!');
   f.sheet().querySelector('[data-action=open-terms]').click();await flush();
   assert.equal(f.sheet().dataset.authScreen,'terms');assert.equal(f.sheet().querySelectorAll('[data-term]').length,3);
-  assert.equal(f.sheet().querySelectorAll('[data-policy-section]').length,5);assert.equal(scrollIndices,0);assert.equal(f.sheet().querySelector('.terms-reading>nav'),null);
+  assert.equal(f.sheet().querySelectorAll('[data-policy-section]').length,5);assert.equal(scrollIndices,1);
   const check=f.sheet().querySelector('[name=terms-check]'),done=f.sheet().querySelector('[data-action=terms-done]');
   assert.equal(done.disabled,false);done.click();assert.equal(check.getAttribute('aria-invalid'),'true');
   assert.equal(f.w.document.activeElement,f.sheet().querySelector('[data-term=required]'));
   assert.equal(f.w.getComputedStyle(check.closest('label')).outline,'none');
   check.checked=true;check.dispatchEvent(new f.w.Event('change',{bubbles:true}));assert.equal(check.getAttribute('aria-invalid'),'false');
-  done.click();await flush();assert.equal(f.sheet().dataset.authScreen,'signup');
+  await flush();assert.equal(f.sheet().dataset.authState,'privacy');
+  f.sheet().querySelector('[name=terms-check]').click();await flush();assert.equal(f.sheet().dataset.authState,'optional');
+  assert.equal(f.sheet().querySelector('[name=terms-check]').checked,false);
+  f.sheet().querySelector('[data-action=terms-done]').click();await flush();assert.equal(f.sheet().dataset.authScreen,'signup');
   assert.equal(f.sheet().querySelector('[name=email]').value,'draft@example.com');assert.equal(f.sheet().querySelector('[name=password]').value,'Saved-pass-123!');assert.equal(f.sheet().querySelector('[name=required-consent]').checked,true);
 });
 
@@ -379,4 +386,27 @@ test('reported login failures keep typed values and use only the provider count 
   assert.match(f.sheet().querySelector('[data-auth-feedback]').textContent,/2회 연속/);
   assert.equal(submit.textContent,'00분 03초 후 로그인 가능해요');assert.equal(submit.disabled,true);
   await f.advance(3000);assert.equal(submit.disabled,false);assert.equal(submit.textContent,'로그인');
+});
+
+test('account recovery accepts only the chosen provider’s verified existing link and a masked mailbox',async t=>{
+  let result={confirmed:false,error:'AUTH_PROVIDER_UNAVAILABLE'};
+  const f=await setup(t,{performAction:async(action,detail)=>{
+    assert.equal(action,'recover-social-account');assert.equal(detail.provider,'naver');return result;
+  }});
+  await f.open('password','request');const sheet=f.sheet();
+  sheet.querySelector('.lookup-link').click();
+  const button=sheet.querySelector('[data-provider=naver]'),notice=sheet.querySelector('[data-lookup-state]');
+  button.click();await flush();assert.match(notice.textContent,/아직 연결되지/);
+  result={confirmed:true,provider:'naver',accountLinked:true,maskedEmail:'customer@example.com'};
+  button.click();await flush();assert.doesNotMatch(notice.textContent,/example\.com/);
+  result={...result,ownershipVerified:true,maskedEmail:'c***@example.com',provider:'google'};
+  button.click();await flush();assert.doesNotMatch(notice.textContent,/example\.com/);
+  result.provider='naver';button.click();await flush();assert.match(notice.textContent,/c\*\*\*@example\.com/);
+});
+
+test('the login code review entry cannot verify a signup OTP or manufacture an issued challenge',async t=>{
+  const f=await setup(t,{performAction:async()=>assert.fail('a missing challenge cannot call authentication')});
+  f.controller.select('otp','empty',{variant:'login-code'});await flush();const sheet=f.sheet();
+  assert.equal(sheet.querySelector('h1').textContent,'이메일 로그인 코드 입력');
+  sheet.querySelector('[data-action=resend]').click();await flush();assert.match(sheet.textContent,/먼저 로그인 코드를 받아/);
 });

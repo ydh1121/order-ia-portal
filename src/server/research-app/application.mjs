@@ -1,3 +1,4 @@
+import {mountMerchantEntry,usesPurchaseOperations} from './merchant-entrypoints.mjs';
 import {createOrderBrand,mountOrderBrandElement} from '../order-engine/browser/brand.mjs';
 import {createRegularServices} from './regular-services.mjs';
 import {mountResearchQuote} from './quote-workspace.mjs';
@@ -241,17 +242,22 @@ export async function mountResearchApplication(config, environment) {
       const event=new win.CustomEvent('r3-onboarding-state',{cancelable:true,detail:{state:next.state,markup:template.innerHTML}});
       page.dispatchEvent(event);if(event.defaultPrevented){pageRoute=next;return;}
     }
-    const scene=introScene||await loadScene(next);if(sequence!==epoch||disposed)return;
+    const purchaseEntry=usesPurchaseOperations(next);
+    const scene=introScene||await loadScene(purchaseEntry?{...next,screen:'store-purchase',state:'select'}:next);if(sequence!==epoch||disposed)return;
     if(next.state==='default'&&scene.state!==next.state){next={...next,state:scene.state};route=next;}
     clearPage();page.innerHTML=scene.html;removeDocumentChrome(page);
     for(const style of scene.styles||[]){const node=doc.createElement('style');node.textContent=style;page.prepend(node);}
     const module=scene.module||modules.get(scene.screen)||modules.get(next.screen);
-    const mountedApi={...api,screen:next.screen,variant:next.variant,module,...(next.screen==='business'&&quoteVerification?{returnToLockedQuote}:{})};
+    const entryDispose=mountMerchantEntry(page,next,{adapter,navigate});
+    const inspectDocument=(fixtureSelecting||!pageRoute)&&environment.kind==='research-fixture'&&['admin-billing','receipt'].includes(next.screen);
+    const mountedApi={...api,screen:purchaseEntry?'store-purchase':next.screen,variant:next.variant,module,...(inspectDocument?{reviewDocumentState:next.state}:{}),...(next.screen==='business'&&quoteVerification?{returnToLockedQuote}:{})};
     sharedDispose=win.QAUI?.sharedMount?.(page,mountedApi);
-    pageDispose=win.ORDER_PRODUCT_UI?.mount(module,page,next.state,mountedApi)||module?.mount?.(page,next.state,mountedApi);
-    page.dataset.researchSceneConnection=module?'connected':'unconnected';
+    const mountState=purchaseEntry?'select':next.state;
+    const release=win.ORDER_PRODUCT_UI?.mount(module,page,mountState,mountedApi)||module?.mount?.(page,mountState,mountedApi);
+    pageDispose=entryDispose?()=>{entryDispose();release?.();}:release;
+    page.dataset.researchSceneConnection=module||entryDispose?'connected':'unconnected';
     pageRoute=next;
-    if(!module)notify('이 화면의 동작은 아직 서비스에 연결되지 않았어요.');
+    if(!module&&!entryDispose)notify('이 화면의 동작은 아직 서비스에 연결되지 않았어요.');
   }
   async function navigate(input,{replace=false,history=true,scenario=false,restartQuote=false,quoteFixtureScope=false,resumeIssued=false}={}){
     const requested=typeof input==='string'?{screen:input}:input;
@@ -343,7 +349,10 @@ export async function mountResearchApplication(config, environment) {
         activeAccountPanel=panel||'root';brandMenu?.open?.(panel,{title:panelTitles[next.screen]||null});
       }else{
         authSheet?.close?.({immediate:true});brandMenu?.close?.({immediate:true});
-        const scene=await loadScene(next);if(sequence!==epoch)return false;
+        // Both entry paths open the same working booking controller. Keep the
+        // named consultation route so existing review state links still match.
+        const owner=next.screen==='consultation'?{...next,screen:'drawer',state:'booking'}:next;
+        const scene=await loadScene(owner);if(sequence!==epoch)return false;
         drawerDispose=mountResearchDrawer({container:root,scene,module:scene.module||modules.get('drawer'),api,signal,
           onClose:()=>navigate(parent,{replace:true})});
       }
@@ -382,7 +391,12 @@ export async function mountResearchApplication(config, environment) {
   const observer=new win.MutationObserver(mountFields);observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['data-auth-screen','data-auth-state']});mountFields();
   root.addEventListener('click',event=>{
     const navigation=event.target.closest('[data-mf-go],[data-mf-state]');
-    if(navigation?.closest('[data-research-scene-connection="unconnected"]')){event.preventDefault();const [screen,state]=(navigation.dataset.mfGo||'').split('/');navigate({screen:screen||route.screen,state:navigation.dataset.mfState||state||'default'});return;}
+    if(navigation?.closest('[data-research-scene-connection="unconnected"]')){
+      event.preventDefault();
+      const [screen,state]=(navigation.dataset.mfGo||'').split('/');
+      navigate({screen:screen||route.screen,state:navigation.dataset.mfState||state||'default'});
+      return;
+    }
     const anchor=event.target.closest('a[href]');if(!anchor||event.defaultPrevented)return;
     const href=new URL(anchor.href,win.location.href);if(href.origin!==win.location.origin)return;
     const view=href.searchParams.get('view');

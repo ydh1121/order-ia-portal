@@ -87,6 +87,9 @@ export const researchQuoteFormCss=`
 #order-app-quote .q3-site-accordion .research-site-name{display:inline-block;vertical-align:middle;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #order-app-quote [data-research-quote] .q4-body-subtitle:has(.research-q4-tag){display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 #order-app-quote [data-research-quote] .research-q4-tag[data-kind=method]{color:#34445b;background:#e4eaf0}
+#order-app-quote [data-research-quote] .q4-regular-dialog .qa-order-quantity-pair{align-items:start}
+#order-app-quote [data-research-quote] .qa-order-quantity-pair .qa-computed-output{align-content:flex-start;row-gap:0}
+#order-app-quote [data-research-quote] .qa-order-quantity-pair [data-frequency-value]{display:inline-flex;align-items:center;min-height:44px}
 @media(prefers-reduced-motion:reduce){#order-app-quote [data-research-quote] #page-form>.stack>.t-acc{transition:none}}
 ${researchQuoteModeCss}
 `;
