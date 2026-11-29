@@ -251,10 +251,11 @@ function clearPrivateResult(){`);
     // rows nor mark incomplete data valid; the original actions own all writes.
     source=once(source,"$('add-line').innerHTML='<span class=\"ui-text-plus\" aria-hidden=\"true\">+</span><span>계란 추가</span>';","$('add-line').textContent='계란 추가';");
     source=once(source,"bindSavedRowActions($('page-form'));","bindSavedRowActions($('page-form'));const releaseResearchClosedQuoteRows=("+browserFunction(mountResearchClosedQuoteRows)+")($('page-form'));");
-    source=once(source,"label:esc(siteName(site)),content:","label:esc(siteName(site))+(!q3Expanded.get(site.id)&&itemCount?' <span class=\"research-q3-tags\">'+itemCount+'개 품목</span>':''),content:");
+    source=once(source,"label:esc(siteName(site)),content:","label:'<span class=\"research-site-name\">'+esc(siteName(site))+'</span>'+(!q3Expanded.get(site.id)&&itemCount?' <span class=\"research-q3-tags\">'+itemCount+'개 품목</span>':''),content:");
     source=once(source,"savedRowActions(name,'edit-allocation','delete-allocation',a.id,'수정','삭제','q4-allocation-item-actions')","savedRowActions(name,'edit-allocation','delete-allocation',a.id,'수정','해제','q4-allocation-item-actions')");
     source=once(source,"CODE1_UI.textAction('삭제','delete-allocation',esc(a.id),false)","CODE1_UI.textAction('해제','delete-allocation',esc(a.id),false)");
-    source=once(source,'<span class="q4-body-subtitle">${esc(summary)}</span>','<span class="q4-body-subtitle">${rows.length?\'<span class="research-q4-tag">\'+esc(summary)+\'</span>\':esc(summary)}</span>');
+    source=once(source,'<span class="q4-body-subtitle">${esc(summary)}</span>',
+      '<span class="q4-body-subtitle"><span class="research-q4-tag">${new Set(rows.map(a=>a.locationId)).size}개 사업장</span><span class="research-q4-tag" data-kind="method">${esc(modeLabel)}</span></span>');
     source=once(source,"}).join('');$('q3-empty').hidden=S.locations.length>0;","}).join('');$('q3-empty').hidden=S.locations.length>0;$('q3-next').hidden=!S.locations.length;");
     source=once(source,'return Object.freeze({quoteDraftBridge,savedBusinessBridge,regularBridge:',appBridge+'\nreturn Object.freeze({researchBridge,quoteDraftBridge,savedBusinessBridge,regularBridge:');
     return source;

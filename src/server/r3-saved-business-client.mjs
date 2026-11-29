@@ -2,14 +2,37 @@
 // app remains the sole owner of its transactional draft and validation gates.
 export function createSavedBusinessBridge(deps){
  const {getState,guard,save,render,blankSite,addressFields,addressStatus,projectSimpleQuote,resetSimple,regionSelection}=deps;
+ let directory=[];
+ const sitesFor=records=>records.map(row=>{
+  const raw=row.profile.regionSelection,selection=raw&&regionSelection(raw.rootCode,raw.leafCode);
+  return {id:'saved-'+row.id,region:selection?[selection.rootLabel,selection.leafLabel].filter(Boolean).join(' '):row.profile.region||'',regionSelection:selection||null};
+ });
  return Object.freeze({
+  nameFor:id=>directory.find(row=>'saved-'+row.id===id)?.profile.name||'',
+  expandKnownSites(value){
+   if(directory.length<2||value.sites.some(site=>site.region||site.regionSelection)||value.siteCount!=='1')return;
+   value.sites=sitesFor(directory);value.siteCount=String(value.sites.length);value.siteCountConfirmed=true;
+  },
+  async registerDirectory(rows,isCurrent){
+   directory=rows.filter(row=>typeof row?.id==='string'&&row.profile);
+   if(!deps.simpleMode||!directory.length||!isCurrent())return;
+   const before=getState(),simple=before.simpleQuote;
+   if(!simple||simple.regionsDiffer||simple.sharedRegion||simple.sharedRegionSelection||simple.sites.length||simple.siteCount!=='1'||deps.hasDraft?.())return;
+   const original=JSON.stringify(before),candidate=structuredClone(before);
+   const single=directory.length===1?sitesFor(directory)[0]:null;
+   const selection=single?single.regionSelection:regionSelection('1100000000','1111000000');
+   if(!selection&&!single?.region)return;
+   candidate.simpleQuote=projectSimpleQuote({...simple,sharedRegion:single?single.region:[selection.rootLabel,selection.leafLabel].join(' '),sharedRegionSelection:selection,sites:single?[single]:[]});
+   const result=await save(candidate,{errorId:'err-q3',canCommit:()=>isCurrent()&&!deps.hasDraft?.()&&JSON.stringify(getState())===original});
+   if(result.ok&&isCurrent()){resetSimple();render();}
+  },
   canOpen:()=>guard('saved-business-open'),
   async load(records,{isCurrent=()=>true}={}){
    if(!Array.isArray(records)||records.length<1||records.length>200||new Set(records.map(x=>x.id)).size!==records.length||records.some(x=>!x?.profile||typeof x.id!=='string'))return {ok:false,status:'INVALID_SELECTION'};
    if(!isCurrent()||!guard('saved-business-load'))return {ok:false,status:'EDIT_PENDING'};
    const original=JSON.stringify(getState()),candidate=structuredClone(getState());
    if(deps.simpleMode){
-    const rows=records.map(row=>{const raw=row.profile.regionSelection,s=raw&&regionSelection(raw.rootCode,raw.leafCode);return {id:'saved-'+row.id,region:s?[s.rootLabel,s.leafLabel].filter(Boolean).join(' '):row.profile.region||'',regionSelection:s||null};});
+    const rows=sitesFor(records);
     const value={...candidate.simpleQuote,siteCount:String(rows.length),siteCountConfirmed:true,legacySiteCount:null,regionsDiffer:rows.length>1,sharedRegion:rows[0].region,sharedRegionSelection:rows[0].regionSelection,sites:rows};
     candidate.simpleQuote=projectSimpleQuote(value);
    }else{
@@ -33,7 +56,9 @@ export function mountSavedBusinessPicker(app){
  row.classList.add('r3-saved-business-actions');
  add.dataset.orderNewBusiness='';add.textContent='신규 사업장 추가';
  const shell=window.OrderModalShell,copy=window.OrderCopyDialog;
- if(!app.savedBusinessBridge||!shell||!copy||(window.ORDER_APP_CONTEXT?.authenticated??window.ORDER_APP_CONTEXT?.actor?.authenticated??true)===false)return;
+ const member=window.ORDER_APP_CONTEXT?.authenticated??window.ORDER_APP_CONTEXT?.actor?.authenticated??true;
+ if(!member){row.hidden=true;add.hidden=true;return;}
+ if(!app.savedBusinessBridge||!shell||!copy)return;
  const endpoint=(window.ORDER_APP_CONTEXT?.endpoints?.role||'/api/ia/r3-role')+'/businesses';
  const trigger=document.createElement('button');trigger.type='button';trigger.dataset.orderSavedBusinessOpen='';trigger.textContent='저장된 사업장 추가';trigger.hidden=true;
  row.insertBefore(trigger,add);
@@ -61,7 +86,12 @@ export function mountSavedBusinessPicker(app){
  async function refreshAvailability(){
   if(!row.isConnected||stage?.dataset.open!=='true')return;
   const revision=++availabilityRevision;
-  try{const rows=await readBusinesses();if(row.isConnected&&revision===availabilityRevision)trigger.hidden=!rows.length;}
+  try{
+   const rows=await readBusinesses(),current=()=>row.isConnected&&revision===availabilityRevision&&stage.dataset.open==='true';
+   if(!current())return;
+   trigger.hidden=!rows.length;
+   await app.savedBusinessBridge.registerDirectory(rows,current);
+  }
   catch{if(row.isConnected&&revision===availabilityRevision)trigger.hidden=true;}
  }
  if(stage){

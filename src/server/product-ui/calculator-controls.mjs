@@ -22,13 +22,11 @@ const actions=':is(.ui-transaction-action,.ui-continue-action,.ui-cancel-action,
 const selected=':is([aria-pressed=true],[aria-selected=true],input:checked+span)';
 
 export const calculatorControlsCss=`
-/* The onboarding heading has a 640px canvas and a 6.4% inner margin.
- * Only its reading column changes. The operational form keeps its grid. */
+/* The heading and the accordion grid share their parent’s content edge. */
 #app > #page-form.form.t-page{padding-block-start:0}
 #page-form > .calculator-heading{
-  box-sizing:border-box;position:relative;left:50%;transform:translateX(-50%);
-  width:min(640px,100vw);max-width:none;margin:0 0 20px;
-  padding:46px clamp(18px,6.4vw,40px) 0;background:transparent;border:0;
+  box-sizing:border-box;width:100%;margin:0 0 20px;
+  padding:46px 0 0;background:transparent;border:0;
 }
 #page-form > .calculator-heading > #form-title{
   margin:0;padding:0;font-size:25px;line-height:35.5px;letter-spacing:-1.05px;
@@ -85,5 +83,16 @@ ${surface} :is(${choices},${actions}):is(:disabled,[aria-disabled=true]){border:
   padding-inline: 0;
 }
 
+#page-form #simple-order-kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+#page-form #simple-order-kinds button{border-radius:999px;min-width:0;min-height:44px;padding-inline:3px;white-space:nowrap}
+#page-form #simple-flex-basis:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:4px;margin-top:8px}
+#page-form .period-trigger{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#f1f3f6;color:#263349;font:inherit;cursor:pointer}
+#page-form .period-trigger::after{content:'⌄';margin-inline-start:10px}
+#page-form .period-wheel:not([hidden]){position:relative;display:grid;box-sizing:border-box;max-height:108px;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;padding-block:32px;width:142px;border-radius:12px;background:#f5f6f8}
+#page-form .period-wheel button{scroll-snap-align:center;height:44px;min-height:44px;border:0;background:transparent;color:#465267}
+#page-form .period-wheel [aria-selected=true]{color:#315de6;background:#e8eeff;font-weight:700}
+#order-common-calendar.order-calendar-dialog{box-sizing:border-box;width:min(360px,calc(100vw - 32px));max-width:100%;max-height:calc(100dvh - 32px);overflow:auto}
+#order-common-calendar .qa-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+#order-common-calendar .qa-calendar-grid button{min-width:0;width:100%;padding-inline:0}
 ${calculatorSiteCss}
 `;

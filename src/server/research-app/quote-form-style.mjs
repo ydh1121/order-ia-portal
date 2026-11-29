@@ -75,6 +75,18 @@ export const researchQuoteFormCss=`
 #order-app-quote [data-research-quote] .q3-site-accordion>.accordion-trigger[aria-expanded=true] .research-q3-tags{display:none}
 #order-app-quote [data-research-quote] .research-q4-tag{display:inline-flex;align-items:center;padding:3px 7px;border-radius:6px;background:#e8edf3;color:var(--text-secondary,#576579);font-size:var(--type-meta,.75rem);font-weight:var(--type-weight-information,400);white-space:nowrap}
 #order-app-quote [data-research-quote] #q3-next[hidden]{display:none}
-@media(min-width:768px){[data-research-quote] .main{width:min(calc(100% - 56px),var(--max))}#order-app-quote [data-research-quote] #page-form{padding-top:32px}}
+/* Customer quotes retain their mobile reading width on a desktop canvas. */
+#order-single:has(#order-app-quote:not([hidden])) #order-app-header{box-sizing:border-box;width:min(100%,390px);margin-inline:auto;padding-inline:24px}
+#order-app-quote [data-research-quote] .main{width:calc(100% - 48px);max-width:342px;margin-inline:auto}
+#order-app-quote [data-research-quote] #page-form>.stack>.t-acc{outline:1px solid transparent;outline-offset:-1px;transition:outline-color 180ms ease}
+#order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-open=true],[data-complete=true]){outline-color:var(--order-blue,#315de6)}
+#order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-open=true],[data-complete=true])>.accordion-trigger .t-acc-chevron{color:var(--order-blue,#315de6)}
+#order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-order-error-stage=true]{outline-color:var(--ui-danger,#d33443)}
+#order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-order-error-stage=true]>.accordion-trigger .t-acc-chevron{color:var(--ui-danger,#d33443)}
+#order-app-quote .q3-site-accordion>.accordion-trigger .qcopy{min-width:0}
+#order-app-quote .q3-site-accordion .research-site-name{display:inline-block;vertical-align:middle;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#order-app-quote [data-research-quote] .q4-body-subtitle:has(.research-q4-tag){display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+#order-app-quote [data-research-quote] .research-q4-tag[data-kind=method]{color:#34445b;background:#e4eaf0}
+@media(prefers-reduced-motion:reduce){#order-app-quote [data-research-quote] #page-form>.stack>.t-acc{transition:none}}
 ${researchQuoteModeCss}
 `;

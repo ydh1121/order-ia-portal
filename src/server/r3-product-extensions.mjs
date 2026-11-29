@@ -29,6 +29,7 @@ export function extendQuoteSource(path,source){
  }
  if(path!=='web/app.mjs')return source;
  const replacements=[
+  ["simpleUI=createSimpleQuoteUI({onAuthRequest,bridge:{getState:()=>S,","simpleUI=createSimpleQuoteUI({onAuthRequest,bridge:{businessName:id=>savedBusinessBridge.nameFor(id),expandKnownSites:value=>savedBusinessBridge.expandKnownSites(value),getState:()=>S,"],
   ["const privateProduct=['simple','detailed'].includes(document.documentElement.dataset.r3QuoteMode);","const privateProduct=['simple','detailed'].includes(document.documentElement.dataset.r3QuoteMode)&&(window.ORDER_APP_CONTEXT?.authenticated??window.ORDER_APP_CONTEXT?.actor?.authenticated??true);"],
   ["fetch('/api/ia/r3-price/quote?id='+encodeURIComponent(id),","fetch((window.ORDER_APP_CONTEXT?.endpoints?.price||'/api/ia/r3-price')+'/quote?id='+encodeURIComponent(id),"],
   ["const target=new URL('/ia',location.origin);","const target=scopedQuoteURL('/ia');"],
@@ -52,6 +53,6 @@ const quoteDraftBridge=Object.freeze({
  }
 });
 const originalQuoteSave=save;save=(...args)=>originalQuoteSave(...args).then(result=>{if(result.ok)document.dispatchEvent(new CustomEvent('order-quote-committed'));return result;});
-const savedBusinessBridge=(${browserFunction(createSavedBusinessBridge)})({getState:()=>S,guard:guardPendingEdits,save,render,blankSite,addressFields,addressStatus,projectSimpleQuote,resetSimple:()=>simpleUI?.resetLocal(),simpleMode,regionSelection});\n`;
+const savedBusinessBridge=(${browserFunction(createSavedBusinessBridge)})({getState:()=>S,guard:guardPendingEdits,save,render,blankSite,addressFields,addressStatus,projectSimpleQuote,resetSimple:()=>simpleUI?.resetLocal(),hasDraft:()=>simpleUI?.hasDraft(),simpleMode,regionSelection});\n`;
  return `import {regionSelection} from './region-reference.mjs';\n`+source.replace(marker,adapter+marker.replace('regularBridge:','quoteDraftBridge,savedBusinessBridge,regularBridge:'));
 }
