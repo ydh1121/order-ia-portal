@@ -2,6 +2,7 @@
 // source hash must be identical locally and inside the deployed Pages Worker.
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {gzipSync} from 'node:zlib';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {getPriceWorkspaceQaRuntimeSource} from '../../src/server/r3-price-workspace-qa.mjs';
@@ -28,7 +29,8 @@ if(!process.argv.includes('--review-phase')){
   if(process.argv.includes('--check')){if(nextHost!==oldHost)throw Error('QA host runtime needs regeneration');}
   else if(nextHost!==oldHost)await writeFile(hostFile,nextHost);
   const priceSource=await getPriceWorkspaceQaRuntimeSource();
-  const priceOutput='// Generated from the canonical price workspace and QA fixture transport.\nexport const priceWorkspaceQaRuntimeSource='+JSON.stringify(priceSource)+';\n';
+  const encoded=gzipSync(priceSource,{level:9}).toString('base64');
+  const priceOutput='// Frozen browser source, gzip-compressed for the Pages Worker.\nexport const priceWorkspaceQaRuntimeGzip='+JSON.stringify(encoded)+';\n';
   const priceFile=new URL('../../src/server/r3-price-workspace-qa-runtime.gen.mjs',import.meta.url);
   if(process.argv.includes('--check')){if(await readFile(priceFile,'utf8')!==priceOutput)throw Error('QA price runtime needs regeneration');}
   else await writeFile(priceFile,priceOutput);

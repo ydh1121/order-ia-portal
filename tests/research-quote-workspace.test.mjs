@@ -126,6 +126,9 @@ for(const [mode,helper] of [['simple','계란 규격을 선택해 주세요.'],[
         for(const group of groups().slice(1))assert.ok([...group.querySelectorAll('[data-pick]')].every(button=>button.getAttribute('aria-invalid')==='true'),group.id);
         for(const [field,value]of [['size','대란'],['pack','30']])f.root.querySelector('[data-pick="'+field+'"][data-value="'+value+'"]').click();
         await idle(workspace);assert.equal(workspace.snapshot().lines.length,1);assert.equal(f.root.querySelector('#err-q1').hidden,true);
+        const savedSku=f.root.querySelector('#added-lines [data-line-id]');
+        assert.ok(savedSku.querySelector('[data-edit]'));
+        assert.equal(Boolean(savedSku.querySelector('[data-remove]')),mode==='detailed');
         assert.ok(groups().every(group=>!group.querySelector('[aria-invalid=true]')));
         assert.equal(workspace.snapshot().lines[0].qty,'','selection must not invent the later purchase data');
         workspace.dispose();assert.deepEqual(f.failures,[]);
