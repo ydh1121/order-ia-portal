@@ -598,8 +598,8 @@ def check_notification_pin(page, screens):
     expect(frame.locator('.pm-gooey-trigger')).to_have_count(1)
     expect(frame.locator('.pm-gooey-label')).to_have_count(0)
     actions=frame.locator('.pm-gooey-action')
-    expect(actions).to_have_count(2)
-    assert actions.evaluate_all('(els)=>els.map(el=>el.getAttribute("aria-label"))')==['오더 패스','계란 시세']
+    expect(actions).to_have_count(3)
+    assert actions.evaluate_all('(els)=>els.map(el=>el.getAttribute("aria-label"))')==['오더 패스','계란 시세','주문']
     assert actions.evaluate_all('(els)=>els.every(el=>!el.innerText.trim()&&el.querySelector("svg"))')
     glyph = actions.nth(1).locator('svg.ob-market-notice-icon')
     expect(glyph).to_have_attribute('viewBox', '0 0 24 24')
@@ -627,7 +627,7 @@ def check_notification_pin(page, screens):
       const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2};};
       return {width:innerWidth,bell:rect(el),actions:[...el.parentElement.querySelectorAll('.pm-gooey-action')].map(n=>({...rect(n),label:n.getAttribute('aria-label'),text:n.innerText}))};
     }''')
-    for action,expected in zip(geometry['actions'],[(-82,-20),(-22,-82)]):
+    for action,expected in zip(geometry['actions'],[(-82,-20),(-22,-82),(-82,-82)]):
         assert action['width']==44 and action['height']==44,geometry
         assert abs(action['cx']-geometry['bell']['cx']-expected[0])<.1,geometry
         assert abs(action['cy']-geometry['bell']['cy']-expected[1])<.1,geometry
@@ -636,6 +636,20 @@ def check_notification_pin(page, screens):
     out.mkdir(parents=True,exist_ok=True)
     page.screenshot(path=str(out/f'gooey-open-{geometry["width"]}.png'))
     (out/f'gooey-geometry-{geometry["width"]}.json').write_text(json.dumps(geometry,ensure_ascii=False,indent=2)+'\n')
+    frame_click(page,actions.nth(2))
+    popup=frame.locator('#pass-order-dialog')
+    expect(popup.locator('[data-add]')).to_be_visible()
+    frame_click(page,popup.locator('[data-add]'))
+    expect(popup.locator('[data-count]')).to_have_text('30판')
+    frame_click(page,popup.locator('[data-plus]'))
+    expect(popup.locator('[data-count]')).to_have_text('31판')
+    frame_click(page,popup.locator('[data-action]'))
+    expect(popup.locator('[data-total]')).to_have_text('186,000원')
+    # The independent fixture test confirms submission. Leave this shared QA
+    # session's order collection untouched for its existing pass-deck checks.
+    frame_click(page,popup.locator('[data-close]'))
+    expect(bell).to_be_focused()
+    frame_click(page,bell)
     frame_click(page,actions.nth(0))
     expect(panel).to_be_visible()
     pass_panel=panel.locator('[data-obm-page="manage.research.passes.grid"]')

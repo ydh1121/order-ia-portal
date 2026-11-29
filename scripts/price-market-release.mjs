@@ -13,6 +13,7 @@ export const priceMarketReleaseFiles = [
   'src/server/product-ui/egg-market-chart.mjs',
   'src/server/product-ui/egg-market-chart-style.mjs',
   'src/server/product-ui/onboarding-market-chart.mjs',
+  'src/server/product-ui/pass-order.mjs',
   'src/server/product-ui/market-price-icon.mjs',
   'src/server/product-app-page.mjs',
   'src/server/router.mjs',

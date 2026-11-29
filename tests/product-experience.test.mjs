@@ -230,3 +230,36 @@ test('supplier contract desk and product registration use the same selected oper
   assert.deepEqual((await w.api(base+'/desk')).body.versions.map(v=>v.id),initial.body.versions.map(v=>v.id));
   assert.deepEqual((await w.api(base+'/registration')).body.organizations.map(o=>o.supplierId),['lab-farm']);
 });
+
+test('quick order scope and amount remain bound to a verified pass through price confirmation, replay and revocation',async t=>{
+  const {db,product,command}=await workspace(t);
+  const [offer]=(await product('buyer','/purchases')).body.offers;
+  const source=await product('buyer','/purchase-quote',command('quote',{offerId:offer.id,quantity:10}));
+  assert.equal(source.status,200,JSON.stringify(source.body));
+  const list=await product('buyer','/pass-order-options');
+  assert.equal(list.status,200,JSON.stringify(list.body));
+  const pass=list.body.passes.find(p=>p.id===source.body.quoteId);
+  assert.ok(pass,JSON.stringify(list.body));
+  assert.equal(pass.offers[0].id,offer.id);
+  assert.deepEqual((await product('supplier','/pass-order-options')).body.passes,[]);
+  const args={sourcePassId:pass.id,siteId:pass.siteId,offerId:offer.id,quantity:11};
+  for(const changed of [{sourcePassId:'not-issued'},{siteId:'not-my-site'}]){
+    const result=await product('buyer','/purchase-quote',command('quote',{...args,...changed}));
+    assert.equal(result.body.error,'PASS_UNAVAILABLE');
+  }
+  const preview=await product('buyer','/purchase-quote',command('quote',args));
+  assert.equal(preview.status,200,JSON.stringify(preview.body));
+  assert.ok(preview.body.total>0);
+  const after=await product('buyer','/pass-order-options');
+  assert.ok(after.body.passes.every(p=>p.id!==preview.body.quoteId),'a price preview cannot create another order pass');
+  const submit=command('create',{...args,channel:'store',paymentMethod:'cash',serviceDate:preview.body.serviceDate,acceptedQuoteId:preview.body.quoteId});
+  const created=await product('buyer','/purchases',submit);
+  assert.equal(created.status,200,JSON.stringify(created.body));
+  assert.equal(created.body.item.sourcePassId,pass.id);
+  assert.equal(created.body.item.total,preview.body.total);
+  assert.equal(created.body.item.status,'AWAITING_CASH');
+  assert.deepEqual((await product('buyer','/purchases',submit)).body,created.body);
+  await db.prepare("UPDATE r3_business_site SET verification='REVOKED' WHERE site_id=?").bind(pass.siteId).run();
+  assert.deepEqual((await product('buyer','/pass-order-options')).body.passes,[]);
+  assert.equal((await product('buyer','/purchases',{...submit,requestKey:crypto.randomUUID()})).body.error,'PASS_UNAVAILABLE');
+});

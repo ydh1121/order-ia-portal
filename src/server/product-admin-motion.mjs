@@ -285,9 +285,9 @@ export function installProductAdminMotion(win = window, controlPaint = createCom
   function mountGooey(root, actions, options = {}) {
     // Gooey enhances an existing notification control; it never creates a FAB.
     const trigger=options.trigger,group=options.container;
-    const available=(Array.isArray(actions)?actions:[]).filter(a=>a&&typeof a.run==='function'&&typeof a.label==='string'&&typeof a.icon==='string').slice(0,2);
+    const available=(Array.isArray(actions)?actions:[]).filter(a=>a&&typeof a.run==='function'&&typeof a.label==='string'&&typeof a.icon==='string').slice(0,3);
     const empty={setOpen(){},close(){},destroy(){}};
-    if(!trigger||!group||!root?.contains(group)||!group.contains(trigger)||available.length!==2||options.signal?.aborted)return empty;
+    if(!trigger||!group||!root?.contains(group)||!group.contains(trigger)||available.length<2||options.signal?.aborted)return empty;
     if(gooeyOwners.has(trigger))return gooeyOwners.get(trigger);
     if(root.querySelector('[data-product-gooey]'))return empty;
     const ctx=scope(options),prior={inert:group.inert,visibility:group.style.visibility,hidden:group.getAttribute('aria-hidden'),expanded:trigger.getAttribute('aria-expanded'),controls:trigger.getAttribute('aria-controls'),popup:trigger.getAttribute('aria-haspopup')};
@@ -295,12 +295,12 @@ export function installProductAdminMotion(win = window, controlPaint = createCom
     group.classList.add('pm-gooey-menu');group.dataset.productGooey='';trigger.classList.add('pm-gooey-trigger');
     const id='pm-goo-'+Math.random().toString(36).slice(2),svg=svgEl('svg',{'aria-hidden':true,focusable:false,viewBox:'0 0 46 46',class:'pm-gooey-surface'}),defs=svgEl('defs'),filter=svgEl('filter',{id,filterUnits:'userSpaceOnUse',x:-125,y:-125,width:210,height:210,'color-interpolation-filters':'sRGB'});
     // Libraries.dev Gooey/filter.tsx: one filtered surface behind crisp icons.
-    // The two circles fan out in both axes from the authored bell's position.
+    // The action circles fan out in both axes from the authored bell's position.
     filter.append(svgEl('feGaussianBlur',{in:'SourceGraphic',stdDeviation:6,result:'blur'}),svgEl('feColorMatrix',{in:'blur',type:'matrix',values:'1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7',result:'goo'}),svgEl('feComposite',{in:'SourceGraphic',in2:'goo',operator:'atop',result:'shape'}));
     defs.append(filter);const surface=svgEl('g',{filter:'url(#'+id+')'});surface.append(svgEl('circle',{cx:23,cy:23,r:23}));svg.append(defs,surface);group.prepend(svg);
-    const menu=element('div','pm-gooey-actions');menu.id=id+'-actions';menu.setAttribute('role','group');menu.setAttribute('aria-label','오더 패스 및 시세 알림');group.append(menu);
+    const menu=element('div','pm-gooey-actions');menu.id=id+'-actions';menu.setAttribute('role','group');menu.setAttribute('aria-label',available.map(action=>action.label).join(', '));group.append(menu);
     trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',menu.id);trigger.removeAttribute('aria-haspopup');
-    let open=false;const destinations=[[-82,-20],[-22,-82]];
+    let open=false;const destinations=[[-82,-20],[-22,-82],[-82,-82]];
     const items=available.map((action,i)=>{
       const b=button('','pm-gooey-action'),icon=element('span','pm-gooey-icon');icon.innerHTML=action.icon;icon.setAttribute('aria-hidden','true');b.append(icon);
       b.dataset.productGooeyAction=action.id;b.setAttribute('aria-label',action.label);b.tabIndex=-1;b.inert=true;
