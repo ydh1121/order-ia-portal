@@ -173,7 +173,11 @@ export function researchQuoteResultSource(source){
   source=once(source,"(selection===kind?' 요약 보기':' 상세 보기')","(!active?'':selection===kind?' 요약 보기':' 상세 보기')");
   source=once(source,"거래 변경 혜택을 확인해보세요","거래 변경 혜택을 확인해 보세요");
   source=once(source,"amount(value) + '원'","amount(value) + ' 원'");
-  source=once(source,"text(unit,numeric?'원':'')","text(unit,numeric?' 원':'')");
+  source=once(source,"unit = node('span','unit',heading)","unitSpace = node('span','unit-space',heading), unit = node('span','unit',heading)");
+  source=once(source,"text(unit,numeric?'원':'')","text(unitSpace,numeric?' ':''); text(unit,numeric?'원':'')");
+  source=once(source,"[number,lead,ending,sub,...dates","[number,unitSpace,unit,lead,ending,sub,...dates");
+  source=once(source,"button.onclick = () => select(selection === kind ? null : kind);",
+    "expiry.setAttribute('role','timer'); expiry.setAttribute('aria-live','off');\n    button.onclick = () => select(selection === kind ? null : kind);");
   source=once(source,"text(s.priceUnit,formatted?'원':''); text(s.detailUnit,formatted?'원':'');","text(s.priceUnit,formatted?' 원':''); text(s.detailUnit,formatted?' 원':'');");
   source=once(source,"    model=m;","    if(prior!==m && (!prior || prior.state!==m.state || prior.end!==m.end))heading.querySelectorAll('.oq-swap-previous').forEach(el=>el.remove());\n    model=m;");
   source=once(source,"    host.replaceChildren(); delete host.dataset.state;","    heading.querySelectorAll('.oq-swap-previous').forEach(el=>el.remove());host.replaceChildren(); delete host.dataset.state;");
@@ -200,6 +204,7 @@ export function researchQuoteResultSource(source){
   function tick() {`);
   source=once(source,"    dialog.setAttribute('aria-label','동일한 조건으로 다시 비교하겠어요?');","    dialog.dataset.kind='recompare';dialog.setAttribute('aria-label','동일한 조건으로 다시 비교하겠어요?');");
   if(source.includes("if(state==='expired'||state==='recompare')return {now:end,model:{state:'expired',end,issued}};")){
+    source=once(source,"      guide:false,","      get guide(){return currentState==='saving';},");
     source=once(source,"if(state==='expired'||state==='recompare')return {now:end,model:{state:'expired',end,issued}};","");
     source=once(source,"  return {now,model,selected:state==='current-detail'",`  if(state==='expired'||state==='recompare')return {now:end,model:{state:'expired',end,issued,historyGraph:{state:model.state,proposed:model.proposed,current:model.current}}};
   return {now,model,selected:state==='current-detail'`);

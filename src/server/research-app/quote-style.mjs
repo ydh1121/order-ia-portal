@@ -82,6 +82,10 @@ export const researchQuoteCss=`
 #order-single [data-order-result][data-state=expired] .oq-series:disabled{cursor:default;opacity:1}
 #order-single [data-order-result] .oq-heading .oq-swap-previous{position:absolute;left:0;right:0;margin:0;pointer-events:none}
 #order-single [data-order-result] .oq-number{letter-spacing:-2.54px}
+#order-single [data-order-result] .oq-unit-space:not(:empty){font-size:44px;font-weight:700;line-height:56px;letter-spacing:-1.54px;white-space:pre}
+#order-single [data-order-result] .oq-unit{letter-spacing:0}
+#order-single [data-order-result] [data-kind=proposed] .oq-clock{background:none;border-radius:0;color:var(--blue);font-size:16px;font-variant-numeric:tabular-nums;letter-spacing:0;pointer-events:none}
+@media(max-height:720px){#order-single [data-order-result] .oq-unit-space:not(:empty){font-size:38px;line-height:44px}}
 #order-single [data-order-result] :is(.oq-number,.oq-unit){transition:color 230ms ease}
 #order-single [data-order-result] :is(.oq-unit,.oq-price-unit,.oq-card-unit){white-space:pre}
 @media(prefers-reduced-motion:reduce){#order-single [data-order-result] :is(.oq-number,.oq-unit){transition:none}}

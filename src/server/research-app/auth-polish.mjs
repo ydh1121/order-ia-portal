@@ -81,7 +81,9 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
   --check-ease:cubic-bezier(.22,1,.36,1);transform-origin:center;
   animation:research-check-fade 550ms var(--check-ease) both,research-check-turn 550ms var(--check-ease) both,research-check-blur 500ms var(--check-ease) both,research-check-rise 450ms cubic-bezier(.34,1.35,.64,1) both
 }
-.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark svg{display:block;overflow:visible;animation:none;stroke-dasharray:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* The 34px success glyph has a 24-unit viewBox and a 4px rendered stroke. */
+.ds .product-auth-sheet .auth-sheet .success-mark svg{stroke-width:calc(4px * 24 / 34)}
+.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark svg{display:block;overflow:visible;animation:none;stroke-dasharray:none;stroke-linecap:round;stroke-linejoin:round}
 .ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{stroke-dasharray:var(--auth-check-length,20);stroke-dashoffset:0;animation:research-check-draw 550ms var(--check-ease) 80ms both}
 @keyframes research-check-fade{from{opacity:0}to{opacity:1}}
 @keyframes research-check-turn{from{transform:rotate(80deg)}to{transform:rotate(0deg)}}
