@@ -80,6 +80,8 @@ test('auth fields share the current copy and short passwords receive their speci
   assert.equal(f.sheet().querySelector('[data-action=reset-password]').textContent,'비밀번호 찾기');
   f.controller.open('password','request');
   assert.equal(f.sheet().querySelector('.sheet-title h1').textContent,'비밀번호 찾기');
+  const checked=f.sheet().querySelector('.recovery-methods input:checked').closest('label');
+  assert.equal(f.w.getComputedStyle(checked).backgroundColor,'rgb(255, 255, 255)');
   f.controller.open('signup','empty');f.type('[name=email]','qa@example.com');
   f.type('[name=password]','Short!1');f.type('[name=password-confirm]','Short!1');
   f.sheet().querySelector('[data-action=submit-signup]').click();await flush();

@@ -1,3 +1,10 @@
+# 디자인 종류별 라이브러리·거래증빙·오더 패스 주문·관리자 PC — 2026-11-29
+
+- 같은 WO-ORDER-20261101-ASTRA-ENGINE-001 / MSG0585, 기준 IA main `69697c9481d39317955f69e1cff41954f485ecef`. [지시 원문](https://drive.google.com/file/d/17BbJrGNE6YwHj_ggGU_ggQs812vXTpBd/view) UTF-8 2,935바이트, SHA256 `b5d7f043302cf04433fcb28b57ac6db57ea1984423297b80c7c52d894417b044`.
+- 시각 형태와 상태별 공통 원본을 구성한다. 체크박스·라디오의 표시 크기와 화살표 의미 색을 공통화한다. 기존 Figma 스레드의 작성자·답글·해결 상태·원래 대상에 연결된 위치를 보존한다.
+- 거래증빙·서명과 기타 필수 화면은 과거 화면 및 실제 연구 경로를 비교한다. 패스 주문은 기존 발급 견적·사업장 권한·수량·금액 확인을 따른다. 관리자 화면 시안은 1차 MVP PC 기준으로 제작한다.
+- 기존 [짧은 재개 문서](https://drive.google.com/file/d/1GFFWt2uE3Uh4rCGfCCVP1cjMD-gzUKQw/view)에 현재 원격 커밋·Figma 진입점·남은 검사를 기록해 일반 기획방과 Astra에서 같은 작업을 이어간다.
+
 # 지시 미반영 재작업 — 2026-11-27
 
 - 최신 사용자 원문: https://drive.google.com/file/d/1g6ciDMrjMcxcSNCztQim-7QZSk2n2iNU/view . UTF-8 584바이트 / 10줄 / 끝 개행 없음 / SHA256 `139f296c1336b63a7647d1caae47aeaeab46e4fea08405926b222e04d603ce54`. Drive 전문 재조회 일치.

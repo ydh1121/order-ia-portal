@@ -257,6 +257,18 @@ test('guest notification entry opens login and dismissal returns to the unchange
  }finally{await f.close();}
 });
 
+test('empty notifications and account switching open their own profile panels',async()=>{
+ const f=await setup({screen:'onboarding',state:'member-1'});
+ try{
+  await f.app.inspectRoute({screen:'profile',state:'empty'});await settle();
+  assert.equal(f.app.snapshot().route.panel,'notifications');
+  assert.ok(f.doc.querySelector('.research-notifications-panel,.research-notifications'));
+  await f.app.inspectRoute({screen:'profile',state:'restricted'});await settle();
+  assert.equal(f.app.snapshot().route.panel,'profile.account');
+  assert.ok(f.doc.querySelector('[data-research-account-panel="profile.account"]'));
+ }finally{await f.close();}
+});
+
 test('one Order-selector click closes the actual account stack and opens its own menu after that transition',async()=>{
  const f=await setup({screen:'onboarding',state:'member-1'});try{
   const header=f.doc.getElementById('order-app-header');header.querySelector('[data-order-account-trigger]').click();await settle();
@@ -939,7 +951,7 @@ test('an issued quote deep link and its verification return always read the same
    allowed=true;f.doc.querySelector('[data-app-back]').click();
    await waitFor(()=>receipt.textContent.includes('738,241'));
    assert.equal(f.app.snapshot().pageRoute.screen,'quote-result');assert.equal(new URL(f.win.location.href).searchParams.get('quote'),id);
-   assert.ok(reads.length>=2);assert.ok(reads.every(path=>path==='/quote?id='+id));
+   assert.ok(reads.length>=2);assert.ok(reads.every(path=>path==='/quote?id='+id+'&history=graph'));
  }finally{await f.close();}
 });
 

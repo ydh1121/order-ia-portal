@@ -135,6 +135,24 @@ test('published PR33 price and component pins retain the exact recorded response
   }
 });
 
+test('published PR34 purchase and component review links replay their complete original JSON', async () => {
+  const snapshot = await unpack(new URL('./fixtures/reviewed-pr34-69697c94.capture.json.gz', import.meta.url));
+  assert.equal(snapshot.commit, '69697c9481d39317955f69e1cff41954f485ecef');
+  assert.equal(snapshot.tree, 'ea0f980de3b779080cd7b2fe80c8a0b49d2ed9c5');
+  assert.equal(snapshot.recordCount, 600);
+  for (const {target,sourceResponseSha256} of snapshot.targetChecks) {
+    const id=[target.screen,target.state,target.variant].join('/');
+    const saved=await readReviewedEpochArtifact(id,target.viewport,target.artifactHash);
+    assert.equal(saved.exactResponse,true,id);
+    assert.equal(createHash('sha256').update(JSON.stringify(saved.artifact)).digest('hex'),sourceResponseSha256,id);
+    const url=new URL('/api/ia/r3-qa/artifact',origin);
+    url.search=new URLSearchParams({id,width:target.viewport,artifactHash:target.artifactHash,version:'recorded'});
+    const response=await serveDeliveredQaArtifact(new Request(url),env);
+    assert.equal(response.status,200,url.search);
+    assert.equal(createHash('sha256').update(await response.text()).digest('hex'),sourceResponseSha256,url.search);
+  }
+});
+
 test('unresolved compact login pin opens through the private delivery path with exact response bytes', async () => {
   const id = 'login/empty/compact', width = 390;
   const hash = '6df5ad91b0725e4280d55d76960d2015dd63905df00dab2f9d4fdd04aa3a1e6d';

@@ -110,7 +110,11 @@ const replay='function replayReviewedEpoch(session){window.ORDER_QA_REVIEW_RUNTI
 const replayRecipe=textRecipe(replay);
 const targetChecks=[],unavailableTargets=[];
 if(options.has('review-targets')){
-  const targets=JSON.parse(await readFile(resolve(options.get('review-targets')),'utf8')).targets;
+  const targetFile=resolve(options.get('review-targets'));
+  const input=await readFile(targetFile);
+  const list=JSON.parse(targetFile.endsWith('.gz')?gunzipSync(input):input);
+  const targets=list.targets??list.targetChecks;
+  if(!Array.isArray(targets))throw Error('Review target list missing');
   for(const item of targets){
     const target=item.target,id=[target.screen,target.state,target.variant].join('/');
     const valid=await isR3ReviewTarget(target,item.release);

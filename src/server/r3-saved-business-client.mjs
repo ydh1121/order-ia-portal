@@ -18,15 +18,20 @@ export function createSavedBusinessBridge(deps){
    if(!deps.simpleMode||!isCurrent())return;
    deps.refreshLabels?.();
    if(!directory.length)return;
-   const before=getState(),simple=before.simpleQuote;
-   if(!simple||simple.regionsDiffer||simple.sharedRegion||simple.sharedRegionSelection||simple.sites.length||simple.siteCount!=='1'||deps.hasDraft?.())return;
-   const original=JSON.stringify(before),candidate=structuredClone(before);
    const single=directory.length===1?sitesFor(directory)[0]:null;
    const selection=single?single.regionSelection:regionSelection('1100000000','1111000000');
    if(!selection&&!single?.region)return;
-   candidate.simpleQuote=projectSimpleQuote({...simple,sharedRegion:single?single.region:[selection.rootLabel,selection.leafLabel].join(' '),sharedRegionSelection:selection,sites:single?[single]:[]});
-   const result=await save(candidate,{errorId:'err-q3',canCommit:()=>isCurrent()&&!deps.hasDraft?.()&&JSON.stringify(getState())===original});
-   if(result.ok&&isCurrent()){resetSimple();render();}
+   // An initial quote restore can finish while the address book is being read.
+   // Rebase once on that committed state without replacing a user's Q3 edit.
+   for(let attempt=0;attempt<2&&isCurrent();attempt++){
+    const before=getState(),simple=before.simpleQuote;
+    if(!simple||simple.regionsDiffer||simple.sharedRegion||simple.sharedRegionSelection||simple.sites.length||simple.siteCount!=='1'||deps.hasDraft?.())return;
+    const original=JSON.stringify(before),candidate=structuredClone(before);
+    candidate.simpleQuote=projectSimpleQuote({...simple,sharedRegion:single?single.region:[selection.rootLabel,selection.leafLabel].join(' '),sharedRegionSelection:selection,sites:single?[single]:[]});
+    const result=await save(candidate,{errorId:'err-q3',canCommit:()=>isCurrent()&&!deps.hasDraft?.()&&JSON.stringify(getState())===original});
+    if(result.ok){if(isCurrent()){resetSimple();render();}return;}
+    if(result.status!=='CANCELLED')return;
+   }
   },
   canOpen:()=>guard('saved-business-open'),
   async load(records,{isCurrent=()=>true}={}){
@@ -91,12 +96,13 @@ export function mountSavedBusinessPicker(app){
   try{
    const rows=await readBusinesses(),current=()=>row.isConnected&&revision===availabilityRevision&&stage.dataset.open==='true';
    if(!current())return;
-   trigger.hidden=!rows.length;
-   await app.savedBusinessBridge.registerDirectory(rows,current);
+   await app.savedBusinessBridge.registerDirectory?.(rows,current);
+   if(current())trigger.hidden=!rows.length;
   }
   catch{if(row.isConnected&&revision===availabilityRevision)trigger.hidden=true;}
  }
  if(stage){
+  stage.addEventListener('order-q3-account-ready',refreshAvailability);
   new MutationObserver(changes=>{if(changes.some(change=>change.oldValue!==stage.dataset.open))refreshAvailability();}).observe(stage,{attributes:true,attributeFilter:['data-open'],attributeOldValue:true});
   window.addEventListener('focus',refreshAvailability);
   refreshAvailability();

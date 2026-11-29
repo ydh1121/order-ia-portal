@@ -40,8 +40,9 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .recovery-methods{border:0;margin:0 0 12px;padding:0;min-width:0}
 .ds .product-auth-sheet .auth-sheet .recovery-methods legend{margin-bottom:10px;font-size:14px;font-weight:600}
 .ds .product-auth-sheet .auth-sheet .recovery-methods label{display:flex;align-items:center;gap:10px;min-height:48px;margin:6px 0;padding:10px 14px;border:1px solid #e5e8eb;border-radius:14px;background:#f9fafb;font-size:14px;cursor:pointer}
-.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:checked){border-color:var(--blue);background:#eef3ff;color:var(--blue)}
-.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:focus-visible){outline:2px solid var(--blue);outline-offset:2px}
+.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:checked){border-color:var(--order-control-active);background:#fff;color:var(--order-control-active)}
+.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:focus-visible){outline:1px solid var(--order-control-neutral);outline-offset:2px}
+.ds .product-auth-sheet[data-auth-screen=login][data-auth-state=limited] .auth-sheet [data-action=submit-login]:disabled:not([aria-busy=true]),.ds .product-auth-sheet .auth-sheet [data-action=submit-login][data-auth-rate-limited]{background:#20272b;color:#fff;opacity:1}
 .ds .product-auth-sheet .auth-sheet .recovery-methods input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--blue)}
 .ds .product-auth-sheet .auth-sheet .terms-page>.page-head{min-height:0;margin:0 0 12px}
 .ds .product-auth-sheet .auth-sheet .terms-page>.page-title,.ds .product-auth-sheet .auth-sheet .terms-page>[data-policy-meta]{display:none}
@@ -164,8 +165,8 @@ export function installResearchAuthPolish(win=window){
       win.clearTimeout(timer);
       if(!retryAt)return;
       const left=Math.max(0,Math.ceil((retryAt-Date.now())/1000));
-      if(!left){retryAt=0;submit.textContent='로그인';submit.disabled=submit.hasAttribute('aria-busy');return;}
-      submit.disabled=true;
+      if(!left){retryAt=0;delete submit.dataset.authRateLimited;submit.textContent='로그인';submit.disabled=submit.hasAttribute('aria-busy');return;}
+      submit.disabled=true;submit.dataset.authRateLimited='';
       submit.textContent=String(Math.floor(left/60)).padStart(2,'0')+'분 '+String(left%60).padStart(2,'0')+'초 후 로그인 가능해요';
       timer=win.setTimeout(update,Math.max(1,retryAt-Date.now()-(left-1)*1000));
     }

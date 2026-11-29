@@ -55,7 +55,7 @@ export function quoteInputSource(path, source) {
     return source.slice(0,cut)+tail;
   }
   if (path === 'web/simple-quote-ui.mjs') {
-    source=replace(source,'next.regionsDiffer=event.target.checked;growSites', 'next.regionsDiffer=event.target.checked;if(next.regionsDiffer)bridge.expandKnownSites(next);growSites');
+    source=replace(source,'next.regionsDiffer=event.target.checked;growSites', 'next.regionsDiffer=event.target.checked;if(next.regionsDiffer){bridge.expandKnownSites(next);numeric.replace($("simple-site-count"),next.siteCount,{history:"append"});}growSites');
     source=replace(source,"regionOwner(shared,'shared','사업장 1',","regionOwner(shared,'shared',bridge.businessName(value.sites.length===1?value.sites[0].id:'')||'사업장 1',");
     source=replace(source,"regionOwner(host,site.id,'사업장 '+(index+1),","regionOwner(host,site.id,bridge.businessName(site.id)||'사업장 '+(index+1),");
     source=replace(source,'}else controller.setValue(value,{legacyText:raw,force:forceSync});','}else {controller.setLabel(label);controller.setValue(value,{legacyText:raw,force:forceSync});}');

@@ -118,6 +118,7 @@ const researchBridge=Object.freeze({
     if(!restored.ok||researchDisposed)return restored;
     if(!show('form',false))return {ok:false,status:'SCENARIO_NAVIGATION_BLOCKED'};
     changeOpen(screen);
+    if(screen==='q3'&&simpleMode)$('section-q3').dispatchEvent(new Event('order-q3-account-ready'));
     if(screen==='q1'&&state==='edit')document.querySelector('[data-edit]')?.click();
     if(screen==='q3'&&['open','incomplete','long-name'].includes(state)&&!simpleMode)editSite(S.locations[0]?.id);
     if(screen==='q4'&&state==='open'&&!simpleMode&&S.allocations[0])openRegularQ4(S.allocations[0].id,document.querySelector('[data-edit-allocation]'));
@@ -235,6 +236,17 @@ export function researchQuoteResultSource(source){
 
 /** Applies explicit integration seams to the *served*, extended regular asset. */
 export function getResearchQuoteSource(path,source){
+  if(path==='web/date-field.mjs'){
+    // Native top-layer dialogs keep their DOM parent. Keep the calendar with
+    // its quote instance so it inherits the same grid, tokens and focus styles.
+    source=once(source,'function calendarFor(doc){','function calendarFor(host){const doc=host.ownerDocument||host;');
+    source=once(source,'if(calendars.has(doc))return calendars.get(doc);','if(calendars.has(host))return calendars.get(host);');
+    source=once(source,'doc.body.append(dialog);','(host.body||host).append(dialog);');
+    source=once(source,'calendars.set(doc,api);','calendars.set(host,api);');
+    const owner="root.closest('[data-research-quote]')||root.ownerDocument";
+    source=once(source,'calendarFor(root.ownerDocument)','calendarFor('+owner+')');
+    return source.replaceAll('calendars.get(root.ownerDocument)','calendars.get('+owner+')');
+  }
   if(typeof source!=='string')throw TypeError('RESEARCH_QUOTE_SOURCE_REQUIRED');
   if(path==='web/quote-result-screen.mjs')return researchQuoteResultSource(source);
   if(path==='web/app.mjs'){
