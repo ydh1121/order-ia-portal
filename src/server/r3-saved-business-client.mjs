@@ -15,7 +15,9 @@ export function createSavedBusinessBridge(deps){
   },
   async registerDirectory(rows,isCurrent){
    directory=rows.filter(row=>typeof row?.id==='string'&&row.profile);
-   if(!deps.simpleMode||!directory.length||!isCurrent())return;
+   if(!deps.simpleMode||!isCurrent())return;
+   deps.refreshLabels?.();
+   if(!directory.length)return;
    const before=getState(),simple=before.simpleQuote;
    if(!simple||simple.regionsDiffer||simple.sharedRegion||simple.sharedRegionSelection||simple.sites.length||simple.siteCount!=='1'||deps.hasDraft?.())return;
    const original=JSON.stringify(before),candidate=structuredClone(before);

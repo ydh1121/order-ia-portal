@@ -469,7 +469,9 @@ test('issued and expiry dates appear together only when disclosed on the regular
   view.clear();const scene=await researchScene('quote-result','expired');
   w.eval(scene.mount);const dispose=w.ORDER_DESIGN_MODULES.find(r=>r.id==='quote-result').mount(root,'expired',{select(){}});
   assert.equal(host.querySelector('.oq-note').textContent,'견적 유효기간\n2026.11.14 ~ 2026.11.21');
-  assert.equal(host.querySelectorAll('.oq-series:not([hidden])').length,0);
+  const bars=[...host.querySelectorAll('.oq-series:not([hidden])')];assert.equal(bars.length,2);
+  assert.deepEqual(bars.map(bar=>bar.querySelector('.oq-price').textContent),['12,540,000 원','11,940,000 원']);
+  assert.ok(bars.every(bar=>bar.disabled));assert.equal(bars[1].dataset.accent,'true');
   dispose?.();
  }finally{dom.window.close();}
 });
@@ -504,7 +506,7 @@ test('issued result gate uses the live actor and re-reads the same quote after v
     assert.equal(result().querySelector('[data-order-result]').dataset.state,'offer');
     assert.match(result().textContent,/738,241/);
     status=403;await open();assert.doesNotMatch(result().innerHTML,/738,?241/);
-    assert.deepEqual(requests,Array(3).fill('/quote?id='+id));
+    assert.deepEqual(requests,Array(3).fill('/quote?id='+id+'&history=graph'));
     workspace.dispose();
   }finally{f.close();}
 });

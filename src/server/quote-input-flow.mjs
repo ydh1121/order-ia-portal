@@ -59,6 +59,7 @@ export function quoteInputSource(path, source) {
     source=replace(source,"regionOwner(shared,'shared','사업장 1',","regionOwner(shared,'shared',bridge.businessName(value.sites.length===1?value.sites[0].id:'')||'사업장 1',");
     source=replace(source,"regionOwner(host,site.id,'사업장 '+(index+1),","regionOwner(host,site.id,bridge.businessName(site.id)||'사업장 '+(index+1),");
     source=replace(source,'}else controller.setValue(value,{legacyText:raw,force:forceSync});','}else {controller.setLabel(label);controller.setValue(value,{legacyText:raw,force:forceSync});}');
+    source=replace(source,'return Object.freeze({render,resetLocal,focusDraft,focusQ3,','return Object.freeze({render,resetLocal,refreshLabels(){if(mounted)renderRegions(get());},focusDraft,focusQ3,');
     source=replace(source,'let date=null,dateMode=null','let paintPeriod;let date=null,dateMode=null');
     source=replace(source,/<div id="simple-shared-region-host"><\/div>(<label class="q4-check-row">[\s\S]*?<\/label>)/, '<label class="q4-check-row"><input id="simple-regions-differ" type="checkbox"><span class="q4-check-icon" aria-hidden="true">✓</span><span class="q4-check-copy">사업장 위치가 여러 곳이에요</span></label><div id="simple-shared-region-host"></div>');
     source=replace(source,/  \$\('simple-flex-basis'\)\.innerHTML=[^\n]+/,'  paintPeriod=('+browserFunction(bindCalculatorPeriod)+")($('simple-flex-basis'),basis=>{write({...get(),flexBasis:basis});notify();});");

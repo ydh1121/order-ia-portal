@@ -10,7 +10,7 @@ import {cssGzip} from '../src/server/product-ui/catalog.gen.mjs';
 import {researchAuthSheetSource} from '../src/server/research-app/auth-sheet-source.mjs';
 import {researchInputMotionSource} from '../src/server/research-app/input-polish-source.mjs';
 import {researchAuthPolishCss} from '../src/server/research-app/auth-polish.mjs';
-import {researchGoogleSignInButton} from '../src/server/research-app/auth-provider-assets.mjs';
+import {authProviderVectors} from '../src/server/research-app/auth-provider-assets.mjs';
 
 const {JSDOM,VirtualConsole}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
@@ -54,16 +54,36 @@ async function setup(t,{review=true,state='guest-2',authState,performAction=asyn
   };
 }
 
-test('research provider replacement uses the official round bytes and preserves the canonical square record',async t=>{
+test('research login uses the official vector set and the sealed canonical records remain addressable',async t=>{
   const f=await setup(t);await f.open();
-  const records=f.w.ORDER_QA_PROVIDER_BUTTONS,google=f.sheet().querySelector('[data-action=social-google] img');
+  const records=f.w.ORDER_QA_PROVIDER_BUTTONS;
+  const original=JSON.parse(canonical.script.match(/window\.ORDER_QA_PROVIDER_BUTTONS=([^\n]+);\n/)[1]);
+  const expected={google:'01485c12740ba7b0eecb07f74a83d46d9e328d496c8e610640e6a705590ac325',kakao:'27ee345cc3b7e9a8cb569f163202e55e6dcc9779b0a18038a8b446561a085685',naver:'6f19c77d613aa31e247cbedd70daf418db02cfd57a3be1b3bc1d78b5cf214d8d'};
   assert.equal(f.sheet().querySelectorAll('.integrated-provider img').length,3);
-  assert.equal(google.src,'data:image/png;base64,'+researchGoogleSignInButton.png);
-  assert.equal(createHash('sha256').update(Buffer.from(records.google.png,'base64')).digest('hex'),'ea659900b78dcab746c26cfa4f7bf0bf3769b46115dcce906280c16b68d6c07c');
-  assert.match(records.google.member,/Shape=Pill/);assert.deepEqual(Array.from(records.google.nativeSize),[80,80]);
-  const old=JSON.parse(canonical.script.match(/window\.ORDER_QA_PROVIDER_BUTTONS=([^\n]+);\n/)[1]);
-  assert.equal(createHash('sha256').update(Buffer.from(old.google.png,'base64')).digest('hex'),'707f430da8d0de13091baa30729a49475cd84af6b1d849b2a76aeabe0c093397');
-  assert.equal(records.kakao.png,old.kakao.png);assert.equal(records.naver.png,old.naver.png);
+  for(const provider of Object.keys(expected)){
+    const image=f.sheet().querySelector('[data-action=social-'+provider+'] img');
+    assert.equal(image.src,'data:image/svg+xml;base64,'+authProviderVectors[provider].svg);
+    const bytes=Buffer.from(records[provider].svg,'base64');
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),expected[provider]);
+    assert.match(bytes.toString(),/<path\s/);
+    assert.doesNotMatch(bytes.toString(),/<image\b|data:image\/png/);
+    assert.ok(original[provider].pngSha256);
+  }
+  assert.equal(original.google.pngSha256,'707f430da8d0de13091baa30729a49475cd84af6b1d849b2a76aeabe0c093397');
+});
+
+test('auth fields share the current copy and short passwords receive their specific error',async t=>{
+  const f=await setup(t);await f.open('login','empty');
+  const login=f.sheet().querySelector('[data-action=submit-login]');
+  assert.equal(f.w.getComputedStyle(login).borderRadius,'999px');
+  assert.equal(f.sheet().querySelector('[name=email]').placeholder,'이메일');
+  assert.equal(f.sheet().querySelector('[data-action=reset-password]').textContent,'비밀번호 찾기');
+  f.controller.open('password','request');
+  assert.equal(f.sheet().querySelector('.sheet-title h1').textContent,'비밀번호 찾기');
+  f.controller.open('signup','empty');f.type('[name=email]','qa@example.com');
+  f.type('[name=password]','Short!1');f.type('[name=password-confirm]','Short!1');
+  f.sheet().querySelector('[data-action=submit-signup]').click();await flush();
+  assert.match(f.sheet().querySelector('[name=password]').closest('.field').querySelector('.inline-field-state').textContent,/비밀번호는 10자 이상/);
 });
 
 test('research source adapter rejects drift at the presentation and provider seams',()=>{

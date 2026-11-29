@@ -62,6 +62,21 @@ export function installResearchPasses(win=window){
             position:relative;inset:auto;width:100%
           }
           .ds .passes-page .expired-reminder{z-index:2}
+          .ds .passes-page .pass-toolbar{
+            display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:center;gap:12px;margin:12px 0
+          }
+          .ds .passes-page .pass-toolbar>label{display:flex;align-items:center;gap:8px;min-width:0}
+          .ds .passes-page .pass-toolbar select{min-width:0;max-width:100%;height:40px}
+          .ds .passes-page .pass-view{display:inline-flex;flex:none;width:auto;align-items:center}
+          .ds .passes-page .pass-view button{width:40px;min-height:40px;padding:0}
+          .ds .passes-page .site-chips{
+            flex-wrap:nowrap;align-items:center;gap:8px;max-width:100%;overflow-x:auto;
+            margin:0 0 16px;padding:2px 0 4px;scrollbar-width:thin
+          }
+          .ds .passes-page .site-chips button{
+            flex:0 0 auto;align-items:center;max-width:min(100%,240px);min-height:40px;
+            padding:8px 14px;border-radius:999px;white-space:nowrap
+          }
         `;
         root.prepend(style);
       }

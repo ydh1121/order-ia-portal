@@ -314,7 +314,7 @@ export async function mountResearchApplication(config, environment) {
       const returned=target.screen==='onboarding'?{...target,state:target.state.replace(/^guest-/,'member-')}:target;
       authSheet?.close?.({immediate:true});authReturn=null;closedAuthReview=true;route=next;
       await mountPage(returned,sequence);if(sequence!==epoch||disposed)return false;
-      refreshBrand();back.hidden=returned.screen==='onboarding'||returned.screen==='quote-result';header.dataset.appRoute=returned.screen;
+      refreshBrand();back.hidden=hideHeaderBack(returned);header.dataset.appRoute=returned.screen;
       if(history)updateLocation(replace);emit();return true;
     }
     closedAuthReview=false;
@@ -356,9 +356,13 @@ export async function mountResearchApplication(config, environment) {
     if(sequence!==epoch||disposed)return false;
     if(route.kind!=='auth')authReturn=null;
     if(route.kind!=='auth'&&route.screen!=='business')quoteVerification=null;
-    back.hidden=route.screen==='onboarding'||route.screen==='quote-result'||route.kind==='quote';header.dataset.appRoute=route.screen;
+    back.hidden=hideHeaderBack(route);header.dataset.appRoute=route.screen;
     if(history)updateLocation(replace);emit();return true;
     }finally{navigating--;fixtureSelecting=priorFixtureSelecting;}
+  }
+  function hideHeaderBack(current){
+    return current.kind==='quote'||['onboarding','quote-result'].includes(current.screen)||
+      current.screen==='quote-wait'&&['entry','comparing','delayed','fast-response','slow-response'].includes(current.state);
   }
   function mountFields(){
     for(const [input,field]of fields)if(!input.isConnected){field.dispose();fields.delete(input);}

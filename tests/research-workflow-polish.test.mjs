@@ -151,6 +151,35 @@ test('live evidence controls reuse shared button paint while memo count, preview
   assert.equal(v.root.querySelector('.research-evidence-pages canvas'),preview.parentElement.querySelector('canvas'));assert.equal(v.root.querySelector('.wf-signature canvas'),canvas);
   assert.equal(v.adapter.fixture.inspect().calls.filter(call=>call.method==='POST').length,0);
 });
+test('proof waits for every selected file and keeps a failed replacement on the upload step',async t=>{
+  const v=await setup(t);
+  const editor=v.workflow.mountEvidence(v.root,{api:{screen:'proof',adapter:v.adapter,motion:v.motion},kind:'reprice'});
+  v.owned.push(editor.destroy);
+  await until(()=>v.root.querySelector('.research-proof-next'));
+  const panel=v.root.querySelector('.research-evidence-page');
+  const file=panel.querySelector('input[type=file]');
+  const png=Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,4,0,0,0,4]);
+  let finishSecond;
+  const second=new Promise(resolve=>{finishSecond=resolve;});
+  const inputs=[
+    {size:png.length,type:'image/png',name:'first.png',arrayBuffer:async()=>png.buffer},
+    {size:1,type:'image/png',name:'broken.png',arrayBuffer:()=>second},
+  ];
+  Object.defineProperty(file,'files',{value:inputs,configurable:true});
+  file.dispatchEvent(new v.w.Event('change',{bubbles:true}));
+  await until(()=>panel.querySelector('.research-evidence-pages canvas'));
+  const next=panel.querySelector('.research-proof-next');
+  next.click();
+  assert.equal(panel.dataset.evidenceStep,'proof');
+  finishSecond(new Uint8Array([0]).buffer);
+  const status=panel.querySelector('.wf-status');
+  await until(()=>status.dataset.error==='true'&&!panel.querySelector('.research-evidence-pages canvas'));
+  const reason=status.textContent;
+  next.click();
+  assert.equal(panel.dataset.evidenceStep,'proof');
+  assert.equal(status.textContent,reason);
+});
+
 for(const [screen,states]of [['proof',['empty','selected','oversize','format','checking','blocked','error','ready']],['signature',['empty','drawn','missing','processing','done']]])for(const state of states)test('explicit '+screen+'/'+state+' review uses the real editor without a submission or changed case',async t=>{
   const v=await setup(t),before=JSON.stringify(v.adapter.fixture.inspect().data.cases),source=await researchScene(screen,state,'email');v.w.ORDER_DESIGN_MODULES=[];v.w.eval(source.mount);const module=v.w.ORDER_DESIGN_MODULES.find(row=>row.id===screen);v.root.innerHTML=source.html;v.owned.push(module.mount(v.root,state,{screen,reviewScenario:true,adapter:v.adapter,motion:v.motion,reduced:()=>true,toast(){},select(){}}));
   await until(()=>v.root.querySelector('.research-evidence-page')?.dataset.reviewReady==='true',screen+'/'+state+' review ready');

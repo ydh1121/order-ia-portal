@@ -1,7 +1,7 @@
 import {browserFunction} from '../browser-source.mjs';
 import {installResearchAuthPolish} from './auth-polish.mjs';
 import {installResearchAuthMotion} from './auth-motion.mjs';
-import {researchGoogleSignInButton} from './auth-provider-assets.mjs';
+import {authProviderVectors} from './auth-provider-assets.mjs';
 
 /** The ordinary product sheet keeps its guarded entry. An explicitly selected
  * QA scenario may display an authored response state without sending an email
@@ -29,8 +29,8 @@ export function researchAuthSheetSource(source){
   if(providers.length!==1)throw Error('RESEARCH_AUTH_PROVIDER_SOURCE_CHANGED');
   const providerRecords=JSON.parse(providers[0][1]);
   if(providerRecords.google?.pngSha256!=='707f430da8d0de13091baa30729a49475cd84af6b1d849b2a76aeabe0c093397')throw Error('RESEARCH_AUTH_PROVIDER_SOURCE_CHANGED');
-  providerRecords.google=researchGoogleSignInButton;
-  result=result.replace(providerAssignment,()=> 'window.ORDER_QA_PROVIDER_BUTTONS='+JSON.stringify(providerRecords)+';\n');
+  result=result.replace(providerAssignment,()=> 'window.ORDER_QA_PROVIDER_BUTTONS='+JSON.stringify(authProviderVectors)+';\n');
+  result=replaceOne(result,"data:image/png;base64,'+ref.png+'","data:image/svg+xml;base64,'+ref.svg+'");
   // This installer crosses Function#toString in the Worker. Formatting and
   // quote choice may change under esbuild; retain one structural seam each.
   result=replaceSyntax(result,/disposeShared\s*=\s*null\s*,\s*viewEpoch\s*=\s*0/g,'disposeShared=null,disposePolish=null,viewEpoch=0');
@@ -44,6 +44,7 @@ export function researchAuthSheetSource(source){
   result=replaceOne(result,'이메일을 확인해 주세요.','등록된 이메일 정보가 없어요.');
   result=replaceOne(result,"const c=new AbortController(),session=pendingTermsSession,check=root.querySelector('[name=terms-check]');","const c=new AbortController(),session=pendingTermsSession,check=root.querySelector('[name=terms-check]');root.dataset.termsContext=session?.draft||api.reviewScenario&&s==='missing'?'consent':'read';");
   result=replaceOne(result,"if(!ready)return;","if(!ready)return;if(root.dataset.termsContext==='read'){api.select('login','closed');return;}");
+  result=result.replaceAll("meetsPasswordRule(p.value)?'':passwordRule", "meetsPasswordRule(p.value)?'':p.value&&Array.from(p.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':passwordRule");
   result=result.replaceAll('영문·숫자·특수문자를 포함해 10자 이상 입력해 주세요.','영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요.')
     .replaceAll('이메일 양식을 확인해 주세요.','이메일 양식을 확인해 주세요')
     .replaceAll('입력한 비밀번호가 달라요.','비밀번호를 입력해 주세요')

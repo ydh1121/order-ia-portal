@@ -37,6 +37,18 @@ export const researchWorkflowPolishCss=String.raw`
 .research-evidence-page .research-workflow-receipt{flex:1;min-height:0;width:100%;box-sizing:border-box}
 .research-evidence-page [hidden],.research-workflow [data-action=verify-business][hidden],.research-workflow [data-action=business-next][hidden],.research-workflow .document-section[hidden],.research-workflow .business-fields[hidden],.research-business-number-mask[hidden]{display:none!important}
 .research-evidence-viewer{box-sizing:border-box;width:min(920px,calc(100vw - 24px));max-height:calc(100dvh - 32px);border:1px solid #d9e0eb;border-radius:22px;padding:20px;background:white;color:#202b3c}.research-evidence-viewer::backdrop{background:#14233b70}.research-evidence-viewer .research-viewer-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}.research-evidence-viewer output{margin-right:auto}.research-evidence-viewer button{font:inherit;min-height:40px;border:1px solid #d6dce5;border-radius:12px;background:#f5f7fa;padding:8px 12px}.research-evidence-viewport{max-height:65dvh;overflow:auto;touch-action:pan-y}.research-evidence-viewport canvas{max-width:none!important;width:100%;height:auto!important;border:0!important}.research-evidence-viewport[data-zoom=true] canvas{width:180%}.research-evidence-viewer details{margin-top:16px}.research-evidence-viewer details input{max-width:80px;margin:8px}.research-evidence-viewer[data-editing=true] canvas{cursor:crosshair}
+.research-evidence-viewer [hidden]{display:none!important}
+.research-evidence-viewer .research-mask-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.research-evidence-viewer details label{display:grid;gap:4px;min-width:0;font-size:13px}
+.research-evidence-viewer details input{box-sizing:border-box;width:100%;min-width:0;max-width:none;min-height:40px;margin:0;padding:8px;border:1px solid #d6dce5;border-radius:8px;font:inherit}
+@media(max-width:540px){
+  .research-evidence-viewer .research-viewer-toolbar{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto);gap:6px}
+  .research-viewer-toolbar output{grid-column:1 / 3;align-self:center}
+  .research-viewer-toolbar button{min-width:0;padding:6px 10px}
+  .research-viewer-toolbar button:nth-child(2){grid-column:3;grid-row:1}
+  .research-viewer-toolbar button:nth-child(3){grid-column:4;grid-row:1}
+  .research-viewer-toolbar button:nth-child(4){grid-column:1 / 3}
+}
 .research-workflow-receipt{text-align:center;display:grid;justify-items:center;gap:14px;padding:40px 20px}.research-workflow-receipt>svg{width:64px;height:64px;color:#218257}.research-workflow-receipt>p{margin:0;max-width:30em;line-height:1.6}.research-workflow-receipt .wf-status{font-size:13px;color:#6a7484}.research-business-verified svg{animation:research-workflow-check 400ms cubic-bezier(.22,1,.36,1)}@keyframes research-workflow-check{from{opacity:0;transform:translateY(12px) scale(.85)}to{opacity:1;transform:none}}
 .research-evidence-viewer.t-modal{--modal-scale:.96;--modal-close-scale:.98;transform:scale(var(--modal-scale));opacity:0;pointer-events:none;transition:transform 250ms cubic-bezier(.22,1,.36,1),opacity 250ms cubic-bezier(.22,1,.36,1)}.research-evidence-viewer.t-modal.is-open{transform:scale(1);opacity:1;pointer-events:auto}.research-evidence-viewer.t-modal.is-closing{transform:scale(var(--modal-close-scale));opacity:0;pointer-events:none;transition-duration:150ms}
 @media(prefers-reduced-motion:reduce){.research-workflow .is-shaking,.research-business-verified svg{animation:none!important}.research-evidence-viewer.t-modal{transition:none!important}}
@@ -254,7 +266,17 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       };
       const file=upload.querySelector('input'),confirmed=consent.querySelector('input');
       file.addEventListener('change',()=>{hasDocuments=false;fileCount=file.files?.length||0;const status=panel.querySelector('.wf-status');if(status.dataset.error==='true'){status.textContent='';status.dataset.error='false';}},{signal:life.signal});
-      next.addEventListener('click',()=>{if(file.disabled)return;if(!hasDocuments){const status=panel.querySelector('.wf-status');status.textContent='증빙 파일을 선택해 주세요.';status.dataset.error='true';file.focus();return;}step='signature';render();heading.focus({preventScroll:true});panel.scrollIntoView?.({block:'start',behavior:'auto'});},{signal:life.signal});
+      next.addEventListener('click',()=>{
+        if(file.disabled)return;
+        const status=panel.querySelector('.wf-status');
+        if(save.disabled&&file.files?.length&&status.dataset.error!=='true')return;
+        if(!pages.querySelector('canvas')){
+          if(status.dataset.error!=='true'){status.textContent='증빙 파일을 선택해 주세요.';status.dataset.error='true';}
+          file.focus();return;
+        }
+        if(save.disabled)return;
+        step='signature';render();heading.focus({preventScroll:true});panel.scrollIntoView?.({block:'start',behavior:'auto'});
+      },{signal:life.signal});
       edit.addEventListener('click',()=>{if(file.disabled)return;step='proof';render();file.focus();},{signal:life.signal});
       confirmed.addEventListener('change',()=>clearError(signature),{signal:life.signal});
       save.addEventListener('click',event=>{
@@ -308,7 +330,14 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     const sections=()=>[...settings?.querySelectorAll('.research-evidence-pages > section')||[]].filter(section=>section.querySelector('canvas')||section===current?.section);
     function restore(){if(!current)return;current.section.append(current.canvas);if(current.details)current.section.append(current.details);current=null;viewport.replaceChildren();controls.replaceChildren();}
     function close(immediate=false){if(!viewer.open)return;win.clearTimeout(closing);viewer.classList.remove('is-open');viewer.classList.add('is-closing');const finish=()=>{restore();viewer.classList.remove('is-closing');if(viewer.close)viewer.close();else viewer.removeAttribute('open');};if(immediate||win.matchMedia?.('(prefers-reduced-motion: reduce)').matches)finish();else closing=win.setTimeout(finish,150);}
-    function show(index){const list=sections();if(!list.length)return;win.clearTimeout(closing);restore();position=(index+list.length)%list.length;const section=list[position],canvas=section.querySelector('canvas'),details=section.querySelector('details');if(!canvas?.width)return;current={section,canvas,details};editing=false;zoom=false;viewer.dataset.editing='false';viewport.dataset.zoom='false';viewport.append(canvas);if(details)controls.append(details);if(details)details.hidden=true;edit.disabled=options.readOnly||!details;edit.textContent='가림 편집';count.textContent=(position+1)+' / '+list.length;previous.disabled=next.disabled=list.length<2;if(!viewer.open){if(viewer.showModal)viewer.showModal();else viewer.setAttribute('open','');}viewer.classList.remove('is-closing');viewer.classList.add('is-open');}
+    function show(index){const list=sections();if(!list.length)return;win.clearTimeout(closing);restore();position=(index+list.length)%list.length;const section=list[position],canvas=section.querySelector('canvas'),details=section.querySelector('details');if(!canvas?.width)return;current={section,canvas,details};editing=false;zoom=false;viewer.dataset.editing='false';viewport.dataset.zoom='false';viewport.append(canvas);if(details){
+        if(!details.querySelector('.research-mask-fields')){
+          const fields=el('div',undefined,'research-mask-fields');
+          for(const label of details.querySelectorAll(':scope > label'))fields.append(label);
+          details.querySelector('button')?.before(fields);
+        }
+        controls.append(details);details.hidden=true;
+      }edit.disabled=options.readOnly||!details;edit.textContent='가림 편집';count.textContent=(position+1)+' / '+list.length;previous.disabled=next.disabled=list.length<2;if(!viewer.open){if(viewer.showModal)viewer.showModal();else viewer.setAttribute('open','');}viewer.classList.remove('is-closing');viewer.classList.add('is-open');}
     const previous=button('이전',()=>show(position-1)),next=button('다음',()=>show(position+1)),zoomButton=button('확대',()=>{zoom=!zoom;viewport.dataset.zoom=String(zoom);zoomButton.textContent=zoom?'축소':'확대';}),edit=button('가림 편집',()=>{if(!current?.details)return;editing=!editing;viewer.dataset.editing=String(editing);current.details.hidden=!editing;current.details.open=editing;edit.textContent=editing?'가림 저장':'가림 편집';}),dismiss=button('닫기',()=>close());toolbar.append(count,previous,next,zoomButton,edit,dismiss);
     on(viewer,'cancel',e=>{e.preventDefault();close();});on(viewer,'click',e=>{if(e.target===viewer)close();});on(viewer,'keydown',e=>{if(editing||/INPUT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='ArrowLeft'){e.preventDefault();show(position-1);}if(e.key==='ArrowRight'){e.preventDefault();show(position+1);}});
     let swipe;

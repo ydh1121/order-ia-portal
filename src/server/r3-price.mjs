@@ -1,3 +1,4 @@
+import {projectBuyerResult} from './r3-quote-result.mjs';
 import {workingMemberships,workingPriceConnection} from './product-account-context.mjs';
 // Private IA review domain. The router authenticates the transport and enforces CSRF;
 // the DB below separately authorizes the business actor and target of every operation.
@@ -105,7 +106,7 @@ async function statFor(db,orgId,line,policy,now) {
   const key=JSON.stringify([r.scope,r.event,r.adjustmentRuleId,r.aggregationVersion,policy.timeZone]);
   return first(db,'SELECT period,status,quantity,finalized_at finalizedAt FROM r3_price_performance WHERE org_id=? AND site_scope=? AND supplier_scope=? AND product_scope=? AND period=? AND unit=? AND basis_key=?',orgId,site,supplier,product,previousPeriod(now),policy.unit,key);
 }
-async function getSnapshot(db,actorId,id,now,memberships) {
+async function getSnapshot(db,actorId,id,now,memberships,withHistory=false) {
   if(!validId(id))invalid();
   const q=await first(db,`SELECT q.id,q.org_id,q.site_id,q.issued_at,q.expires_at,q.result_json,
     json_array_length(q.sources_json,'$.lines') line_count,
@@ -114,7 +115,19 @@ async function getSnapshot(db,actorId,id,now,memberships) {
     json_extract(q.sources_json,'$.versions[0].policy.displayName') product_name
     FROM r3_price_quote q JOIN ${memberships} m ON m.org_id=q.org_id AND m.site_id=q.site_id JOIN r3_business_site s ON s.org_id=m.org_id AND s.site_id=m.site_id WHERE q.id=? AND m.actor_id=? AND ${verified}`,id,actorId);
   if(!q)deny();
-  if(q.expires_at<=now)return {id,status:'EXPIRED',expiresAt:q.expires_at};
+  if(q.expires_at<=now){
+    const expired={id,status:'EXPIRED',expiresAt:q.expires_at};
+    if(withHistory){
+      const issued={id,status:'ISSUED',issuedAt:q.issued_at,expiresAt:q.expires_at,response:JSON.parse(q.result_json)};
+      const graph=projectBuyerResult(issued,Date.parse(q.issued_at));
+      if(graph.proposed!==undefined){
+        expired.issuedAt=q.issued_at;
+        expired.historyGraph={state:graph.state,proposed:graph.proposed};
+        if(graph.current!==undefined)expired.historyGraph.current=graph.current;
+      }
+    }
+    return expired;
+  }
   const presentation={};
   if(q.line_count===1){
     const suffix={tray:'판',pack:'팩',box:'상자',piece:'개'}[q.unit];
@@ -254,7 +267,7 @@ export async function handleR3Price({request,env,actor,path,clock=()=>new Date()
       return reply({version:version(v),previousMatrix:previous?version(previous).policy.matrix??null:null,previousCarrierPolicy:previous?version(previous).policy.delivery?.carrierPolicy??null:null,previousStatus:previous?.status??null,previousRevision:previous?.revision??null,history});
     }
     if(get && path==='/quote-inputs')return reply(await quoteInputs(db,actor.id,u.searchParams.get('id'),now,memberships));
-    if(get && path==='/quote')return reply(await getSnapshot(db,actor.id,u.searchParams.get('id'),now,memberships));
+    if(get && path==='/quote')return reply(await getSnapshot(db,actor.id,u.searchParams.get('id'),now,memberships,u.searchParams.get('history')==='graph'));
     if(!['/catalog','/version','/simulate','/quote'].includes(path))return reply({error:'NOT_FOUND'},404);
     if(request.method!=='POST')return reply({error:'METHOD_NOT_ALLOWED'},405);
     const b=await parseBody(request);

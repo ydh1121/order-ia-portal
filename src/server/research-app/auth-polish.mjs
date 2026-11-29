@@ -129,9 +129,9 @@ export function installResearchAuthPolish(win=window){
     // A challenge belongs to one open sheet. Signup OTP and a later visit must
     // never inherit the login-code challenge from an earlier request.
     if(api.screen!=='otp')challenges.delete(root);
-    if(api.screen==='login'&&['error','limited'].includes(root.dataset.authState)){
+    if(api.screen==='login'){
       const link=root.querySelector('[data-action=reset-password]');
-      if(link)link.textContent='다른 방법으로 로그인';
+      if(link)link.textContent='비밀번호 찾기';
     }
     if(api.screen==='otp'&&challenges.has(root)&&root.querySelector('[data-action=verify-otp]')){
       root.querySelector('.sheet-title h1').textContent='이메일 로그인 코드 입력';
@@ -140,7 +140,7 @@ export function installResearchAuthPolish(win=window){
     const submit=root.querySelector('[data-action=send-reset]');
     if(api.screen==='password'&&submit){
       const title=root.querySelector('.sheet-title h1');
-      title.textContent='로그인 복구';
+      title.textContent='비밀번호 찾기';
       root.querySelector('[role=dialog]').setAttribute('aria-label',title.textContent);
       const group=win.document.createElement('fieldset'),legend=win.document.createElement('legend');
       group.className='recovery-methods';legend.textContent='복구 방법';group.append(legend);

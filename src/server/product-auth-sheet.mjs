@@ -29,6 +29,9 @@ export const productAuthSheetCss=String.raw`
 /* The canonical gesture and WAAPI own translation; generic modal transitions must not trail them. */
 .ds .product-auth-sheet .auth-sheet{bottom:0;left:0;right:0;width:min(100%,460px);max-width:460px;max-height:calc(100% - 20px);margin-inline:auto;overscroll-behavior:contain;transition:none;pointer-events:auto}
 .ds .product-auth-sheet .sheet-dim{position:absolute;inset:0}
+.ds .product-auth-sheet .auth-sheet [data-action="submit-login"]{border-radius:999px;color:#fff}
+.ds .product-auth-sheet .auth-sheet [data-action=resend]{text-decoration:none}
+.ds .product-auth-sheet .auth-sheet [data-otp-clock]{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border-radius:8px;background:#f2f5f8;font-variant-numeric:tabular-nums;font-weight:600}
 .ds .product-auth-sheet .terms-page{padding:0;min-height:0}
 .ds .product-auth-sheet .terms-page .page-head{margin-top:0}
 .ds .product-auth-sheet [data-auth-feedback]{font-size:14px;line-height:1.5;color:var(--muted);margin-block:12px 0}
@@ -104,6 +107,12 @@ export function installProductAuthSheet(registerAccount){
     const dim=document.createElement('div');dim.className='sheet-dim';dim.setAttribute('aria-hidden','true');
     const sheet=document.createElement('section');sheet.className='auth-sheet t-modal is-open';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-modal','true');sheet.setAttribute('aria-label',module.label);sheet.tabIndex=-1;
     const grip=document.createElement('div');grip.className='sheet-handle';grip.setAttribute('aria-hidden','true');sheet.append(grip,...template.content.childNodes);scene.append(dim,sheet);
+   }
+   const email=scene.querySelector('input[name=email]');
+   if(email&&['이메일 주소','my@order.ooo'].includes(email.placeholder)){
+    const original=email.placeholder;email.placeholder='이메일';
+    const hint=email.closest('.field')?.querySelector('.float-hint');
+    if(hint?.textContent===original)hint.textContent='이메일';
    }
    scene.querySelector('.auth-background')?.remove();scene.querySelector('.auth-return-action')?.remove();
    // Keep one backdrop outside the replaceable account view. Login → signup

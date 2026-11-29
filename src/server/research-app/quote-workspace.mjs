@@ -31,7 +31,7 @@ export function createResearchQuoteTransport(window,services={}){
     const match=(family,path)=>{const endpoint=context.endpoints?.[family];if(typeof endpoint!=='string')return false;const base=new URL(endpoint,window.location.href);return url.origin===base.origin&&url.pathname===base.pathname.replace(/\/$/,'')+path;};
     let request;
     if(method==='GET'&&match('role','/businesses')&&!url.search&&typeof adapter?.roleRequest==='function')request=()=>adapter.roleRequest('/businesses',null,settings.signal);
-    else if(method==='GET'&&match('price','/quote')&&[...url.searchParams.keys()].every(key=>key==='id')&&url.searchParams.get('id')&&typeof adapter?.priceRequest==='function')request=()=>adapter.priceRequest('/quote'+url.search,null,settings.signal);
+    else if(method==='GET'&&match('price','/quote')&&[...url.searchParams].every(([key,value])=>key==='id'||key==='history'&&value==='graph')&&url.searchParams.get('id')&&typeof adapter?.priceRequest==='function')request=()=>adapter.priceRequest('/quote'+url.search,null,settings.signal);
     if(!request)throw Error('APPLICATION_TRANSPORT_REQUIRED');
     try{await adapter.ready;if(settings.signal?.aborted)throw new window.DOMException('Aborted','AbortError');const value=await request();if(settings.signal?.aborted)throw new window.DOMException('Aborted','AbortError');return response(value);}
     catch(error){if(error.name==='AbortError')throw error;return response({error:error.code||error.message||'APPLICATION_SERVICE_UNAVAILABLE'},Number.isInteger(error.status)&&error.status>=400&&error.status<=599?error.status:503);}

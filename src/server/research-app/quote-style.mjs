@@ -72,18 +72,23 @@ export const researchQuoteCss=`
 #order-single [data-order-result] .oq-name,#order-single [data-order-result] .oq-back-label{font-weight:400}
 #order-single [data-order-result][data-selection=proposed] [data-kind=current] .oq-back-label{right:22.178988%;justify-content:center;padding:0;text-align:center}
 #order-single [data-order-result][data-selection=current] [data-kind=proposed] .oq-back-label{left:37.5%;justify-content:center;padding:0;text-align:center}
-/* Figma 1025:15013 retains the graph composition after expiry. These empty
-   outlines are an expired-state illustration, never an invented price ratio:
-   the authorized projection still removes all series amounts and actions. */
+/* Expired prices use the issuing graph's original palette and scale. */
 #order-single [data-order-result][data-state=expired] .oq-heading{top:111px}
-#order-single [data-order-result][data-state=expired] .oq-plot{top:262px;bottom:auto;height:317px;max-height:calc(100% - 450px)}
-#order-single [data-order-result][data-state=expired] .oq-plot::before,#order-single [data-order-result][data-state=expired] .oq-plot::after{content:'';position:absolute;bottom:13px;width:53px;height:min(237px,calc(100% - 67px));border:2px solid #dadada;border-radius:10px 10px 0 0;background:#f3f5f8;box-shadow:0 15px 35px #344c7b09}
-#order-single [data-order-result][data-state=expired] .oq-plot::before{left:calc(50% - 68.5px)}
-#order-single [data-order-result][data-state=expired] .oq-plot::after{left:calc(50% + 16.5px);border-color:#b5c1df;background:#eef1f8}
+#order-single [data-order-result][data-state=expired] .oq-plot{top:262px;bottom:auto;height:304px;max-height:calc(100% - 450px)}
+#order-single [data-order-result][data-state=expired] .oq-series[hidden]+.oq-series[data-kind=proposed]{left:calc(50% - 26.5px)}
+#order-single [data-order-result][data-state=expired] .oq-series:disabled{cursor:default;opacity:1}
+#order-single [data-order-result] .oq-heading .oq-swap-previous{position:absolute;left:0;right:0;margin:0;pointer-events:none}
+#order-single [data-order-result] .oq-number{letter-spacing:-2.54px}
+#order-single [data-order-result] :is(.oq-number,.oq-unit){transition:color 230ms ease}
+#order-single [data-order-result] :is(.oq-unit,.oq-price-unit,.oq-card-unit){white-space:pre}
+@media(prefers-reduced-motion:reduce){#order-single [data-order-result] :is(.oq-number,.oq-unit){transition:none}}
+#order-single [data-order-result] .oq-dialog[data-kind=recompare][open]{width:min(400px,calc(100% - 32px));max-width:calc(100% - 32px);padding:28px 24px 24px;column-gap:10px;row-gap:28px;border-radius:20px}
+#order-single [data-order-result] .oq-dialog[data-kind=recompare] .oq-dialog-title{font-size:20px;line-height:28px}
+#order-single [data-order-result] .oq-dialog[data-kind=recompare] .oq-choice{min-height:48px}
 #order-single [data-order-result][data-state=expired] .oq-notice{bottom:194px;font-size:12px;line-height:18px}
 #order-single [data-order-result][data-state=expired] .oq-note{white-space:pre-line}
 #order-single [data-order-result][data-state=expired] .oq-basis:empty{display:none}
-#order-single [data-order-result] .oq-expired-details{position:absolute;left:50%;bottom:140px;transform:translateX(-50%);padding:0;background:none;color:#535f70;font-size:14px;line-height:18px;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+#order-single [data-order-result] .oq-expired-details{position:absolute;left:50%;bottom:140px;transform:translateX(-50%);padding:0;background:none;color:#535f70;font-size:14px;line-height:18px;white-space:nowrap;text-decoration:none}
 #order-single [data-order-result] .oq-dialog-copy{grid-column:1/-1;margin:0 0 12px;color:#535f70;font-size:14px;line-height:22px;text-align:left;white-space:pre-line}
 @media(max-height:720px){#order-single [data-order-result][data-state=expired] .oq-heading{top:94px}#order-single [data-order-result][data-state=expired] .oq-plot{top:220px;max-height:calc(100% - 430px)}#order-single [data-order-result][data-state=expired] .oq-notice{bottom:166px}#order-single [data-order-result] .oq-expired-details{bottom:126px}}
 @keyframes research-result-error-enter{0%{opacity:0;transform:translate(-50%,-50%) scale(.65) rotate(-8deg)}65%{opacity:1;transform:translate(-50%,-50%) scale(1.08) rotate(3deg)}100%{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(0)}}
