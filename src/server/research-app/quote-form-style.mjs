@@ -5,6 +5,8 @@ import {researchQuoteModeCss} from './quote-mode-presentation.mjs';
  * of selection, validation exposure, transactions, costs and saved-row actions.
  * Latest Q1 feedback requires a white page and depth on white accordions.
  */
+const errorStage = '#order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-order-error-stage=true],#section-q1:has(.sku-editor .picks[aria-invalid=true]))';
+
 export const researchQuoteFormCss=`
 /* The regular document owns its scrollbar. In the embedded workspace the
  * application document owns scrolling, so reserving two inner gutters would
@@ -28,9 +30,10 @@ export const researchQuoteFormCss=`
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-open=false]>.accordion-body>.t-acc-panel-inner{padding-block:0}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc>.accordion-trigger .qcopy strong{color:var(--text-primary,#20272a);font-size:var(--type-label,.9375rem);line-height:1.5}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc>.accordion-trigger .t-acc-chevron{color:var(--text-secondary,#56677b)}
-/* Read only the engine's exposed error state; opening a panel is not completion. */
-#order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-order-error-stage=true]>.accordion-trigger :is(.qcopy strong,.t-acc-chevron){color:var(--ui-danger,#d92d48)}
-#order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-order-error-stage=true]>.accordion-trigger .stage-check{background:var(--ui-badge-bg,#fff0f2);color:var(--ui-danger,#d92d48)}
+/* Q1 exposes choice-group errors before the regular engine marks the whole stage. */
+${errorStage}>.accordion-trigger :is(.qcopy strong,.ui-badge-label,.t-acc-chevron,.t-acc-chevron svg){color:var(--order-control-error,#d33443)}
+${errorStage}>.accordion-trigger .stage-check{background:#fff0f2;color:var(--order-control-error,#d33443)}
+${errorStage}>.accordion-trigger .stage-check path{stroke:currentColor}
 /* The initial SKU stays inside its accordion, without another framed editor. */
 #order-app-quote [data-research-quote] #section-q1 #sku-editor{border:0;box-shadow:none;background:transparent;padding-inline:0}
 #order-app-quote [data-research-quote] .sku-editor .q1-egg{fill:#bfc7d1;stroke:none}
@@ -81,7 +84,7 @@ export const researchQuoteFormCss=`
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc{outline:1px solid transparent;outline-offset:-1px;transition:outline-color 180ms ease}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-open=true],[data-complete=true]){outline-color:var(--order-blue,#315de6)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-open=true],[data-complete=true])>.accordion-trigger .t-acc-chevron{color:var(--order-blue,#315de6)}
-#order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-order-error-stage=true]{outline-color:var(--ui-danger,#d33443)}
+${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-order-error-stage=true]>.accordion-trigger .t-acc-chevron{color:var(--ui-danger,#d33443)}
 #order-app-quote .q3-site-accordion>.accordion-trigger .qcopy{min-width:0}
 #order-app-quote .q3-site-accordion .research-site-name{display:inline-block;vertical-align:middle;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

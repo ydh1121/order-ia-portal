@@ -69,6 +69,7 @@ export function installResearchPasses(win=window){
           .ds .passes-page .pass-toolbar select{min-width:0;max-width:100%;height:40px}
           .ds .passes-page .pass-view{display:inline-flex;flex:none;width:auto;align-items:center}
           .ds .passes-page .pass-view button{width:40px;min-height:40px;padding:0}
+          .ds .passes-page .pass-view button[aria-pressed=true]{background:var(--order-control-active,#315de6);color:#fff}
           .ds .passes-page .site-chips{
             flex-wrap:nowrap;align-items:center;gap:8px;max-width:100%;overflow-x:auto;
             margin:0 0 16px;padding:2px 0 4px;scrollbar-width:thin

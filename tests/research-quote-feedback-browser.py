@@ -408,12 +408,22 @@ def assert_q1_missing_group(page, group):
                                    for choice in seen['choices']), seen
 
 
+def assert_q1_error_header(page):
+    danger = 'rgb(211, 52, 67)'
+    header = page.locator('#section-q1 > .accordion-trigger')
+    expect(page.locator('#section-q1')).to_have_css('outline-color', danger)
+    expect(header.locator('.ui-badge-label')).to_have_css('color', danger)
+    expect(header.locator('.t-acc-chevron svg')).to_have_css('color', danger)
+    expect(header.locator('.stage-check path')).to_have_css('stroke', danger)
+
+
 def core_checks(open_source, receipt):
     for mode, helper in [('simple', '계란 규격을 선택해 주세요.'), ('detailed', '계란 제품을 한 개 이상 선택해 주세요.')]:
         page, identity, _ = open_source('q1', 'before', mode, 390)
         try:
             page.locator('#to-result').click()
             expect(page.locator('#err-q1')).to_have_text(helper)
+            assert_q1_error_header(page)
             for group in ('housing', 'size', 'pack'):
                 assert_q1_missing_group(page, group)
             page.locator('[data-pick=housing][data-value="1"]').click()
@@ -425,11 +435,13 @@ def core_checks(open_source, receipt):
             for group in ('size', 'pack'):
                 assert_q1_missing_group(page, group)
             page.locator('[data-pick=size][data-value="대란"]').click()
+            assert_q1_error_header(page)
             egg = page.locator('[data-pick=size][aria-pressed=true] .q1-egg')
             expect(egg).to_have_css('fill', 'rgb(255, 255, 255)')
             page.locator('[data-pick=pack][data-value="30"]').click()
             page.wait_for_expression('ORDER_RESEARCH_APP.snapshot().quote.lines.length===1')
             expect(page.locator('#err-q1')).to_be_hidden()
+            expect(page.locator('#section-q1 .ui-badge-label')).to_have_css('color', 'rgb(32, 39, 42)')
             line = page_quote(page)['lines'][0]
             assert all(line[key] == value for key, value in [('housing', '1'), ('size', '대란'), ('pack', '30'), ('qty', '')])
             receipt['checks'].append({'check': 'Q1 real completion, individual missing-field exposure and per-group repair', 'mode': mode, 'initialSource': identity, 'line': line})
@@ -758,6 +770,7 @@ def main():
                 page.screenshot(OUT / (label + '.viewport.png'))
                 if screen in ('q1', 'q2', 'q3', 'q4'):
                     if screen == 'q1' and state == 'error':
+                        assert_q1_error_header(page)
                         for group in ('housing', 'size', 'pack'):
                             assert_q1_missing_group(page, group)
                     assert captured['anchors']['duplicateModeSwitchVisible'] is False, 'C622 duplicate switch must be absent from paint'

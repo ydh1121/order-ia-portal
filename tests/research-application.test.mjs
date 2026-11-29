@@ -356,6 +356,23 @@ test('auth sheets reuse the regular email parser and shared transient error with
  }
 });
 
+test('Back from the calculator restores only the actual introduction mode card',async()=>{
+ const f=await setup({screen:'onboarding',state:'guest-4'});try{
+  const intro=f.doc.querySelector('#order-app-page'),restored=[];
+  intro.addEventListener('r3-return-to-mode',event=>restored.push(event.detail.mode));
+  intro.querySelector('[data-mf-go="simple-r3/"]').click();
+  await waitFor(()=>f.win.history.state?.route?.screen==='q1');
+  f.win.history.back();
+  await waitFor(()=>restored.length===1);
+  assert.deepEqual(restored,['simple']);
+  assert.equal(f.doc.activeElement.dataset.mfGo,'simple-r3/');
+  await f.app.navigate({screen:'q1',mode:'simple'});
+  f.win.history.back();
+  await waitFor(()=>f.app.snapshot().pageRoute.screen==='onboarding');
+  assert.deepEqual(restored,['simple']);
+ }finally{await f.close();}
+});
+
 test('introduction transitions retain exact source artwork and existing shell, pagination and header owners',async()=>{
  for(const prefix of ['guest','member']){
   const f=await setup({screen:'onboarding',state:prefix+'-3'});try{

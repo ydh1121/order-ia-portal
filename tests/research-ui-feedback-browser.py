@@ -703,6 +703,8 @@ def evidence_presentation_probe(page, capture):
                 if state in ('checking', 'processing'):
                     assert measurement['cta']['phase'] == 'pending' and measurement['cta']['glyph'] == 'rgb(255, 255, 255)', measurement
                     assert measurement['cta']['face']['width'] == measurement['cta']['face']['height'] == 52, measurement
+                    spinner = panel.locator('.r3-motion-glyph').bounding_box()
+                    assert spinner and spinner['width'] == spinner['height'] == 30, spinner
                 if screen == 'proof':
                     memo = measurement['memo']
                     assert memo and memo['shell'] and memo['background'] == 'rgb(242, 244, 246)' and memo['labelMargin'] == '0px', measurement

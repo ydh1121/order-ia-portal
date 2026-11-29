@@ -64,7 +64,18 @@ export async function mountResearchApplication(config, environment) {
     doc.documentElement.dataset.productBuild=config.build;root.dataset.applicationInstance=instance;
     win.dispatchEvent(new win.CustomEvent('order:research-route',{detail:{...route,build:config.build,instance,origin:reviewSelecting?'review':'application'}}));
   };
-  function updateLocation(replace=false){const url=researchRouteUrl(route,win.location.href);win.history[replace?'replaceState':'pushState']({research:true,route,...(quoteVerification?{quoteVerification}:{}),...(authReturn?{authReturn}:{})},'',url);}
+  function updateLocation(replace=false,modeChoice=null){
+    const prior=win.history.state;
+    // Keep the card origin on its own browser entry. Leaving the same intro
+    // through a different control clears an earlier choice.
+    if(!replace&&prior?.route?.screen==='onboarding'&&(modeChoice||prior.quoteReturnMode)){
+      const entry={...prior};
+      if(modeChoice)entry.quoteReturnMode=modeChoice;else delete entry.quoteReturnMode;
+      win.history.replaceState(entry,'');
+    }
+    const url=researchRouteUrl(route,win.location.href);
+    win.history[replace?'replaceState':'pushState']({research:true,route,...(quoteVerification?{quoteVerification}:{}),...(authReturn?{authReturn}:{})},'',url);
+  }
   function localState(state){if(typeof state!=='string'||state===route.state)return;route={...route,state};updateLocation(true);emit();}
   async function performAction(action,detail={}){
     const scope=detail.root||root, validations=[];
@@ -366,7 +377,8 @@ export async function mountResearchApplication(config, environment) {
     if(route.kind!=='auth')authReturn=null;
     if(route.kind!=='auth'&&route.screen!=='business')quoteVerification=null;
     back.hidden=hideHeaderBack(route);header.dataset.appRoute=route.screen;
-    if(history)updateLocation(replace);emit();return true;
+    if(history)updateLocation(replace,requested.screen==='simple-r3'?'simple':requested.screen==='detailed-r3'?'detailed':null);
+    emit();return true;
     }finally{navigating--;fixtureSelecting=priorFixtureSelecting;}
   }
   function hideHeaderBack(current){
@@ -402,10 +414,15 @@ export async function mountResearchApplication(config, environment) {
     const view=href.searchParams.get('view');
     if(['simple-r3','detailed-r3','product-r3','businesses-r3','roles-r3','pricing-r3'].includes(view)){event.preventDefault();navigate({screen:view==='product-r3'?href.searchParams.get('screen'):view==='businesses-r3'?'store-settings':view==='roles-r3'?'role-'+(href.searchParams.get('menu')||'consult'):view,state:href.searchParams.get('state')});}
   },{signal});
-  win.addEventListener('popstate',event=>{
+  win.addEventListener('popstate',async event=>{
     const p=new URL(win.location.href).searchParams;
     const target=researchRoute(event.state?.route||Object.fromEntries(['screen','state','variant','mode'].map(key=>[key,p.get(key)])));
-    restoreHistoryIntents(target,event.state);navigate(target,{history:false});
+    const returnMode=route.kind==='quote'&&target.screen==='onboarding'&&event.state?.quoteReturnMode;
+    restoreHistoryIntents(target,event.state);
+    if(!await navigate(target,{history:false})||disposed||route.screen!==target.screen||route.state!==target.state)return;
+    if(returnMode==='simple'||returnMode==='detailed'){
+      page.dispatchEvent(new win.CustomEvent('r3-return-to-mode',{detail:{mode:returnMode}}));
+    }
   },{signal});
   const app={instance,build:config.build,services,adapter,repository,navigate,
     get priceWorkspace(){return priceWorkspace;},

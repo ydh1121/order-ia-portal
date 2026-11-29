@@ -79,6 +79,8 @@ export const researchInteractionCss = String.raw`
 #order-single .obm-panel .obm-page,#order-single .obm-panel .obm-panel-content{background:transparent}
 #order-single .obm-panel .obm-row{background:transparent;border:0;box-shadow:none;min-height:48px;gap:12px}
 #order-single .obm-panel .obm-row:is(:hover,:focus-visible){background:#f3f4f6}
+#order-single .obm-panel .obm-row:focus-visible{outline:0;text-decoration:underline;text-underline-offset:3px}
+@media(forced-colors:active){#order-single .obm-panel .obm-row:focus-visible{outline:2px solid Highlight;outline-offset:-2px}}
 #order-single .obm-panel .obm-panel-head{height:44px;min-height:44px;align-items:center;gap:8px;margin:0 0 12px}
 #order-single .obm-panel .obm-back{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;min-width:32px;height:44px;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;line-height:1}
 #order-single .obm-panel .obm-heading{align-self:center;margin:0!important;line-height:24px!important}

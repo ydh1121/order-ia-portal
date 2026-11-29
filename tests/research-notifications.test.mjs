@@ -123,6 +123,9 @@ test('full inbox filters declared message types and existing purchase events wit
     const heading=f.container.querySelector('.research-notifications-heading');
     assert.equal(heading.querySelector('h1').textContent,'알림');assert.ok(heading.querySelector('[data-notification-filter]'));
     assert.equal(heading.querySelector('.research-notification-filter span'),null,'the visible 종류 label is removed while the select retains its accessible name');
+    const arrow=heading.querySelector('.research-notification-filter-arrow');
+    assert.equal(arrow.getAttribute('aria-hidden'),'true');
+    assert.deepEqual([...arrow.querySelectorAll('path')].map(path=>path.getAttribute('d')),['M6 4L10 8','M10 8L6 12']);
     assert.equal(notificationCategory({title: '배송 완료'}), 'other');
     const select = f.container.querySelector('[data-notification-filter]'); select.value = 'price'; select.dispatchEvent(new f.dom.window.Event('change', {bubbles: true}));
     assert.deepEqual([...f.container.querySelectorAll('[data-notification-id]')].map(row => row.dataset.notificationId), ['notice-0']);

@@ -139,7 +139,7 @@ test('published PR34 purchase and component review links replay their complete o
   const snapshot = await unpack(new URL('./fixtures/reviewed-pr34-69697c94.capture.json.gz', import.meta.url));
   assert.equal(snapshot.commit, '69697c9481d39317955f69e1cff41954f485ecef');
   assert.equal(snapshot.tree, 'ea0f980de3b779080cd7b2fe80c8a0b49d2ed9c5');
-  assert.equal(snapshot.recordCount, 600);
+  assert.equal(snapshot.recordCount, 610);
   for (const {target,sourceResponseSha256} of snapshot.targetChecks) {
     const id=[target.screen,target.state,target.variant].join('/');
     const saved=await readReviewedEpochArtifact(id,target.viewport,target.artifactHash);

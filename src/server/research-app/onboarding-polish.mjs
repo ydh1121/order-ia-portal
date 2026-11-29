@@ -14,7 +14,6 @@ export function researchOnboardingMarkup(html){return html.replace('<h2>사업�
 export function researchOnboardingSource(source){
   source=onboardingMarketChartSource(onboardingCardResizeSource(source));
   source=once(source,"      if(prefix==='guest'&&step===4)return null;","      if(step===4)return null;");
-  source=once(source,"if(button){exiting=false;button.focus({preventScroll:true});modeMorph(button,true,()=>{});}","if(button){exiting=false;button.focus({preventScroll:true});}");
   source=once(source,"if(!exiting){exiting=true;modeMorph(b,false,()=>{if(!ctl.signal.aborted)api.select(target,s);});}","if(!exiting){exiting=true;Promise.resolve(api.select(target,s)).then(accepted=>{if(accepted===false)exiting=false;},()=>{exiting=false;});}");
   source=once(source,"'<h2>사업자 정보</h2><dl>'","'<dl>'");
   source=once(source,"    const prefix=shell.classList.contains('member')?'member':'guest';",`    const prefix=shell.classList.contains('member')?'member':'guest';
