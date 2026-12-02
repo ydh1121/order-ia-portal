@@ -237,6 +237,11 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['72ed879388a70e26ba1fa19a1599e2fb18f97279e869aa60310d1852dc5e9c0c',{
    pack:'1a4c2045cf87a6e446a275f16244b5d9e277f9e0890308a8e39baee848d042bb',
    simple:'0f609d5c2cd0701ebc198d3df48939c005abdc6bb3077a1a77156079d437dc36',detailed:'fdbe7ca11b7316be958a936013f2c956a744792d833007fa6ee18c7c4b5c413d'
+  }],
+  // Preserve the PR35 review checkpoint with its dedicated login-code row.
+  ['e71d75ac3e539ee780cb99a663ee0023543483ba9f3cb084186d530ccca40772',{
+   pack:'f54c109aa234d032248000224ea08eb092b3c44eb917e6430d2924cf167e332f',
+   simple:'576b147e70f2b0e0df5873349321916bf3104fadcd2a73524e86f0e371d6d8ce',detailed:'7de2eb96f9c2148102fd3ac0a70aa58bf36931c919176e7239793f12c7a0fdcd'
   }]
  ]);
  for(const [build,identity]of publishedResearch){

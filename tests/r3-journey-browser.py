@@ -84,9 +84,11 @@ def check_result(view, state):
             expect(label).to_have_css('font-weight', '400')
         current=view.locator('.oq-series[data-kind=current]')
         proposed=view.locator('.oq-series[data-kind=proposed]')
-        expect(current).to_have_attribute('aria-label',re.compile('12,540,000원'))
+        current_action='요약 보기' if state=='current-detail' else '상세 보기'
+        expect(current).to_have_accessible_name('현재 납품가 12,540,000 원 '+current_action)
         target={'equal':'12,540,000','current-lower':'13,140,000'}.get(state,'11,940,000')
-        expect(proposed).to_have_attribute('aria-label',re.compile(target+'원'))
+        proposed_action='요약 보기' if state=='new-detail' else '상세 보기'
+        expect(proposed).to_have_accessible_name('제안 납품가 '+target+' 원 '+proposed_action)
         if state in ('new-detail','current-detail'):
             front=proposed if state=='new-detail' else current
             expect(front).to_have_attribute('data-front','true')
@@ -103,7 +105,7 @@ def check_result(view, state):
                 expect(view.locator('.oq-meta .oq-meta-line').first).to_have_text('동일한 1회 납품 기준 / 2,000판')
                 expect(view.locator('.oq-meta')).to_contain_text('2026.11.21')
             else:
-                expect(front.locator('.oq-rate')).to_contain_text('300원')
+                expect(front.locator('.oq-rate')).to_have_text('한 판당 300 원 더 비싼 가격')
             boxes=[current.bounding_box(),proposed.bounding_box()]
             assert all(boxes)
             assert min(a['x']+a['width'] for a in boxes)>max(a['x'] for a in boxes),'the selected card should overlap the other card'
@@ -115,11 +117,20 @@ def check_result(view, state):
     elif state in ('no-current','new-only-detail'):
         expect(view.locator('.oq-series:visible')).to_have_count(1)
         expect(view.locator('.oq-series[data-kind=proposed]')).to_be_visible()
+    elif state=='expired':
+        # These two prices were disclosed at issuance. The expired chart is read-only.
+        expect(view).to_have_attribute('data-state','expired')
+        expect(view.locator('.oq-series:visible')).to_have_count(2)
+        for label in ('현재 납품가 12,540,000 원','제안 납품가 11,940,000 원'):
+            button=view.get_by_role('button',name=label,exact=True)
+            expect(button).to_be_disabled()
+            expect(button).to_have_attribute('tabindex','-1')
+        expect(view.get_by_role('button',name='이전 견적서 상세보기')).to_be_visible()
     elif state=='recompare':
         expect(view.get_by_role('button',name='새로운 견적')).to_be_visible()
         expect(view.get_by_role('button',name='동일한 조건')).to_be_visible()
     else:
-        expect(view).to_have_attribute('data-state',{'locked':'unverified','locked-guest':'guest','no-result':'no-offer','expired':'expired'}[state])
+        expect(view).to_have_attribute('data-state',{'locked':'unverified','locked-guest':'guest','no-result':'no-offer'}[state])
         expect(view.locator('.oq-series:visible')).to_have_count(0)
         assert not re.search(r'12,540,000|11,940,000|13,140,000',view.inner_text())
         if state in ('locked','locked-guest'):
@@ -261,7 +272,7 @@ def check_motion(page, origin):
     current=view.locator('.oq-series[data-kind=current]')
     current.press('Enter')
     expect(view).to_have_attribute('data-selection','current')
-    expect(current.locator('.oq-rate')).to_contain_text('300원')
+    expect(current.locator('.oq-rate')).to_have_text('한 판당 300 원 더 비싼 가격')
     view.get_by_role('button',name='상담 예약').wait_for()
     path=os.environ.get('R3_EVIDENCE_DIR')
     if path:

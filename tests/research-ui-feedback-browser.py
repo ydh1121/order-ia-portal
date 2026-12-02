@@ -703,8 +703,13 @@ def evidence_presentation_probe(page, capture):
                 if state in ('checking', 'processing'):
                     assert measurement['cta']['phase'] == 'pending' and measurement['cta']['glyph'] == 'rgb(255, 255, 255)', measurement
                     assert measurement['cta']['face']['width'] == measurement['cta']['face']['height'] == 52, measurement
-                    spinner = panel.locator('.r3-motion-glyph').bounding_box()
-                    assert spinner and spinner['width'] == spinner['height'] == 30, spinner
+                    # A rotating 30px square can paint a 42.4px bounding box.
+                    # Check layout size and the running animation independently.
+                    spinner = panel.locator('.r3-motion-glyph')
+                    assert spinner.evaluate('el => [el.offsetWidth, el.offsetHeight]') == [30, 30]
+                    expect(spinner).to_have_css('animation-name', 'r3-async-spin')
+                    expect(spinner).to_have_css('animation-iteration-count', 'infinite')
+                    expect(spinner).to_have_css('animation-play-state', 'running')
                 if screen == 'proof':
                     memo = measurement['memo']
                     assert memo and memo['shell'] and memo['background'] == 'rgb(242, 244, 246)' and memo['labelMargin'] == '0px', measurement
