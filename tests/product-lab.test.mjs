@@ -67,6 +67,11 @@ test('guest never receives confidential quotes; role and separate-run isolation 
  const created=await w.product(a,'buyer','/purchases',w.command('create',{offerId:offer.id,quantity:10,paymentMethod:'cash',channel:'store'}));assert.equal(created.status,200);
  assert.equal((await w.product(b,'buyer','/purchases')).body.items.length,0);
  assert.equal((await w.product(b,'operator','/documents/'+created.body.item.id)).status,404);
+ const init=await w.product(a,'guest','/session');
+ assert.equal(init.status,200);assert.equal(init.body.persona,'guest');assert.equal(init.body.runId,a);assert.ok(init.body.csrf);
+ assert.equal((await w.product(a,'guest','/session',{})).status,401);
+ assert.equal((await w.api('/runs/'+a+'/as/guest/price/guest-quote-desk')).status,401);
+ assert.equal((await w.api('/runs/'+a+'/as/guest/price/desk')).status,401);
  const guest=await w.product(a,'guest','/purchases');assert.equal(guest.status,401);assert.doesNotMatch(JSON.stringify(guest.body),/5980|total|price/i);
  assert.equal((await w.api('/runs/'+a,undefined,{id:'someone',role:'OWNER'})).status,404);
  assert.equal((await w.api('/runs',undefined,{id:'lab-buyer',role:'BUSINESS'})).status,403);
