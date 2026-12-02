@@ -27,6 +27,8 @@ import {calculatorButtonColors} from '../product-ui/calculator-controls.mjs';
 import {researchQuoteCss,researchConfirmationCss} from './quote-style.mjs';
 import {researchAssets,researchBuild} from './assets.gen.mjs';
 import {getResearchInspectorPanelsModule,getResearchPinProjectionModule} from './inspector-panels-source.mjs';
+import {skeletonReadyState} from './scene-skeleton.mjs';
+import {usesPurchaseOperations} from './merchant-entrypoints.mjs';
 import {researchBusinessFieldCopy,researchSceneSource} from './scene-source-adapter.mjs';
 import {getResearchBusinessPanelSource} from './business-panel-source.mjs';
 import {researchAuthSheetSource} from './auth-sheet-source.mjs';
@@ -95,6 +97,14 @@ export async function researchScene(screen,state='default',variant='email'){
   }
   const key=[screen,state,variant].join('/');if(scenes.has(key))return scenes.get(key);
   const source=(async()=>{
+    const ready=skeletonReadyState(screen,state);
+    if(ready){
+      const purchase=usesPurchaseOperations({screen,state:ready});
+      const layout=await researchScene(purchase?'store-purchase':screen,purchase?'select':ready,variant);
+      const row=catalog.find(entry=>entry.id===key);
+      if(!layout||!row)throw Error('RESEARCH_LOADING_SCENE_MISSING');
+      return {...layout,row};
+    }
     let document=await getProductApplicationDocument(screen,state.startsWith('qa-')?'default':state,variant),family=document?'product':null;
     if(!document){
       const row=catalog.find(row=>row.screen===screen&&row.state===state&&row.variant===variant)||catalog.find(row=>row.screen===screen&&row.state===state)||catalog.find(row=>row.screen===screen);

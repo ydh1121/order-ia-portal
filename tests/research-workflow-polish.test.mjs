@@ -181,6 +181,23 @@ test('proof waits for every selected file and keeps a failed replacement on the 
   assert.equal(status.textContent,reason);
 });
 
+test('a new file selection preserves synchronous count and aggregate-size errors from the evidence editor',async t=>{
+  const v=await setup(t);
+  const editor=v.w.ORDER_WORKFLOW_MOTION.mountEvidence(v.root,{api:{screen:'proof',adapter:v.adapter,motion:v.motion},kind:'reprice'});
+  v.owned.push(editor.destroy);
+  await until(()=>v.root.querySelector('.research-proof-next'));
+  const input=v.root.querySelector('input[type=file]'),status=v.root.querySelector('.wf-status');
+  for(const [count,size] of [[9,100],[3,8_000_000]]){
+    const files=Array.from({length:count},()=>({size,type:'image/png'}));
+    Object.defineProperty(input,'files',{value:files,configurable:true});
+    input.dispatchEvent(new v.w.Event('change',{bubbles:true}));
+    assert.equal(status.dataset.error,'true');
+    assert.match(status.textContent,/파일 수 또는 전체 크기를 줄여/);
+    assert.equal(v.root.querySelectorAll('.research-evidence-pages canvas').length,0);
+    assert.equal(v.adapter.fixture.inspect().calls.filter(call=>call.method==='POST').length,0);
+  }
+});
+
 for(const [screen,states]of [['proof',['empty','selected','oversize','format','checking','blocked','error','ready']],['signature',['empty','drawn','missing','processing','done']]])for(const state of states)test('explicit '+screen+'/'+state+' review uses the real editor without a submission or changed case',async t=>{
   const v=await setup(t),before=JSON.stringify(v.adapter.fixture.inspect().data.cases),source=await researchScene(screen,state,'email');v.w.ORDER_DESIGN_MODULES=[];v.w.eval(source.mount);const module=v.w.ORDER_DESIGN_MODULES.find(row=>row.id===screen);v.root.innerHTML=source.html;v.owned.push(module.mount(v.root,state,{screen,reviewScenario:true,adapter:v.adapter,motion:v.motion,reduced:()=>true,toast(){},select(){}}));
   await until(()=>v.root.querySelector('.research-evidence-page')?.dataset.reviewReady==='true',screen+'/'+state+' review ready');

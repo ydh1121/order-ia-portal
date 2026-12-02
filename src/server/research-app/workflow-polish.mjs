@@ -281,7 +281,7 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
         upload.hidden=signing&&hasDocuments;if(hint)hint.hidden=signing;galleryHead.hidden=!signing||!hasDocuments;signature.hidden=consent.hidden=save.hidden=!signing;next.hidden=signing;
       };
       const file=upload.querySelector('input'),confirmed=consent.querySelector('input');
-      file.addEventListener('change',()=>{hasDocuments=false;fileCount=file.files?.length||0;const status=panel.querySelector('.wf-status');if(status.dataset.error==='true'){status.textContent='';status.dataset.error='false';}},{signal:life.signal});
+      file.addEventListener('change',()=>{hasDocuments=false;fileCount=file.files?.length||0;const status=panel.querySelector('.wf-status');if(status.dataset.error==='true'){status.textContent='';status.dataset.error='false';}},{capture:true,signal:life.signal});
       next.addEventListener('click',()=>{
         if(file.disabled)return;
         const status=panel.querySelector('.wf-status');

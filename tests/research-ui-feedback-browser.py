@@ -117,6 +117,9 @@ def list_filters_probe(page):
         button.press('ArrowDown')
         menu = page.get_by_role('listbox', name=native.get_attribute('aria-label') or '아이콘', exact=True)
         expect(menu).to_be_visible()
+        menu.evaluate("""async menu => {
+          await Promise.all(menu.getAnimations().map(animation => animation.finished.catch(() => {})));
+        }""")
         current = menu.evaluate("""m=>{const t=document.getElementById(m.id+'-trigger'),b=t.getBoundingClientRect(),
           r=m.getBoundingClientRect();return {width:b.width,height:b.height,menuWidth:r.width,row:m.firstElementChild.getBoundingClientRect().height,
           options:m.childElementCount,withinViewport:r.left>=0&&r.right<=innerWidth+1,arrows:t.querySelectorAll('svg').length};}""")
@@ -625,6 +628,73 @@ def pass_loading_probe(page):
     return {'cards': rows, 'geometryOwner': 'each actual pass card', 'fullVisualAcceptance': False}
 
 
+def loading_layout_probe(parent):
+    fixtures = {
+        'admin-overview': ('loading', 'normal', 'error', '.pm-widget,.pm-widget-edit'),
+        'negotiation': ('submitting', 'filled', 'error', '.mf-product-head,.mf-row,.check-row,input:not([type=hidden]),.mf-actions button'),
+        'store-home': ('loading', 'normal', 'error', '.mf-next-delivery,.mf-metric-row>*,.mf-row,.mf-actions button'),
+        'customer-orders': ('loading', 'list', 'error', '.research-merchant-actions button,[data-purchase-operations],[data-order-select],.mf-actions button'),
+        'supplier-home': ('loading', 'normal', 'error', '.ops-metric,.ops-panel'),
+        'admin-analytics': ('loading', 'normal', 'partial', '.ops-metric,.ops-panel')
+    }
+    measure = """selector => {
+      const region=document.querySelector('#order-app-page .qa-admin-main,#order-app-page .ops-content,#order-app-page .mf-page');
+      const layer=region.querySelector(':scope>.r3-geometry-skeleton');
+      const bounds=el=>Array.from(['x','y','width','height'],key=>el.getBoundingClientRect()[key]);
+      const visible=el=>el.getBoundingClientRect().width>0 && el.getBoundingClientRect().height>0;
+      const fields=Array.from(region.querySelectorAll(selector)).filter(visible);
+      return {items:fields.map(bounds),paint:layer?Array.from(layer.querySelectorAll('[data-skeleton-shape]'),bounds):[],
+        textRects:Number(layer?.dataset.textRects||0),inert:region.inert,busy:region.getAttribute('aria-busy')};
+    }"""
+    page = parent.context.new_page()
+    result = {}
+    try:
+        page.emulate_media(reduced_motion='reduce')
+        page.goto(parent.url.split('?')[0] + '?view=research-r3&screen=onboarding&state=guest-2')
+        wait_for_expression(page, 'document.documentElement.dataset.productScreen==="onboarding"')
+        for width in (390, 1280):
+            page.set_viewport_size({'width': width, 'height': 906 if width == 390 else 960})
+            for screen, (pending, ready, error, selector) in fixtures.items():
+                select(page, screen, pending)
+                region = page.locator('[data-research-skeleton]')
+                expect(region).to_have_attribute('data-r3-skeleton', 'pending')
+                # Async data and fonts can complete after the route has mounted.
+                # Wait for the actual consumer and for its measured overlay.
+                page.wait_for_function("""selector=>{
+                  const r=document.querySelector('[data-research-skeleton]'), layer=r?.querySelector('.r3-geometry-skeleton');
+                  if (!layer || !Number(layer.dataset.textRects)) return false;
+                  const items=[...r.querySelectorAll(selector)].filter(e=>e.checkVisibility());
+                  const shapes=[...layer.querySelectorAll('[data-skeleton-shape]')].map(e=>e.getBoundingClientRect());
+                  return items.length>0 && items.every(e=>{const b=e.getBoundingClientRect();return shapes.some(s=>['x','y','width','height'].every(k=>Math.abs(s[k]-b[k])<.5));});
+                }""", arg=selector)
+                waiting = page.evaluate(measure, selector)
+                assert waiting['inert'] and waiting['busy'] == 'true' and waiting['textRects'] > 0, (screen, waiting)
+                assert waiting['items'] and waiting['paint'], screen
+                has_focus = region.evaluate("""r=>{const first=r.querySelector('button,input,select,textarea');first?.focus();return r.contains(document.activeElement);}""")
+                assert not has_focus, screen
+                select(page, screen, ready)
+                expect(region).to_have_count(0)
+                expected = waiting['items']
+                same_layout = '({selector, expected}) => {const r=(' + measure + ''')(selector);
+                  return !r.inert && r.items.length===expected.length &&
+                    r.items.every((box,i)=>box.every((n,k)=>Math.abs(n-expected[i][k])<=.5));
+                }'''
+                page.wait_for_function(same_layout, arg={'selector': selector, 'expected': expected})
+                rendered = page.evaluate(measure, selector)
+                delta = max(abs(a-b) for left,right in zip(expected,rendered['items']) for a,b in zip(left,right))
+                result[f'{screen}/{width}'] = {'components': len(expected), 'paintedShapes': len(waiting['paint']),
+                                                 'textRectangles': waiting['textRects'], 'maxDifferencePx': delta}
+                if width == 390:
+                    for mode, target in [('complete', 'submitted' if screen == 'negotiation' else ready), ('error', error)]:
+                        select(page, screen, pending)
+                        page.locator('#order-app-page').evaluate("(owner,mode)=>owner.dispatchEvent(new CustomEvent('r3-motion-scenario',{detail:{mode}}))", mode)
+                        wait_for_expression(page, 'document.documentElement.dataset.productState===' + json.dumps(target))
+                        expect(region).to_have_count(0)
+        return result
+    finally:
+        page.close()
+
+
 def pass_shortcut_probe(page):
     select(page, 'passes', 'grid')
     details = page.locator('.collection-search')
@@ -1038,6 +1108,7 @@ def main():
             receipt['checks'].append('a778707d canonical compound pass expansion/shrink, top layer, focus, retained draft and reduced motion')
             receipt['passLoading'] = pass_loading_probe(page)
             receipt['checks'].append('e3b7703c pass silhouettes, measured skeleton geometry and three gray brand dots')
+            receipt['loadingLayouts'] = loading_layout_probe(page)
             receipt['listFilters'] = list_filters_probe(page)
             receipt['passShortcut'] = pass_shortcut_probe(page)
             receipt['passTear'] = pass_tear_probe(page, capture)

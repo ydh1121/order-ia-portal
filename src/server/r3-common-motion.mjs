@@ -44,6 +44,8 @@ export function createCommonMotion(win=window,controlPaint=createCommonControlPa
 [data-r3-skeleton=pending]>*:not(.r3-geometry-skeleton){opacity:0!important}
 [data-r3-skeleton=reveal]>*:not(.r3-geometry-skeleton){animation:r3-content-reveal var(--reveal-dur,400ms) var(--reveal-ease,ease-in-out) both}
 .r3-geometry-skeleton{position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden;opacity:1;filter:blur(0);transition:opacity var(--reveal-dur,400ms) var(--reveal-ease,ease-in-out),filter var(--reveal-dur,400ms) var(--reveal-ease,ease-in-out)}
+.r3-geometry-skeleton>[data-skeleton-shape=surface]{background:var(--r3-skeleton-surface,#f1f4f7)}
+.r3-geometry-skeleton>[data-skeleton-shape=control]{background:var(--r3-skeleton-control,#e5eaf0)}
 .r3-geometry-skeleton>i{position:absolute;display:block;border-radius:3px;background:var(--r3-skeleton-ink,#dde4ec);animation:r3-geometry-pulse var(--pulse-dur,1000ms) ease-in-out infinite}
 [data-r3-skeleton=reveal]>.r3-geometry-skeleton{opacity:0;filter:blur(var(--reveal-blur,2px))}
 @keyframes r3-content-reveal{from{opacity:0;filter:blur(var(--reveal-blur,2px))}to{opacity:1;filter:blur(0)}}
@@ -84,12 +86,49 @@ export function createCommonMotion(win=window,controlPaint=createCommonControlPa
 @media(prefers-reduced-motion:reduce){.r3-geometry-skeleton,.r3-dropdown,.r3-switch-track,select::picker(select){transition:none!important}.r3-geometry-skeleton>i,[data-r3-skeleton=reveal]>*{animation:none!important}}
 `;doc.head?.append(style);
 
- function skeleton(region){
+ function skeleton(region,{shapeSelector=''}={}){
   const layer=doc.createElement('span');layer.className='r3-geometry-skeleton';layer.setAttribute('aria-hidden','true');
   const original={state:region.getAttribute('data-r3-skeleton'),inert:region.inert};let done=false,queued=false,phase='pending';
+  function vectorSilhouette(source){
+   const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');
+   for(const name of ['viewBox','preserveAspectRatio'])if(source.hasAttribute(name))svg.setAttribute(name,source.getAttribute(name));
+   svg.style.cssText='display:block;width:100%;height:100%';
+   const rootMatrix=source.getCTM?.();if(!rootMatrix)return null;
+   for(const item of source.querySelectorAll('path,circle,ellipse,rect,line,polyline,polygon')){
+    if(item.closest('defs,clipPath,mask,symbol'))continue;
+    const paint=win.getComputedStyle(item),matrix=item.getCTM?.();
+    if(!matrix||paint.display==='none'||paint.visibility==='hidden'||Number(paint.opacity)===0)continue;
+    const figure=doc.createElementNS(svg.namespaceURI,item.localName);
+    for(const key of ['d','points','cx','cy','r','rx','ry','x','y','x1','x2','y1','y2','width','height','fill-rule'])
+     if(item.hasAttribute(key))figure.setAttribute(key,item.getAttribute(key));
+    const relative=rootMatrix.inverse().multiply(matrix);
+    figure.setAttribute('transform','matrix('+[relative.a,relative.b,relative.c,relative.d,relative.e,relative.f].join(' ')+')');
+    figure.style.fill=paint.fill==='none'?'none':'var(--r3-skeleton-ink,#dde4ec)';
+    figure.style.stroke=paint.stroke==='none'?'none':'var(--r3-skeleton-ink,#dde4ec)';
+    for(const key of ['strokeWidth','strokeLinecap','strokeLinejoin','fillRule','opacity','fillOpacity','strokeOpacity','vectorEffect'])
+     figure.style[key]=paint[key];
+    svg.append(figure);
+   }
+   return svg.childElementCount?svg:null;
+  }
   function measure(){
    queued=false;if(done)return;
-   const origin=region.getBoundingClientRect(),rects=[];
+   const origin=region.getBoundingClientRect(),rects=[],shapes=[];
+   if(shapeSelector){
+    for(const element of region.querySelectorAll(shapeSelector)){
+     if(layer.contains(element)||element.closest('[hidden]'))continue;
+     const bounds=element.getBoundingClientRect(),style=win.getComputedStyle(element);
+     if(!bounds.width||!bounds.height||style.visibility==='hidden'||style.display==='none')continue;
+     const shape=doc.createElement('i');
+     shape.dataset.skeletonShape=element.matches('input,select,textarea,button,svg,img,canvas,.input-shell')?'control':'surface';
+     Object.assign(shape.style,{left:(bounds.left-origin.left-region.clientLeft+region.scrollLeft)+'px',top:(bounds.top-origin.top-region.clientTop+region.scrollTop)+'px',width:bounds.width+'px',height:bounds.height+'px',borderRadius:style.borderRadius});
+     if(element.localName==='svg'){
+      const vector=vectorSilhouette(element);
+      if(vector){shape.style.background='transparent';shape.append(vector);}
+     }
+     shapes.push(shape);
+    }
+   }
    const walk=doc.createTreeWalker(region,win.NodeFilter.SHOW_TEXT);
    for(let text=walk.nextNode();text;text=walk.nextNode()){
     const parent=text.parentElement;if(!text.textContent.trim()||!parent||layer.contains(text)||parent.closest('style,script,[hidden],[aria-hidden=true],.r3-motion-face,.r3-input-mirror'))continue;
@@ -97,17 +136,18 @@ export function createCommonMotion(win=window,controlPaint=createCommonControlPa
     const range=doc.createRange();range.selectNodeContents(text);
     for(const rect of range.getClientRects?.()||[]){
      if(rect.width<=0||rect.height<=0)continue;
-     rects.push({x:rect.left-origin.left+region.scrollLeft,y:rect.top-origin.top+region.scrollTop,w:rect.width,h:rect.height});
+     rects.push({x:rect.left-origin.left-(shapeSelector?region.clientLeft:0)+region.scrollLeft,y:rect.top-origin.top-(shapeSelector?region.clientTop:0)+region.scrollTop,w:rect.width,h:rect.height});
     }
    }
-   layer.replaceChildren(...rects.map(rect=>{const bar=doc.createElement('i');Object.assign(bar.style,{left:rect.x+'px',top:rect.y+'px',width:rect.w+'px',height:rect.h+'px'});return bar;}));
+   layer.replaceChildren(...shapes,...rects.map(rect=>{const bar=doc.createElement('i');Object.assign(bar.style,{left:rect.x+'px',top:rect.y+'px',width:rect.w+'px',height:rect.h+'px'});return bar;}));
    if(layer.parentNode!==region)region.append(layer);
+   if(shapeSelector)layer.dataset.shapeRects=String(shapes.length);
    layer.dataset.textRects=String(rects.length);region.dataset.r3Skeleton=phase;
   }
   const schedule=()=>{if(!queued&&!done){queued=true;win.queueMicrotask(measure);}};
-  const observer=new win.MutationObserver(records=>{if(records.some(r=>r.target!==layer&&!layer.contains(r.target)&&(r.type==='characterData'||[...r.addedNodes,...r.removedNodes].some(n=>n!==layer))))schedule();});
+  const observer=new win.MutationObserver(records=>{if(records.some(r=>r.target!==layer&&!layer.contains(r.target)&&(r.type==='characterData'||r.type==='attributes'||[...r.addedNodes,...r.removedNodes].some(n=>n!==layer))))schedule();});
   const sizes=win.ResizeObserver?new win.ResizeObserver(schedule):null;
-  measure();region.inert=true;observer.observe(region,{subtree:true,childList:true,characterData:true});sizes?.observe(region);
+  measure();region.inert=true;observer.observe(region,{subtree:true,childList:true,characterData:true,...(shapeSelector?{attributes:true,attributeFilter:['hidden','aria-expanded','selected','value']}: {})});sizes?.observe(region);
   function destroy(){if(done)return;done=true;observer.disconnect();sizes?.disconnect();layer.remove();region.inert=original.inert;if(original.state===null)region.removeAttribute('data-r3-skeleton');else region.setAttribute('data-r3-skeleton',original.state);cleanups.delete(destroy);}
   cleanups.add(destroy);
   return {layer,measure,finish(state){if(done)return;if(state==='error'){destroy();return;}phase='reveal';region.inert=original.inert;measure();},destroy};

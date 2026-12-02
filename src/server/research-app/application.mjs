@@ -1,4 +1,5 @@
 import {readQuotePreview} from './quote-preview-client.mjs';
+import {skeletonReadyState,mountSceneSkeleton} from './scene-skeleton.mjs';
 import {mountMerchantEntry,usesPurchaseOperations} from './merchant-entrypoints.mjs';
 import {createOrderBrand,mountOrderBrandElement} from '../order-engine/browser/brand.mjs';
 import {createRegularServices} from './regular-services.mjs';
@@ -260,20 +261,23 @@ export async function mountResearchApplication(config, environment) {
       const event=new win.CustomEvent('r3-onboarding-state',{cancelable:true,detail:{state:next.state,markup:template.innerHTML}});
       page.dispatchEvent(event);if(event.defaultPrevented){pageRoute=next;return;}
     }
-    const purchaseEntry=usesPurchaseOperations(next);
+    const readyState=skeletonReadyState(next.screen,next.state);
+    const presentation=readyState?{...next,state:readyState}:next;
+    const purchaseEntry=usesPurchaseOperations(presentation);
     const scene=introScene||await loadScene(purchaseEntry?{...next,screen:'store-purchase',state:'select'}:next);if(sequence!==epoch||disposed)return;
     if(next.state==='default'&&scene.state!==next.state){next={...next,state:scene.state};route=next;}
     clearPage();page.innerHTML=scene.html;removeDocumentChrome(page);
     for(const style of scene.styles||[]){const node=doc.createElement('style');node.textContent=style;page.prepend(node);}
     const module=scene.module||modules.get(scene.screen)||modules.get(next.screen);
-    const entryDispose=mountMerchantEntry(page,next,{adapter,navigate});
+    const entryDispose=mountMerchantEntry(page,presentation,{adapter,navigate});
     const inspectDocument=(fixtureSelecting||!pageRoute)&&environment.kind==='research-fixture'&&['admin-billing','receipt'].includes(next.screen);
     const mountedApi={...api,screen:purchaseEntry?'store-purchase':next.screen,variant:next.variant,module,...(inspectDocument?{reviewDocumentState:next.state}:{}),...(next.screen==='business'&&quoteVerification?{returnToLockedQuote}:{})};
     const disposeFilter=mountResearchListFilter(page,next.screen,environment.bindToolbarMenu);
     sharedDispose=win.QAUI?.sharedMount?.(page,mountedApi);
-    const mountState=purchaseEntry?'select':next.state;
+    const mountState=purchaseEntry?'select':presentation.state;
     const release=win.ORDER_PRODUCT_UI?.mount(module,page,mountState,mountedApi)||module?.mount?.(page,mountState,mountedApi);
-    pageDispose=()=>{disposeFilter?.();entryDispose?.();release?.();};
+    const disposeSkeleton=readyState?mountSceneSkeleton(page,next,api.select):null;
+    pageDispose=()=>{disposeSkeleton?.();disposeFilter?.();entryDispose?.();release?.();};
     page.dataset.researchSceneConnection=module||entryDispose?'connected':'unconnected';
     pageRoute=next;
     if(!module&&!entryDispose)notify('이 화면의 동작은 아직 서비스에 연결되지 않았어요.');
