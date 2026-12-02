@@ -105,17 +105,12 @@ def product_ready(page, persona):
     expect(page.locator("html")).to_have_attribute("data-product-runtime", "canonical")
     expect(page.locator("html")).to_have_attribute("data-product-screen", "onboarding")
     page.wait_for_function("p=>window.ORDER_APP_CONTEXT?.persona===p&&document.querySelector('.obm-brand')?.__orderAccountMenu", arg=persona)
-    # The guest product deliberately cannot obtain a member session. Its
-    # introduction and logo mount without one; a denied session must not be
-    # mistaken for a failed guest page or silently accepted for a member.
+    # Both personas initialize the adapter. The guest remains anonymous and has no member grants.
     readiness = page.evaluate("""async()=>{
       try { await window.ORDER_APP_ADAPTER.ready; return {status:'fulfilled'}; }
       catch(error) { return {status:'rejected',error:error.message}; }
     }""")
-    if persona == "guest":
-        assert readiness == {"status": "rejected", "error": "AUTHENTICATION_REQUIRED"}, readiness
-    else:
-        assert readiness == {"status": "fulfilled"}, readiness
+    assert readiness == {"status": "fulfilled"}, readiness
     page.evaluate("async()=>{await document.fonts.ready;}")
     context = page.evaluate("window.ORDER_APP_CONTEXT")
     assert context["mode"] == "lab" and context["actor"]["authenticated"] is (persona != "guest"), context

@@ -2,10 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createProductUiLab} from './helpers/product-ui-lab.mjs';
 
-test('a guest introduction keeps its denied session while permitted account reads and member sessions use the real lab handler',async t=>{
+test('a guest introduction receives its own lab persona session and cannot use member reads or writes',async t=>{
   const lab=await createProductUiLab();t.after(()=>lab.close());
   const guest=lab.adapter('guest');
-  await assert.rejects(guest.request('/session'),error=>error.status===401&&error.message==='AUTHENTICATION_REQUIRED');
+  const guestSession=await guest.request('/session');
+  assert.equal(guestSession.persona,'guest');
+  assert.equal(guestSession.runId,lab.run.id);
+  assert.equal(guestSession.practiceAllowed,false);
+  await assert.rejects(guest.request('/session',{}),error=>error.status===401&&error.message==='AUTHENTICATION_REQUIRED');
   const account=await guest.request('/account');
   assert.equal(account.capabilities.dashboard,false);
   assert.equal(account.revision,0);
