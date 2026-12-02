@@ -33,7 +33,7 @@ export const researchQuoteFormCss=`
 /* Q1 exposes choice-group errors before the regular engine marks the whole stage. */
 ${errorStage}>.accordion-trigger :is(.qcopy strong,.ui-badge-label,.t-acc-chevron,.t-acc-chevron svg){color:var(--order-control-error,#d33443)}
 ${errorStage}>.accordion-trigger .stage-check{background:#fff0f2;color:var(--order-control-error,#d33443)}
-${errorStage}>.accordion-trigger .stage-check path{stroke:currentColor}
+${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-error,#d33443)}
 /* The initial SKU stays inside its accordion, without another framed editor. */
 #order-app-quote [data-research-quote] #section-q1 #sku-editor{border:0;box-shadow:none;background:transparent;padding-inline:0}
 #order-app-quote [data-research-quote] .sku-editor .q1-egg{fill:#bfc7d1;stroke:none}
