@@ -219,7 +219,10 @@ def frame_pointer_position(page, locator, position=None):
         if(still<5)throw Error('Target or ancestor scroll is still moving');
         const r=el.getBoundingClientRect();
         const clip={left:0, top:0, right:innerWidth, bottom:innerHeight};
-        for(let p=el.parentElement;p&&p!==document.documentElement;p=p.parentElement){
+        // A native top-layer element escapes the overflow of ancestors above it.
+        // Its own scroll container and descendants still clip the target.
+        const clippingRoot=el.closest(':modal, :popover-open')?.parentElement||document.documentElement;
+        for(let p=el.parentElement;p&&p!==clippingRoot;p=p.parentElement){
             const cs=getComputedStyle(p), b=p.getBoundingClientRect();
             if(/auto|scroll|hidden|clip/.test(cs.overflowX)){
                 clip.left=Math.max(clip.left,b.left);clip.right=Math.min(clip.right,b.right);
