@@ -299,6 +299,9 @@ try:
                 scenario('offline',navigates=True)
                 expect(page).to_have_url(re.compile('admin-overview(?:%2F|/)error'))
                 expect(loading.locator('[data-qa-action=retry-overview]')).to_be_visible()
+                frame_click(page,loading.locator('[data-qa-action=retry-overview]'))
+                expect(page).to_have_url(re.compile('admin-overview(?:%2F|/)normal'))
+                expect(loading.locator('.qa-widget-grid')).to_be_visible()
                 f=screens.screen('admin-buyers','list')
                 q=f.locator('[name=operationsSearch]')
                 q.fill('두 번째')
@@ -308,7 +311,7 @@ try:
                 item.focus()
                 expect(f.locator('.ops-chart-output')).to_have_text(re.compile(item.locator('span').text_content()))
                 record['admin']=['sidebar','submenu','shared spring nav indicator','actual fixture stat period','ring arcs and keyboard','actual fixture metric pointer and range','widget layout reapplied on same-tab reload','filtered list','metric index']
-                record['selectedLoading']=['held until controlled response','complete → normal','offline → retry state']
+                record['selectedLoading']=['held until controlled response','complete → normal','offline → error → retry → normal']
             record['receipt']=receipt_workflow(page,screens.screen('receipt','before'),width)
             if width==1440:
                 # The former receipt-local demo download is superseded by the

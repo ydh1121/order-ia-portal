@@ -11,6 +11,9 @@ import {serveR3Artifact} from '../src/server/r3-qa-page.mjs';
 import {supplementalHistoryRows,supplementalHistoryBodies,supplementalHistoryScripts} from '../src/server/r3-ui/supplemental-history.gen.mjs';
 import {createProductUiLab} from './helpers/product-ui-lab.mjs';
 import {researchScene,researchBuild} from '../src/server/research-app/page.mjs';
+import {mountSceneSkeleton,skeletonReadyState} from '../src/server/research-app/scene-skeleton.mjs';
+import {createCommonMotion} from '../src/server/r3-common-motion.mjs';
+import {mountAsyncMotion} from '../src/server/r3-async-motion.mjs';
 const {JSDOM}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
 let mounted=0,connected=0;
 async function connectedShipment(row,current){
@@ -75,6 +78,20 @@ for(const row of catalog.filter(r=>r.role==='admin'||['common','receipt'].includ
   }
   try{
     w.eval(artifact.mount);
+    const layoutState=artifact.application&&skeletonReadyState(row.screen,row.state);
+    if(layoutState){
+      // The retained application composes these loading states after mounting
+      // the ready renderer. The archived frame runner mounts only a descriptor.
+      // Exercise the same real owners here, scoped to this isolated scene.
+      w.ORDER_COMMON_MOTION=createCommonMotion(w);
+      w.ORDER_ASYNC_MOTION={mount:mountAsyncMotion};
+      const descriptor=w.ORDER_DESIGN_MODULES.find(entry=>entry.id===row.screen),mountReady=descriptor.mount;
+      descriptor.mount=(root,_selected,api)=>{
+        const disposeLayout=mountReady(root,layoutState,api);
+        const disposeLoading=mountSceneSkeleton(root,row,api.select);
+        return ()=>{disposeLoading();disposeLayout?.();};
+      };
+    }
     w.eval('('+frameCode+')')({screen:row.screen,state:row.state,variant:row.variant,artifact:artifact.hash,channel:'test',version:'current'});
     const doc=w.document.getElementById('order-single');
     assert.equal(doc.dataset.motionRuntime,'admin-common',row.id);
@@ -96,7 +113,15 @@ for(const row of catalog.filter(r=>r.role==='admin'||['common','receipt'].includ
     }
     if(row.runtimeFamily==='adminLoading'){
       await new Promise(r=>setTimeout(r,2));
-      assert.ok(doc.querySelector('[data-async-region=pending]'),row.id);
+      const pending=doc.querySelector('[data-async-region=pending]');
+      assert.ok(pending,row.id);
+      if(layoutState){
+        assert.equal(pending.dataset.researchSkeleton,row.screen);
+        assert.equal(pending.getAttribute('aria-busy'),'true');
+        assert.equal(pending.inert,true);
+        assert.ok(pending.querySelector('.r3-geometry-skeleton'),row.id);
+        assert.ok(pending.querySelector(row.screen==='admin-overview'?'.qa-widget-grid':'.ops-metric'),row.id+' renders the ready dashboard layout');
+      }
       const mode=row.screen==='admin-analytics'?'offline':'complete';
       doc.dispatchEvent(new w.CustomEvent('r3-motion-scenario',{detail:{mode}}));
       await new Promise(r=>setTimeout(r,2));
