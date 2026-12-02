@@ -58,6 +58,11 @@ test('customer verified membership, trusted destination, server-owned price, imm
   assert.throws(()=>sqlite.prepare('UPDATE r3_price_quote SET result_json=?').run('{}'),/IMMUTABLE_SNAPSHOT/);
   sqlite.exec("UPDATE r3_business_site SET verification='REVOKED'");assert.deepEqual((await api('buyer','/quote?id='+q.data.id)).data,{error:'ACCESS_REQUIRED'});
   sqlite.exec("UPDATE r3_business_site SET verification='VERIFIED'");setTime(q.data.expiresAt);assert.deepEqual((await api('buyer','/quote?id='+q.data.id)).data,{id:q.data.id,status:'EXPIRED',expiresAt:q.data.expiresAt});
+  const archive=await api('buyer','/quote?id='+q.data.id+'&history=graph');
+  assert.equal(archive.data.status,'EXPIRED');assert.equal(archive.data.historyGraph.proposed,q.data.response.quotes[0].total.decimal);
+  assert.equal(archive.data.issuedAt,q.data.issuedAt);assert.equal(archive.data.response,undefined);
+  sqlite.exec("UPDATE r3_business_site SET verification='REVOKED'");
+  assert.equal((await api('buyer','/quote?id='+q.data.id+'&history=graph')).status,403);
 });
 test('protected desk returns assigned version history, rendered form contains no private source or price',async()=>{
   const {api,edit,policy}=setup();await edit('s','create',0,{policy});

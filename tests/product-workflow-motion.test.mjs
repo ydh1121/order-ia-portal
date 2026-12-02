@@ -30,7 +30,7 @@ async function setup(t,{screen='receipt',persona='operator',reduced=true,adapter
   adapter.message??=error=>error.userMessage||error.message;
   const requests=[],originalRequest=adapter.request.bind(adapter);adapter.request=(path,body,signal)=>{requests.push({path,body:body?JSON.parse(JSON.stringify(body)):null,signal});return originalRequest(path,body,signal);};
   w.eval('window.__async=('+mountAsyncMotion.toString()+')(__root)');const motion=w.__async;
-  const mount=()=>{const c=w.__workflow.mount(root,{screen,adapter,api:{motion,...api}});controllers.push(c);return c;};
+  const mount=state=>{const c=w.__workflow.mount(root,{screen,state,adapter,api:{motion,...api}});controllers.push(c);return c;};
   const set=(input,value)=>{input.value=value;input.dispatchEvent(new w.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));};
   const pointer=(el,type,props={})=>{const e=new w.MouseEvent(type,{bubbles:true,cancelable:true,button:0,clientX:20,clientY:20,...props});for(const [key,value]of Object.entries({pointerId:1,pointerType:'pen',pressure:.7,...props}))if(['pointerId','pointerType','pressure'].includes(key))Object.defineProperty(e,key,{value});el.dispatchEvent(e);};
   const advance=ms=>{for(let i=0;i<ms;i+=1000/60){time+=1000/60;const pending=[...frames.values()];frames.clear();pending.forEach(fn=>fn(time));}};
@@ -159,4 +159,32 @@ test('provider failure preserves business inputs and manual evidence receives th
   v.adapter.fixture.configure({requests:{'product POST /business-verifications':{scenario:'error',errorCode:'BUSINESS_PROVIDER_UNAVAILABLE'}}});const c=v.workflow.mountBusiness(v.root,{api:{adapter:v.adapter,motion:v.motion}});v.controls.push(c);v.root.querySelector('[data-action=verify-business]').click();await until(()=>v.root.querySelector('[data-action=verify-business]').dataset.asyncPhase==='error','verification failure');
   assert.equal(v.root.querySelector('[name=business-number]').value,'1234567890');assert.equal(v.root.querySelector('[name=owner-name]').value,'검수 담당자');assert.equal(v.adapter.fixture.inspect().data.businessVerifications.length,0);
   v.root.querySelector('[data-action=business-next]').click();await until(()=>editorOptions,'manual evidence editor opened');assert.equal(editorOptions.kind,'business');assert.ok(editorOptions.caseId);assert.equal(editorOptions.initialFiles[0],selected);assert.equal(editorOptions.readOnly,false);
+});
+
+
+test('research document states use the workflow owner without recording a document in the session',async t=>{
+  for(const [screen,states] of [['admin-billing',['processing','error','complete']],['receipt',['issuing','error','complete']]]){
+    for(const state of states){
+      const v=await setup(t,{screen,api:{reviewDocumentState:state}});
+      const renderer=v.mount(state);
+      const issue=v.root.querySelector('button[data-label="'+(screen==='receipt'?'영수증 발급':'청구서 발급')+'"]');
+      const ready=()=>state==='complete'?v.root.querySelector('.wf-status')?.textContent.includes(screen==='receipt'?'QA-RCT-':'QA-BILL-'):
+        state==='error'?v.root.querySelector('.wf-status')?.dataset.error==='true':issue.getAttribute('aria-busy')==='true';
+      await until(ready,screen+'/'+state);
+      assert.equal(v.adapter.fixture.inspect().data.receipts.length,0);
+      assert.equal(v.adapter.fixture.inspect().data.billing.length,0);
+      assert.equal(v.requests.filter(request=>request.body).length,0);
+      renderer.destroy();
+    }
+  }
+});
+
+test('a financial review URL cannot issue against an adapter without the isolated document owner',async t=>{
+  const writes=[];
+  const adapter={request:async(path,body)=>{if(body)writes.push(path);return {items:[],accounts:[]};}};
+  const v=await setup(t,{screen:'receipt',adapter,api:{reviewDocumentState:'complete'}});
+  v.mount('complete');
+  await until(()=>v.root.querySelector('.wf-status')?.textContent.includes('발급할 결제 완료 내역이 없어요'),'empty options');
+  assert.deepEqual(writes,[]);
+  assert.equal(v.root.querySelector('.wf-paper'),null);
 });

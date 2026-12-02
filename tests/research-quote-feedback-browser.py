@@ -36,7 +36,7 @@ MOBILE += [(screen, state, 'simple', 390) for screen, states in (
     ('q3', ('closed', 'open')), ('q4', ('closed', 'open', 'missing'))) for state in states]
 DESKTOP = [(screen, state, mode, 1280) for mode in ('simple', 'detailed') for screen, state in (('q1', 'before'), ('q2', 'filled'))]
 DESKTOP += [('q3', 'closed', 'detailed', 1280), ('q4', 'open', 'detailed', 1280)]
-RELATED = [('quote-wait', state, 'simple', 390) for state in ('entry', 'comparing', 'delayed', 'complete', 'offline', 'server-error')]
+RELATED = [('quote-wait', state, 'simple', 390) for state in ('entry', 'comparing', 'fast-response', 'slow-response', 'delayed', 'complete', 'offline', 'server-error')]
 RELATED += [('quote-result', state, 'simple', 390) for state in ('expired', 'recompare', 'no-result', 'locked', 'locked-guest')]
 RELATED += [(screen, state, 'simple', 390) for screen, state in (
     ('signature', 'empty'), ('proof', 'empty'), ('profile', 'notification'), ('notifications', 'list'),
@@ -408,12 +408,22 @@ def assert_q1_missing_group(page, group):
                                    for choice in seen['choices']), seen
 
 
+def assert_q1_error_header(page):
+    danger = 'rgb(211, 52, 67)'
+    header = page.locator('#section-q1 > .accordion-trigger')
+    expect(page.locator('#section-q1')).to_have_css('outline-color', danger)
+    expect(header.locator('.ui-badge-label')).to_have_css('color', danger)
+    expect(header.locator('.t-acc-chevron svg')).to_have_css('color', danger)
+    expect(header.locator('.stage-check path')).to_have_css('stroke', danger)
+
+
 def core_checks(open_source, receipt):
     for mode, helper in [('simple', '계란 규격을 선택해 주세요.'), ('detailed', '계란 제품을 한 개 이상 선택해 주세요.')]:
         page, identity, _ = open_source('q1', 'before', mode, 390)
         try:
             page.locator('#to-result').click()
             expect(page.locator('#err-q1')).to_have_text(helper)
+            assert_q1_error_header(page)
             for group in ('housing', 'size', 'pack'):
                 assert_q1_missing_group(page, group)
             page.locator('[data-pick=housing][data-value="1"]').click()
@@ -425,11 +435,13 @@ def core_checks(open_source, receipt):
             for group in ('size', 'pack'):
                 assert_q1_missing_group(page, group)
             page.locator('[data-pick=size][data-value="대란"]').click()
+            assert_q1_error_header(page)
             egg = page.locator('[data-pick=size][aria-pressed=true] .q1-egg')
             expect(egg).to_have_css('fill', 'rgb(255, 255, 255)')
             page.locator('[data-pick=pack][data-value="30"]').click()
             page.wait_for_expression('ORDER_RESEARCH_APP.snapshot().quote.lines.length===1')
             expect(page.locator('#err-q1')).to_be_hidden()
+            expect(page.locator('#section-q1 .ui-badge-label')).to_have_css('color', 'rgb(32, 39, 42)')
             line = page_quote(page)['lines'][0]
             assert all(line[key] == value for key, value in [('housing', '1'), ('size', '대란'), ('pack', '30'), ('qty', '')])
             receipt['checks'].append({'check': 'Q1 real completion, individual missing-field exposure and per-group repair', 'mode': mode, 'initialSource': identity, 'line': line})
@@ -758,6 +770,7 @@ def main():
                 page.screenshot(OUT / (label + '.viewport.png'))
                 if screen in ('q1', 'q2', 'q3', 'q4'):
                     if screen == 'q1' and state == 'error':
+                        assert_q1_error_header(page)
                         for group in ('housing', 'size', 'pack'):
                             assert_q1_missing_group(page, group)
                     assert captured['anchors']['duplicateModeSwitchVisible'] is False, 'C622 duplicate switch must be absent from paint'
@@ -779,20 +792,23 @@ def main():
                     expect(page.locator('[data-notification-preferences]')).to_be_visible()
                 if screen == 'quote-result' and state == 'expired':
                     expired = page.locator('[data-order-result][data-state=expired]').first
-                    shapes = expired.locator('.oq-plot').evaluate("""node=>['::before','::after'].map(pseudo=>{
-                        const css=getComputedStyle(node,pseudo);
-                        return {width:parseFloat(css.width),height:parseFloat(css.height),
-                          backgroundImage:css.backgroundImage,borderRadius:css.borderRadius};
-                    })""")
-                    assert all(shape['width'] == 53 and shape['height'] > 80 and shape['backgroundImage'] == 'none' for shape in shapes), shapes
-                    assert shapes[0]['height'] == shapes[1]['height'], 'Expired empty outlines must not invent a price comparison'
-                    assert expired.locator('.oq-series:not([hidden])').count() == 0
+                    bars = expired.locator('.oq-series:visible').evaluate_all("""nodes=>nodes.map(n=>({
+                        height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width,
+                        color:getComputedStyle(n).backgroundColor,price:n.querySelector('.oq-price').textContent,disabled:n.disabled
+                    }))""")
+                    assert [bar['price'] for bar in bars] == ['12,540,000 원', '11,940,000 원']
+                    assert all(bar['disabled'] and bar['width'] == 53 for bar in bars)
+                    assert bars[0]['height'] > bars[1]['height'] and bars[0]['color'] != bars[1]['color']
                     expect(expired.locator('.oq-expired-details')).to_be_visible()
-                    captured['expiredGraph'] = {'kind':'empty price-free outlines', 'shapes':shapes}
+                    captured['expiredGraph'] = {'kind':'original issued prices and colors', 'bars':bars}
+                if screen == 'quote-wait' and state in ('entry', 'comparing', 'delayed', 'fast-response', 'slow-response'):
+                    expect(page.locator('#order-app-header [data-app-back]')).to_be_hidden()
                 if screen == 'quote-result' and state == 'recompare':
                     expect(page.locator('dialog[open]')).to_have_accessible_name('동일한 조건으로 다시 비교하겠어요?')
                     appearance = confirmation_presentation(page)
-                    assert appearance == receipt['commonConfirmation'], {'common':receipt['commonConfirmation'], 'recompare':appearance}
+                    assert appearance['width'] == min(width - 32, 400) and appearance['gap'] == '10px'
+                    assert appearance['padding'] == ['28px', '24px', '24px', '24px']
+                    assert all(button['height'] >= 48 for button in appearance['buttons'])
                     captured['commonConfirmation'] = appearance
                 assert page.locator('#order-app-header').count() == 1
                 assert captured['viewport']['devicePixelRatio'] == 1
@@ -869,7 +885,7 @@ def main():
                     dialog = page.locator('dialog[open]')
                     expect(dialog).to_have_accessible_name('이전 견적서 상세보기')
                     expect(dialog.locator('.oq-dialog-copy')).to_contain_text('2026.11.14 ~ 2026.11.21')
-                    expect(dialog.locator('.oq-dialog-copy')).to_contain_text('만료된 견적은 가격을 표시하지 않아요.')
+                    expect(dialog.locator('.oq-dialog-copy')).not_to_contain_text('가격을 표시하지 않아요')
                     assert dialog.locator('button').all_text_contents() == ['닫기', '동일한 조건']
                     settle(page)
                     detail_label = 'quote-result-expired-details-simple-390'

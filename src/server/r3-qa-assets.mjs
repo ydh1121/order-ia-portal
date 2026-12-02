@@ -72,6 +72,13 @@ async function selectedComponentDocument(collection,base,variantId){
   const hashes=Object.fromEntries(await Promise.all(approvedWidths.map(async width=>[width,await sha([base.row.id,width,body,cssHash,qaMvpCss,mount].join('|'))])));
   return {...base,body,mount,hashes,row:{...base.row,hashes},componentVariantId:variantId,componentSource};
 }
+const familyBoardCss=`
+.qa-family-links{display:flex;flex-wrap:wrap;gap:6px;margin-block:16px 24px}
+.qa-family-links a{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:8px;background:#f2f5f8;color:#243447;font-size:14px;font-weight:600;text-decoration:none}
+.qa-family-links a:hover,.qa-family-links a:focus-visible{color:#315de6;background:#edf2ff}
+.qa-visual-family{margin-block:24px;scroll-margin-top:12px}
+.qa-choice-demo{border:0;margin:0;padding:0}.qa-choice-demo label{gap:10px}
+`;
 async function build(){
   const {shared,attrs,button,go,field,select,check,status,panel,page:productPage}=createProductDocumentContext();
   const page=(title,content,options={})=>options.library?'<main id="order-single" class="qa-screen ds" data-qa-mvp data-app-screen="component-library"><section id="r3-component-library" class="qa-library-chrome"><header>'+sharedTemplates.brand+'<h1>'+esc(title)+'</h1></header>'+content+'</section></main>':productPage(title,content,options);
@@ -97,6 +104,31 @@ async function build(){
     const prefix='thumb-'+id+'-',ids=new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],prefix+m[1]]));
     return html.replace(/\b(id|for|aria-labelledby|aria-describedby|aria-controls)="([^"]+)"/g,(_,attr,value)=>attr+'="'+value.split(' ').map(v=>ids.get(v)||v).join(' ')+'"');
   };
+  const componentFamilies = [
+    ['selection','선택 컨트롤',['checkbox','toggle','tags']],
+    ['buttons','버튼',['button-primary','button-secondary','pass-floating']],
+    ['fields','입력 필드',['email','password','select']],
+    ['cards','카드와 목록',['pass','result']],
+    ['navigation','탐색과 헤더',['logo-menu','footer']],
+    ['status','상태와 메시지',['skeleton']],
+    ['panels','패널과 오버레이',['dialog']],
+    ['documents','첨부와 서명',['upload']]
+  ];
+  function assetCard(asset) {
+    const preview=scopeThumbnail(asset.preview,asset.id)||'<p>'+esc(asset.name)+' · 전체 화면에서 보기</p>';
+    return '<article class="ops-panel qa-asset-card"><div class="qa-asset-thumbnail" aria-hidden="true" inert><div class="ds">'+preview+'</div></div><h2>'+esc(asset.name)+'</h2><p class="muted">사용 상태 '+(asset.sourceUsages||asset.usages).length+'개 · '+asset.variants.length+'개 변형</p>'+go('사용처와 동작 보기','component-library','asset-'+asset.id)+'</article>';
+  }
+  function familyBoard(components,signatureCard) {
+    const byId=new Map(components.map(asset=>[asset.id,asset]));
+    const radioCard='<article class="ops-panel qa-asset-card"><h2>라디오 버튼</h2><fieldset class="qa-choice-demo"><legend>단일 선택</legend><label><input type="radio" name="choice-example" checked>첫 번째 항목</label><label><input type="radio" name="choice-example">두 번째 항목</label></fieldset></article>';
+    const groups=componentFamilies.map(([id,label,ids])=>{
+      const cards=ids.filter(key=>byId.has(key)).map(key=>{const asset=byId.get(key);byId.delete(key);return assetCard(asset);}).join('');
+      return '<section class="qa-visual-family" id="family-'+id+'"><h2>'+label+'</h2><div class="qa-asset-grid">'+cards+(id==='selection'?radioCard:id==='documents'?signatureCard:'')+'</div></section>';
+    });
+    if(byId.size)throw Error('Missing component family: '+[...byId.keys()].join(', '));
+    const anchors=componentFamilies.map(([id,label])=>'<a href="#family-'+id+'">'+label+'</a>').join('');
+    return '<nav class="qa-family-links" aria-label="컴포넌트 유형">'+anchors+'</nav>'+groups.join('');
+  }
   for(const [state,name] of boards.filter(([state])=>state!=='bloub')){
     const hasSignature=state==='components';
     const signatureCard=hasSignature?'<article class="ops-panel qa-asset-card qa-signature-demo"><h2>서명 패드</h2><p class="muted">사용 상태 5개</p>'+signatureLibrarySlot+'<div class="qa-asset-uses">'+signatureLibraryStates.map(state=>{const row=catalog.find(row=>row.id==='signature/'+state+'/email');return use({...row,routes:[]});}).join('')+'</div></article>':'';
@@ -105,8 +137,10 @@ async function build(){
       const icon=marketPriceIconAsset(catalog);
       marketIconCard='<article class="ops-panel qa-asset-card" data-icon="market-price">'+marketPriceIconPreview+'<h2>'+esc(icon.name)+'</h2><p class="muted">사용 상태 '+icon.usages.length+'개</p><div class="qa-asset-uses">'+icon.usages.map(row=>use(row)).join('')+'</div></article>';
     }
-    const content='<nav class="qa-mvp-toolbar" aria-label="자산 종류">'+nav+'</nav><p class="muted">미리보기에서 자산을 찾고, 원본 화면에서 입력과 동작을 확인할 수 있어요.</p><div class="qa-asset-grid">'+assets.filter(a=>a.board===state).map(a=>'<article class="ops-panel qa-asset-card"><div class="qa-asset-thumbnail" aria-hidden="true" inert><div class="ds">'+(scopeThumbnail(a.preview,a.id)||'<p>'+esc(a.name)+' · 전체 화면에서 보기</p>')+'</div></div><h2>'+esc(a.name)+'</h2><p class="muted">사용 상태 '+(a.sourceUsages||a.usages).length+'개 · '+a.variants.length+'개 변형</p>'+go('사용처와 동작 보기','component-library','asset-'+a.id)+'</article>').join('')+marketIconCard+signatureCard+'</div>';
-    await add({...(hasSignature?{css:qaMvpCss+signatureLibraryCss,mount:standardMount+'\n'+signatureLibraryRuntime}:{}),screen:'component-library',state,label:'컴포넌트 라이브러리',stateLabel:name,body:page(name,content,{library:true,screen:'component-library'}),description:'보드는 시각적 색인입니다. 각 상세는 컴포넌트 루트·원본 사용 화면·런타임을 연결합니다.'});
+    const boardAssets=assets.filter(asset=>asset.board===state);
+    const board=hasSignature?familyBoard(boardAssets,signatureCard):'<p class="muted">미리보기에서 자산을 찾고, 원본 화면에서 입력과 동작을 확인할 수 있어요.</p><div class="qa-asset-grid">'+boardAssets.map(assetCard).join('')+marketIconCard+'</div>';
+    const content='<nav class="qa-mvp-toolbar" aria-label="자산 종류">'+nav+'</nav>'+board;
+    await add({...(hasSignature?{css:qaMvpCss+signatureLibraryCss+familyBoardCss,mount:standardMount+'\n'+signatureLibraryRuntime}:{}),screen:'component-library',state,label:'컴포넌트 라이브러리',stateLabel:name,body:page(name,content,{library:true,screen:'component-library'}),description:'보드는 시각적 색인입니다. 각 상세는 컴포넌트 루트·원본 사용 화면·런타임을 연결합니다.'});
   }
   const fallback={login:'account',signup:'account',otp:'account',password:'account',terms:'account',business:'business',proof:'business',signature:'business',onboarding:'member','quote-wait':'member'};
   for(const asset of assets){

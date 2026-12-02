@@ -12,6 +12,7 @@ import * as thirteen from '../../src/server/r3-ui/r3-7da1ad50-history.gen.mjs';
 import * as twentySeven from '../../src/server/r3-ui/r3-69779df0-history.gen.mjs';
 import * as publishedPr31 from '../../src/server/r3-ui/r3-reviewed-227aa-history.gen.mjs';
 import * as publishedPr33 from '../../src/server/r3-ui/r3-reviewed-bed73995-history.gen.mjs';
+import * as publishedPr34 from '../../src/server/r3-ui/r3-reviewed-pr34-history.gen.mjs';
 import * as existing from '../../src/server/reviewed-delivery-index.gen.mjs';
 
 const output = new URL('../../public/ia/research-releases/reviewed-recorded/', import.meta.url);
@@ -33,7 +34,9 @@ async function writePart(value) {
 const previous = reader(nine), later = reader(eleven, previous);
 const priceArchive = reader(twentySeven), pr31Archive = reader(publishedPr31, priceArchive);
 const pr33Archive = reader(publishedPr33, pr31Archive);
-const epochs = [previous, reader(ten, previous), later, reader(thirteen, later), priceArchive, pr31Archive, pr33Archive];
+const pr34Archive = reader(publishedPr34, previous);
+const exactEpochs = new Set([pr33Archive, pr34Archive]);
+const epochs = [previous, reader(ten, previous), later, reader(thirteen, later), priceArchive, pr31Archive, ...exactEpochs];
 const seen = new Set(await reader(r1).keys());
 const recordBuckets = () => Array.from({length: 64}, () => Object.create(null));
 const records = recordBuckets(), additionalRecords = recordBuckets(), exactRecords = new Map();
@@ -59,12 +62,12 @@ const sources = [];
 for (const epoch of epochs) {
   // A successor starts a new part; no prior fragment part is rewritten merely
   // to fill its remaining capacity with newly captured historical content.
-  if (epoch === priceArchive || epoch === pr31Archive || epoch === pr33Archive) partBytes = Infinity;
+  if (epoch === priceArchive || epoch === pr31Archive || exactEpochs.has(epoch)) partBytes = Infinity;
   // Keep already published record buckets byte-identical when a successor adds pins.
   const destination = epoch === pr31Archive ? additionalRecords : records;
   const {epoch: name, commit, tree} = epoch.metadata;
   const source = {archivedSource: {epoch: name, commit, tree}};
-  if (epoch === pr33Archive) source.exactResponse = true;
+  if (exactEpochs.has(epoch)) source.exactResponse = true;
   const values = await epoch.parts();
   const codes = values.map(intern);
   const epochIndex = sources.push(source) - 1;

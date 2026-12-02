@@ -1,9 +1,17 @@
 // R1 owns review/navigation. Product modules own UI. This layer supplies only
 // deterministic, in-memory QA state and source identity to the opaque frame.
-import {qaReviewRuntimeScript,qaReviewRuntimeCss,qaReviewRuntimeDigest,qaReviewRuntimeSources} from './r3-ui/qa-review-runtime.gen.mjs';
+import {qaReviewRuntimeGzip,qaReviewRuntimeDigest,qaReviewRuntimeSources} from './r3-ui/qa-review-runtime.gen.mjs';
 import {approvedWidths} from './r3-ui/approved-width-list.mjs';
 
 const enc=new TextEncoder(),identities=new Map();
+let decodedRuntime;
+async function readRuntime(){
+  if(decodedRuntime)return decodedRuntime;
+  const bytes=Uint8Array.from(atob(qaReviewRuntimeGzip),char=>char.charCodeAt(0));
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const pair=await new Response(stream).json();
+  return decodedRuntime??=pair;
+}
 const sha=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(value))),v=>v.toString(16).padStart(2,'0')).join('');
 export function qaFixtureForRow(row){
   const auth=['login','signup','password','otp','terms'].includes(row.screen);
@@ -34,6 +42,7 @@ export function qaSourceForRow(row,contentHash){
 }
 export async function withQaReviewRuntime(artifact,row){
   const contentHash=artifact.hash,hash=await qaReviewHash(row,contentHash),source=qaSourceForRow(row,contentHash),fixture=qaFixtureForRow(row);
+  const [qaReviewRuntimeScript,qaReviewRuntimeCss]=await readRuntime();
   let html=artifact.html.replace('</style>','\n'+qaReviewRuntimeCss+'</style>');
   let editable=artifact.editable.replace('</style>','\n'+qaReviewRuntimeCss+'</style>');
   // Static exports retain the same source identity without executable transports.

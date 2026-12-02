@@ -1,3 +1,4 @@
+import {mountSelectionControls,selectionControlsCss,directionalControlsCss} from './product-ui/selection-controls.mjs';
 import {quoteInputSource} from './quote-input-flow.mjs';
 import {browserFunction} from './browser-source.mjs';
 import {createSavedBusinessBridge,mountSavedBusinessPicker} from './r3-saved-business-client.mjs';
@@ -9,8 +10,9 @@ export const quoteExtension='r1-production-drafts-20261120-v2';
 // fails closed instead of silently attaching to an unreviewed implementation.
 export function extendQuoteSource(path,source){
  source=quoteInputSource(path,source);
+ if(path==='web/styles.css')return source+selectionControlsCss+directionalControlsCss;
  const brand=extendBrandAccountSource(path,source);if(brand!==null)return brand;
- if(path==='web/main.mjs')return source+`\n(${browserFunction(mountSavedBusinessPicker)})(app);\n(${browserFunction(mountQuoteDraftSync)})(app,${browserFunction(createQuoteDraftSync)});\n`;
+ if(path==='web/main.mjs')return source+`\nwindow.addEventListener('pagehide',(${browserFunction(mountSelectionControls)})(document),{once:true});\n(${browserFunction(mountSavedBusinessPicker)})(app);\n(${browserFunction(mountQuoteDraftSync)})(app,${browserFunction(createQuoteDraftSync)});\n`;
  if(path==='web/quote-mode-switch.mjs'){
   const marker='export function bindQuoteModeSwitch({simple,dialog,trigger,shell,source,guard,saveCurrent,detailedStore,navigate,preference}){';
   if(source.split(marker).length!==2)throw Error('QUOTE_MODE_EXTENSION_SOURCE_MISMATCH');
@@ -29,6 +31,7 @@ export function extendQuoteSource(path,source){
  }
  if(path!=='web/app.mjs')return source;
  const replacements=[
+  ["simpleUI=createSimpleQuoteUI({onAuthRequest,bridge:{getState:()=>S,","simpleUI=createSimpleQuoteUI({onAuthRequest,bridge:{businessName:id=>savedBusinessBridge.nameFor(id),expandKnownSites:value=>savedBusinessBridge.expandKnownSites(value),getState:()=>S,"],
   ["const privateProduct=['simple','detailed'].includes(document.documentElement.dataset.r3QuoteMode);","const privateProduct=['simple','detailed'].includes(document.documentElement.dataset.r3QuoteMode)&&(window.ORDER_APP_CONTEXT?.authenticated??window.ORDER_APP_CONTEXT?.actor?.authenticated??true);"],
   ["fetch('/api/ia/r3-price/quote?id='+encodeURIComponent(id),","fetch((window.ORDER_APP_CONTEXT?.endpoints?.price||'/api/ia/r3-price')+'/quote?id='+encodeURIComponent(id),"],
   ["const target=new URL('/ia',location.origin);","const target=scopedQuoteURL('/ia');"],
@@ -52,6 +55,6 @@ const quoteDraftBridge=Object.freeze({
  }
 });
 const originalQuoteSave=save;save=(...args)=>originalQuoteSave(...args).then(result=>{if(result.ok)document.dispatchEvent(new CustomEvent('order-quote-committed'));return result;});
-const savedBusinessBridge=(${browserFunction(createSavedBusinessBridge)})({getState:()=>S,guard:guardPendingEdits,save,render,blankSite,addressFields,addressStatus,projectSimpleQuote,resetSimple:()=>simpleUI?.resetLocal(),simpleMode,regionSelection});\n`;
+const savedBusinessBridge=(${browserFunction(createSavedBusinessBridge)})({getState:()=>S,guard:guardPendingEdits,save,render,blankSite,addressFields,addressStatus,projectSimpleQuote,resetSimple:()=>simpleUI?.resetLocal(),hasDraft:()=>simpleUI?.hasDraft()||simpleUI?.inspect().regions.some(r=>r.editing||r.composing),refreshLabels:()=>simpleUI?.refreshLabels(),simpleMode,regionSelection});\n`;
  return `import {regionSelection} from './region-reference.mjs';\n`+source.replace(marker,adapter+marker.replace('regularBridge:','quoteDraftBridge,savedBusinessBridge,regularBridge:'));
 }

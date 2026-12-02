@@ -25,7 +25,7 @@ export function r3ProductAsset(pathname){
  if(!Object.hasOwn(quoteFiles,path))return new Response(null,{status:404,headers:base});
  const bytes=Uint8Array.from(atob(quoteFiles[path]),char=>char.charCodeAt(0));
  let stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
- if(['web/main.mjs','web/app.mjs','web/quote-mode-switch.mjs','web/brand.mjs','web/order-menu.mjs','web/simple-quote-ui.mjs','web/styles.css'].includes(path)){
+ if(['web/main.mjs','web/app.mjs','web/quote-mode-switch.mjs','web/brand.mjs','web/order-menu.mjs','web/simple-quote-ui.mjs','web/simple-region-ui.mjs','web/simple-quote-contract.mjs','web/styles.css'].includes(path)){
   const original=stream;stream=new ReadableStream({async start(controller){try{const text=await new Response(original).text();controller.enqueue(new TextEncoder().encode(extendQuoteSource(path,text)));controller.close();}catch(error){controller.error(error);}}});
  }
  const type=path.endsWith('.mjs')?'text/javascript':path.endsWith('.css')?'text/css':'application/json';

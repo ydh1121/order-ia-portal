@@ -5,7 +5,7 @@ const releaseAdmin=`EXISTS (SELECT 1 FROM r3_release_admin a JOIN ${workingMembe
 const readAdmin=(db,id)=>prepared(db,'SELECT 1 ok WHERE '+releaseAdmin,id).first();
 const currentMenu=db=>db.prepare('SELECT enabled,revision FROM r3_menu_publication ORDER BY revision DESC LIMIT 1').first();
 
-export async function workspaceOptions(db,actorId) {
+export async function workspaceOptions(db,actorId,orderOfferIds) {
   // Snapshots are visible only to buyers with active site verification. This endpoint
   // never returns policy, comparison history, raw evidence or internal pricing inputs.
   const quotes=await all(db,`SELECT q.id,q.org_id,q.site_id,q.issued_at,q.expires_at,
@@ -22,7 +22,7 @@ export async function workspaceOptions(db,actorId) {
     (SELECT c.state FROM r3_case c WHERE c.kind='delivery' AND c.quote_id=q.id AND c.state NOT IN ('CANCELLED','REJECTED') LIMIT 1) AS deliveryState
     FROM r3_price_quote q JOIN r3_business_site s ON s.org_id=q.org_id AND s.site_id=q.site_id AND s.verification='VERIFIED'
     LEFT JOIN r3_price_catalog pc ON pc.supplier_id=q.supplier_org_id AND pc.origin_id=json_extract(q.sources_json,'$.versions[0].policy.originId') AND pc.product_id=json_extract(q.sources_json,'$.lines[0].productId')
-    WHERE EXISTS(SELECT 1 FROM ${workingMemberships} m WHERE m.actor_id=? AND m.role='BUYER' AND m.active=1 AND m.org_id=q.org_id AND m.site_id=q.site_id)
+    WHERE q.request_key NOT LIKE 'quick-order-%' AND EXISTS(SELECT 1 FROM ${workingMemberships} m WHERE m.actor_id=? AND m.role='BUYER' AND m.active=1 AND m.org_id=q.org_id AND m.site_id=q.site_id)
     ORDER BY q.issued_at DESC LIMIT 200`,actorId);
   const products=await all(db,`SELECT DISTINCT p.supplier_id,p.product_id,p.origin_id,json_extract(pc.definition,'$.productName') productName,json_extract(pc.definition,'$.originName') originName FROM r3_price_scope p JOIN r3_price_catalog pc USING(supplier_id,origin_id,product_id) JOIN ${workingMemberships} m ON m.org_id=p.supplier_id
     WHERE m.active=1 AND m.actor_id=? AND m.role IN ('SUPPLIER','OPERATOR') AND p.active=1 ORDER BY p.product_id,p.origin_id LIMIT 200`,actorId);
@@ -39,7 +39,8 @@ export async function workspaceOptions(db,actorId) {
     const lines=inputs.map(input=>{
       const policy=versions.find(version=>version.id===input.versionId)?.policy;
       const grade=policy?.matrix?.grades?.find(grade=>grade.id===input.grade)?.name;
-      return {productName:[policy?.displayName||quote.productName||'발급 품목',grade,input.packing==='raw'?'원란':input.packing==='packed'?'포장':null].filter(Boolean).join(' · '),quantity:input.deliveryQty,unit:input.unit,serviceDate:input.serviceDate};
+      const offerId=input.versionId+':'+(input.grade||'all')+':'+(input.packing||'packed');
+      return {...(orderOfferIds?.has(offerId)?{orderOfferId:offerId}:{}),productName:[policy?.displayName||quote.productName||'발급 품목',grade,input.packing==='raw'?'원란':input.packing==='packed'?'포장':null].filter(Boolean).join(' · '),quantity:input.deliveryQty,unit:input.unit,serviceDate:input.serviceDate};
     });
     return {...quote,lines};
   });

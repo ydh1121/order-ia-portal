@@ -295,7 +295,8 @@ def main():
                 home.locator("#live-open").click()
             product = listen(opened.value)
             product.bring_to_front()
-            product.wait_for_load_state("domcontentloaded")
+            # A newly opened tab can finish loading about:blank before navigation.
+            product.wait_for_url(guest_url, wait_until="domcontentloaded")
             assert product.url == guest_url
             guest_context = product_ready(product, "guest")
             receipt["checkpoint"] = "guest-geometry-and-visible-idle"

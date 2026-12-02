@@ -36,19 +36,32 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .otp-meta{font-size:15px;line-height:1.6;text-align:center;gap:10px}
 .ds .product-auth-sheet .auth-sheet .otp-meta>span{white-space:normal}
 .ds .product-auth-sheet .auth-sheet .otp-meta .btn{font-size:14px}
-.ds .product-auth-sheet .auth-sheet [data-auth-expiry]{font-size:14px;line-height:1.6;color:var(--muted,#6b7684);margin-top:12px;white-space:pre-line}
+.ds .product-auth-sheet .auth-sheet [data-auth-expiry]{display:grid;justify-items:center;gap:10px;font-size:14px;line-height:1.6;color:var(--muted,#6b7684);margin-top:12px;white-space:normal}
 .ds .product-auth-sheet .auth-sheet .recovery-methods{border:0;margin:0 0 12px;padding:0;min-width:0}
 .ds .product-auth-sheet .auth-sheet .recovery-methods legend{margin-bottom:10px;font-size:14px;font-weight:600}
 .ds .product-auth-sheet .auth-sheet .recovery-methods label{display:flex;align-items:center;gap:10px;min-height:48px;margin:6px 0;padding:10px 14px;border:1px solid #e5e8eb;border-radius:14px;background:#f9fafb;font-size:14px;cursor:pointer}
-.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:checked){border-color:var(--blue);background:#eef3ff;color:var(--blue)}
-.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:focus-visible){outline:2px solid var(--blue);outline-offset:2px}
+.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:checked){border-color:var(--order-control-active);background:#fff;color:var(--order-control-active)}
+.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:focus-visible){outline:1px solid var(--order-control-neutral);outline-offset:2px}
+.ds .product-auth-sheet[data-auth-screen=login][data-auth-state=limited] .auth-sheet [data-action=submit-login]:disabled:not([aria-busy=true]),.ds .product-auth-sheet .auth-sheet [data-action=submit-login][data-auth-rate-limited]{background:#20272b;color:#fff;opacity:1}
 .ds .product-auth-sheet .auth-sheet .recovery-methods input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--blue)}
+.ds .product-auth-sheet .auth-account-lookup{margin-top:14px;text-align:center}.ds .product-auth-sheet .auth-account-lookup [hidden]{display:none!important}.ds .product-auth-sheet .lookup-link,.ds .product-auth-sheet .lookup-providers button{border:0;background:transparent;color:#526176;min-height:40px;padding:6px 12px;font:inherit;font-size:13px}.ds .product-auth-sheet .lookup-providers{display:flex;justify-content:center;gap:6px}.ds .product-auth-sheet .lookup-providers button{border-radius:18px;background:#edf1f5}.ds .product-auth-sheet .auth-account-lookup p{font-size:13px;color:#526176;line-height:1.5}.ds .product-auth-sheet .auth-account-lookup [role=status]:empty{display:none}
+.ds .product-auth-sheet .signup-mail-info{display:grid;justify-items:center;gap:10px;line-height:1.4!important}.ds .product-auth-sheet .signup-mail-help{font-size:13px;color:#586574}.ds .product-auth-sheet .signup-mail-resend{padding:4px 10px;min-height:36px;border:0;background:transparent;color:#3154ba;font:inherit;font-size:13px;text-decoration:none}
 .ds .product-auth-sheet .auth-sheet .terms-page>.page-head{min-height:0;margin:0 0 12px}
 .ds .product-auth-sheet .auth-sheet .terms-page>.page-title,.ds .product-auth-sheet .auth-sheet .terms-page>[data-policy-meta]{display:none}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented{display:flex;gap:8px;padding:0;background:transparent}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button{flex:1;min-height:40px;padding:9px 10px;border:0;border-radius:10px;background:#20272b;color:#fff;font-size:13px}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.active{box-shadow:inset 0 0 0 2px #8b95a1}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.terms-invalid{background:#fff0f2;color:var(--danger,#d33443)}
+.ds .product-auth-sheet .auth-sheet .terms-page>.segmented{display:flex;align-items:center;gap:3px;margin:16px 0 14px;padding:4px;background:#f1f3f6;border-radius:24px}
+.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button{flex:1;min-width:0;min-height:36px;padding:6px 8px;border:0;border-radius:20px;background:transparent;color:#586574;font-size:13px;font-weight:600}
+.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.active{background:#fff;color:#254fc9;box-shadow:none}
+.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:0;text-decoration:underline;text-underline-offset:3px}
+@media(forced-colors:active){.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:2px solid Highlight;outline-offset:1px}}
+.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.terms-invalid{color:var(--danger,#d33443)}
+.ds .product-auth-sheet .terms-page .terms-body{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c5ccd5 transparent}
+.ds .product-auth-sheet .terms-page .terms-reading{position:relative}
+.ds .product-auth-sheet .terms-page .terms-body [data-policy-content]{padding-inline-end:52px;min-width:0;box-sizing:border-box}
+.ds .product-auth-sheet .terms-reading .pm-scroll-tick{background:transparent!important;border:0;box-shadow:none;min-height:0;padding:0}
+.ds .product-auth-sheet .terms-reading .pm-scroll-index{cursor:ns-resize;touch-action:none}
+.ds .product-auth-sheet .terms-page .bottom-actions{display:flex;gap:8px}
+.ds .product-auth-sheet .terms-page .bottom-actions>button{flex:1;min-height:46px}
+.ds .product-auth-sheet .terms-page .bottom-actions>[data-action=back]{flex:0 0 32%;background:#eff2f5;border:0;color:#485463}
 .ds .product-auth-sheet[data-terms-context=read] .terms-page>:is(.page-head,.check-row,.bottom-actions){display:none!important}
 .ds .product-auth-sheet .auth-sheet .password-meter .liquid-segments{overflow:visible}
 .ds .product-auth-sheet .auth-sheet .password-meter .liquid-segments i{overflow:visible}
@@ -70,7 +83,9 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
   --check-ease:cubic-bezier(.22,1,.36,1);transform-origin:center;
   animation:research-check-fade 550ms var(--check-ease) both,research-check-turn 550ms var(--check-ease) both,research-check-blur 500ms var(--check-ease) both,research-check-rise 450ms cubic-bezier(.34,1.35,.64,1) both
 }
-.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark svg{display:block;overflow:visible;animation:none;stroke-dasharray:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* The 34px success glyph has a 24-unit viewBox and a 4px rendered stroke. */
+.ds .product-auth-sheet .auth-sheet .success-mark svg{stroke-width:calc(4px * 24 / 34)}
+.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark svg{display:block;overflow:visible;animation:none;stroke-dasharray:none;stroke-linecap:round;stroke-linejoin:round}
 .ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{stroke-dasharray:var(--auth-check-length,20);stroke-dashoffset:0;animation:research-check-draw 550ms var(--check-ease) 80ms both}
 @keyframes research-check-fade{from{opacity:0}to{opacity:1}}
 @keyframes research-check-turn{from{transform:rotate(80deg)}to{transform:rotate(0deg)}}
@@ -89,6 +104,7 @@ export function installResearchAuthPolish(win=window){
     {value:'send-temporary-password',label:'임시 비밀번호',button:'임시 비밀번호 받기'},
     {value:'send-reset',label:'새 비밀번호 설정',button:'재설정 안내 받기'}
   ];
+  const signupExpiry=new WeakMap();
   function mountOptionalChoice(root,signal){
     const choice=root.querySelector('[data-opt-choice]');
     if(!choice)return;
@@ -118,29 +134,62 @@ export function installResearchAuthPolish(win=window){
     if(api.screen!=='terms')return;
     root.querySelector('.terms-page>.page-title')?.remove();
     root.querySelector('.terms-page>[data-policy-meta]')?.remove();
+    const current=root.querySelector('[data-term="'+(root.dataset.authState==='missing'?'required':root.dataset.authState)+'"]');
+    for(const chip of root.querySelectorAll('[data-term]'))chip.setAttribute('aria-pressed',String(chip===current));
+    current?.classList.add('active');
     if(root.dataset.termsContext==='read'){
       for(const node of root.querySelectorAll('.terms-page>.page-head,.terms-page>.check-row,.terms-page>.bottom-actions'))node.remove();
       return;
     }
     const header=root.querySelector('.terms-page>.page-head');
-    if(header)for(const child of [...header.children])if(!child.matches('[data-action=back]'))child.remove();
+    const back=header?.querySelector('[data-action=back]'),actions=root.querySelector('.terms-page>.bottom-actions');
+    if(back&&actions){back.className='btn secondary';back.textContent='뒤로';back.setAttribute('aria-label','회원가입으로 돌아가기');actions.prepend(back);}
+    header?.remove();
+
+  }
+  function mountAccountLookup(root,api,signal){
+    if(api.screen!=='password'||!['request','request-error','sent'].includes(root.dataset.authState))return;
+    const sheet=root.querySelector('.auth-sheet'),wrap=win.document.createElement('section');
+    if(!sheet)return;
+    wrap.className='auth-account-lookup';
+    wrap.innerHTML='<button type="button" class="lookup-link" aria-expanded="false">가입한 이메일을 모르겠어요</button><div data-lookup-panel hidden><p>가입할 때 사용한 계정으로 확인해 주세요.</p><div class="lookup-providers"><button type="button" data-provider="kakao">카카오</button><button type="button" data-provider="naver">네이버</button><button type="button" data-provider="google">구글</button></div><p role="status" data-lookup-state></p></div>';
+    sheet.append(wrap);
+    const toggle=wrap.querySelector('.lookup-link'),panel=wrap.querySelector('[data-lookup-panel]'),notice=wrap.querySelector('[role=status]'),providers=[...wrap.querySelectorAll('[data-provider]')];
+    let busy=false;
+    toggle.addEventListener('click',()=>{panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)providers[0].focus();},{signal});
+    for(const button of providers)button.addEventListener('click',async()=>{
+      if(busy)return;busy=true;for(const item of providers)item.disabled=true;notice.textContent='계정 확인 중…';
+      try{
+        // A verified provider identity is resolved by the service. Never infer
+        // a mailbox or merge local accounts from a name, phone, or email claim.
+        const provider=button.dataset.provider;
+        const result=await api.performAction?.('recover-social-account',{root:panel,button,provider,signal});
+        if(signal.aborted)return;
+        if(result?.confirmed===true&&result.provider===provider&&result.ownershipVerified===true&&result.accountLinked===true&&typeof result.maskedEmail==='string'&&/^[^@\s]{0,4}\*+@[^@\s]+$/.test(result.maskedEmail)){
+          notice.textContent='가입한 이메일은 '+result.maskedEmail+'입니다.';
+        }else if(!result||result.error==='AUTH_PROVIDER_UNAVAILABLE'){
+          notice.textContent='간편 로그인 제공자가 아직 연결되지 않았어요.';
+        }else notice.textContent='이 계정으로 가입 정보를 확인할 수 없어요. 다른 가입 방법을 확인해 주세요.';
+      }catch{if(!signal.aborted)notice.textContent='계정을 확인하지 못했어요. 다시 시도해 주세요.';}
+      finally{busy=false;if(!signal.aborted)for(const item of providers)item.disabled=false;}
+    },{signal});
   }
   function mountRecovery(root,api,signal){
     // A challenge belongs to one open sheet. Signup OTP and a later visit must
     // never inherit the login-code challenge from an earlier request.
     if(api.screen!=='otp')challenges.delete(root);
-    if(api.screen==='login'&&['error','limited'].includes(root.dataset.authState)){
+    if(api.screen==='login'){
       const link=root.querySelector('[data-action=reset-password]');
-      if(link)link.textContent='다른 방법으로 로그인';
+      if(link)link.textContent='비밀번호 찾기';
     }
-    if(api.screen==='otp'&&challenges.has(root)&&root.querySelector('[data-action=verify-otp]')){
+    if(api.screen==='otp'&&(challenges.has(root)||api.authPurpose==='login-code')&&root.querySelector('[data-action=verify-otp]')){
       root.querySelector('.sheet-title h1').textContent='이메일 로그인 코드 입력';
       root.querySelector('[data-action=verify-otp]').textContent='코드로 로그인';
     }
     const submit=root.querySelector('[data-action=send-reset]');
     if(api.screen==='password'&&submit){
       const title=root.querySelector('.sheet-title h1');
-      title.textContent='로그인 복구';
+      title.textContent='비밀번호 찾기';
       root.querySelector('[role=dialog]').setAttribute('aria-label',title.textContent);
       const group=win.document.createElement('fieldset'),legend=win.document.createElement('legend');
       group.className='recovery-methods';legend.textContent='복구 방법';group.append(legend);
@@ -164,8 +213,8 @@ export function installResearchAuthPolish(win=window){
       win.clearTimeout(timer);
       if(!retryAt)return;
       const left=Math.max(0,Math.ceil((retryAt-Date.now())/1000));
-      if(!left){retryAt=0;submit.textContent='로그인';submit.disabled=submit.hasAttribute('aria-busy');return;}
-      submit.disabled=true;
+      if(!left){retryAt=0;delete submit.dataset.authRateLimited;submit.textContent='로그인';submit.disabled=submit.hasAttribute('aria-busy');return;}
+      submit.disabled=true;submit.dataset.authRateLimited='';
       submit.textContent=String(Math.floor(left/60)).padStart(2,'0')+'분 '+String(left%60).padStart(2,'0')+'초 후 로그인 가능해요';
       timer=win.setTimeout(update,Math.max(1,retryAt-Date.now()-(left-1)*1000));
     }
@@ -205,7 +254,7 @@ export function installResearchAuthPolish(win=window){
   }
   function mount(root,api){
     const controller=new win.AbortController(),signal=controller.signal;
-    mountRecovery(root,api,signal);observeLoginFailures(root,api,signal);mountOptionalChoice(root,signal);polishTerms(root,api);
+    mountRecovery(root,api,signal);mountAccountLookup(root,api,signal);observeLoginFailures(root,api,signal);mountOptionalChoice(root,signal);polishTerms(root,api);
     const motion=win.ORDER_RESEARCH_AUTH_MOTION.mount(root,api);
     for(const button of root.querySelectorAll('[data-action=resend],[data-action=verify-otp]'))motions.set(button,motion);
     let timer,pending=null;
@@ -240,16 +289,29 @@ export function installResearchAuthPolish(win=window){
       const notice=root.querySelector('.auth-layout .notice.error');
       if(notice)notice.textContent=auth.failedAttempts+'회 연속 로그인에 실패했어요. 아래 시간이 지나면 다시 시도하거나 다른 로그인 방법을 선택해 주세요.';
     }
-    if(api.screen==='signup'&&root.dataset.authState==='success'&&auth?.otpExpiresAt){
-      const expires=typeof auth.otpExpiresAt==='number'?auth.otpExpiresAt:Date.parse(auth.otpExpiresAt);
-      if(Number.isFinite(expires)){
-        const copy=root.querySelector('.empty>p');
-        if(copy){copy.dataset.authExpiry='';const tick=()=>{
-          if(signal.aborted||!copy.isConnected)return;
-          const remaining=Math.max(0,Math.ceil((expires-Date.now())/1000));
-          copy.textContent=remaining?'인증번호는 '+String(Math.floor(remaining/60)).padStart(2,'0')+'분 '+String(remaining%60).padStart(2,'0')+'초 후 만료돼요.\n\n스팸메일함과 휴면 메일함도 확인해 주세요.':'인증번호가 만료됐어요. 인증번호를 다시 받아 주세요.';
+    if(api.screen==='signup'&&root.dataset.authState==='success'){
+      const copy=root.querySelector('.empty>p'),enter=root.querySelector('[data-action=open-otp]');
+      if(enter)enter.textContent='인증번호 입력';
+      if(copy){
+        const deadline=value=>typeof value==='number'?value:Date.parse(value||'');
+        let expires=deadline(signupExpiry.get(root)??auth?.otpExpiresAt);
+        const timerChip=win.document.createElement('span'),help=win.document.createElement('span'),resend=win.document.createElement('button');
+        copy.classList.add('signup-mail-info');timerChip.className='auth-expiry-time';timerChip.setAttribute('role','timer');help.className='signup-mail-help';help.textContent='메일이 오지 않으면 스팸메일함을 확인해 주세요.';
+        resend.type='button';resend.className='signup-mail-resend';resend.textContent='인증번호 다시 받기';
+        copy.replaceChildren(timerChip,help,resend);
+        const tick=()=>{if(signal.aborted||!copy.isConnected)return;
+          if(!Number.isFinite(expires)){timerChip.textContent='받은 메일에서 만료 시간을 확인해 주세요.';return;}
+          copy.dataset.authExpiry='';const remaining=Math.max(0,Math.ceil((expires-Date.now())/1000));
+          timerChip.textContent=remaining?'인증번호 만료까지 '+String(Math.floor(remaining/60)).padStart(2,'0')+'분 '+String(remaining%60).padStart(2,'0')+'초':'인증번호가 만료됐어요.';
           if(remaining)timer=win.setTimeout(tick,1000);
-        };tick();}
+        };tick();
+        resend.addEventListener('click',async()=>{if(resend.disabled)return;resend.disabled=true;
+          try{const sent=await api.performAction?.('resend',{root,button:resend,signal});if(signal.aborted)return;
+            if(sent?.confirmed===true){expires=deadline(sent.otpExpiresAt||sent.expiresAt);signupExpiry.set(root,expires);win.clearTimeout(timer);delete copy.dataset.authExpiry;tick();api.toast('새 인증번호를 이메일로 보냈어요.');}
+            else api.toast('이메일 재전송 서비스가 아직 연결되지 않았어요.');
+          }catch{if(!signal.aborted)api.toast('인증번호를 다시 보내지 못했어요.');}
+          finally{if(!signal.aborted)resend.disabled=false;}
+        },{signal});
       }
     }
     // The original Check path owns its actual stroke length. Scaling the icon
@@ -269,6 +331,9 @@ export function installResearchAuthPolish(win=window){
   }
   function performAction(api,root,action,detail){
     const view=recoveryForms.get(root),challenge=challenges.get(root);
+    if(view?.authPurpose==='login-code'&&!challenge&&['resend','verify-otp'].includes(action)){
+      view.toast('비밀번호 찾기에서 먼저 로그인 코드를 받아 주세요.');return Promise.resolve({confirmed:false,error:'LOGIN_CHALLENGE_REQUIRED'});
+    }
     const fromChooser=action==='send-reset'&&view?.screen==='password';
     const fromCode=challenge&&view?.screen==='otp'&&['resend','verify-otp'].includes(action);
     const operation=fromChooser?root.querySelector('[name=recovery-method]:checked').value:
@@ -276,6 +341,10 @@ export function installResearchAuthPolish(win=window){
     // Let the regular service validate editable fields before the visual lock.
     const response=api.performAction(operation,fromCode?{...detail,challengeId:challenge}:detail);
     pendingViews.get(root)?.();
+    if(action==='submit-signup')return Promise.resolve(response).then(result=>{
+      if(!detail.signal.aborted&&result?.confirmed===true)signupExpiry.set(root,result.otpExpiresAt||result.expiresAt);
+      return result;
+    });
     if(action==='submit-login'&&loginFailures.has(root)){
       const report=loginFailures.get(root);
       return Promise.resolve(response).then(result=>{

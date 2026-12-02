@@ -12,6 +12,18 @@ export const asyncMotionCss = `
 .r3-motion-glyph{width:1.1em;height:1.1em;flex:none;display:block}
 [data-async-phase=pending] .r3-motion-glyph{border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:r3-async-spin .72s linear infinite}
 [data-async-phase=pending] .r3-motion-word{display:none}
+/* Major actions use one pending face. The button keeps its hit area and its
+   original content; the consultation review specimen uses the same geometry. */
+.primary[data-async-phase=pending] .r3-motion-pill,.ds .functional-drawer .btn[data-action=request-booking]:has(>.spinner)::before{
+ box-sizing:border-box;width:min(100%,52px,var(--r3-motion-height,52px));height:min(52px,var(--r3-motion-height,52px));
+ border:0;border-radius:50%;background:var(--order-control-active,#315de6);color:white
+}
+.ds .functional-drawer .btn[data-action=request-booking]:has(>.spinner){position:relative;display:grid;place-items:center;padding:0;background:transparent;border-color:transparent;color:white;opacity:1}
+.ds .functional-drawer .btn[data-action=request-booking]:has(>.spinner)::before{content:'';position:absolute;inset:0;margin:auto;pointer-events:none}
+.primary[data-async-phase=pending] .r3-motion-glyph,.ds .functional-drawer .btn[data-action=request-booking]>.spinner{
+ position:relative;box-sizing:border-box;width:30px;height:30px;margin:0;border:2px solid currentColor;border-right-color:transparent;border-radius:50%
+}
+.primary[data-async-phase=pending] .r3-motion-glyph{max-width:65%;max-height:65%}
 [data-async-phase=success] .r3-motion-glyph{width:.95em;height:.55em;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-.12em) rotate(-45deg);animation:r3-async-check var(--duration-very-slow,500ms) var(--ease-smooth-out,ease-out)}
 [data-async-phase=error] .r3-motion-glyph{border-radius:50%;border:1.5px solid currentColor;text-align:center;line-height:1;font-size:.85em}
 @keyframes r3-async-spin{to{transform:rotate(1turn)}}

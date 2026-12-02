@@ -27,7 +27,8 @@ export function researchNotificationFixtureSource(source) {
    const result={revision:current.revision+1,preferences:copy(body.preferences),updatedAt:now,delivery:{webPush:false}};
    data.notificationPreferences[key]=result;return copy(result);
   }
-  if(path==='/notifications'){`);
+  if(path==='/notifications'){
+   if(!body&&session.screen==='profile'&&session.state==='empty')return {items:[]};`);
   // The canonical consultation contract re-reads this same workspace on submit.
   // Supply both scoped quote IDs only while the review example owns the drawer.
   source = once(source, /\bif\s*\(\s*path\s*===\s*(['"])\/workspace\1\s*&&\s*!body\s*\)\s*return\b/g,

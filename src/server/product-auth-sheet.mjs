@@ -29,6 +29,9 @@ export const productAuthSheetCss=String.raw`
 /* The canonical gesture and WAAPI own translation; generic modal transitions must not trail them. */
 .ds .product-auth-sheet .auth-sheet{bottom:0;left:0;right:0;width:min(100%,460px);max-width:460px;max-height:calc(100% - 20px);margin-inline:auto;overscroll-behavior:contain;transition:none;pointer-events:auto}
 .ds .product-auth-sheet .sheet-dim{position:absolute;inset:0}
+.ds .product-auth-sheet .auth-sheet [data-action="submit-login"]{border-radius:999px;color:#fff}
+.ds .product-auth-sheet .auth-sheet [data-action=resend]{text-decoration:none}
+.ds .product-auth-sheet .auth-sheet :is([data-otp-clock],.auth-expiry-time){display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border-radius:8px;background:#f2f5f8;font-variant-numeric:tabular-nums;font-weight:600}
 .ds .product-auth-sheet .terms-page{padding:0;min-height:0}
 .ds .product-auth-sheet .terms-page .page-head{margin-top:0}
 .ds .product-auth-sheet [data-auth-feedback]{font-size:14px;line-height:1.5;color:var(--muted);margin-block:12px 0}
@@ -49,6 +52,7 @@ export function installProductAuthSheet(registerAccount){
   root.__orderAuthSheet?.dispose();
   const registry=accounts(),controller=new AbortController();
   let holder=null,shade=null,disposeView=null,disposeShared=null,viewEpoch=0,closing=false,disposed=false;
+  let finishStack=null,footerOrigin=null;
   let opener=null,originState='',returnTarget=null,previousReturn,background=[],paused=[],menus=[],flight=null;
   const known=id=>['login','signup','otp','password','terms'].includes(id)&&registry.has(id);
   const reduced=()=>Boolean(api.reduced?.());
@@ -63,7 +67,7 @@ export function installProductAuthSheet(registerAccount){
    }
    for(const element of scope.querySelectorAll('[for],[aria-labelledby],[aria-describedby],[aria-controls]'))for(const name of ['for','aria-labelledby','aria-describedby','aria-controls'])if(element.hasAttribute(name))element.setAttribute(name,element.getAttribute(name).split(/\s+/).map(id=>ids.get(id)||id).join(' '));
   }
-  function clearView(){viewEpoch++;disposeView?.();disposeView=null;disposeShared?.();disposeShared=null;}
+  function clearView(){viewEpoch++;finishStack?.();finishStack=null;disposeView?.();disposeView=null;disposeShared?.();disposeShared=null;}
   function releaseBackground(){
    for(const saved of background){saved.element.inert=saved.inert;saved.element.toggleAttribute('inert',saved.inertAttribute);if(saved.aria===null)saved.element.removeAttribute('aria-hidden');else saved.element.setAttribute('aria-hidden',saved.aria);}
    for(const animation of paused)try{if(animation.playState==='paused')animation.play();}catch{}
@@ -74,6 +78,7 @@ export function installProductAuthSheet(registerAccount){
    flight?.cancel();flight=null;clearView();holder?.remove();holder=null;shade?.destroy();shade=null;closing=false;
    if(window.ORDER_QA_AUTH_RETURN===returnTarget){if(previousReturn===undefined)delete window.ORDER_QA_AUTH_RETURN;else window.ORDER_QA_AUTH_RETURN=previousReturn;}
    returnTarget=null;releaseBackground();
+   const footer=footerOrigin;footerOrigin=null;if(focus&&footer){footer.restore?.();return;}
    if(focus&&opener?.isConnected&&!opener.closest('[inert],[hidden]'))opener.focus({preventScroll:true});
   }
   function close({immediate=false,after}={}){
@@ -92,10 +97,26 @@ export function installProductAuthSheet(registerAccount){
    if(!status){status=document.createElement('p');status.dataset.authFeedback='';status.setAttribute('role','status');holder.querySelector('.auth-sheet')?.append(status);}
    status.textContent=String(message||'');
   }
-  function render(id,state,initial=false){
+  function slideTerms(sheet,previousHeight,previousState,nextState,returning){
+   if(reduced()||!sheet?.animate||!previousHeight)return false;
+   const height=sheet.getBoundingClientRect().height;if(!height)return false;
+   const pages=['required','privacy','optional'],backward=returning||pages.indexOf(nextState)<pages.indexOf(previousState);
+   const offset=backward?-34:34, timing={duration:280,easing:'cubic-bezier(.22,1,.36,1)'};
+   const originals={overflow:sheet.style.overflow},anims=[];
+   sheet.style.overflow='hidden';
+   anims.push(sheet.animate([{height:previousHeight+'px'},{height:height+'px'}],timing));
+   for(const child of sheet.children)if(!child.classList.contains('sheet-handle'))anims.push(child.animate([{opacity:.15,transform:'translateX('+offset+'px)'},{opacity:1,transform:'translateX(0)'}],timing));
+   let ended=false;
+   finishStack=()=>{if(ended)return;ended=true;for(const a of anims)a.cancel();sheet.style.overflow=originals.overflow;};
+   const finish=finishStack;Promise.allSettled(anims.map(a=>a.finished)).then(finish);return true;
+  }
+  root.addEventListener('order:footer-terms',event=>{footerOrigin=event.detail;},{signal:controller.signal});
+  function render(id,state,initial=false,options={}){
    if(disposed||closing||!holder||!known(id))return false;
    const module=registry.get(id),next=state|| (id==='password'?'request':id==='terms'?'required':'empty');
    if(!module.states.some(value=>(value.id||value)===next))return false;
+   const oldScreen=holder.dataset.authScreen,oldState=holder.dataset.authState;
+   const priorHeight=holder.querySelector('.auth-sheet')?.getBoundingClientRect().height||footerOrigin?.height||0;
    clearView();const epoch=viewEpoch;
    const template=document.createElement('template');template.innerHTML=module.render(next,{variant:'compact'});
    let scene=template.content.querySelector('.auth-scene');
@@ -105,6 +126,12 @@ export function installProductAuthSheet(registerAccount){
     const sheet=document.createElement('section');sheet.className='auth-sheet t-modal is-open';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-modal','true');sheet.setAttribute('aria-label',module.label);sheet.tabIndex=-1;
     const grip=document.createElement('div');grip.className='sheet-handle';grip.setAttribute('aria-hidden','true');sheet.append(grip,...template.content.childNodes);scene.append(dim,sheet);
    }
+   const email=scene.querySelector('input[name=email]');
+   if(email&&['이메일 주소','my@order.ooo'].includes(email.placeholder)){
+    const original=email.placeholder;email.placeholder='이메일';
+    const hint=email.closest('.field')?.querySelector('.float-hint');
+    if(hint?.textContent===original)hint.textContent='이메일';
+   }
    scene.querySelector('.auth-background')?.remove();scene.querySelector('.auth-return-action')?.remove();
    // Keep one backdrop outside the replaceable account view. Login → signup
    // and terms navigation must not remove/recreate or replay the dark layer.
@@ -112,7 +139,7 @@ export function installProductAuthSheet(registerAccount){
    if(!holder.querySelector(':scope>.sheet-dim')){holder.append(nextDim);shade=window.ORDER_COMMON_MOTION?.backdrop(nextDim);shade?.set(true,{immediate:reduced(),duration:300,from:0});}
    const previousScene=holder.querySelector(':scope>.auth-scene');if(previousScene)previousScene.replaceWith(scene);else holder.append(scene);
    holder.dataset.authScreen=id;holder.dataset.authState=next;holder.dataset.authVariant='compact';
-   const viewApi={...api,screen:id,variant:'compact',authOriginStep:null,toast,sheetBackdrop:shade,
+   const viewApi={...api,screen:id,variant:'compact',authPurpose:id==='otp'&&options.variant==='login-code'?'login-code':null,authOriginStep:null,toast,sheetBackdrop:shade,
     cancelSheetMotion(){flight?.cancel();flight=null;},
     localState(value){if(epoch!==viewEpoch||closing)return;if(value==='closed')close({immediate:true});else if(holder)holder.dataset.authState=value;},
     select(target,value,...rest){
@@ -149,14 +176,15 @@ export function installProductAuthSheet(registerAccount){
     disposeView=()=>{signal.abort();oldDispose?.();};
    }
    const sheet=scene.querySelector('.auth-sheet');
-   if(initial&&!reduced()&&sheet?.animate){flight=sheet.animate([{transform:'translateY(105%)'},{transform:'translateY(0)'}],{duration:360,easing:'cubic-bezier(.22,1,.36,1)'});flight.finished.catch(()=>{});}
+   const stacked=(id==='terms'||oldScreen==='terms')&&slideTerms(sheet,priorHeight,oldState,next,oldScreen==='terms'&&id!=='terms');
+   if(initial&&!stacked&&!reduced()&&sheet?.animate){flight=sheet.animate([{transform:'translateY(105%)'},{transform:'translateY(0)'}],{duration:360,easing:'cubic-bezier(.22,1,.36,1)'});flight.finished.catch(()=>{});}
    if(!holder.contains(document.activeElement))sheet.querySelector('input:not(:disabled),button:not(:disabled),[tabindex="0"]')?.focus({preventScroll:true});
    return true;
   }
-  function select(id,state){
+  function select(id,state,options={}){
    if(!known(id))return false;
    if(disposed||closing)return true;
-   if(holder){render(id,state);return true;}
+   if(holder){render(id,state,false,options);return true;}
    originState=getState();if(!/^(guest|member)-[1-4]$/.test(originState))return false;
    // An entry control cannot claim an authentication completion. Only a
    // canonical validated action may select success inside the active sheet.
@@ -173,7 +201,7 @@ export function installProductAuthSheet(registerAccount){
    // Shared field handlers on the page must not handle a sheet input twice.
    // Capture-phase review selection still sees the real canonical form nodes.
    for(const type of ['click','keydown','input','change','submit','reset'])holder.addEventListener(type,event=>event.stopPropagation(),{signal:controller.signal});
-   if(!render(id,entry,true)){cleanup();return false;}
+   if(!render(id,entry,true,options)){cleanup();return false;}
    return true;
   }
   root.addEventListener('r3-onboarding-state',()=>{if(holder)close({immediate:true});},{signal:controller.signal});

@@ -4,6 +4,7 @@ import {readAccountContext,switchAccountContext,workingMemberships,workingRevisi
 import {productExperience} from './product-experience-operations.mjs';
 import {handleR3Price} from './r3-price.mjs';
 import {readRoleScope} from './r3-role.mjs';
+import {workspaceOptions} from './r3-role-workspace.mjs';
 import {createPriceMatrixModel} from './order-engine/calculation/price-matrix.mjs';
 import {notificationPreferences} from './notification-preferences.mjs';
 import {notificationPush,processNotificationWork} from './notification-push.mjs';
@@ -105,10 +106,37 @@ async function purchaseList(db,actorId,grants,now){
  });
  return {items,offers:await offers(db,actorId,grants,now),selectedPurchaseId:null,capabilities:{create:buyer,confirmCash:operator,dispatch:supplier||operator,receive:buyer,cancel:buyer||operator}};
 }
+async function passOrderOptions(db,actorId,grants,now){
+ const available=new Map((await offers(db,actorId,grants,now)).map(offer=>[offer.id,offer]));
+ if(!available.size)return {passes:[]};
+ const {quotes,businesses}=await workspaceOptions(db,actorId,new Set(available.keys()));
+ const passes=[];
+ for(const pass of quotes){
+  if(!(Date.parse(pass.expires_at)>Date.parse(now)))continue;
+  const site=businesses.find(b=>b.org_id===pass.org_id&&b.site_id===pass.site_id);
+  const entries=[...new Set(pass.lines.map(line=>line.orderOfferId).filter(Boolean))].map(id=>{
+   const {label,minQuantity,unit}=available.get(id);return {id,label,minQuantity,unit};
+  });
+  if(entries.length)passes.push({id:pass.id,siteId:pass.site_id,site:site?.businessName||pass.site_id,issuedAt:pass.issued_at,offers:entries});
+ }
+ return {passes};
+}
 async function purchaseQuote(db,env,actor,b,grants,now){
  if(!integer(b.quantity,1,1e7))fail('INVALID_PURCHASE');
  const offer=(await offers(db,actor.id,grants,now)).find(v=>v.id===b.offerId);if(!offer)fail('OFFER_UNAVAILABLE',409);
- const buyers=grants.filter(g=>g.role==='BUYER'&&(!b.siteId||g.site_id===b.siteId));if(!buyers.length)fail('ACCESS_DENIED',403);if(buyers.length>1)fail('BUSINESS_SELECTION_REQUIRED',409);const scope=buyers[0];
+ // A quick order keeps the issuing pass, the verified destination and the
+ // offered specification bound together even when quantity changes the quote.
+ let pass=null;
+ if(b.sourcePassId!==undefined){
+  if(!id(b.sourcePassId)||!id(b.siteId))fail('PASS_UNAVAILABLE',409);
+  pass=await sql(db,`SELECT q.org_id,q.site_id FROM r3_price_quote q
+   JOIN r3_business_site s ON s.org_id=q.org_id AND s.site_id=q.site_id AND s.verification='VERIFIED'
+   WHERE q.id=? AND q.site_id=? AND q.expires_at>? AND q.request_key NOT LIKE 'quick-order-%'
+   AND EXISTS(SELECT 1 FROM ${workingMemberships} m WHERE m.actor_id=? AND m.org_id=q.org_id AND m.site_id=q.site_id AND m.role='BUYER' AND m.active=1)
+   AND EXISTS(SELECT 1 FROM json_each(q.sources_json,'$.lines') l WHERE json_extract(l.value,'$.versionId')=? AND coalesce(json_extract(l.value,'$.packing'),'packed')=? AND json_extract(l.value,'$.grade') IS ?)`,b.sourcePassId,b.siteId,now,actor.id,offer.versionId,offer.packing,offer.grade??null).first();
+  if(!pass)fail('PASS_UNAVAILABLE',409);
+ }
+ const buyers=grants.filter(g=>g.role==='BUYER'&&(!b.siteId||g.site_id===b.siteId)&&(!pass||g.org_id===pass.org_id));if(!buyers.length)fail('ACCESS_DENIED',403);if(buyers.length>1)fail('BUSINESS_SELECTION_REQUIRED',409);const scope=buyers[0];
  const serviceDate=b.serviceDate||new Date(Date.parse(now)+9*3600000+86400000).toISOString().slice(0,10);
  let quote;
  if(b.acceptedQuoteId){
@@ -119,7 +147,7 @@ async function purchaseQuote(db,env,actor,b,grants,now){
   const site=await sql(db,"SELECT 1 FROM r3_business_site WHERE org_id=? AND site_id=? AND verification='VERIFIED'",scope.org_id,scope.site_id).first();if(!site)fail('BUSINESS_VERIFICATION_REQUIRED',403);
   quote={id:snapshot.id,expiresAt:snapshot.expires_at,response:JSON.parse(snapshot.result_json)};
  }else{
-  const requestKey='purchase-'+b.requestKey,quoteRequest={orgId:scope.org_id,siteId:scope.site_id,inputRevision:1,requestKey,lines:[{id:'purchase-line',shipmentId:'purchase-shipment',versionId:offer.versionId,productId:offer.productId,unit:offer.unit,serviceDate,deliveryQty:b.quantity,grade:offer.grade,packing:offer.packing}]};
+  const requestKey=(pass?'quick-order-':'purchase-')+b.requestKey,quoteRequest={orgId:scope.org_id,siteId:scope.site_id,inputRevision:1,requestKey,lines:[{id:'purchase-line',shipmentId:'purchase-shipment',versionId:offer.versionId,productId:offer.productId,unit:offer.unit,serviceDate,deliveryQty:b.quantity,grade:offer.grade,packing:offer.packing}]};
   const response=await handleR3Price({request:new Request('https://product.invalid/api/ia/r3-price/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(quoteRequest)}),env:{...env,ORDER_QA_DB:db},actor,path:'/quote',clock:()=>now});
   quote=await response.json();if(!response.ok)fail(quote.error,response.status);
  }
@@ -132,10 +160,10 @@ async function purchases(db,env,actor,b,grants,now){
  let old,entityId,data,next,scope;
  if(b.action==='create'){
   if(b.expectedRevision!==0||!integer(b.quantity,1,1e7)||!['cash','card'].includes(b.paymentMethod)||!['store','farm','campaign'].includes(b.channel))fail('INVALID_PURCHASE');
-  if(Object.keys(b).some(k=>!['requestKey','expectedRevision','action','offerId','quantity','paymentMethod','channel','grade','packing','siteId','serviceDate','acceptedQuoteId'].includes(k)))fail('CLIENT_PRICE_FORBIDDEN');
+  if(Object.keys(b).some(k=>!['requestKey','expectedRevision','action','offerId','quantity','paymentMethod','channel','grade','packing','siteId','serviceDate','acceptedQuoteId','sourcePassId'].includes(k)))fail('CLIENT_PRICE_FORBIDDEN');
   const prepared=await purchaseQuote(db,env,actor,b,grants,now),{offer,serviceDate,quote,total}=prepared;scope=prepared.scope;
   entityId=crypto.randomUUID();next=b.paymentMethod==='cash'?'AWAITING_CASH':'AWAITING_CARD';
-  data={offerId:offer.id,quoteId:quote.id,product:offer.label,quantity:b.quantity,trays:b.quantity,unitPrice:total/b.quantity,total,paid:0,refunded:0,cancelledTrays:0,paymentMethod:b.paymentMethod,channel:b.channel,date:now.slice(0,10),targetId:scope.site_id,target:scope.site_id,supplierId:offer.supplierId,shipmentOrigin:offer.shipmentOrigin,serviceDate,carrier:'',tracking:'',receiptId:null};
+  data={...(b.sourcePassId?{sourcePassId:b.sourcePassId}:{}),offerId:offer.id,quoteId:quote.id,product:offer.label,quantity:b.quantity,trays:b.quantity,unitPrice:total/b.quantity,total,paid:0,refunded:0,cancelledTrays:0,paymentMethod:b.paymentMethod,channel:b.channel,date:now.slice(0,10),targetId:scope.site_id,target:scope.site_id,supplierId:offer.supplierId,shipmentOrigin:offer.shipmentOrigin,serviceDate,carrier:'',tracking:'',receiptId:null};
  }else{
   if(!id(b.id))fail('INVALID_INPUT');old=await getOperation(db,actor.id,'purchase',b.id);if(!old)fail('NOT_FOUND',404);
   if(old.revision!==b.expectedRevision)fail('REVISION_CONFLICT',409);
@@ -167,7 +195,8 @@ async function purchases(db,env,actor,b,grants,now){
  OR (?='dispatch' AND m.role='SUPPLIER' AND m.org_id=?)
  OR (? IN ('receive','cancel') AND m.role='BUYER' AND m.org_id=? AND m.site_id=?)))`,next,JSON.stringify(data),now,entityId,b.expectedRevision,actor.id,actor.id,b.action,scope.org_id,data.supplierId,b.action,data.supplierId,b.action,scope.org_id,scope.site_id):sql(db,`INSERT OR IGNORE INTO order_operation(kind,id,org_id,site_id,created_by,revision,state,data_json,created_at,updated_at)
  SELECT 'purchase',?,?,?,?,1,?,?,?,? WHERE coalesce((SELECT state FROM order_account WHERE actor_id=?),'ACTIVE')='ACTIVE'
- AND EXISTS(SELECT 1 FROM ${workingMemberships} WHERE actor_id=? AND active=1 AND role='BUYER' AND org_id=? AND site_id=?)`,entityId,scope.org_id,scope.site_id,actor.id,next,JSON.stringify(data),now,now,actor.id,actor.id,scope.org_id,scope.site_id);
+ AND EXISTS(SELECT 1 FROM ${workingMemberships} WHERE actor_id=? AND active=1 AND role='BUYER' AND org_id=? AND site_id=?)
+ AND (? IS NULL OR EXISTS(SELECT 1 FROM r3_price_quote q JOIN r3_business_site s USING(org_id,site_id) WHERE q.id=? AND q.org_id=? AND q.site_id=? AND q.expires_at>? AND s.verification='VERIFIED'))`,entityId,scope.org_id,scope.site_id,actor.id,next,JSON.stringify(data),now,now,actor.id,actor.id,scope.org_id,scope.site_id,b.sourcePassId??null,b.sourcePassId??null,scope.org_id,scope.site_id,now);
  const notificationId=entityId+':'+revision,notification=JSON.stringify({title:'주문 상태가 변경됐어요',body:data.product,status:next,route:'purchases',entityId});
  const extras=[sql(db,`INSERT OR IGNORE INTO order_notification(id,actor_id,revision,data_json,created_at)
  SELECT ?,m.actor_id,1,?,? FROM r3_membership m WHERE m.active=1 AND
@@ -246,6 +275,7 @@ export async function handleProductOperations({request,env,actor,path='/',clock=
   }
   const experience=await productExperience({db,env,actor,path,b,grants,now},{sql,rows,hash,fail,id,text,integer,project,visible,getOperation,replay,commit});
   if(experience!==undefined)return json(experience);
+  if(path==='/pass-order-options'&&!b)return json(await passOrderOptions(db,actor.id,grants,now));
   if(path==='/purchase-quote'&&b)return json((await purchaseQuote(db,env,actor,b,grants,now)).result);
   if(path==='/purchases')return json(await purchases(db,env,actor,b,grants,now));
   if(path==='/sales'&&!b){if(!grants.some(g=>g.role==='OPERATOR'))fail('ACCESS_DENIED',403);return json(await purchaseList(db,actor.id,grants,now));}

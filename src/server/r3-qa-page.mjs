@@ -111,7 +111,7 @@ export async function serveR3Artifact(request,env){
   // the current HTML, shared QA fixture runtime or source catalogue changes.
   if(['recorded','current'].includes(q.get('version'))&&q.has('artifactHash')&&[...q.keys()].every(k=>['id','width','version','artifactHash'].includes(k))){
     const saved=await readReviewedEpochArtifact(q.get('id'),Number(q.get('width')),q.get('artifactHash'));
-    if(saved)return json({...saved.artifact,replayFrame:saved.replayFrame,archivedSource:saved.archivedSource});
+    if(saved)return json(saved.exactResponse?saved.artifact:{...saved.artifact,replayFrame:saved.replayFrame,archivedSource:saved.archivedSource});
   }
   const savedSupplement=supplementalHistory.supplementalHistoryRows[q.get('id')];
   if(savedSupplement&&['recorded','current','prior-r3'].includes(q.get('version'))&&approvedWidths.includes(Number(q.get('width')))&&q.get('artifactHash')===savedSupplement.hashes[Number(q.get('width'))]&&[...q.keys()].every(k=>['id','width','version','artifactHash'].includes(k))){

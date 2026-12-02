@@ -1,6 +1,7 @@
 /** Presentation for the existing business/evidence contracts. The original
  * editor owns rasterization, masking, signature hashes, retries and disposal. */
 export const researchWorkflowPolishCss=String.raw`
+.ds .business-page .field.shows-message .inline-field-state{font-size:16px}
 .research-workflow .wf-panel{border:0;padding:0;margin:16px auto}.research-workflow .wf-panel>h2{margin-bottom:24px}
 .research-workflow .wf-panel.research-evidence-page{box-sizing:border-box;max-width:520px;width:100%;margin:0 auto;padding:24px;min-width:0;background:transparent;border-radius:0}.research-evidence-page>h2{font-size:28px;line-height:1.35;letter-spacing:-.7px;margin:8px 0 24px;font-weight:700}.research-evidence-page>.proof-purpose{padding:16px 18px;background:var(--surface,#f7f8fa);border-radius:16px;margin-bottom:24px}.research-evidence-page>.proof-purpose h3{font-size:15px;line-height:1.5;margin:0 0 8px}.research-evidence-page>.proof-purpose ul{padding-inline-start:18px;margin:0;font-size:14px;line-height:1.65}.research-evidence-page>.wf-field{margin:0 0 12px}.research-evidence-page .memo-meter{display:flex;gap:12px;align-items:center;justify-content:flex-end;margin:6px 0 24px;font-size:12px;color:var(--muted,#6b7684);font-variant-numeric:tabular-nums}.research-evidence-page .memo-meter progress{accent-color:var(--blue,#315de6);height:6px;width:80px}.research-evidence-page .memo-meter output{white-space:nowrap}.research-evidence-page>.wf-status{font-size:13px;color:var(--muted,#6b7684);margin:12px 0;overflow-wrap:anywhere}.research-evidence-page>.wf-status:empty{display:none}.research-evidence-page>.wf-button{width:100%;min-height:52px;margin:8px 0}
 .research-evidence-settings{border:0;padding:0;margin:0;display:grid;gap:20px;min-width:0}.research-evidence-settings>legend{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.research-evidence-settings>p{font-size:13px;line-height:1.65;margin:0;color:var(--muted,#6b7684)}.research-evidence-settings>.research-evidence-pages{margin:0}.research-evidence-settings>label:not(.research-file-drop):not(.wf-field){display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.6}.research-evidence-settings>label>input[type=checkbox]{flex:none;width:18px;height:18px;margin:2px 0;accent-color:var(--blue,#315de6)}.research-evidence-settings>button{min-height:52px;border:0;border-radius:14px;padding:12px 20px;background:var(--blue,#315de6);color:white;font:inherit;font-size:15px;font-weight:600;line-height:1.4}.research-evidence-settings>button:disabled{opacity:.5}.research-evidence-settings>.wf-signature{border:0;padding:0;margin:4px 0}.research-evidence-settings>.wf-signature>legend{font-size:16px;font-weight:650;padding:0 0 10px}.research-evidence-settings .wf-signature>.wf-field,.research-evidence-settings .wf-signature>button.btn{margin-top:12px}.research-evidence-settings .wf-signature canvas{box-sizing:border-box;display:block;max-width:100%;border-radius:16px;background:var(--surface,#f7f8fa)}.research-file-drop .research-file-input{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%)}.research-file-drop:focus-within{outline:2px solid var(--blue,#315de6);outline-offset:3px}.research-file-drop>strong{font-size:16px;line-height:1.5}.research-workflow .business-message.info>span{white-space:pre-line}.research-workflow .opening-date>button{min-height:64px;font-size:15px;font-weight:400;line-height:24px;color:var(--muted,#6b7684)}.research-workflow .opening-date>button output{color:inherit;font:inherit}.research-business-number-mask{position:absolute;inset:0;box-sizing:border-box;pointer-events:none;white-space:pre;color:var(--muted,#8b95a1);overflow:hidden}.research-business-number-mask>[data-entered]{visibility:hidden}.research-workflow input[name=business-number]{font-variant-numeric:tabular-nums}
@@ -37,6 +38,18 @@ export const researchWorkflowPolishCss=String.raw`
 .research-evidence-page .research-workflow-receipt{flex:1;min-height:0;width:100%;box-sizing:border-box}
 .research-evidence-page [hidden],.research-workflow [data-action=verify-business][hidden],.research-workflow [data-action=business-next][hidden],.research-workflow .document-section[hidden],.research-workflow .business-fields[hidden],.research-business-number-mask[hidden]{display:none!important}
 .research-evidence-viewer{box-sizing:border-box;width:min(920px,calc(100vw - 24px));max-height:calc(100dvh - 32px);border:1px solid #d9e0eb;border-radius:22px;padding:20px;background:white;color:#202b3c}.research-evidence-viewer::backdrop{background:#14233b70}.research-evidence-viewer .research-viewer-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}.research-evidence-viewer output{margin-right:auto}.research-evidence-viewer button{font:inherit;min-height:40px;border:1px solid #d6dce5;border-radius:12px;background:#f5f7fa;padding:8px 12px}.research-evidence-viewport{max-height:65dvh;overflow:auto;touch-action:pan-y}.research-evidence-viewport canvas{max-width:none!important;width:100%;height:auto!important;border:0!important}.research-evidence-viewport[data-zoom=true] canvas{width:180%}.research-evidence-viewer details{margin-top:16px}.research-evidence-viewer details input{max-width:80px;margin:8px}.research-evidence-viewer[data-editing=true] canvas{cursor:crosshair}
+.research-evidence-viewer [hidden]{display:none!important}
+.research-evidence-viewer .research-mask-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.research-evidence-viewer details label{display:grid;gap:4px;min-width:0;font-size:13px}
+.research-evidence-viewer details input{box-sizing:border-box;width:100%;min-width:0;max-width:none;min-height:40px;margin:0;padding:8px;border:1px solid #d6dce5;border-radius:8px;font:inherit}
+@media(max-width:540px){
+  .research-evidence-viewer .research-viewer-toolbar{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto);gap:6px}
+  .research-viewer-toolbar output{grid-column:1 / 3;align-self:center}
+  .research-viewer-toolbar button{min-width:0;padding:6px 10px}
+  .research-viewer-toolbar button:nth-child(2){grid-column:3;grid-row:1}
+  .research-viewer-toolbar button:nth-child(3){grid-column:4;grid-row:1}
+  .research-viewer-toolbar button:nth-child(4){grid-column:1 / 3}
+}
 .research-workflow-receipt{text-align:center;display:grid;justify-items:center;gap:14px;padding:40px 20px}.research-workflow-receipt>svg{width:64px;height:64px;color:#218257}.research-workflow-receipt>p{margin:0;max-width:30em;line-height:1.6}.research-workflow-receipt .wf-status{font-size:13px;color:#6a7484}.research-business-verified svg{animation:research-workflow-check 400ms cubic-bezier(.22,1,.36,1)}@keyframes research-workflow-check{from{opacity:0;transform:translateY(12px) scale(.85)}to{opacity:1;transform:none}}
 .research-evidence-viewer.t-modal{--modal-scale:.96;--modal-close-scale:.98;transform:scale(var(--modal-scale));opacity:0;pointer-events:none;transition:transform 250ms cubic-bezier(.22,1,.36,1),opacity 250ms cubic-bezier(.22,1,.36,1)}.research-evidence-viewer.t-modal.is-open{transform:scale(1);opacity:1;pointer-events:auto}.research-evidence-viewer.t-modal.is-closing{transform:scale(var(--modal-close-scale));opacity:0;pointer-events:none;transition-duration:150ms}
 @media(prefers-reduced-motion:reduce){.research-workflow .is-shaking,.research-business-verified svg{animation:none!important}.research-evidence-viewer.t-modal{transition:none!important}}
@@ -79,10 +92,18 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
   const lifecycle=(signal)=>{const controller=new win.AbortController();let done=false;const work=[];const dispose=()=>{if(done)return;done=true;controller.abort();signal?.removeEventListener('abort',dispose);for(const fn of work.reverse())fn();active.delete(dispose);};active.add(dispose);signal?.addEventListener('abort',dispose,{once:true});if(signal?.aborted)dispose();return {signal:controller.signal,add:fn=>work.push(fn),dispose};};
   function error(field,message){
     if(!field)return;const target=field.closest('.wf-signature,.field')||field.parentElement;
+    if(field.closest('.business-fields .input-shell')&&win.QAUI?.setFieldError){
+      win.QAUI.setFieldError(field,message);
+      target.dataset.workflowInvalid='';
+      return;
+    }
     let note=target.querySelector('[data-workflow-error]');if(!note){note=el('p',undefined,'research-field-error');note.dataset.workflowError='';note.setAttribute('role','alert');target.append(note);}
     note.replaceChildren(icon('alert'),doc.createTextNode(message));field.setAttribute('aria-invalid','true');target.dataset.workflowInvalid='';target.classList.remove('is-shaking');void target.offsetWidth;target.classList.add('is-shaking');
   }
-  function clearError(field){field.removeAttribute('aria-invalid');const target=field.closest('.wf-signature,.field')||field.parentElement;target.querySelector('[data-workflow-error]')?.remove();target.classList.remove('is-shaking');delete target.dataset.workflowInvalid;}
+  function clearError(field){
+    if(field.closest('.business-fields .input-shell')&&field.getAttribute('aria-invalid')==='true')win.QAUI?.setFieldError?.(field,'');
+    field.removeAttribute('aria-invalid');const target=field.closest('.wf-signature,.field')||field.parentElement;target.querySelector('[data-workflow-error]')?.remove();target.classList.remove('is-shaking');delete target.dataset.workflowInvalid;
+  }
   function restoreMemoField(input){
     const wrap=input?.closest('.wf-field');if(!wrap||wrap.classList.contains('field'))return;
     // The shared field owns presentation; the original textarea keeps its
@@ -149,7 +170,7 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     const proxy=Object.create(adapter||null);proxy.request=async(...args)=>{try{const result=await adapter.request(...args);if(args[0]==='/business-verifications')outcome=result.item?.verified?'verified':'mismatch';return result;}catch(e){if(args[0]==='/business-verifications'){diagnostic=e.data?.businessVerification;outcome=['BUSINESS_PROVIDER_UNAVAILABLE','BUSINESS_PROVIDER_RESPONSE_INVALID'].includes(e.message)?'provider':e.message==='BUSINESS_INFORMATION_MISMATCH'?'mismatch':'application';}throw e;}};
     if(verify)verify.addEventListener('click',e=>{
       for(const field of fields?.querySelectorAll('input')||[])clearError(field);
-      const invalid=[['business-number','사업자등록번호 10자리를 확인해 주세요.',v=>v.replace(/\D/g,'').length===10],['business-name','상호를 입력해 주세요.'],['owner-name','대표자명을 입력해 주세요.'],['business-sector','업태를 입력해 주세요.'],['business-type','업종을 입력해 주세요.']].filter(([name,,check])=>{const field=root.querySelector('[name="'+name+'"]');return field&&!(check?check(field.value):field.value.trim());});
+      const invalid=[['business-number','사업자등록번호를 확인해 주세요',v=>v.replace(/\D/g,'').length===10],['business-name','상호를 입력해 주세요.'],['owner-name','대표자명을 입력해 주세요.'],['business-sector','업태를 입력해 주세요.'],['business-type','업종을 입력해 주세요.']].filter(([name,,check])=>{const field=root.querySelector('[name="'+name+'"]');return field&&!(check?check(field.value):field.value.trim());});
       if(invalid.length){e.preventDefault();e.stopImmediatePropagation();for(const [name,message] of invalid)error(root.querySelector('[name="'+name+'"]'),message);root.querySelector('[name="'+invalid[0][0]+'"]')?.focus();return;}
       outcome=null;if(fields){fields.hidden=false;fields.inert=false;for(const input of fields.querySelectorAll('input,button'))input.disabled=false;}manual?.remove();manual=null;
     },{capture:true,signal:life.signal});
@@ -170,7 +191,11 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
         if(next){next.hidden=false;if(next.textContent!=='등록증으로 확인 요청')next.textContent='등록증으로 확인 요청';}
         fields.hidden=true;fields.inert=true;for(const input of fields.querySelectorAll('input,button'))input.disabled=true;
         manual=el('section',undefined,'research-business-manual t-panel-slide');manual.setAttribute('role','status');manual.append(el('strong',diagnostic?.source==='configuration'?'사업자 조회 서비스의 연결 설정을 확인하고 있어요.':diagnostic?.source==='invalid-response'?'사업자 조회 기관의 응답을 확인하지 못했어요.':'사업자 조회 기관에 연결하지 못했어요.'),el('p','입력한 정보는 보관되어 있어요. 다음 화면에서 사업자등록증을 첨부해 담당자 확인을 요청해 주세요.'));if(diagnostic?.alertQueued===true)manual.append(el('p','담당자의 알림 목록에 연결 확인 요청을 등록했어요.'));fields.after(manual);const entry=manual;win.requestAnimationFrame(()=>{if(!life.signal.aborted&&entry.isConnected)entry.dataset.open='true';});if(verify){verify.textContent='사업자 조회 다시 시도';verify.disabled=false;}
-      }else if(outcome==='mismatch'&&status?.dataset.error==='true'&&!fields?.querySelector('[data-workflow-invalid]')){for(const input of fields?.querySelectorAll('[name="business-number"],[name="business-name"],[name="owner-name"]')||[])error(input,'등록증의 내용과 입력값을 다시 확인해 주세요.');}
+      }else if(outcome==='mismatch'&&status?.dataset.error==='true'&&!fields?.querySelector('[data-workflow-invalid]')){
+        error(fields?.querySelector('[name="business-number"]'),'사업자등록번호를 확인해 주세요');
+        error(fields?.querySelector('[name="business-name"]'),'사업자등록증의 상호를 확인해 주세요');
+        error(fields?.querySelector('[name="owner-name"]'),'등록증의 내용과 입력값을 다시 확인해 주세요.');
+      }
     });observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['data-business-verification-id','disabled','data-error']});life.add(()=>observer.disconnect());life.add(()=>{evidencePolish?.();root.__orderSelectedFiles=[];base?.destroy?.();});return {destroy:life.dispose};
   };
   function evidenceReceipt(panel,kind,reviewOnly=false){
@@ -254,7 +279,17 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       };
       const file=upload.querySelector('input'),confirmed=consent.querySelector('input');
       file.addEventListener('change',()=>{hasDocuments=false;fileCount=file.files?.length||0;const status=panel.querySelector('.wf-status');if(status.dataset.error==='true'){status.textContent='';status.dataset.error='false';}},{signal:life.signal});
-      next.addEventListener('click',()=>{if(file.disabled)return;if(!hasDocuments){const status=panel.querySelector('.wf-status');status.textContent='증빙 파일을 선택해 주세요.';status.dataset.error='true';file.focus();return;}step='signature';render();heading.focus({preventScroll:true});panel.scrollIntoView?.({block:'start',behavior:'auto'});},{signal:life.signal});
+      next.addEventListener('click',()=>{
+        if(file.disabled)return;
+        const status=panel.querySelector('.wf-status');
+        if(save.disabled&&file.files?.length&&status.dataset.error!=='true')return;
+        if(!pages.querySelector('canvas')){
+          if(status.dataset.error!=='true'){status.textContent='증빙 파일을 선택해 주세요.';status.dataset.error='true';}
+          file.focus();return;
+        }
+        if(save.disabled)return;
+        step='signature';render();heading.focus({preventScroll:true});panel.scrollIntoView?.({block:'start',behavior:'auto'});
+      },{signal:life.signal});
       edit.addEventListener('click',()=>{if(file.disabled)return;step='proof';render();file.focus();},{signal:life.signal});
       confirmed.addEventListener('change',()=>clearError(signature),{signal:life.signal});
       save.addEventListener('click',event=>{
@@ -308,7 +343,14 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     const sections=()=>[...settings?.querySelectorAll('.research-evidence-pages > section')||[]].filter(section=>section.querySelector('canvas')||section===current?.section);
     function restore(){if(!current)return;current.section.append(current.canvas);if(current.details)current.section.append(current.details);current=null;viewport.replaceChildren();controls.replaceChildren();}
     function close(immediate=false){if(!viewer.open)return;win.clearTimeout(closing);viewer.classList.remove('is-open');viewer.classList.add('is-closing');const finish=()=>{restore();viewer.classList.remove('is-closing');if(viewer.close)viewer.close();else viewer.removeAttribute('open');};if(immediate||win.matchMedia?.('(prefers-reduced-motion: reduce)').matches)finish();else closing=win.setTimeout(finish,150);}
-    function show(index){const list=sections();if(!list.length)return;win.clearTimeout(closing);restore();position=(index+list.length)%list.length;const section=list[position],canvas=section.querySelector('canvas'),details=section.querySelector('details');if(!canvas?.width)return;current={section,canvas,details};editing=false;zoom=false;viewer.dataset.editing='false';viewport.dataset.zoom='false';viewport.append(canvas);if(details)controls.append(details);if(details)details.hidden=true;edit.disabled=options.readOnly||!details;edit.textContent='가림 편집';count.textContent=(position+1)+' / '+list.length;previous.disabled=next.disabled=list.length<2;if(!viewer.open){if(viewer.showModal)viewer.showModal();else viewer.setAttribute('open','');}viewer.classList.remove('is-closing');viewer.classList.add('is-open');}
+    function show(index){const list=sections();if(!list.length)return;win.clearTimeout(closing);restore();position=(index+list.length)%list.length;const section=list[position],canvas=section.querySelector('canvas'),details=section.querySelector('details');if(!canvas?.width)return;current={section,canvas,details};editing=false;zoom=false;viewer.dataset.editing='false';viewport.dataset.zoom='false';viewport.append(canvas);if(details){
+        if(!details.querySelector('.research-mask-fields')){
+          const fields=el('div',undefined,'research-mask-fields');
+          for(const label of details.querySelectorAll(':scope > label'))fields.append(label);
+          details.querySelector('button')?.before(fields);
+        }
+        controls.append(details);details.hidden=true;
+      }edit.disabled=options.readOnly||!details;edit.textContent='가림 편집';count.textContent=(position+1)+' / '+list.length;previous.disabled=next.disabled=list.length<2;if(!viewer.open){if(viewer.showModal)viewer.showModal();else viewer.setAttribute('open','');}viewer.classList.remove('is-closing');viewer.classList.add('is-open');}
     const previous=button('이전',()=>show(position-1)),next=button('다음',()=>show(position+1)),zoomButton=button('확대',()=>{zoom=!zoom;viewport.dataset.zoom=String(zoom);zoomButton.textContent=zoom?'축소':'확대';}),edit=button('가림 편집',()=>{if(!current?.details)return;editing=!editing;viewer.dataset.editing=String(editing);current.details.hidden=!editing;current.details.open=editing;edit.textContent=editing?'가림 저장':'가림 편집';}),dismiss=button('닫기',()=>close());toolbar.append(count,previous,next,zoomButton,edit,dismiss);
     on(viewer,'cancel',e=>{e.preventDefault();close();});on(viewer,'click',e=>{if(e.target===viewer)close();});on(viewer,'keydown',e=>{if(editing||/INPUT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='ArrowLeft'){e.preventDefault();show(position-1);}if(e.key==='ArrowRight'){e.preventDefault();show(position+1);}});
     let swipe;

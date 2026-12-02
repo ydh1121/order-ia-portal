@@ -58,7 +58,7 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
  const requireRole=roles=>{if(!roles.includes(controls.persona))fail('ACCESS_DENIED',403);};
  const requireMember=()=>{if(!controls.authenticated)fail('AUTHENTICATION_REQUIRED',401);if(data.account.state==='WITHDRAWN')fail('ACCOUNT_WITHDRAWN',403);};
  const nextId=prefix=>{let id;do{id=prefix+(++sequence);}while(quotes.has(id)||data.purchases.some(item=>item.id===id));return id;};
- function product(path,body){
+ function product(path,body,documentLedger=data){
   if(path==='/session'&&!body)return {csrf:'qa-fixture-csrf',role:controls.authenticated?controls.persona.toUpperCase():'GUEST',authenticated:controls.authenticated,email:data.account.profile.email};
   if(path==='/features'&&!body)return {orderMenu:true};
   if(path==='/account'&&!body)return account();
@@ -72,17 +72,17 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
   }
   if(path==='/receipt-options'&&!body){requireRole(['operator','supplier']);return {items:data.purchases.filter(p=>p.paid>0).map(p=>({...copy(p),models:[controls.persona==='operator'?'order-to-business':'supplier-to-site']}))};}
   if(path==='/receipts'||path.startsWith('/receipts/')){
-   if(!body){if(path==='/receipts')return {items:copy(data.receipts)};const item=data.receipts.find(r=>r.id===path.slice(10));if(!item)fail('NOT_FOUND',404);return {item:copy(item)};}
+   if(!body){if(path==='/receipts')return {items:copy(documentLedger.receipts)};const item=documentLedger.receipts.find(r=>r.id===path.slice(10));if(!item)fail('NOT_FOUND',404);return {item:copy(item)};}
    requireRole(['operator','supplier']);revision(body,0);const p=data.purchases.find(p=>p.id===body.purchaseId);if(!p||!p.paid)fail('RECEIPT_PAYMENT_REQUIRED',409);if(body.model!==(controls.persona==='operator'?'order-to-business':'supplier-to-site')||!['site','supplier'].includes(body.recipient)||controls.persona==='supplier'&&body.recipient!=='site')fail('ACCESS_DENIED',403);
-   const existing=data.receipts.find(r=>r.purchaseId===p.id&&r.model===body.model&&r.recipient.kind===body.recipient);if(existing)return {item:copy(existing),existing:true};
-   const receiptId=nextId('qa-issued-receipt-'),item={id:receiptId,revision:1,status:'ISSUED',number:'QA-RCT-'+receiptId,model:body.model,purchaseId:p.id,sourceRevision:p.revision,issuedAt:now,issuer:{kind:controls.persona==='supplier'?'supplier':'order',orgId:controls.persona==='supplier'?'qa-farm':'qa-store',actorId:context.actor.id},recipient:{kind:body.recipient,orgId:body.recipient==='supplier'?'qa-farm':'qa-store',siteId:body.recipient==='site'?'qa-site':''},supplierId:'qa-farm',product:p.product,quantity:p.quantity,unitPrice:p.unitPrice,total:p.total,paid:p.paid,paymentMethod:p.paymentMethod,reference:'QA 검토용',documentDigest:'qa-fixture-immutable-'+receiptId};data.receipts.push(item);return {item:copy(item)};
+   const existing=documentLedger.receipts.find(r=>r.purchaseId===p.id&&r.model===body.model&&r.recipient.kind===body.recipient);if(existing)return {item:copy(existing),existing:true};
+   const receiptId=(documentLedger===data?nextId('qa-issued-receipt-'):'qa-preview-receipt-'+(documentLedger.receipts.length+1)),item={id:receiptId,revision:1,status:'ISSUED',number:'QA-RCT-'+receiptId,model:body.model,purchaseId:p.id,sourceRevision:p.revision,issuedAt:now,issuer:{kind:controls.persona==='supplier'?'supplier':'order',orgId:controls.persona==='supplier'?'qa-farm':'qa-store',actorId:context.actor.id},recipient:{kind:body.recipient,orgId:body.recipient==='supplier'?'qa-farm':'qa-store',siteId:body.recipient==='site'?'qa-site':''},supplierId:'qa-farm',product:p.product,quantity:p.quantity,unitPrice:p.unitPrice,total:p.total,paid:p.paid,paymentMethod:p.paymentMethod,reference:'QA 검토용',documentDigest:'qa-fixture-immutable-'+receiptId};documentLedger.receipts.push(item);return {item:copy(item)};
   }
   if(path==='/billing/accounts'&&!body){requireRole(['operator','supplier']);return {accounts:controls.scenario==='empty'?[]:[{id:'qa-store:qa-site',orgId:'qa-store',siteId:'qa-site',label:'QA 샘플 사업장',supplierId:'qa-farm',issuerOrgId:controls.persona==='supplier'?'qa-farm':'qa-store'}]};}
   if(path==='/billing'||path.startsWith('/billing/')){
-   requireRole(['operator','supplier']);if(!body){if(path==='/billing')return {items:copy(data.billing)};const item=data.billing.find(r=>r.id===path.slice(9));if(!item)fail('NOT_FOUND',404);return {item:copy(item)};}
-   const old=data.billing.find(r=>r.id===body.id);revision(body,old?.revision||0);if(old?.status==='ISSUED')fail('DOCUMENT_IMMUTABLE',409);
+   requireRole(['operator','supplier']);if(!body){if(path==='/billing')return {items:copy(documentLedger.billing)};const item=documentLedger.billing.find(r=>r.id===path.slice(9));if(!item)fail('NOT_FOUND',404);return {item:copy(item)};}
+   const old=documentLedger.billing.find(r=>r.id===body.id);revision(body,old?.revision||0);if(old?.status==='ISSUED')fail('DOCUMENT_IMMUTABLE',409);
    if(!['draft','issue'].includes(body.action)||body.accountId!=='qa-store:qa-site'||!Number.isSafeInteger(body.amount)||body.amount<1||body.amount>999999999||!body.subject?.trim()||!body.dueDate)fail('INVALID_BILLING');
-   const item={id:body.id,revision:(old?.revision||0)+1,status:body.action==='issue'?'ISSUED':'DRAFT',accountId:body.accountId,issuer:{orgId:body.issuerOrgId,actorId:context.actor.id},recipient:{orgId:'qa-store',siteId:'qa-site'},target:'QA 샘플 사업장',supplierId:'qa-farm',amount:body.amount,subject:body.subject,memo:body.memo||'',dueDate:body.dueDate,currency:'KRW',paid:0,deliveryStatus:'NOT_SENT',createdAt:old?.createdAt||now,updatedAt:now,...(body.action==='issue'?{number:'QA-BILL-'+body.id,issuedAt:now,documentDigest:'qa-fixture-billing-'+body.id}:{})};data.billing=data.billing.filter(x=>x.id!==item.id);data.billing.push(item);return {item:copy(item)};
+   const item={id:body.id,revision:(old?.revision||0)+1,status:body.action==='issue'?'ISSUED':'DRAFT',accountId:body.accountId,issuer:{orgId:body.issuerOrgId,actorId:context.actor.id},recipient:{orgId:'qa-store',siteId:'qa-site'},target:'QA 샘플 사업장',supplierId:'qa-farm',amount:body.amount,subject:body.subject,memo:body.memo||'',dueDate:body.dueDate,currency:'KRW',paid:0,deliveryStatus:'NOT_SENT',createdAt:old?.createdAt||now,updatedAt:now,...(body.action==='issue'?{number:'QA-BILL-'+body.id,issuedAt:now,documentDigest:'qa-fixture-billing-'+body.id}:{})};documentLedger.billing=documentLedger.billing.filter(x=>x.id!==item.id);documentLedger.billing.push(item);return {item:copy(item)};
   }
   if(path==='/business-verifications'&&body){requireRole(['buyer']);revision(body,0);if(!data.cases.some(c=>c.id===body.caseId&&c.kind==='business')||!/^\d{10}$/.test(body.number)||!body.owner||!body.industry||!body.trade)fail('INVALID_BUSINESS');const item={id:nextId('qa-verification-'),revision:1,status:'VERIFIED',verified:true,caseId:body.caseId,actorId:context.actor.id,provider:'QA_FIXTURE',checkedAt:now};data.businessVerifications.push(item);return {item:copy(item)};}
   if(path==='/account'){
@@ -102,11 +102,13 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
    if(body.action!=='read')fail('QA_FIXTURE_UNSUPPORTED',501);
    const item=data.notifications.find(item=>item.id===body.id);if(!item)fail('NOT_FOUND',404);revision(body,item.revision);item.readAt=now;item.revision++;return {id:item.id,revision:item.revision,readAt:item.readAt};
   }
+  if(path==='/pass-order-options'&&!body){const eligible=data.offers.filter(item=>item.id===offer.id);return {passes:controls.scenario==='empty'||!capabilities().create||!eligible.length?[]:[{id:'qa-existing-quote',siteId:'qa-site',site:'QA 샘플 사업장',issuedAt:now,offers:eligible.map(({id,label,minQuantity,unit})=>({id,label,minQuantity,unit}))}]};}
   if(path==='/purchases'&&!body)return purchases();
+  if(body?.sourcePassId!==undefined&&(body.sourcePassId!=='qa-existing-quote'||body.siteId!=='qa-site'||body.offerId!==offer.id||controls.scenario==='empty'))fail('PASS_UNAVAILABLE',409);
   if(path==='/purchase-quote'&&body){
    requireRole(['buyer']);revision(body,0);const selected=data.offers.find(item=>item.id===body.offerId);if(!selected)fail('OFFER_UNAVAILABLE',409);
    if(!Number.isSafeInteger(body.quantity)||body.quantity<selected.minQuantity)fail('INVALID_PURCHASE');
-   const quote={quoteId:nextId('qa-quote-'),offerId:selected.id,quantity:body.quantity,total:body.quantity*selected.unitPrice,unitPrice:selected.unitPrice,serviceDate:body.serviceDate||'2026-11-21',expiresAt:'2026-11-21T00:00:00.000Z'};quotes.set(quote.quoteId,quote);return copy(quote);
+   const quote={quoteId:nextId('qa-quote-'),offerId:selected.id,quantity:body.quantity,total:body.quantity*selected.unitPrice,unitPrice:selected.unitPrice,serviceDate:body.serviceDate||(body.sourcePassId?new Date(Date.now()+33*3600000).toISOString().slice(0,10):'2026-11-21'),expiresAt:'2026-11-21T00:00:00.000Z'};quotes.set(quote.quoteId,quote);return copy(quote);
   }
   if(path==='/purchases'&&body){
    if(body.action==='create'){
@@ -115,7 +117,7 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
     if(!selected)fail('OFFER_UNAVAILABLE',409);if(!quote)fail('QUOTE_EXPIRED_OR_CHANGED',409);
     if(quote.offerId!==body.offerId||quote.quantity!==body.quantity||quote.serviceDate!==body.serviceDate)fail('QUOTE_INPUT_CHANGED',409);
     if(!['cash','card'].includes(body.paymentMethod)||!['store','farm','campaign'].includes(body.channel))fail('INVALID_PURCHASE');
-    const item={...purchase(nextId('qa-purchase-'),body.paymentMethod==='card'?'AWAITING_CARD':'AWAITING_CASH',body.quantity,body.channel),offerId:selected.id,product:selected.label,quoteId:quote.quoteId,total:quote.total,unitPrice:quote.unitPrice,serviceDate:quote.serviceDate,paymentMethod:body.paymentMethod};data.purchases.unshift(item);return {item:listed(item)};
+    const item={...purchase(nextId('qa-purchase-'),body.paymentMethod==='card'?'AWAITING_CARD':'AWAITING_CASH',body.quantity,body.channel),...(body.sourcePassId?{sourcePassId:body.sourcePassId}:{}),offerId:selected.id,product:selected.label,quoteId:quote.quoteId,total:quote.total,unitPrice:quote.unitPrice,serviceDate:quote.serviceDate,paymentMethod:body.paymentMethod};data.purchases.unshift(item);return {item:listed(item)};
    }
    const item=data.purchases.find(item=>item.id===body.id);if(!item)fail('NOT_FOUND',404);revision(body,item.revision);
    if(!['confirm-cash','dispatch','receive','cancel','card'].includes(body.action))fail('QA_FIXTURE_UNSUPPORTED',501);
@@ -178,7 +180,7 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
   if(url.origin!=='https://qa-fixture.invalid'||!match||!['GET','POST'].includes(method))return response({error:'QA_FIXTURE_UNSUPPORTED'},501);
   const [,domain,matchedPath]=match,path=matchedPath||'',call={domain,path,method};calls.push(call);
   try{
-   const supported=domain==='product'&&(['/account','/notifications','/purchases','/revenue','/email-templates','/settings/dashboard-layout','/receipts','/billing','/business-verifications'].includes(path)||method==='GET'&&(['/session','/features','/sales','/dashboard','/receipt-options','/billing/accounts'].includes(path)||/^\/(documents|policies|receipts|billing)\/[^/]+$/.test(path))||method==='POST'&&path==='/purchase-quote')||domain==='role'&&(['','/','/businesses','/evidence'].includes(path)||method==='GET'&&['/session','/account','/workspace'].includes(path));
+   const supported=domain==='product'&&(['/account','/notifications','/purchases','/revenue','/email-templates','/settings/dashboard-layout','/receipts','/billing','/business-verifications'].includes(path)||method==='GET'&&(['/pass-order-options','/session','/features','/sales','/dashboard','/receipt-options','/billing/accounts'].includes(path)||/^\/(documents|policies|receipts|billing)\/[^/]+$/.test(path))||method==='POST'&&path==='/purchase-quote')||domain==='role'&&(['','/','/businesses','/evidence'].includes(path)||method==='GET'&&['/session','/account','/workspace'].includes(path));
    if(!supported)fail('QA_FIXTURE_UNSUPPORTED',501);
    const binary=domain==='role'&&path==='/evidence';
    let body=null;if(method==='POST'&&!binary){try{body=JSON.parse(settings.body);}catch{fail('INVALID_INPUT');}if(!body||typeof body!=='object'||Array.isArray(body)||typeof body.requestKey!=='string'||!body.requestKey)fail('INVALID_INPUT');}
@@ -223,6 +225,24 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
   return {persona:controls.persona,authenticated:controls.authenticated,scenario:controls.scenario,source:copy(source)};
  }
  const fixture={source,configure,
+  createDocumentPreview(screen,state){
+   const billing=screen==='admin-billing',receipts=screen==='receipt';
+   if(!(billing&&['processing','error','complete'].includes(state)||receipts&&['issuing','error','complete'].includes(state)))return null;
+   // This ledger belongs to one demonstration. It never reaches the fixture session or an account transport.
+   const ledger={billing:[],receipts:[]},collection=billing?'/billing':'/receipts';
+   let firstWrite=true;
+   return {async request(path,body,signal=controller.signal){
+    signal.throwIfAborted();
+    if(path!==collection&&path!==(billing?'/billing/accounts':'/receipt-options')&&!path.startsWith(collection+'/'))fail('QA_FIXTURE_UNSUPPORTED');
+    requireMember();requireRole(['operator','supplier']);
+    if(body&&path!==collection)fail('QA_FIXTURE_UNSUPPORTED');
+    if(body&&firstWrite){firstWrite=false;
+     if(state==='processing'||state==='issuing')return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+     if(receipts&&state==='error')fail('요청을 처리하지 못했어요. 입력을 보존했으니 다시 시도해 주세요.',503);
+    }
+    return product(path,body,ledger);
+   }};
+  },
   holdNextRead(domain,path){nextReadToHold=domain+' '+path;},
   releasePending(next={scenario:'normal'}){nextReadToHold=null;configure(next);const count=pending.size;for(const request of [...pending])request.finish();return count;},
   inspect(){return {source:copy(source),controls:copy(controls),data:copy(data),calls:copy(calls),operations:copy(operations),pending:pending.size,disposed,selectedPurchaseId:adapter?.selectedPurchaseId||null};},

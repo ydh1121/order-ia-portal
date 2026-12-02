@@ -126,7 +126,7 @@ test('public entry remains nonconfidential and private releases are confined to 
   assert.equal(bytes.length,identity.bytes);assert.equal(sha(bytes),identity.sha256);currentCatalogs[mode]=JSON.parse(bytes);
  }
  const reviewHash=(build,id,width,mode)=>sha(JSON.stringify(['order-research-application/v1',build,id,Number(width),...(mode==='detailed'?['detailed']:[])]));
- // PR30 is the last published inventory before the two new native screens.
+ // PR30 precedes the two native screens and the dedicated email login-code route.
  // Old catalogs keep their exact reference even when current renderers change.
  const pr30Build='617fee8a3ac9f299b3e87515cdc9816aa5c2e51c42afa89b52effbeb4987b8ee';
  assert.ok(deliveryBuilds.includes(pr30Build));
@@ -161,7 +161,11 @@ test('public entry remains nonconfidential and private releases are confined to 
   const retainedPriceCatalog=mode==='simple'?'081b32ec2e8726bdb5da1beaa27e455e05dcd63f6f338f22ed41af7b05ad4a8e':'49e14a17c22e78cac1eac81cc58e1f1f8e9a866a1f5f9b593edaf115cc980da9';
   const lastPrices=JSON.parse(readFileSync(join(catalogRoot,retainedPriceCatalog+'.json'))).items.filter(row=>row.screen==='price-workspace').map(row=>[row.id,row.contentHashes]).sort(([a],[b])=>a<b?-1:a>b?1:0);
   assert.equal(sha(JSON.stringify(lastPrices)),'6a0dda1814ae28459452996ab390bd9fe98d7347e62c7321c874d182bc8526e5','PR33 price content retains its original renderer');
-  expected.items.push(guest,iconLibrary);
+  // The login-code variant reuses the approved empty OTP source, while its
+  // route-specific review identity must come from the sealed application build.
+  const signupOtp=previous.items.find(row=>row.id==='otp/empty/email');
+  const loginCode={...signupOtp,id:'otp/empty/login-code',variant:'login-code',variantLabel:'login-code',stateLabel:'이메일 로그인 코드 입력',supplemental:true};
+  expected.items.push(guest,iconLibrary,loginCode);
   for(const row of expected.items){
    const widths=Object.keys(row.hashes);
    if(row.application){
@@ -228,6 +232,16 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['f94f6ee900426b518468c58168f15cfb2b94fabf55339335505ad573cbe5baae',{
    pack:'bb68b460e7cc676e6479e4422f42fc00ce2fc7b08ef56647ee59eaf27a4491e8',
    simple:'61431daffd3222f26b37860f3e542635e71968b81e03f756d042d3dc6976233d',detailed:'135d6948c2a9ec44971413afe13e3ec5559af0bb56a889bb3a454ffec96be9b0'
+  }],
+  // PR34 is the last published 545/432 inventory before the login-code variant.
+  ['72ed879388a70e26ba1fa19a1599e2fb18f97279e869aa60310d1852dc5e9c0c',{
+   pack:'1a4c2045cf87a6e446a275f16244b5d9e277f9e0890308a8e39baee848d042bb',
+   simple:'0f609d5c2cd0701ebc198d3df48939c005abdc6bb3077a1a77156079d437dc36',detailed:'fdbe7ca11b7316be958a936013f2c956a744792d833007fa6ee18c7c4b5c413d'
+  }],
+  // Preserve the PR35 review checkpoint with its dedicated login-code row.
+  ['e71d75ac3e539ee780cb99a663ee0023543483ba9f3cb084186d530ccca40772',{
+   pack:'f54c109aa234d032248000224ea08eb092b3c44eb917e6430d2924cf167e332f',
+   simple:'576b147e70f2b0e0df5873349321916bf3104fadcd2a73524e86f0e371d6d8ce',detailed:'7de2eb96f9c2148102fd3ac0a70aa58bf36931c919176e7239793f12c7a0fdcd'
   }]
  ]);
  for(const [build,identity]of publishedResearch){

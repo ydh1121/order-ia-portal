@@ -73,6 +73,9 @@ export function mountPassTearMotion(root,{signal,confirm,reduced=()=>false}){
  * deck, palette, cut confirmation and keyboard bodies remain the same. */
 const once=(source,before,after)=>{if(source.split(before).length!==2)throw Error('RESEARCH_PASS_SOURCE_CHANGED:'+before.slice(0,80));return source.replace(before,after);};
 export function researchPassesSource(source){
+  source=once(source,'지난 견적은 가격이 달라질 수 있어요. 새 견적을 확인해 주세요.',
+    '<span>지난 견적은 가격이 달라질 수 있어요.<br>새 견적을 확인해 주세요.</span>');
+
   source=once(source,'const passes=[','let passes=[');
   source=once(source,'const sites=[...new Set(passes.map(p=>p.site))];',`
 const reviewPasses=passes;

@@ -5,6 +5,8 @@ import {researchQuoteModeCss} from './quote-mode-presentation.mjs';
  * of selection, validation exposure, transactions, costs and saved-row actions.
  * Latest Q1 feedback requires a white page and depth on white accordions.
  */
+const errorStage = '#order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-order-error-stage=true],#section-q1:has(.sku-editor .picks[aria-invalid=true]))';
+
 export const researchQuoteFormCss=`
 /* The regular document owns its scrollbar. In the embedded workspace the
  * application document owns scrolling, so reserving two inner gutters would
@@ -28,9 +30,10 @@ export const researchQuoteFormCss=`
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-open=false]>.accordion-body>.t-acc-panel-inner{padding-block:0}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc>.accordion-trigger .qcopy strong{color:var(--text-primary,#20272a);font-size:var(--type-label,.9375rem);line-height:1.5}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc>.accordion-trigger .t-acc-chevron{color:var(--text-secondary,#56677b)}
-/* Read only the engine's exposed error state; opening a panel is not completion. */
-#order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-order-error-stage=true]>.accordion-trigger :is(.qcopy strong,.t-acc-chevron){color:var(--ui-danger,#d92d48)}
-#order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-order-error-stage=true]>.accordion-trigger .stage-check{background:var(--ui-badge-bg,#fff0f2);color:var(--ui-danger,#d92d48)}
+/* Q1 exposes choice-group errors before the regular engine marks the whole stage. */
+${errorStage}>.accordion-trigger :is(.qcopy strong,.ui-badge-label,.t-acc-chevron,.t-acc-chevron svg){color:var(--order-control-error,#d33443)}
+${errorStage}>.accordion-trigger .stage-check{background:#fff0f2;color:var(--order-control-error,#d33443)}
+${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-error,#d33443)}
 /* The initial SKU stays inside its accordion, without another framed editor. */
 #order-app-quote [data-research-quote] #section-q1 #sku-editor{border:0;box-shadow:none;background:transparent;padding-inline:0}
 #order-app-quote [data-research-quote] .sku-editor .q1-egg{fill:#bfc7d1;stroke:none}
@@ -75,6 +78,21 @@ export const researchQuoteFormCss=`
 #order-app-quote [data-research-quote] .q3-site-accordion>.accordion-trigger[aria-expanded=true] .research-q3-tags{display:none}
 #order-app-quote [data-research-quote] .research-q4-tag{display:inline-flex;align-items:center;padding:3px 7px;border-radius:6px;background:#e8edf3;color:var(--text-secondary,#576579);font-size:var(--type-meta,.75rem);font-weight:var(--type-weight-information,400);white-space:nowrap}
 #order-app-quote [data-research-quote] #q3-next[hidden]{display:none}
-@media(min-width:768px){[data-research-quote] .main{width:min(calc(100% - 56px),var(--max))}#order-app-quote [data-research-quote] #page-form{padding-top:32px}}
+/* Customer quotes retain their mobile reading width on a desktop canvas. */
+#order-single:has(#order-app-quote:not([hidden])) #order-app-header{box-sizing:border-box;width:min(100%,390px);margin-inline:auto;padding-inline:24px}
+#order-app-quote [data-research-quote] .main{width:calc(100% - 48px);max-width:342px;margin-inline:auto}
+#order-app-quote [data-research-quote] #page-form>.stack>.t-acc{outline:1px solid transparent;outline-offset:-1px;transition:outline-color 180ms ease}
+#order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-open=true],[data-complete=true]){outline-color:var(--order-blue,#315de6)}
+#order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-open=true],[data-complete=true])>.accordion-trigger .t-acc-chevron{color:var(--order-blue,#315de6)}
+${errorStage}{outline-color:var(--order-control-error,#d33443)}
+#order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-order-error-stage=true]>.accordion-trigger .t-acc-chevron{color:var(--ui-danger,#d33443)}
+#order-app-quote .q3-site-accordion>.accordion-trigger .qcopy{min-width:0}
+#order-app-quote .q3-site-accordion .research-site-name{display:inline-block;vertical-align:middle;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#order-app-quote [data-research-quote] .q4-body-subtitle:has(.research-q4-tag){display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+#order-app-quote [data-research-quote] .research-q4-tag[data-kind=method]{color:#34445b;background:#e4eaf0}
+#order-app-quote [data-research-quote] .q4-regular-dialog .qa-order-quantity-pair{align-items:start}
+#order-app-quote [data-research-quote] .qa-order-quantity-pair .qa-computed-output{align-content:flex-start;row-gap:0}
+#order-app-quote [data-research-quote] .qa-order-quantity-pair [data-frequency-value]{display:inline-flex;align-items:center;min-height:44px}
+@media(prefers-reduced-motion:reduce){#order-app-quote [data-research-quote] #page-form>.stack>.t-acc{transition:none}}
 ${researchQuoteModeCss}
 `;

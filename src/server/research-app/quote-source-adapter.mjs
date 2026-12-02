@@ -15,8 +15,7 @@ const once=(source,marker,replacement)=>{
   return source.replace(marker,replacement);
 };
 
-// The historical link uses only the dates already disclosed by this expired
-// projection. It never opens an unrelated draft or revives expired prices.
+// Only the original, authorized quote supplies historical chart values.
 const expiredResultDetailsSource=String.raw`
   function showResearchDialog(own){
     own.addEventListener('click',event=>{
@@ -36,7 +35,7 @@ const expiredResultDetailsSource=String.raw`
     dialog=node('dialog','dialog',stage);
     dialog.setAttribute('aria-label','이전 견적서 상세보기');
     text(node('p','dialog-title',dialog),'이전 견적서');
-    text(node('p','dialog-copy',dialog),[note.textContent,'만료된 견적은 가격을 표시하지 않아요.'].filter(Boolean).join('\n\n'));
+    text(node('p','dialog-copy',dialog),note.textContent);
     for(const [kind,label] of [['close','닫기'],['same','동일한 조건']]){
       const button=node('button','choice',dialog);button.type='button';text(button,label);
       button.onclick=()=>{dialog.close();if(kind==='same')options.onAction?.('same');};
@@ -97,8 +96,10 @@ const researchBridge=Object.freeze({
         candidate.lines=[line];candidate.current=line.id;
         if(screen==='q2'&&state==='mixed'&&!simpleMode)candidate.lines.push({...empty(),housing:'2',size:'특란',pack:'10',qty:'',price:'',qtyUnit:'pack'});
         if(simpleMode){
-          candidate.simpleQuote.sharedRegionSelection=regionSelection('1100000000','1111000000');
-          candidate.simpleQuote.sharedRegion='서울특별시 종로구';
+          if(screen!=='q3'){
+            candidate.simpleQuote.sharedRegionSelection=regionSelection('1100000000','1111000000');
+            candidate.simpleQuote.sharedRegion='서울특별시 종로구';
+          }
           if(screen==='q2'&&state==='unknown'){candidate.simpleQuote.specUnknown=true;candidate.simpleQuote.unknownMonthly={qty:'100',unit:'tray',budget:''};}
           if(screen==='q4'){candidate.simpleQuote.orderKind=state==='missing'?'':'FLEX';candidate.simpleQuote.flexBasis='WEEK';}
         }else if(['q3','q4'].includes(screen)){
@@ -117,6 +118,7 @@ const researchBridge=Object.freeze({
     if(!restored.ok||researchDisposed)return restored;
     if(!show('form',false))return {ok:false,status:'SCENARIO_NAVIGATION_BLOCKED'};
     changeOpen(screen);
+    if(screen==='q3'&&simpleMode)$('section-q3').dispatchEvent(new Event('order-q3-account-ready'));
     if(screen==='q1'&&state==='edit')document.querySelector('[data-edit]')?.click();
     if(screen==='q3'&&['open','incomplete','long-name'].includes(state)&&!simpleMode)editSite(S.locations[0]?.id);
     if(screen==='q4'&&state==='open'&&!simpleMode&&S.allocations[0])openRegularQ4(S.allocations[0].id,document.querySelector('[data-edit-allocation]'));
@@ -155,6 +157,58 @@ const researchBridge=Object.freeze({
 
 /** The regular and review routes render the same expiry note from disclosed dates. */
 export function researchQuoteResultSource(source){
+  const expiryGraph="function asExpired(m){return {state:'expired',issued:m.issued,end:m.end,historyGraph:{state:m.state,current:m.current,proposed:m.proposed}};}";
+  source=once(source,"  function tick() {",expiryGraph+"\n  function tick() {");
+  source=once(source,"show({state:'expired',issued:model.issued,end:model.end});","show(asExpired(model));");
+  source=once(source,"m={state:'expired',end:m.end,issued:m.issued}","m=asExpired(m)");
+  source=once(source,"    const currentMoney=Number(m.current), proposedMoney=Number(m.proposed);",`    const graph=active?m:m.state==='expired'&&available.includes(m.historyGraph?.state)?m.historyGraph:null;
+    const currentMoney=Number(graph?.current), proposedMoney=Number(graph?.proposed);`);
+  source=once(source,"const rawValue=active ? m[kind] : undefined;","const rawValue=graph?.[kind];");
+  source=once(source,"s.button.hidden=!active || !formatted;",`s.button.hidden=!formatted;s.button.disabled=!active;
+      if(!active && formatted)s.button.setAttribute('tabindex','-1');else s.button.removeAttribute('tabindex');`);
+  source=once(source,"?'현재 납품가':saving?'최저가':m.state==='offer'","?'현재 납품가':graph?.state==='saving'?'최저가':graph?.state==='offer'");
+  source=once(source,"kind===(m.state==='current-lower'?'current':'proposed')","kind===(graph?.state==='current-lower'?'current':'proposed')");
+  source=once(source,"const high=m.state==='offer'||m.state==='equal'||(kind==='current'?saving:m.state==='current-lower');",
+    "const high=graph?.state==='offer'||graph?.state==='equal'||(kind==='current'?graph?.state==='saving':graph?.state==='current-lower');");
+  source=once(source,"(selection===kind?' 요약 보기':' 상세 보기')","(!active?'':selection===kind?' 요약 보기':' 상세 보기')");
+  source=once(source,"거래 변경 혜택을 확인해보세요","거래 변경 혜택을 확인해 보세요");
+  source=once(source,"amount(value) + '원'","amount(value) + ' 원'");
+  source=once(source,"unit = node('span','unit',heading)","unitSpace = node('span','unit-space',heading), unit = node('span','unit',heading)");
+  source=once(source,"text(unit,numeric?'원':'')","text(unitSpace,numeric?' ':''); text(unit,numeric?'원':'')");
+  source=once(source,"[number,lead,ending,sub,...dates","[number,unitSpace,unit,lead,ending,sub,...dates");
+  source=once(source,"button.onclick = () => select(selection === kind ? null : kind);",
+    "expiry.setAttribute('role','timer'); expiry.setAttribute('aria-live','off');\n    button.onclick = () => select(selection === kind ? null : kind);");
+  source=once(source,"text(s.priceUnit,formatted?'원':''); text(s.detailUnit,formatted?'원':'');","text(s.priceUnit,formatted?' 원':''); text(s.detailUnit,formatted?' 원':'');");
+  source=once(source,"    model=m;","    if(prior!==m && (!prior || prior.state!==m.state || prior.end!==m.end))heading.querySelectorAll('.oq-swap-previous').forEach(el=>el.remove());\n    model=m;");
+  source=once(source,"    host.replaceChildren(); delete host.dataset.state;","    heading.querySelectorAll('.oq-swap-previous').forEach(el=>el.remove());host.replaceChildren(); delete host.dataset.state;");
+  source=once(source,"    const currentSelected=selection==='current';",`    const currentSelected=selection==='current';
+    const oldLines=[lead.textContent,ending.textContent];`);
+  source=once(source,"    if (switched && !reduced && heading.animate) heading.animate([{opacity:0,transform:'translateY(.3em)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'});",`    if(switched && !reduced){
+      [lead,ending].forEach((line,index)=>{
+        line.getAnimations?.().forEach(animation=>animation.cancel());
+        if(oldLines[index]===line.textContent||!line.animate)return;
+        const timing={duration:230,delay:index*35,easing:'cubic-bezier(.22,.72,.22,1)',fill:'backwards'};
+        if(oldLines[index]){
+          const previous=node('span','swap-previous',heading);
+          previous.setAttribute('aria-hidden','true');text(previous,oldLines[index]);
+          previous.classList.add(line.className);previous.style.top=line.offsetTop+'px';
+          const out=previous.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-.46em)'}],timing);
+          out.onfinish=out.oncancel=()=>previous.remove();
+        }
+        line.animate([{opacity:0,transform:'translateY(.42em)'},{opacity:1,transform:'translateY(0)'}],timing);
+      });
+    }`);
+  source=once(source,"  function tick() {",`  stage.addEventListener('click',event=>{
+    if(selection && !event.target.closest('button, a, input, select, textarea, dialog, [role="button"]'))select(null);
+  });
+  function tick() {`);
+  source=once(source,"    dialog.setAttribute('aria-label','동일한 조건으로 다시 비교하겠어요?');","    dialog.dataset.kind='recompare';dialog.setAttribute('aria-label','동일한 조건으로 다시 비교하겠어요?');");
+  if(source.includes("if(state==='expired'||state==='recompare')return {now:end,model:{state:'expired',end,issued}};")){
+    source=once(source,"      guide:false,","      get guide(){return currentState==='saving';},");
+    source=once(source,"if(state==='expired'||state==='recompare')return {now:end,model:{state:'expired',end,issued}};","");
+    source=once(source,"  return {now,model,selected:state==='current-detail'",`  if(state==='expired'||state==='recompare')return {now:end,model:{state:'expired',end,issued,historyGraph:{state:model.state,proposed:model.proposed,current:model.current}}};
+  return {now,model,selected:state==='current-detail'`);
+  }
   const denied="      if (generation === detailRequest) show({state:[401,403].includes(err?.status) || err?.message==='ACCESS_REQUIRED' ? 'unverified' : 'unavailable'});";
   source=once(source,denied,"      if(generation===detailRequest && options.onLock && ([401,403].includes(err?.status)||err?.message==='ACCESS_REQUIRED'))options.onLock(err?.status);else "+denied.trim());
   const expiry="m.state==='expired'&&dated(m.end)?'견적 만료일 '+dated(m.end):''";
@@ -170,7 +224,7 @@ export function researchQuoteResultSource(source){
   source=once(source,"  const note = node('p','note',notice), basis = node('p','basis',notice);",`  const note = node('p','note',notice), basis = node('p','basis',notice);
   const expiredDetails=node('button','expired-details',stage);expiredDetails.type='button';expiredDetails.hidden=true;
   text(expiredDetails,'이전 견적서 상세보기');expiredDetails.onclick=showExpiredDetails;`);
-  source=once(source,"    stage.dataset.state=host.dataset.state=m.state;","    stage.dataset.state=host.dataset.state=m.state;\n    expiredDetails.hidden=m.state!=='expired';\n    plot.setAttribute('aria-label',m.state==='expired'?'만료된 견적 안내. 금액은 표시하지 않습니다.':'1회 납품가 비교');");
+  source=once(source,"    stage.dataset.state=host.dataset.state=m.state;","    stage.dataset.state=host.dataset.state=m.state;\n    expiredDetails.hidden=m.state!=='expired';\n    plot.setAttribute('aria-label',m.state==='expired'?'만료된 견적의 발급 당시 납품가 비교':'1회 납품가 비교');");
   source=once(source,"[['new','새로운 견적'],['same','동일한 조건'],['close','닫기']]","[['new','새로운 견적'],['same','동일한 조건']]");
   source=once(source,"  function chooseConditions() {",expiredResultDetailsSource+"\n  function chooseConditions() {");
   // Preserve the native modal top layer while an inactive review frame skips
@@ -187,9 +241,23 @@ export function researchQuoteResultSource(source){
 
 /** Applies explicit integration seams to the *served*, extended regular asset. */
 export function getResearchQuoteSource(path,source){
+  if(path==='web/date-field.mjs'){
+    // Native top-layer dialogs keep their DOM parent. Keep the calendar with
+    // its quote instance so it inherits the same grid, tokens and focus styles.
+    source=once(source,'function calendarFor(doc){','function calendarFor(host){const doc=host.ownerDocument||host;');
+    source=once(source,'if(calendars.has(doc))return calendars.get(doc);','if(calendars.has(host))return calendars.get(host);');
+    source=once(source,'doc.body.append(dialog);','(host.body||host).append(dialog);');
+    source=once(source,'calendars.set(doc,api);','calendars.set(host,api);');
+    const owner="root.closest('[data-research-quote]')||root.ownerDocument";
+    source=once(source,'calendarFor(root.ownerDocument)','calendarFor('+owner+')');
+    return source.replaceAll('calendars.get(root.ownerDocument)','calendars.get('+owner+')');
+  }
   if(typeof source!=='string')throw TypeError('RESEARCH_QUOTE_SOURCE_REQUIRED');
   if(path==='web/quote-result-screen.mjs')return researchQuoteResultSource(source);
   if(path==='web/app.mjs'){
+    source=once(source," return projectIssuedQuoteResult(data);"," const view=projectIssuedQuoteResult(data);return view.state==='expired'&&data.historyGraph?{...view,historyGraph:data.historyGraph}:view;");
+    source=once(source,"'/quote?id='+encodeURIComponent(id)","'/quote?id='+encodeURIComponent(id)+'&history=graph'");
+
     // Only the isolated review rows use a saving fixture. An operational result
     // without an authorized issued snapshot receives a fixed, neutral lock.
     source=once(source,"const resultScreen=mountQuoteResult($('receipt'),{",`const resultHost=$('receipt');
@@ -251,10 +319,13 @@ function clearPrivateResult(){`);
     // rows nor mark incomplete data valid; the original actions own all writes.
     source=once(source,"$('add-line').innerHTML='<span class=\"ui-text-plus\" aria-hidden=\"true\">+</span><span>계란 추가</span>';","$('add-line').textContent='계란 추가';");
     source=once(source,"bindSavedRowActions($('page-form'));","bindSavedRowActions($('page-form'));const releaseResearchClosedQuoteRows=("+browserFunction(mountResearchClosedQuoteRows)+")($('page-form'));");
-    source=once(source,"label:esc(siteName(site)),content:","label:esc(siteName(site))+(!q3Expanded.get(site.id)&&itemCount?' <span class=\"research-q3-tags\">'+itemCount+'개 품목</span>':''),content:");
+    source=once(source,"savedRowActions(itemIdentity(line),'edit','remove',line.id,'수정','삭제','sku-entry-actions')",
+      "simpleMode ? CODE1_UI.textAction('수정','edit',esc(line.id),false,esc(itemIdentity(line)+' 수정')) : savedRowActions(itemIdentity(line),'edit','remove',line.id,'수정','삭제','sku-entry-actions')");
+    source=once(source,"label:esc(siteName(site)),content:","label:'<span class=\"research-site-name\">'+esc(siteName(site))+'</span>'+(!q3Expanded.get(site.id)&&itemCount?' <span class=\"research-q3-tags\">'+itemCount+'개 품목</span>':''),content:");
     source=once(source,"savedRowActions(name,'edit-allocation','delete-allocation',a.id,'수정','삭제','q4-allocation-item-actions')","savedRowActions(name,'edit-allocation','delete-allocation',a.id,'수정','해제','q4-allocation-item-actions')");
     source=once(source,"CODE1_UI.textAction('삭제','delete-allocation',esc(a.id),false)","CODE1_UI.textAction('해제','delete-allocation',esc(a.id),false)");
-    source=once(source,'<span class="q4-body-subtitle">${esc(summary)}</span>','<span class="q4-body-subtitle">${rows.length?\'<span class="research-q4-tag">\'+esc(summary)+\'</span>\':esc(summary)}</span>');
+    source=once(source,'<span class="q4-body-subtitle">${esc(summary)}</span>',
+      '<span class="q4-body-subtitle"><span class="research-q4-tag">${new Set(rows.map(a=>a.locationId)).size}개 사업장</span><span class="research-q4-tag" data-kind="method">${esc(modeLabel)}</span></span>');
     source=once(source,"}).join('');$('q3-empty').hidden=S.locations.length>0;","}).join('');$('q3-empty').hidden=S.locations.length>0;$('q3-next').hidden=!S.locations.length;");
     source=once(source,'return Object.freeze({quoteDraftBridge,savedBusinessBridge,regularBridge:',appBridge+'\nreturn Object.freeze({researchBridge,quoteDraftBridge,savedBusinessBridge,regularBridge:');
     return source;
@@ -300,7 +371,9 @@ function clearPrivateResult(){`);
   }
   if(path==='web/simple-quote-ui.mjs'){
     source=once(source,'export function createSimpleQuoteUI({bridge}){','export function createSimpleQuoteUI({bridge,researchEnvironment=null}){'+environmentBindings);
-    source=once(source,'return Object.freeze({render,resetLocal,','return Object.freeze({destroy(){resetLocal();numeric?.destroy();},render,resetLocal,');
+    // Native removal blurs a focused site count after the workspace has released its validators.
+    source=once(source,"$('simple-site-count').addEventListener('blur',()=>finishCount());","$('simple-site-count').addEventListener('blur',finishCount);");
+    source=once(source,'return Object.freeze({render,resetLocal,',"return Object.freeze({destroy(){$('simple-site-count')?.removeEventListener('blur',finishCount);resetLocal();numeric?.destroy();},render,resetLocal,");
     return source;
   }
   if(path==='web/storage.mjs'){

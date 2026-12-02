@@ -9,7 +9,7 @@ import {importPriceWorkbook} from './r3-price-workspace-import.mjs';
 import {mountPriceWorkspaceTree} from './r3-price-workspace-tree.mjs';
 import {r3ProductAsset} from './r3-product-page.mjs';
 import {quoteCommit} from './r3-product-sources.mjs';
-import {priceWorkspaceQaRuntimeSource} from './r3-price-workspace-qa-runtime.gen.mjs';
+import {priceWorkspaceQaRuntimeGzip} from './r3-price-workspace-qa-runtime.gen.mjs';
 
 const js=value=>JSON.stringify(value).replaceAll('<','\\u003c');
 const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),v=>v.toString(16).padStart(2,'0')).join('');
@@ -170,10 +170,17 @@ export async function getPriceWorkspaceQaRuntimeSource(){
 }
 
 let documents;
-export function getPriceWorkspaceQaDocuments(){return documents??=buildDocuments();}
+export async function getPriceWorkspaceQaDocuments(){
+  if(documents)return documents;
+  // A Worker can reuse decoded documents across requests. Each request owns its streams.
+  const built=await buildDocuments();
+  return documents??=built;
+}
 async function buildDocuments(){
-  const mount=priceWorkspaceQaRuntimeSource;
-  if(!mount)throw Error('QA_WORKSPACE_RUNTIME_NEEDS_BUILD');
+  if(!priceWorkspaceQaRuntimeGzip)throw Error('QA_WORKSPACE_RUNTIME_NEEDS_BUILD');
+  const compressed=Uint8Array.from(atob(priceWorkspaceQaRuntimeGzip),char=>char.charCodeAt(0));
+  const source=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const mount=await new Response(source).text();
   const modal=await canonicalModalSource();
   const fragment=priceWorkspaceFragment({header:false});
   const body='<main id="order-single" class="qa-screen ds" data-qa-price-workspace>'+fragment.body+'</main>';

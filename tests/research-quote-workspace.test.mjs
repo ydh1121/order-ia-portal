@@ -126,6 +126,9 @@ for(const [mode,helper] of [['simple','계란 규격을 선택해 주세요.'],[
         for(const group of groups().slice(1))assert.ok([...group.querySelectorAll('[data-pick]')].every(button=>button.getAttribute('aria-invalid')==='true'),group.id);
         for(const [field,value]of [['size','대란'],['pack','30']])f.root.querySelector('[data-pick="'+field+'"][data-value="'+value+'"]').click();
         await idle(workspace);assert.equal(workspace.snapshot().lines.length,1);assert.equal(f.root.querySelector('#err-q1').hidden,true);
+        const savedSku=f.root.querySelector('#added-lines [data-line-id]');
+        assert.ok(savedSku.querySelector('[data-edit]'));
+        assert.equal(Boolean(savedSku.querySelector('[data-remove]')),mode==='detailed');
         assert.ok(groups().every(group=>!group.querySelector('[aria-invalid=true]')));
         assert.equal(workspace.snapshot().lines[0].qty,'','selection must not invent the later purchase data');
         workspace.dispose();assert.deepEqual(f.failures,[]);
@@ -233,7 +236,7 @@ test('closed business and delivery headers accept horizontal swipes, preserve sc
     siteDialog.querySelector('[data-q3-confirm-cancel]').click();await until(()=>!siteDialog.open);assert.equal(JSON.stringify(workspace.snapshot()),siteBefore,'cancel preserves business and allocation records');
     assert.equal((await workspace.applyScenario({screen:'q4',state:'mixed'})).ok,true);workspace.navigate({step:'q4'});await settle();
     const deliveryHeader=f.root.querySelector('.q4-body-toggle'),before=workspace.snapshot();assert.equal(before.allocations.length,2);
-    assert.equal(deliveryHeader.querySelector('.research-q4-tag').textContent,'2개 사업장 · 혼합 주문');
+    assert.deepEqual([...deliveryHeader.querySelectorAll('.research-q4-tag')].map(tag=>tag.textContent),['2개 사업장','혼합 주문']);
     swipe(deliveryHeader);assert.equal(deliveryHeader.getAttribute('aria-expanded'),'true');
     const actions=[...f.root.querySelectorAll('.q4-body-item [data-delete-allocation]')];assert.equal(actions.length,2);
     assert.ok(actions.every(action=>action.textContent==='해제'&&action.closest('[data-saved-row]').dataset.savedOpen==='true'));
@@ -469,7 +472,9 @@ test('issued and expiry dates appear together only when disclosed on the regular
   view.clear();const scene=await researchScene('quote-result','expired');
   w.eval(scene.mount);const dispose=w.ORDER_DESIGN_MODULES.find(r=>r.id==='quote-result').mount(root,'expired',{select(){}});
   assert.equal(host.querySelector('.oq-note').textContent,'견적 유효기간\n2026.11.14 ~ 2026.11.21');
-  assert.equal(host.querySelectorAll('.oq-series:not([hidden])').length,0);
+  const bars=[...host.querySelectorAll('.oq-series:not([hidden])')];assert.equal(bars.length,2);
+  assert.deepEqual(bars.map(bar=>bar.querySelector('.oq-price').textContent),['12,540,000 원','11,940,000 원']);
+  assert.ok(bars.every(bar=>bar.disabled));assert.equal(bars[1].dataset.accent,'true');
   dispose?.();
  }finally{dom.window.close();}
 });
@@ -504,7 +509,27 @@ test('issued result gate uses the live actor and re-reads the same quote after v
     assert.equal(result().querySelector('[data-order-result]').dataset.state,'offer');
     assert.match(result().textContent,/738,241/);
     status=403;await open();assert.doesNotMatch(result().innerHTML,/738,?241/);
-    assert.deepEqual(requests,Array(3).fill('/quote?id='+id));
+    assert.deepEqual(requests,Array(3).fill('/quote?id='+id+'&history=graph'));
     workspace.dispose();
+  }finally{f.close();}
+});
+
+test('disposing a focused simple Q3 site count releases its blur validator before a detailed remount',async()=>{
+  const f=setup();
+  try{
+    const simple=await f.mount('simple',{step:'q3'});
+    const count=f.root.querySelector('#simple-site-count');
+    f.root.querySelector('#add-site').click();
+    assert.equal(count.value,'2');
+    assert.equal(f.win.document.activeElement,count);
+    // Chromium fires blur on removal of the focused input. JSDOM retains the
+    // detached node without firing that event, so deliver it at the same boundary.
+    simple.dispose();
+    count.dispatchEvent(new f.win.FocusEvent('blur'));
+    const detailed=await f.mount('detailed',{step:'q3'});
+    f.root.querySelector('#add-site').click();
+    assert.equal(f.root.querySelector('#site-editor-dialog').open,true);
+    detailed.dispose();
+    assert.deepEqual(f.failures,[]);
   }finally{f.close();}
 });

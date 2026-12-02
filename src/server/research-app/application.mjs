@@ -1,3 +1,4 @@
+import {mountMerchantEntry,usesPurchaseOperations} from './merchant-entrypoints.mjs';
 import {createOrderBrand,mountOrderBrandElement} from '../order-engine/browser/brand.mjs';
 import {createRegularServices} from './regular-services.mjs';
 import {mountResearchQuote} from './quote-workspace.mjs';
@@ -63,7 +64,18 @@ export async function mountResearchApplication(config, environment) {
     doc.documentElement.dataset.productBuild=config.build;root.dataset.applicationInstance=instance;
     win.dispatchEvent(new win.CustomEvent('order:research-route',{detail:{...route,build:config.build,instance,origin:reviewSelecting?'review':'application'}}));
   };
-  function updateLocation(replace=false){const url=researchRouteUrl(route,win.location.href);win.history[replace?'replaceState':'pushState']({research:true,route,...(quoteVerification?{quoteVerification}:{}),...(authReturn?{authReturn}:{})},'',url);}
+  function updateLocation(replace=false,modeChoice=null){
+    const prior=win.history.state;
+    // Keep the card origin on its own browser entry. Leaving the same intro
+    // through a different control clears an earlier choice.
+    if(!replace&&prior?.route?.screen==='onboarding'&&(modeChoice||prior.quoteReturnMode)){
+      const entry={...prior};
+      if(modeChoice)entry.quoteReturnMode=modeChoice;else delete entry.quoteReturnMode;
+      win.history.replaceState(entry,'');
+    }
+    const url=researchRouteUrl(route,win.location.href);
+    win.history[replace?'replaceState':'pushState']({research:true,route,...(quoteVerification?{quoteVerification}:{}),...(authReturn?{authReturn}:{})},'',url);
+  }
   function localState(state){if(typeof state!=='string'||state===route.state)return;route={...route,state};updateLocation(true);emit();}
   async function performAction(action,detail={}){
     const scope=detail.root||root, validations=[];
@@ -241,17 +253,22 @@ export async function mountResearchApplication(config, environment) {
       const event=new win.CustomEvent('r3-onboarding-state',{cancelable:true,detail:{state:next.state,markup:template.innerHTML}});
       page.dispatchEvent(event);if(event.defaultPrevented){pageRoute=next;return;}
     }
-    const scene=introScene||await loadScene(next);if(sequence!==epoch||disposed)return;
+    const purchaseEntry=usesPurchaseOperations(next);
+    const scene=introScene||await loadScene(purchaseEntry?{...next,screen:'store-purchase',state:'select'}:next);if(sequence!==epoch||disposed)return;
     if(next.state==='default'&&scene.state!==next.state){next={...next,state:scene.state};route=next;}
     clearPage();page.innerHTML=scene.html;removeDocumentChrome(page);
     for(const style of scene.styles||[]){const node=doc.createElement('style');node.textContent=style;page.prepend(node);}
     const module=scene.module||modules.get(scene.screen)||modules.get(next.screen);
-    const mountedApi={...api,screen:next.screen,variant:next.variant,module,...(next.screen==='business'&&quoteVerification?{returnToLockedQuote}:{})};
+    const entryDispose=mountMerchantEntry(page,next,{adapter,navigate});
+    const inspectDocument=(fixtureSelecting||!pageRoute)&&environment.kind==='research-fixture'&&['admin-billing','receipt'].includes(next.screen);
+    const mountedApi={...api,screen:purchaseEntry?'store-purchase':next.screen,variant:next.variant,module,...(inspectDocument?{reviewDocumentState:next.state}:{}),...(next.screen==='business'&&quoteVerification?{returnToLockedQuote}:{})};
     sharedDispose=win.QAUI?.sharedMount?.(page,mountedApi);
-    pageDispose=win.ORDER_PRODUCT_UI?.mount(module,page,next.state,mountedApi)||module?.mount?.(page,next.state,mountedApi);
-    page.dataset.researchSceneConnection=module?'connected':'unconnected';
+    const mountState=purchaseEntry?'select':next.state;
+    const release=win.ORDER_PRODUCT_UI?.mount(module,page,mountState,mountedApi)||module?.mount?.(page,mountState,mountedApi);
+    pageDispose=entryDispose?()=>{entryDispose();release?.();}:release;
+    page.dataset.researchSceneConnection=module||entryDispose?'connected':'unconnected';
     pageRoute=next;
-    if(!module)notify('이 화면의 동작은 아직 서비스에 연결되지 않았어요.');
+    if(!module&&!entryDispose)notify('이 화면의 동작은 아직 서비스에 연결되지 않았어요.');
   }
   async function navigate(input,{replace=false,history=true,scenario=false,restartQuote=false,quoteFixtureScope=false,resumeIssued=false}={}){
     const requested=typeof input==='string'?{screen:input}:input;
@@ -314,7 +331,7 @@ export async function mountResearchApplication(config, environment) {
       const returned=target.screen==='onboarding'?{...target,state:target.state.replace(/^guest-/,'member-')}:target;
       authSheet?.close?.({immediate:true});authReturn=null;closedAuthReview=true;route=next;
       await mountPage(returned,sequence);if(sequence!==epoch||disposed)return false;
-      refreshBrand();back.hidden=returned.screen==='onboarding'||returned.screen==='quote-result';header.dataset.appRoute=returned.screen;
+      refreshBrand();back.hidden=hideHeaderBack(returned);header.dataset.appRoute=returned.screen;
       if(history)updateLocation(replace);emit();return true;
     }
     closedAuthReview=false;
@@ -338,12 +355,15 @@ export async function mountResearchApplication(config, environment) {
       else if(next.kind==='account'){
         authSheet?.close?.({immediate:true});
         const workingAccount=config.accountRun&&(next.screen==='profile'&&next.state==='restricted'||next.screen==='account-settings'&&next.state==='normal');
-        const panel=workingAccount?'profile.account':input.panel||(next.screen==='profile'?(next.state==='notification'?'notifications':next.state==='menu'?null:'profile.personal'):next.screen==='account-settings'&&next.state==='edit'?'profile.personal':['account-settings','saved-quote','delivery-schedule'].includes(next.screen)?(next.screen==='account-settings'?'profile':'manage')+'.research.'+next.screen+'.'+next.state:next.panel);
+        const panel=workingAccount?'profile.account':input.panel||(next.screen==='profile'?next.panel:next.screen==='account-settings'&&next.state==='edit'?'profile.personal':['account-settings','saved-quote','delivery-schedule'].includes(next.screen)?(next.screen==='account-settings'?'profile':'manage')+'.research.'+next.screen+'.'+next.state:next.panel);
         if(!authenticated())return await navigate({screen:'login',state:'empty',parent});
         activeAccountPanel=panel||'root';brandMenu?.open?.(panel,{title:panelTitles[next.screen]||null});
       }else{
         authSheet?.close?.({immediate:true});brandMenu?.close?.({immediate:true});
-        const scene=await loadScene(next);if(sequence!==epoch)return false;
+        // Both entry paths open the same working booking controller. Keep the
+        // named consultation route so existing review state links still match.
+        const owner=next.screen==='consultation'?{...next,screen:'drawer',state:'booking'}:next;
+        const scene=await loadScene(owner);if(sequence!==epoch)return false;
         drawerDispose=mountResearchDrawer({container:root,scene,module:scene.module||modules.get('drawer'),api,signal,
           onClose:()=>navigate(parent,{replace:true})});
       }
@@ -356,9 +376,14 @@ export async function mountResearchApplication(config, environment) {
     if(sequence!==epoch||disposed)return false;
     if(route.kind!=='auth')authReturn=null;
     if(route.kind!=='auth'&&route.screen!=='business')quoteVerification=null;
-    back.hidden=route.screen==='onboarding'||route.screen==='quote-result'||route.kind==='quote';header.dataset.appRoute=route.screen;
-    if(history)updateLocation(replace);emit();return true;
+    back.hidden=hideHeaderBack(route);header.dataset.appRoute=route.screen;
+    if(history)updateLocation(replace,requested.screen==='simple-r3'?'simple':requested.screen==='detailed-r3'?'detailed':null);
+    emit();return true;
     }finally{navigating--;fixtureSelecting=priorFixtureSelecting;}
+  }
+  function hideHeaderBack(current){
+    return current.kind==='quote'||['onboarding','quote-result'].includes(current.screen)||
+      current.screen==='quote-wait'&&['entry','comparing','delayed','fast-response','slow-response'].includes(current.state);
   }
   function mountFields(){
     for(const [input,field]of fields)if(!input.isConnected){field.dispose();fields.delete(input);}
@@ -378,16 +403,26 @@ export async function mountResearchApplication(config, environment) {
   const observer=new win.MutationObserver(mountFields);observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['data-auth-screen','data-auth-state']});mountFields();
   root.addEventListener('click',event=>{
     const navigation=event.target.closest('[data-mf-go],[data-mf-state]');
-    if(navigation?.closest('[data-research-scene-connection="unconnected"]')){event.preventDefault();const [screen,state]=(navigation.dataset.mfGo||'').split('/');navigate({screen:screen||route.screen,state:navigation.dataset.mfState||state||'default'});return;}
+    if(navigation?.closest('[data-research-scene-connection="unconnected"]')){
+      event.preventDefault();
+      const [screen,state]=(navigation.dataset.mfGo||'').split('/');
+      navigate({screen:screen||route.screen,state:navigation.dataset.mfState||state||'default'});
+      return;
+    }
     const anchor=event.target.closest('a[href]');if(!anchor||event.defaultPrevented)return;
     const href=new URL(anchor.href,win.location.href);if(href.origin!==win.location.origin)return;
     const view=href.searchParams.get('view');
     if(['simple-r3','detailed-r3','product-r3','businesses-r3','roles-r3','pricing-r3'].includes(view)){event.preventDefault();navigate({screen:view==='product-r3'?href.searchParams.get('screen'):view==='businesses-r3'?'store-settings':view==='roles-r3'?'role-'+(href.searchParams.get('menu')||'consult'):view,state:href.searchParams.get('state')});}
   },{signal});
-  win.addEventListener('popstate',event=>{
+  win.addEventListener('popstate',async event=>{
     const p=new URL(win.location.href).searchParams;
     const target=researchRoute(event.state?.route||Object.fromEntries(['screen','state','variant','mode'].map(key=>[key,p.get(key)])));
-    restoreHistoryIntents(target,event.state);navigate(target,{history:false});
+    const returnMode=route.kind==='quote'&&target.screen==='onboarding'&&event.state?.quoteReturnMode;
+    restoreHistoryIntents(target,event.state);
+    if(!await navigate(target,{history:false})||disposed||route.screen!==target.screen||route.state!==target.state)return;
+    if(returnMode==='simple'||returnMode==='detailed'){
+      page.dispatchEvent(new win.CustomEvent('r3-return-to-mode',{detail:{mode:returnMode}}));
+    }
   },{signal});
   const app={instance,build:config.build,services,adapter,repository,navigate,
     get priceWorkspace(){return priceWorkspace;},

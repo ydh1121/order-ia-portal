@@ -88,7 +88,9 @@ export function installProductWorkflowMotion(win=window){
    catch(e){if(!ctl.signal.aborted){tell(adapter?.message?.(e)||e.message,true);if(!api.motion)b.textContent=original;}return null;}
    finally{running=false;if(!ctl.signal.aborted){for(const [element,disabled] of controls)element.disabled=disabled;if(!api.motion)b.setAttribute('aria-busy','false');}}
   }
-  const request=(path,body=null,signal=ctl.signal)=>{if(!adapter)throw Error('업무 연결을 확인해 주세요.');return adapter.request(path,body,signal);};
+  const preview=api.reviewDocumentState===state?adapter?.fixture?.createDocumentPreview?.(screen,state):null;
+  const documentOwner=preview||adapter;
+  const request=(path,body=null,signal=ctl.signal)=>{if(!documentOwner)throw Error('업무 연결을 확인해 주세요.');return documentOwner.request(path,body,signal);};
   const result={destroy(){ctl.abort();if(panel.parentNode===target)target.replaceChildren(...kept);instances.delete(root);},handlesAction:a=>['issue-receipt','retry-receipt','save-receipt','submit-billing','new-billing','billing-back','clear-amount'].includes(a)};instances.set(root,result);signal?.addEventListener('abort',result.destroy,{once:true});
   if(screen==='receipt'){
    panel.append(node('h2','영수증 발급'),node('p','결제 내역을 선택해 영수증을 발급하고, 같은 발급번호로 다시 열 수 있어요.'));
@@ -102,10 +104,10 @@ export function installProductWorkflowMotion(win=window){
    on(issue,'click',async()=>{pending??={action:'issue',purchaseId:purchase.input.value,model:model.input.value,recipient:recipient.input.value,expectedRevision:0,requestKey:win.crypto.randomUUID()};const command={...pending};const result=await run(issue,signal=>request('/receipts',command,signal),{pending:'발급 중',success:'발급 완료',error:'발급 실패'});if(result){show(result.item);pending=null;await loadSaved().catch(()=>{});}});
    on(reopen,'click',async()=>{const result=await run(reopen,signal=>request('/receipts/'+saved.input.value,null,signal),{pending:'불러오는 중',success:'불러왔어요'});if(result)show(result.item);});on(print,'click',()=>win.print());
    form.append(purchase.wrap,model.wrap,recipient.wrap,issue);const actions=node('div',undefined,'wf-actions');actions.append(reopen,print);panel.append(form,status,printed,saved.wrap,actions);
-   Promise.all([request('/receipt-options'),loadSaved()]).then(([data])=>{if(ctl.signal.aborted)return;items=data.items||[];purchase.input.replaceChildren();for(const p of items){const option=node('option',(p.product||p.id)+' · '+Number(p.paid).toLocaleString('ko-KR')+'원');option.value=p.id;purchase.input.append(option);}choose();if(!items.length)tell('발급할 결제 완료 내역이 없어요.');}).catch(e=>tell(adapter.message(e),true));
+   Promise.all([request('/receipt-options'),loadSaved()]).then(([data])=>{if(ctl.signal.aborted)return;items=data.items||[];purchase.input.replaceChildren();for(const p of items){const option=node('option',(p.product||p.id)+' · '+Number(p.paid).toLocaleString('ko-KR')+'원');option.value=p.id;purchase.input.append(option);}choose();if(!items.length)tell('발급할 결제 완료 내역이 없어요.');else if(preview&&!issue.disabled)issue.click();}).catch(e=>{if(!ctl.signal.aborted)tell(adapter?.message?.(e)||e.message,true);});
   }else{
    panel.append(node('h2','별도 청구'),node('p','청구할 계정과 금액을 확인하고 청구서를 발급해 주세요.'));
-   const form=node('div',undefined,'wf-form'),account=field('청구 계정','select'),subject=field('청구 내용'),amount=field('금액 직접 입력'),display=node('div',undefined,'wf-amount'),keys=node('div',undefined,'wf-number-pad'),memo=field('메모 · 선택','textarea'),due=field('납부 기한','date'),draft=button('임시 저장'),issue=button('청구서 발급',true),saved=field('저장한 청구서','select'),open=button('불러오기'),fresh=button('새 청구');let accounts=[],record={id:win.crypto.randomUUID(),revision:0},pending=null,documents=[];
+   const form=node('div',undefined,'wf-form'),account=field('청구 계정','select'),subject=field('청구 내용'),amount=field('금액 직접 입력'),display=node('div',undefined,'wf-amount'),keys=node('div',undefined,'wf-number-pad'),memo=field('메모 · 선택','textarea'),due=field('납부 기한','date'),draft=button('임시 저장'),issue=button('청구서 발급',true),saved=field('저장한 청구서','select'),open=button('불러오기'),fresh=button('새 청구');let accounts=[],record={id:preview?'qa-preview-billing-1':win.crypto.randomUUID(),revision:0},pending=null,documents=[];
    subject.input.maxLength=160;amount.input.inputMode='numeric';amount.input.maxLength=9;memo.input.maxLength=2000;due.input.value=new Date(Date.now()+9*3600000+7*86400000).toISOString().slice(0,10);amountDigits(display,'');display.setAttribute('aria-hidden','true');
    const changed=()=>{pending=null;delete draft.dataset.success;delete issue.dataset.success;draft.textContent='임시 저장';issue.textContent='청구서 발급';};
    on(amount.input,'input',()=>{amount.input.value=amount.input.value.replace(/\D/g,'').replace(/^0+(?=\d)/,'').slice(0,9);amountDigits(display,amount.input.value);changed();});
@@ -117,7 +119,12 @@ export function installProductWorkflowMotion(win=window){
    on(draft,'click',()=>save('draft',draft));on(issue,'click',()=>save('issue',issue));on(open,'click',()=>{const item=documents.find(i=>i.id===saved.input.value);if(!item)return;record=item;pending=null;account.input.value=String(accounts.findIndex(a=>a.id===item.accountId&&a.issuerOrgId===item.issuer.orgId));subject.input.value=item.subject;amount.input.value=String(item.amount);amountDigits(display,item.amount);memo.input.value=item.memo||'';due.input.value=item.dueDate;for(const e of form.querySelectorAll('input,select,textarea,button'))e.disabled=item.status==='ISSUED';tell(item.status==='ISSUED'?'발급된 청구서는 내용을 변경할 수 없어요. 새 청구를 만들 수 있습니다.':'임시 저장한 내용을 불러왔어요.');});
    on(fresh,'click',()=>{record={id:win.crypto.randomUUID(),revision:0};pending=null;subject.input.value='';amount.input.value='';amountDigits(display,'');memo.input.value='';for(const e of form.querySelectorAll('input,select,textarea,button'))e.disabled=false;changed();tell('');});
    const actions=node('div',undefined,'wf-actions');actions.append(draft,issue);form.append(account.wrap,subject.wrap,display,amount.wrap,keys,due.wrap,memo.wrap,actions);const savedActions=node('div',undefined,'wf-actions');savedActions.append(open,fresh);panel.append(form,status,saved.wrap,savedActions);
-   Promise.all([request('/billing/accounts'),list()]).then(([data])=>{if(ctl.signal.aborted)return;accounts=data.accounts||[];account.input.replaceChildren();accounts.forEach((a,i)=>{const o=node('option',a.label+' · '+a.issuerOrgId);o.value=String(i);account.input.append(o);});if(!accounts.length){issue.disabled=draft.disabled=true;tell('청구 가능한 거래 계정이 없어요.');}}).catch(e=>tell(adapter.message(e),true));
+   Promise.all([request('/billing/accounts'),list()]).then(([data])=>{if(ctl.signal.aborted)return;accounts=data.accounts||[];account.input.replaceChildren();accounts.forEach((a,i)=>{const o=node('option',a.label+' · '+a.issuerOrgId);o.value=String(i);account.input.append(o);});if(!accounts.length){issue.disabled=draft.disabled=true;tell('청구 가능한 거래 계정이 없어요.');}
+    else if(preview){
+     subject.input.value='QA 검토용 계란 청구';
+     if(state!=='error'){amount.input.value='240000';amount.input.dispatchEvent(new win.Event('input',{bubbles:true}));}
+     void save('issue',issue);
+    }}).catch(e=>{if(!ctl.signal.aborted)tell(adapter?.message?.(e)||e.message,true);});
   }
   return result;
  }

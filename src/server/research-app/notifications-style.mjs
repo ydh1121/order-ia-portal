@@ -3,9 +3,12 @@ export const researchNotificationsCss = `
 .research-notifications[data-notifications-mode="full"]{max-width:720px;margin:0 auto;padding:20px 20px 40px}
 .research-notifications-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 20px}
 .research-notifications-title{margin:0;font-size:24px;font-weight:700;line-height:1.35}
-.research-notification-filter{display:block;flex:0 0 100px;min-width:0;margin:0;font-size:13px;color:var(--obm-text,#191c20)}
+.research-notification-filter{position:relative;display:block;flex:0 0 100px;min-width:0;margin:0;font-size:13px;color:var(--obm-text,#191c20)}
 /* The retained native select is enhanced by the regular common-motion owner. */
-.research-notification-filter select,.research-notification-filter .r3-select-trigger{box-sizing:border-box;width:100%;min-width:100px;min-height:36px;padding:6px 10px;border:0;border-radius:8px;background:var(--obm-hover,#f3f4f2);color:inherit;font:inherit}
+.research-notification-filter select,.research-notification-filter .r3-select-trigger{box-sizing:border-box;width:100%;min-width:100px;min-height:36px;padding:6px 31px 6px 10px;border:0;border-radius:8px;background:var(--obm-hover,#f3f4f2);color:inherit;font:inherit}
+.research-notification-filter .research-notification-filter-arrow{position:absolute;right:9px;top:50%;width:17px;height:17px;transform:translateY(-50%) rotate(90deg);color:var(--order-control-neutral,#617387);pointer-events:none}
+.research-notification-filter select::picker-icon,.research-notification-filter .r3-select-trigger::after{display:none;content:none}
+@supports not (appearance:base-select){.research-notification-filter select{appearance:none}}
 .research-notification-list{list-style:none;margin:0;padding:0;display:grid;gap:0}
 .research-notification-list>li{margin:0;padding:0;min-width:0}
 .research-notifications .research-notification-item{display:grid;grid-template-rows:auto auto;gap:6px;width:100%;min-height:0;padding:15px 0;margin:0;border:0;border-radius:0;box-shadow:none;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}

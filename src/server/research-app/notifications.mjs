@@ -102,7 +102,10 @@ export function mountResearchNotifications({container, adapter, signal, mode = '
       const label = node('label', undefined, 'research-notification-filter'), select = node('select');
       select.setAttribute('aria-label', '알림 종류'); select.dataset.notificationFilter = '';
       for (const [value, name] of Object.entries(CATEGORIES)) {const option = node('option', name); option.value = value; select.append(option);}
-      select.value = category; label.append(select); heading.append(label);
+      const arrow = createCommonControlPaint(document).chevron({size:17,strokeWidth:1.8,linecap:'round',linejoin:'round',focusable:false});
+      arrow.classList.add('research-notification-filter-arrow');
+      arrow.setAttribute('aria-hidden','true');
+      select.value = category; label.append(select,arrow); heading.append(label);
       listen(select, 'change', () => {category = select.value; visible = PAGE_SIZE; renderList(); heading.querySelector('[data-notification-filter]')?.focus();});
     }
     const filtered = category === 'all' ? items : items.filter(item => notificationCategory(item) === category);

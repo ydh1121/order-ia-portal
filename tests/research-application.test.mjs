@@ -257,6 +257,48 @@ test('guest notification entry opens login and dismissal returns to the unchange
  }finally{await f.close();}
 });
 
+test('store home opens the current order and authorized document owners',async()=>{
+ const f=await setup({screen:'store-home',state:'normal'});
+ try{
+  const page=f.doc.getElementById('order-app-page');
+  assert.equal(page.querySelector('h1').textContent,'내 사업장');
+  page.querySelector('[data-mf-go="trade-documents/list"]').click();
+  await waitFor(()=>page.querySelector('[data-order-documents-open]')?.disabled===false);
+  const select=page.querySelector('[data-order-select]');
+  assert.ok(select.options.length>1);
+  select.selectedIndex=1;
+  select.dispatchEvent(new f.win.Event('change',{bubbles:true}));
+  page.querySelector('[data-order-documents-open]').click();
+  await waitFor(()=>page.querySelector('[data-order-documents]')?.hidden===false);
+  assert.equal(page.querySelector('[data-document-id]').textContent,select.value);
+  assert.equal(page.querySelector('[data-order-action]'),null);
+  const upload=[...page.querySelectorAll('button')].find(button=>button.textContent==='거래증빙 업로드');
+  upload.click();
+  await waitFor(()=>f.app.snapshot().route.screen==='proof'&&page.querySelector('.research-evidence-page'));
+  await f.app.inspectRoute({screen:'customer-orders',state:'list'});
+  const passes=[...page.querySelectorAll('button')].find(button=>button.textContent==='내 오더 패스');
+  passes.click();
+  await waitFor(()=>f.app.snapshot().route.screen==='passes'&&page.querySelector('.pass-stage'));
+  f.app.adapter.fixture.configure({data:{purchases:[]}});
+  await f.app.inspectRoute({screen:'trade-documents',state:'list'});
+  await waitFor(()=>page.querySelector('[data-order-status]')?.textContent==='저장된 주문이 없습니다.');
+  assert.equal(page.querySelector('[data-purchase-operations]').hidden,true);
+  assert.ok([...page.querySelectorAll('button')].some(item=>item.textContent==='거래증빙 업로드'));
+ }finally{await f.close();}
+});
+
+test('empty notifications and account switching open their own profile panels',async()=>{
+ const f=await setup({screen:'onboarding',state:'member-1'});
+ try{
+  await f.app.inspectRoute({screen:'profile',state:'empty'});await settle();
+  assert.equal(f.app.snapshot().route.panel,'notifications');
+  assert.ok(f.doc.querySelector('.research-notifications-panel,.research-notifications'));
+  await f.app.inspectRoute({screen:'profile',state:'restricted'});await settle();
+  assert.equal(f.app.snapshot().route.panel,'profile.account');
+  assert.ok(f.doc.querySelector('[data-research-account-panel="profile.account"]'));
+ }finally{await f.close();}
+});
+
 test('one Order-selector click closes the actual account stack and opens its own menu after that transition',async()=>{
  const f=await setup({screen:'onboarding',state:'member-1'});try{
   const header=f.doc.getElementById('order-app-header');header.querySelector('[data-order-account-trigger]').click();await settle();
@@ -312,6 +354,23 @@ test('auth sheets reuse the regular email parser and shared transient error with
    assert.equal(JSON.stringify(fixture.inspect().data),beforeData);assert.equal(mutations(),beforeMutations);assert.deepEqual(f.failures,[]);
   }finally{await f.close();}
  }
+});
+
+test('Back from the calculator restores only the actual introduction mode card',async()=>{
+ const f=await setup({screen:'onboarding',state:'guest-4'});try{
+  const intro=f.doc.querySelector('#order-app-page'),restored=[];
+  intro.addEventListener('r3-return-to-mode',event=>restored.push(event.detail.mode));
+  intro.querySelector('[data-mf-go="simple-r3/"]').click();
+  await waitFor(()=>f.win.history.state?.route?.screen==='q1');
+  f.win.history.back();
+  await waitFor(()=>restored.length===1);
+  assert.deepEqual(restored,['simple']);
+  assert.equal(f.doc.activeElement.dataset.mfGo,'simple-r3/');
+  await f.app.navigate({screen:'q1',mode:'simple'});
+  f.win.history.back();
+  await waitFor(()=>f.app.snapshot().pageRoute.screen==='onboarding');
+  assert.deepEqual(restored,['simple']);
+ }finally{await f.close();}
 });
 
 test('introduction transitions retain exact source artwork and existing shell, pagination and header owners',async()=>{
@@ -427,6 +486,17 @@ test('authored wait and result scenes use the same retained canonical applicatio
    await f.app.inspectRoute(route);await settle();assert.equal(f.doc.getElementById('order-app-header'),header);assert.equal(header.querySelector('svg'),brand);assert.equal(f.doc.querySelectorAll('.brand').length,1,route.screen);assert.equal(f.doc.querySelectorAll('#order-single').length,1);
   }
   assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+
+test('the direct consultation entry retains its QA route while opening the existing booking owner',async()=>{
+ const f=await setup({screen:'consultation',state:'choose'});
+ try{
+  await waitFor(()=>f.doc.querySelector('[data-research-drawer] [name="consult-pass"]'));
+  assert.equal(f.app.snapshot().route.screen,'consultation');
+  assert.equal(f.app.snapshot().route.state,'choose');
+  assert.equal(f.app.snapshot().route.kind,'sheet');
+  assert.equal(f.app.adapter.fixture.inspect().calls.some(call=>call.method==='POST'),false);
  }finally{await f.close();}
 });
 
@@ -939,7 +1009,7 @@ test('an issued quote deep link and its verification return always read the same
    allowed=true;f.doc.querySelector('[data-app-back]').click();
    await waitFor(()=>receipt.textContent.includes('738,241'));
    assert.equal(f.app.snapshot().pageRoute.screen,'quote-result');assert.equal(new URL(f.win.location.href).searchParams.get('quote'),id);
-   assert.ok(reads.length>=2);assert.ok(reads.every(path=>path==='/quote?id='+id));
+   assert.ok(reads.length>=2);assert.ok(reads.every(path=>path==='/quote?id='+id+'&history=graph'));
  }finally{await f.close();}
 });
 

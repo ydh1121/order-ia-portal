@@ -1,4 +1,4 @@
-// The real notification button and its two actions share one filtered SVG surface.
+// The real notification button and its actions share one filtered SVG surface.
 export const onboardingGooeyCss = `
 .ob .pm-gooey-menu {
   --pm-gooey-ink: #fff;

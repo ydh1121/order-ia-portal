@@ -598,8 +598,8 @@ def check_notification_pin(page, screens):
     expect(frame.locator('.pm-gooey-trigger')).to_have_count(1)
     expect(frame.locator('.pm-gooey-label')).to_have_count(0)
     actions=frame.locator('.pm-gooey-action')
-    expect(actions).to_have_count(2)
-    assert actions.evaluate_all('(els)=>els.map(el=>el.getAttribute("aria-label"))')==['오더 패스','계란 시세']
+    expect(actions).to_have_count(3)
+    assert actions.evaluate_all('(els)=>els.map(el=>el.getAttribute("aria-label"))')==['오더 패스','계란 시세','주문']
     assert actions.evaluate_all('(els)=>els.every(el=>!el.innerText.trim()&&el.querySelector("svg"))')
     glyph = actions.nth(1).locator('svg.ob-market-notice-icon')
     expect(glyph).to_have_attribute('viewBox', '0 0 24 24')
@@ -627,7 +627,7 @@ def check_notification_pin(page, screens):
       const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2};};
       return {width:innerWidth,bell:rect(el),actions:[...el.parentElement.querySelectorAll('.pm-gooey-action')].map(n=>({...rect(n),label:n.getAttribute('aria-label'),text:n.innerText}))};
     }''')
-    for action,expected in zip(geometry['actions'],[(-82,-20),(-22,-82)]):
+    for action,expected in zip(geometry['actions'],[(-82,-20),(-22,-82),(-82,-82)]):
         assert action['width']==44 and action['height']==44,geometry
         assert abs(action['cx']-geometry['bell']['cx']-expected[0])<.1,geometry
         assert abs(action['cy']-geometry['bell']['cy']-expected[1])<.1,geometry
@@ -636,6 +636,25 @@ def check_notification_pin(page, screens):
     out.mkdir(parents=True,exist_ok=True)
     page.screenshot(path=str(out/f'gooey-open-{geometry["width"]}.png'))
     (out/f'gooey-geometry-{geometry["width"]}.json').write_text(json.dumps(geometry,ensure_ascii=False,indent=2)+'\n')
+    before_cart=frame.locator('#order-single').evaluate('()=>window.ORDER_APP_ADAPTER.fixture.inspect()')
+    frame_click(page,actions.nth(2))
+    popup=frame.locator('#pass-order-dialog')
+    expect(popup.locator('[data-add]')).to_be_visible()
+    frame_click(page,popup.locator('[data-add]'))
+    expect(popup.locator('[data-count]')).to_have_text('30판')
+    frame_click(page,popup.locator('[data-plus]'))
+    expect(popup.locator('[data-count]')).to_have_text('31판')
+    frame_click(page,popup.locator('[data-action]'))
+    expect(popup.locator('[data-total]')).to_have_text('186,000원')
+    # The independent fixture test confirms submission. Leave this shared QA
+    # session's order collection untouched for its existing pass-deck checks.
+    frame_click(page,popup.locator('[data-close]'))
+    after_cart=frame.locator('#order-single').evaluate('()=>window.ORDER_APP_ADAPTER.fixture.inspect()')
+    assert after_cart['data']==before_cart['data'], 'Previewing and cancelling the cart must preserve the ledger'
+    cart_posts=[call['path'] for call in after_cart['calls'][len(before_cart['calls']):] if call['method']=='POST']
+    assert cart_posts and set(cart_posts)=={'/purchase-quote'}, cart_posts
+    expect(bell).to_be_focused()
+    frame_click(page,bell)
     frame_click(page,actions.nth(0))
     expect(panel).to_be_visible()
     pass_panel=panel.locator('[data-obm-page="manage.research.passes.grid"]')
@@ -679,7 +698,7 @@ def check_notification_pin(page, screens):
     envelope = pick_panel_point(page, frame, notice, '#r3-panel-state-account-notifications', native_popover=True, horizontal_fraction=.02)
     after = frame.locator('#order-single').evaluate('()=>window.ORDER_APP_ADAPTER.fixture.inspect()')
     assert after['data']['notifications'] == snapshot['data']['notifications'], 'Selecting the notification location must not open or mark it read'
-    assert not any(call['method'] == 'POST' for call in after['calls']), after['calls']
+    assert not any(call['method'] == 'POST' for call in after['calls'][len(after_cart['calls']):]), after['calls']
     expect(notice).to_have_attribute('data-read','false')
     expect(panel.locator('[data-notification-detail]')).to_have_count(0)
     panel.locator('.obm-heading').press('Escape')
@@ -695,10 +714,10 @@ def check_notification_pin(page, screens):
     assert frame_identity(notice) == envelope['payload']['id']
     restored = frame.locator('#order-single').evaluate('()=>window.ORDER_APP_ADAPTER.fixture.inspect()')
     assert restored['data']['notifications'] == snapshot['data']['notifications']
-    assert not any(call['method'] == 'POST' for call in restored['calls']), restored['calls']
+    assert not any(call['method'] == 'POST' for call in restored['calls'][len(after_cart['calls']):]), restored['calls']
     panel.locator('.obm-heading').press('Escape')
     expect(panel).to_be_hidden()
-    print('PASS existing bell: only two radial icons, real Order Pass and notification panels, pin restore and zero mutation')
+    print('PASS three radial actions, purchase preview, real Order Pass and notification panels, pin restore and zero mutation')
     return typography
 
 
