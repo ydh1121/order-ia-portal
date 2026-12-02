@@ -1,7 +1,9 @@
+import {signatureReceiptMarkup} from './signature-receipt.mjs';
 import {openPassOrder,passOrderCss} from '../product-ui/pass-order.mjs';
 import {catalog,frames,cssGzip} from '../product-ui/catalog.gen.mjs';
 import {productFontCss} from '../product-fonts.mjs';
 import {openEggMarketChart} from '../product-ui/egg-market-chart.mjs';
+import {passSearchTagCss} from '../product-ui/pass-search-tag.mjs';
 import {eggMarketChartCss} from '../product-ui/egg-market-chart-style.mjs';
 import {runtimes} from '../product-ui/runtime.gen.mjs';
 import {getProductApplicationDocument,getProductDocuments} from '../product-ui/documents.mjs';
@@ -99,6 +101,17 @@ export async function researchScene(screen,state='default',variant='email'){
       if(!row)return null;
       family=row.runtimeFamily||fallbackFamily(screen);document={row,body:await inflate(frames[row.current]),mount:runtimes[family]||'',css:''};
     }
+    if(screen==='drawer'&&state==='info'&&!document.body.includes('data-action="choose-consult-date"')){
+      const booking=await researchScene('drawer','booking',variant);
+      family=booking.family;
+      const calendar=booking.html.match(/<button class="booking-day"[^>]*data-action="choose-consult-date"[\s\S]*?<\/section>/)?.[0];
+      if(!calendar||!document.body.includes('<label class="consult-memo">'))throw Error('CONSULTATION_DATE_MARKUP_CHANGED');
+      document={...document,body:document.body.replace('<label class="consult-memo">',calendar+'<label class="consult-memo">')};
+    }
+    if(screen==='signature'&&state==='done'){
+      // Keep the issued review scene and its hydrated receipt on the same asset.
+      document={...document,body:document.body.replace(/<div class="success-mark"><svg\b[^>]*>[\s\S]*?<\/svg><\/div>/,signatureReceiptMarkup)};
+    }
     return {row:document.row,html:screen==='business'?researchBusinessFieldCopy(document.body):screen==='onboarding'?researchOnboardingMarkup(document.body):document.row.role==='admin'&&!['denied','restricted','loading','error'].includes(state)?adminIconMenu(document.body):document.body,family,mount:await researchRuntime(family),css:document.css||''};
   })();scenes.set(key,source);return source;
 }
@@ -162,7 +175,7 @@ function researchFoundation(){return foundation??=(async()=>{
   // shared color/motion tokens still inherit into every application screen.
   const sceneRules=css.replace(/:root(?=\s*\{)/g,':scope').replace(/(^|[{},\s])html(?=[\s,.#[:{>+~])/g,'$1:scope');
   const sceneCss='@scope (html) to ([data-research-quote]){\n'+sceneRules+'\n}\n';
-  return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+researchNotificationsCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors),
+  return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+researchNotificationsCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors),
     script:'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n'+sharedCoreScript+'\n'+commonMotionScript+'\n'+brandMotionScript+'\n'+brandAccountScript+'\n'+researchInputMotionSource(getProductUiBootstrap().script)+'\n'+panels.script+'\n'+researchAuthSheetSource(auth.script)+'\nwindow.ORDER_CREATE_RESEARCH_ENV=config=>('+browserFunction(createResearchEnvironment)+')(config,('+researchNotificationFixtureSource(browserFunction(installQaFixtureAdapter))+'),('+productAccountAdapterSource()+'));'};
 })();}
 
@@ -183,7 +196,7 @@ export async function renderResearchApplication(nonce,parameters=new URLSearchPa
     if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(channel||'')||!RESEARCH_RELEASE_WIDTHS.includes(width)||!row||artifact!==await researchArtifactHash(row,width,initial.mode))throw TypeError('INVALID_RESEARCH_INSPECTION');
   }
   const config={...(accountRun?{accountRun}:{}),build:researchBuild.digest,assetBase:researchAssetBase,initial,inspect,inspection:inspect?{channel,artifact,screen:initial.screen,state:initial.state,variant:initial.variant,viewport:width,version:parameters.get('version')==='recorded'?'recorded':'current',...(initial.mode==='detailed'?{mode:'detailed'}:{})}:null};
-  return '<!doctype html><html lang="ko" data-product-runtime="research-application" data-product-build="'+researchBuild.digest+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Order · 연구본</title><link rel="stylesheet" href="'+researchAssetBase+'research/application.css"><script nonce="'+esc(nonce)+'" src="'+researchAssetBase+'research/bootstrap.js"></script></head><body><main id="order-single" class="ds" data-research-application><header id="order-app-header"><button data-app-back type="button" aria-label="이전 화면" hidden>‹</button><div data-app-brand></div><button data-app-auth type="button">회원가입</button></header><p id="order-app-status" role="status" hidden></p><section id="order-app-page"></section><section id="order-app-quote" hidden></section><section id="order-app-pricing" hidden></section></main><script type="application/json" id="order-app-config">'+js(config)+'</script><script type="module" nonce="'+esc(nonce)+'">import {mountResearchApplication} from "'+researchAssetBase+'research/application.mjs";const config=JSON.parse(document.getElementById("order-app-config").textContent);try{const app=await mountResearchApplication(config,window.ORDER_CREATE_RESEARCH_ENV(config));if(config.inspect){const {attachResearchReview}=await import("'+researchAssetBase+'research/review-bridge.mjs");await attachResearchReview(app,config);}}catch(error){const status=document.getElementById("order-app-status");status.hidden=false;status.textContent="화면을 불러오지 못했어요. 새로고침 후 다시 확인해 주세요.";console.error(error);}</script></body></html>';
+  return '<!doctype html><html lang="ko" data-product-runtime="research-application" data-product-build="'+researchBuild.digest+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Order · 연구본</title><link rel="stylesheet" href="'+researchAssetBase+'research/application.css"><script nonce="'+esc(nonce)+'" src="'+researchAssetBase+'research/bootstrap.js"></script></head><body><main id="order-single" class="ds" data-research-application><header id="order-app-header"><button data-app-back type="button" aria-label="이전 화면" hidden>‹</button><div data-app-brand></div><button data-app-auth type="button">회원가입</button></header><p id="order-app-status" role="status" hidden></p><section id="order-app-page"></section><section id="order-app-quote" hidden></section><section id="order-app-pricing" hidden></section></main><script type="application/json" id="order-app-config">'+js(config)+'</script><script type="module" nonce="'+esc(nonce)+'">import {mountResearchApplication} from "'+researchAssetBase+'research/application.mjs";import {bindQuantityMenu} from "'+researchAssetBase+'web/quantity-menu.mjs";const config=JSON.parse(document.getElementById("order-app-config").textContent);try{const app=await mountResearchApplication(config,{...window.ORDER_CREATE_RESEARCH_ENV(config),bindToolbarMenu:bindQuantityMenu});if(config.inspect){const {attachResearchReview}=await import("'+researchAssetBase+'research/review-bridge.mjs");await attachResearchReview(app,config);}}catch(error){const status=document.getElementById("order-app-status");status.hidden=false;status.textContent="화면을 불러오지 못했어요. 새로고침 후 다시 확인해 주세요.";console.error(error);}</script></body></html>';
 }
 
 export async function researchArtifactHash(row,width,mode='simple'){return sha(JSON.stringify(researchReviewIdentity(researchBuild.digest,row.id,width,mode)));}

@@ -47,14 +47,21 @@ export function projectBuyerResult(snapshot, now = Date.now()) {
 
 
 // Keep the quote id in the authenticated controller, outside the renderer and the exported QA data.
-function createBuyerResult(host,project,readDetail,recompare,mount,markup,mountLock) {
+function createBuyerResult(host,project,readDetail,recompare,mount,markup,mountLock,readPreview) {
   let id=null, revision=0;
   function navigateLocked(action){
     if(action==='signup'){location.assign('/ia?view=research-r3&screen=signup&state=empty');return;}
     location.assign('/ia?'+new URLSearchParams({view:'roles-r3',menu:action==='verify'?'business':'consult'}));
   }
-  function gate(audience='unverified'){
-    revision++;id=null;view.clear();mountLock(host,markup(audience),navigateLocked);
+  function gate(audience='unverified',quoteId=id){
+    const generation=++revision;
+    id=null;view.clear();
+    const update=mountLock(host,markup(audience),navigateLocked);
+    if(quoteId&&readPreview){
+      Promise.resolve(readPreview(quoteId)).then(result=>{
+        if(generation===revision&&result?.preview)update(markup(audience,result.preview));
+      }).catch(()=>{});
+    }
   }
   let guide=true;
   const guideKey='order_result_graph_guide_v1';
@@ -85,5 +92,5 @@ function createBuyerResult(host,project,readDetail,recompare,mount,markup,mountL
 // as the normal product's ESM renderer. It does not infer a login from a quote
 // state, nor install a replacement drawing or a second global brand runtime.
 const brandRuntime=typeof productSources.productBrandRuntime==='string'?productSources.productBrandRuntime:'throw new Error("PRODUCT_BRAND_FACTORY_NOT_SEALED");';
-export const buyerResultClient='((mount,controller)=>{'+brandRuntime+'\nreturn (...args)=>controller(...args,(host,options)=>mount(host,{...options,brandFactory:OrderProductBrand}),'+browserFunction(quoteLockMarkup)+','+browserFunction(mountQuoteLock)+');})('+browserFunction(mountQuoteResult)+','+browserFunction(createBuyerResult)+')';
+export const buyerResultClient='((mount,controller)=>{'+brandRuntime+'\nreturn (host,project,detail,recompare,readPreview)=>controller(host,project,detail,recompare,(host,options)=>mount(host,{...options,brandFactory:OrderProductBrand}),'+browserFunction(quoteLockMarkup)+','+browserFunction(mountQuoteLock)+',readPreview);})('+browserFunction(mountQuoteResult)+','+browserFunction(createBuyerResult)+')';
 export const buyerResultCss=quoteResultScreenCss+quoteLockCss;

@@ -50,10 +50,10 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .terms-page>.page-title,.ds .product-auth-sheet .auth-sheet .terms-page>[data-policy-meta]{display:none}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented{display:flex;align-items:center;gap:3px;margin:16px 0 14px;padding:4px;background:#f1f3f6;border-radius:24px}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button{flex:1;min-width:0;min-height:36px;padding:6px 8px;border:0;border-radius:20px;background:transparent;color:#586574;font-size:13px;font-weight:600}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.active{background:#fff;color:#254fc9;box-shadow:none}
+.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.active{background:#20272b;color:#fff;box-shadow:none}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:0;text-decoration:underline;text-underline-offset:3px}
 @media(forced-colors:active){.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:2px solid Highlight;outline-offset:1px}}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.terms-invalid{color:var(--danger,#d33443)}
+.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.terms-invalid{background:#fff5f6;color:var(--order-control-error,#d33443)}
 .ds .product-auth-sheet .terms-page .terms-body{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c5ccd5 transparent}
 .ds .product-auth-sheet .terms-page .terms-reading{position:relative}
 .ds .product-auth-sheet .terms-page .terms-body [data-policy-content]{padding-inline-end:52px;min-width:0;box-sizing:border-box}
@@ -100,7 +100,7 @@ export function installResearchAuthPolish(win=window){
   const motions=new WeakMap(),pendingViews=new WeakMap();
   const recoveryForms=new WeakMap(),challenges=new WeakMap(),successSteps=new WeakMap(),loginFailures=new WeakMap();
   const methods=[
-    {value:'send-login-code',label:'이메일 로그인 코드',button:'로그인 코드 받기'},
+    {value:'send-login-code',label:'이메일 로그인 코드',button:'인증코드 전송'},
     {value:'send-temporary-password',label:'임시 비밀번호',button:'임시 비밀번호 받기'},
     {value:'send-reset',label:'새 비밀번호 설정',button:'재설정 안내 받기'}
   ];
@@ -189,7 +189,6 @@ export function installResearchAuthPolish(win=window){
     const submit=root.querySelector('[data-action=send-reset]');
     if(api.screen==='password'&&submit){
       const title=root.querySelector('.sheet-title h1');
-      title.textContent='비밀번호 찾기';
       root.querySelector('[role=dialog]').setAttribute('aria-label',title.textContent);
       const group=win.document.createElement('fieldset'),legend=win.document.createElement('legend');
       group.className='recovery-methods';legend.textContent='복구 방법';group.append(legend);

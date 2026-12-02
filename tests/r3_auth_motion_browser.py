@@ -134,6 +134,7 @@ def check_guest_cards(page, screens):
     receipts = []
     for index in range(2):
         card = cards.nth(index)
+        expect(card).to_have_css("cursor", "default")
         x, y = frame_pointer_position(page, frame.locator("#order-app-header"))
         page.mouse.move(x, y)
         size = card.evaluate("el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height})")
@@ -183,6 +184,10 @@ def check_guest_cards(page, screens):
         assert receipt["activeIconFrames"] >= 3 and len(receipt["iconMatrices"]) >= 3, receipt
         receipts.append(receipt)
     assert {receipt["icon"] for receipt in receipts} == {"search", "file-search"}, receipts
+    member = screens.screen("onboarding", "member-4").locator(".ob-mode.card")
+    expect(member).to_have_count(2)
+    for card in member.all():
+        expect(card).to_have_css("cursor", "pointer")
     return receipts
 
 
@@ -190,10 +195,12 @@ def check_login_recovery(page, screens):
     frame = screens.screen("login", "limited")
     sheet = frame.locator(".product-auth-sheet")
     frame_click(page, sheet.locator("[data-action=reset-password]"))
+    expect(sheet.get_by_role("heading", name="비밀번호 재설정")).to_be_visible()
+    expect(sheet.get_by_role("dialog", name="비밀번호 재설정")).to_be_visible()
     expect(sheet.get_by_role("group", name="복구 방법")).to_be_visible()
     submit = sheet.locator("[data-action=send-reset]")
     methods = {
-        "send-login-code": "로그인 코드 받기",
+        "send-login-code": "인증코드 전송",
         "send-temporary-password": "임시 비밀번호 받기",
         "send-reset": "재설정 안내 받기",
     }

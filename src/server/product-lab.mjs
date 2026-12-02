@@ -253,7 +253,8 @@ export async function handleProductLab({request,env,actor,path,csrf,clock=()=>ne
    if(product[2]==='guest'){
     const publicProduct=product[3]==='product'&&(['/account','/features'].includes(suffix)||/^\/policies\/(required|privacy|optional)$/.test(suffix));
     const publishedPrices=product[3]==='price'&&suffix==='/workspace/chart';
-    if(request.method!=='GET'||!(publicProduct||publishedPrices))return json({error:'AUTHENTICATION_REQUIRED'},401);
+    const preview=product[3]==='price'&&((request.method==='GET'&&['/guest-session','/quote-preview'].includes(suffix))||(request.method==='POST'&&['/guest-requests','/quote-preview'].includes(suffix)));
+    if(!preview&&(request.method!=='GET'||!(publicProduct||publishedPrices)))return json({error:'AUTHENTICATION_REQUIRED'},401);
    }
    if(suffix==='/session'&&request.method==='GET')return json({csrf,expiresAt:actor.expiresAt,practiceAllowed:false,mode:'lab',runId:product[1],persona:product[2]});
    const dest=new URL(request.url);dest.pathname='/api/ia/'+(product[3]==='product'?'product':'r3-'+product[3])+suffix;

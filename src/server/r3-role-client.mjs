@@ -151,7 +151,17 @@ export function runRolePage(labels,createEvidenceEditor,createCustomerControls,m
       function addTag(tag){if(signedView.tags.includes(tag))return;signedView.tags.push(tag);signedView.newTag=tag;input.value='';historyChange({q:null},true);list();input.focus();}
       function removeTag(tag,chip){const done=()=>{signedView.tags=signedView.tags.filter(v=>v!==tag);list();input.focus();};if(common&&chip)common.tagRemove(chip,{complete:done});else done();}
       for(const tag of available.filter(v=>!signedView.tags.includes(v)&&v.toLocaleLowerCase().includes(input.value.trim().toLocaleLowerCase()))){const o=button(tag,()=>addTag(tag));o.setAttribute('role','option');o.onpointerdown=e=>e.preventDefault();options.append(o);}
-      for(const tag of signedView.tags){const chip=button(tag+' ×',()=>removeTag(tag,chip));chip.setAttribute('aria-label',tag+' 태그 제거');if(common&&signedView.newTag===tag)common.tagInsert(tagArea,chip);else tagArea.append(chip);}signedView.newTag=null;
+      for(const tag of signedView.tags){
+        const chip=button('',()=>removeTag(tag,chip));
+        chip.className='search-tag';
+        chip.setAttribute('aria-label',tag+' 태그 제거');
+        const label=node('span',tag);
+        label.className='pass-tag-label';
+        chip.append(label);
+        chip.insertAdjacentHTML('beforeend','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>');
+        if(common&&signedView.newTag===tag)common.tagInsert(tagArea,chip);else tagArea.append(chip);
+      }
+      signedView.newTag=null;
       const showOptions=()=>{if(dropdown)dropdown.set(Boolean(options.children.length));else{place();options.hidden=!options.children.length;input.setAttribute('aria-expanded',String(!options.hidden));}};
       input.addEventListener('focus',showOptions,{signal:tagSignal});
       document.addEventListener('pointerdown',e=>{if(e.target!==input&&!options.contains(e.target))dropdown?.set(false);},{signal:tagSignal});

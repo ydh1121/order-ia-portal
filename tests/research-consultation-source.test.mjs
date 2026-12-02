@@ -23,3 +23,14 @@ test('consultation date adaptation rejects drift or duplicate lifecycle markers'
   assert.throws(()=>researchSceneSource('consultation',changed),/RESEARCH_SCENE_SOURCE_CHANGED/);
  }
 });
+
+test('a consultation opened from the info route uses the booking calendar and its holiday controller',async()=>{
+ const {researchScene}=await import('../src/server/research-app/page.mjs');
+ const info=await researchScene('drawer','info','email');
+ const booking=await researchScene('drawer','booking','email');
+ const controls=scene=>scene.html.match(/<button class="booking-day"[^>]*data-action="choose-consult-date"[\s\S]*?<\/section>/g);
+ assert.equal(info.family,booking.family);
+ assert.equal(info.mount,booking.mount);
+ assert.equal(controls(info).length,1);
+ assert.deepEqual(controls(info),controls(booking));
+});

@@ -64,7 +64,30 @@ export function mountResearchOrderMenu({brand,adapter,signal,getRoute,onChoose,b
   return {ready:disposed?Promise.resolve():refresh(),refresh,update,close,destroy};
 }
 
-export const researchOrderMenuCss=String.raw`
+/** Select only declarations owned by the pinned regular stylesheet. The host
+ * adds its member-only wordmark/icons and right-aligned toolbar placement. */
+export function researchOrderMenuCss(regularCss){
+  const rule=(selector)=>{
+    const literal=selector.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    const match=regularCss.match(new RegExp('(?:^|[}\\n])'+literal+'\\{([^{}]+)\\}','m'));
+    if(!match)throw Error('REGULAR_MENU_STYLE_MISSING:'+selector);
+    return match[1];
+  };
+  const bodyFont=rule('body').split(';').find(declaration=>declaration.startsWith('font:'));
+  if(!bodyFont)throw Error('REGULAR_MENU_STYLE_MISSING:body.font');
+  const keyframes=name=>{
+    const row=regularCss.split('\n').find(line=>line.startsWith('@keyframes '+name+'{'));
+    if(!row)throw Error('REGULAR_MENU_MOTION_MISSING:'+name);
+    return row;
+  };
+  const token=name=>{
+    const match=regularCss.match(new RegExp(name+':([^;}{]+)'));
+    if(!match)throw Error('REGULAR_MENU_TOKEN_MISSING:'+name);
+    return name+':'+match[1];
+  };
+  const panel='#order-single .research-order-stack',row='#order-single .research-order-row';
+  const field=':is(#order-single,.obm-panel.ds) .order-toolbar-choice',menu='[data-order-toolbar-menu].ui-quantity-menu';
+  return String.raw`
 #order-single .research-order-menu{position:relative;flex:none;font:inherit;letter-spacing:inherit;color:inherit}
 #order-single .research-order-menu[hidden],#order-single .research-order-menu [hidden]{display:none!important}
 #order-single .research-order-trigger{position:relative;display:flex;align-items:center;justify-content:flex-start;gap:4px;height:44px;min-height:44px;margin:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;border-radius:8px;cursor:pointer;touch-action:manipulation}
@@ -75,8 +98,47 @@ export const researchOrderMenuCss=String.raw`
 #order-single .order-product-brand.obm-brand .research-order-trigger>.brand-word{position:relative;top:2.5234375px;display:block;box-sizing:border-box;flex:none;width:auto;height:25px;margin:0;font:inherit;line-height:25px;letter-spacing:inherit}
 #order-single .order-product-brand.obm-brand .research-order-trigger>.brand-word>.brand-dot{position:absolute;left:70.625px;top:0;margin:0;line-height:inherit;letter-spacing:0}
 #order-single .research-order-arrow{position:relative;top:1.5234375px;display:block;flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#order-single .research-order-stack{position:absolute;z-index:80;top:calc(100% + 6px);left:0;box-sizing:border-box;width:max-content;min-width:164px;max-width:calc(100vw - 52px);border:0;border-radius:14px;padding:6px;background:white;box-shadow:0 8px 32px #17212f24;overflow:hidden;font:500 15px/1.5 var(--font,Arial,sans-serif);color:#20272b}
-#order-single .research-order-row{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:44px;padding:10px 12px;border:0;border-radius:9px;background:white;color:inherit;font:inherit;white-space:nowrap;text-align:left;cursor:pointer}
-#order-single .research-order-row:hover,#order-single .research-order-row:focus-visible{background:#f3f4f6}
+${panel}{${rule('#order-mode-menu')};z-index:80;box-sizing:border-box;width:max-content;border:0;overflow:hidden;${token('--type-body')};${bodyFont};letter-spacing:normal}
+${row}{${rule('#order-mode-menu button')};display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;white-space:nowrap;cursor:pointer}
+${row}:hover{background:var(--pale,#eef3ff)}
+${row}:focus-visible{outline:2px solid #385ded;outline-offset:-2px}
+${keyframes('order-menu-in')}
+@media(prefers-reduced-motion:reduce){${panel}{animation:none}}
 #order-single .research-order-icon{display:block;flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+:is(#order-single,.obm-panel.ds) .order-toolbar-field{display:block;position:relative;min-width:0}
+#order-single .order-toolbar-field[data-list-filter]{width:116px;max-width:100%}
+#order-single .order-toolbar-field[data-list-filter="quote-status"]{width:128px}
+#order-single .order-toolbar-field[data-list-filter="settlement"]{width:144px}
+#order-single .order-toolbar-field[data-list-filter="icon"]{width:min(360px,100%)}
+${field}{position:relative;min-width:0}
+${field},${menu}{${['--ink','--text-primary','--ui-border','--pale','--blue','--type-small','--type-weight-body','--ui-choice-selected-weight'].map(token).join(';')};font-family:inherit}
+${field}>:is(select,.order-toolbar-trigger){${rule(':is(.q4-regular-dialog,.simple-region-field) .qa-combo-trigger')};box-sizing:border-box;margin:0;letter-spacing:normal}
+${field}>select{appearance:none;padding-inline-end:34px}
+${field}>select[hidden]{display:none!important}
+${field}>select::picker-icon{display:none}
+${field} .order-toolbar-chevron{position:static;flex:none;color:var(--order-control-neutral,#617387);transform:rotate(90deg);pointer-events:none}
+${field}>.order-toolbar-chevron{position:absolute;right:11px;top:50%;transform:translateY(-50%) rotate(90deg)}
+${field}>.order-toolbar-trigger:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+${menu}{${rule('.ui-quantity-menu')};width:var(--order-toolbar-width,100px);letter-spacing:normal}
+${menu}[hidden]{display:none!important}
+${menu} [role=option]{${rule('.ui-quantity-menu [role="option"]')};box-sizing:border-box}
+${menu} [role=option][data-active=true]{${rule('.ui-quantity-menu [role="option"][data-active="true"]')}}
+${menu} [role=option][aria-selected=true]{${rule('.ui-quantity-menu [role="option"][aria-selected="true"]')}}
+${menu} .ui-quantity-selected-mark{${rule('.ui-quantity-selected-mark')}}
+${menu} [aria-selected=true] .ui-quantity-selected-mark{${rule('.ui-quantity-menu [aria-selected="true"] .ui-quantity-selected-mark')}}
+.order-toolbar-origin{${rule('.ui-fixed-origin')}}
+${keyframes('qaDropdown')}
+/* Pass sort uses the requested spring entrance. Anchor and final hit regions
+   stay put while the surface overshoots once and its three rows settle. */
+@media(prefers-reduced-motion:no-preference){
+  [data-order-toolbar-menu="spring"].ui-quantity-menu{animation:order-sort-spring 330ms ease-out both}
+  [data-order-toolbar-menu="spring"]>[role=option]{animation:order-sort-row 225ms ease-out both}
+  [data-order-toolbar-menu="spring"]>[role=option]:nth-child(2){animation-delay:26ms}
+  [data-order-toolbar-menu="spring"]>[role=option]:nth-child(3){animation-delay:52ms}
+}
+@keyframes order-sort-spring{0%{opacity:0;transform:scaleY(.91)}60%{opacity:1;transform:scaleY(1.025)}83%{transform:scaleY(.997)}100%{opacity:1;transform:scaleY(1)}}
+@keyframes order-sort-row{from{opacity:0;translate:0 -4px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:reduce){${menu}{animation:none}}
 `;
+}

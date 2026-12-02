@@ -1,4 +1,4 @@
-import {handleOwnerAuthRequest,readSession,sameOrigin} from './owner-session.mjs';
+import {handleOwnerAuthRequest,readSession,sameOrigin,hasSessionCookie} from './owner-session.mjs';
 import {businessActor,isBusinessSurface} from './r3-business-session.mjs';
 import {requireActor,permit} from './auth.mjs';
 import {fetchTab,fetchDashboardTabs} from './google.mjs';
@@ -15,6 +15,22 @@ export async function handleIaRequest(request,env,dependencies={}) {
   if(pathname==='/api/ia/r3-price/workspace/chart'&&request.method==='GET'){
     const {handleR3Price}=await import('./r3-price.mjs');
     return handleR3Price({request,env,path:'/workspace/chart'});
+  }
+  const guestPrice=pathname.match(/^\/api\/ia\/r3-price\/(guest-session|guest-requests|quote-preview)$/);
+  if(guestPrice){
+    const path='/'+guestPrice[1];
+    const allowed=path==='/quote-preview'?['GET','POST']:path==='/guest-session'?['GET']:['POST'];
+    if(!allowed.includes(request.method))return json({error:'METHOD_NOT_ALLOWED'},405);
+    if(request.method==='POST'&&!sameOrigin(request,env))return json({error:'ORIGIN_DENIED'},403);
+    const neutral=()=>json({preview:{band:'neutral',direction:'unknown'}});
+    let actor=null;
+    if(hasSessionCookie(request)||request.headers.has('Cf-Access-Jwt-Assertion')){
+      try{actor=await businessActor(request,env,dependencies.fetcher||fetch,dependencies.now);}
+      catch{return path==='/quote-preview'?neutral():json({error:'IA_ACCESS_DENIED'},403);}
+      if(!['OWNER','BUSINESS'].includes(actor.role))return path==='/quote-preview'?neutral():json({error:'IA_ACCESS_DENIED'},403);
+    }
+    const {handleR3Price}=await import('./r3-price.mjs');
+    return handleR3Price({request,env,actor,path});
   }
   // IMPORTANT: Neither a missing config nor a fabricated header bypasses the server gate.
   let actor;
@@ -71,7 +87,7 @@ export async function handleIaRequest(request,env,dependencies={}) {
         if(request.method==='POST'){
           const {isDeliveredReviewTarget}=await import('./r3-qa-delivery.mjs');
           ctx.checkTarget=(target,revision)=>isDeliveredReviewTarget(target,revision,env,url.origin);
-        }else if(request.method==='GET'&&['/records','/legacy'].includes(ctx.path)&&(url.searchParams.get('scope')!=='all'||url.searchParams.get('unresolved')==='1')){
+        }else if(request.method==='GET'&&['/records','/legacy','/feedback-audit'].includes(ctx.path)&&(url.searchParams.get('scope')!=='all'||url.searchParams.get('unresolved')==='1')){
           const {serveDeliveredQaArtifact}=await import('./r3-qa-delivery.mjs'),catalogs=new Map();
           const {isRetiredResearchRow}=await import('./research-app/page.mjs');
           ctx.includeActiveTarget=(target,revision)=>revision!=='MSG0585-R3'||!isRetiredResearchRow(target);

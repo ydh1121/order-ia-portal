@@ -79,7 +79,8 @@ test('auth fields share the current copy and short passwords receive their speci
   assert.equal(f.sheet().querySelector('[name=email]').placeholder,'이메일');
   assert.equal(f.sheet().querySelector('[data-action=reset-password]').textContent,'비밀번호 찾기');
   f.controller.open('password','request');
-  assert.equal(f.sheet().querySelector('.sheet-title h1').textContent,'비밀번호 찾기');
+  assert.equal(f.sheet().querySelector('.sheet-title h1').textContent,'비밀번호 재설정');
+  assert.equal(f.sheet().querySelector('[role=dialog]').getAttribute('aria-label'),'비밀번호 재설정');
   const checked=f.sheet().querySelector('.recovery-methods input:checked').closest('label');
   assert.equal(f.w.getComputedStyle(checked).backgroundColor,'rgb(255, 255, 255)');
   f.controller.open('signup','empty');f.type('[name=email]','qa@example.com');

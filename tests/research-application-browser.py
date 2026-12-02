@@ -749,7 +749,7 @@ def main():
         expect(full.locator('[data-notification-preferences]')).to_be_visible()
         notification_layout = full.evaluate('''root => {
             const rect=element=>element.getBoundingClientRect().toJSON(),header=root.ownerDocument.querySelector('#order-app-header');
-            const heading=root.querySelector('h1'),filter=root.querySelector('.research-notification-filter .r3-select-trigger')||root.querySelector('[data-notification-filter]');
+            const heading=root.querySelector('h1'),filter=root.querySelector('.research-notification-filter .order-toolbar-trigger')||root.querySelector('[data-notification-filter]');
             return {heading:rect(heading),filter:rect(filter),brand:rect(header.querySelector('[data-app-brand]')),back:rect(header.querySelector('[data-app-back]')),
                 filterLabel:root.querySelector('[data-notification-filter]').getAttribute('aria-label'),visibleKindLabel:root.querySelector('.research-notification-filter').textContent.replace(/전체|주문|견적|배송|시세|소식|혜택|기타/g,'').trim(),
                 unreadColor:getComputedStyle(root.querySelector('[data-read="false"] .research-notification-title')).color};
@@ -759,6 +759,22 @@ def main():
         assert notification_layout['back']['y'] >= notification_layout['brand']['y'] + notification_layout['brand']['height'] - 0.5, notification_layout
         assert notification_layout['back']['y'] + notification_layout['back']['height'] < notification_layout['heading']['y'], notification_layout
         assert notification_layout['filterLabel'] == '알림 종류' and notification_layout['visibleKindLabel'] == '', notification_layout
+        kind = full.get_by_role('combobox', name='알림 종류: 전체')
+        kind.press('ArrowDown')
+        kinds = frame.get_by_role('listbox', name='알림 종류')
+        expect(kinds.get_by_role('option')).to_have_count(8)
+        assert kinds.evaluate("""menu => {
+            const trigger=document.getElementById('order-notification-kind-trigger');
+            const a=trigger.getBoundingClientRect(),b=menu.getBoundingClientRect();
+            return a.height===44 && b.width===a.width && Math.abs(b.right-a.right)<1 &&
+                Math.abs(b.top-a.bottom-4)<1 && getComputedStyle(menu).borderRadius==='10px' &&
+                [...menu.children].every(item=>item.getBoundingClientRect().height===44);
+        }""")
+        kind.press('End'); kind.press('Enter')
+        filtered = full.get_by_role('combobox', name='알림 종류: 기타')
+        expect(filtered).to_be_focused()
+        filtered.press('Home'); filtered.press('Enter')
+        expect(kind).to_be_focused()
         page.screenshot(path=str(OUT / 'notifications-full-1440.png'), full_page=True)
 
         phase = 'qa-notification-detail-and-settings'

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {webcrypto} from 'node:crypto';
+import {createHash,webcrypto} from 'node:crypto';
+import {signatureReceiptSvg} from '../src/server/research-app/signature-receipt.mjs';
 import {installProductWorkflowMotion,productWorkflowMotionCss} from '../src/server/product-workflow-motion.mjs';
 import {createEvidenceEditor} from '../src/server/r3-evidence-client.mjs';
 import {installResearchWorkflowPolish} from '../src/server/research-app/workflow-polish.mjs';
@@ -189,7 +190,18 @@ for(const [screen,states]of [['proof',['empty','selected','oversize','format','c
   if(screen==='signature'&&state==='missing'){assert.equal(settings.querySelector('.wf-signature').getAttribute('aria-invalid'),'true');assert.ok(settings.querySelector('[data-workflow-error] svg'));}
   if(screen==='signature'&&['drawn','processing'].includes(state))assert.equal(settings.querySelector('.wf-signature').dataset.ink,'true');
   if(state==='processing'||state==='checking')assert.equal(button(settings,'가림 처리본 제출')?.getAttribute('aria-busy')||settings.querySelector('button[aria-busy=true]')?.getAttribute('aria-busy'),'true');
-  const receipt=panel.querySelector('.research-workflow-receipt');assert.equal(Boolean(receipt),screen==='signature'&&state==='done');if(receipt){assert.equal(receipt.dataset.reviewOnly,'true');assert.equal(receipt.getAttribute('aria-label'),'검토용 접수 예시');assert.match(receipt.textContent,/최대 2영업일/);}
+  const receipt=panel.querySelector('.research-workflow-receipt');
+  assert.equal(Boolean(receipt),screen==='signature'&&state==='done');
+  if(receipt){
+    assert.equal(receipt.dataset.reviewOnly,'true');
+    assert.equal(receipt.getAttribute('aria-label'),'검토용 접수 예시');
+    assert.match(receipt.textContent,/최대 2영업일/);
+    const glyph=receipt.querySelector('[data-signature-receipt]');
+    assert.equal(createHash('sha256').update(signatureReceiptSvg).digest('hex'),'f7a27915bd2d8cb11e2ebbfc22fe055c849c02e629914ec43b8bb8d12465156d');
+    assert.equal(glyph.getAttribute('viewBox'),'0 0 64 64');
+    const paths=[...glyph.children].map(path=>['d','stroke','stroke-width','stroke-linecap','stroke-linejoin'].map(attr=>path.getAttribute(attr)));
+    assert.equal(createHash('sha256').update(JSON.stringify(paths)).digest('hex'),'0c14e8f261d4e406dceef9bdc3858a23347395fde7a48b489cc5b497e25b18a3');
+  }
   assert.equal(JSON.stringify(v.adapter.fixture.inspect().data.cases),before);assert.equal(v.adapter.fixture.inspect().calls.filter(call=>call.method==='POST').length,0);
 });
 test('a done route cannot create a receipt without an explicit dummy review scenario',async t=>{

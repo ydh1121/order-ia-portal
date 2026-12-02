@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {webcrypto} from 'node:crypto';
+import {readQuotePreview} from '../src/server/research-app/quote-preview-client.mjs';
 import {quoteLockMarkup} from '../src/server/research-app/quote-preview.mjs';
 import {researchScene,serveResearchAsset,researchAssetBase} from '../src/server/research-app/page.mjs';
 
@@ -9,23 +11,51 @@ const {JSDOM}=require('jsdom');
 function graph(markup){
   const fragment=JSDOM.fragment(markup),svg=fragment.querySelector('.oq-lock-graph');
   assert.equal(svg.getAttribute('aria-hidden'),'true');
-  assert.deepEqual([...svg.children].map(child=>child.localName),['rect','rect','path','path']);
+  assert.ok([...svg.children].every(child=>['g','path'].includes(child.localName)));
+  assert.ok(svg.querySelectorAll('g rect').length>=4);
   assert.equal(svg.textContent.trim(),'');
   return svg.outerHTML;
 }
 
-test('all guest/member and comparison outcomes paint exactly the same fixed shapes',()=>{
-  const illustration=graph(quoteLockMarkup('guest'));
-  for(const audience of ['guest','unverified'])for(const confirmedSaving of [true,false]){
-    const markup=quoteLockMarkup(audience,confirmedSaving);
-    assert.equal(graph(markup),illustration);
-    assert.match(markup,audience==='guest'?/사업장 회원가입/:/사업장 인증하기/);
-    assert.match(markup,/상담 예약/);
-    if(confirmedSaving)assert.match(markup,/최저가를 찾았어요!/);
-    else assert.doesNotMatch(markup,/최저가|절감/);
+test('locked audiences use the same finite server-selected geometry, including price-text silhouettes',()=>{
+  const shapes=new Set();
+  for(const audience of ['guest','unverified']){
+    for(const band of ['near','medium','wide','offer-low','offer-mid','offer-high','neutral']){
+      const model={band,direction:'lower'},markup=quoteLockMarkup(audience,model);
+      assert.equal(graph(markup),graph(quoteLockMarkup('guest',{...model,current:236711,proposed:136202,productLabel:'private label'})));
+      assert.doesNotMatch(markup,/236711|136202|private label/);
+      assert.match(markup,audience==='guest'?/사업장 회원가입/:/사업장 인증하기/);
+      if(['medium','wide'].includes(band))assert.match(markup,/최저가를 찾았어요!/);
+      else assert.doesNotMatch(markup,/최저가|절감/);
+      shapes.add(graph(markup));
+    }
   }
+  assert.equal(shapes.size,7);
+  assert.equal(graph(quoteLockMarkup('guest',{band:'near',direction:'higher'})),graph(quoteLockMarkup('guest',{band:'near',direction:'unknown'})));
+  assert.equal(graph(quoteLockMarkup('guest',{band:'garbage',direction:'<script>'})),graph(quoteLockMarkup('guest')));
 });
 
+test('explicit guest comparison creates one receipt, reuses it on reload, and keeps edited drafts and issued results separate',async()=>{
+ const saved=new Map(),storage={getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v)};
+ const calls=[],reference='75dadb65-7790-405e-a2e2-f738cf36f40d';
+ const adapter={async priceRequest(path,body){calls.push({path,body});return body?{reference}:{preview:{band:'near',direction:'unknown'}};}};
+ const state={lines:[{housing:'2',size:'특란',pack:'30',qty:'100',price:'12345',siteName:'NEVER-SEND'}]};
+ const input={state,crypto:webcrypto,storage,submit:false};
+ assert.equal(await readQuotePreview(adapter,input),null);
+ const first=await readQuotePreview(adapter,{...input,submit:true});assert.equal(first.band,'near');
+ assert.equal(calls.filter(c=>c.body).length,1);
+ assert.equal(calls[0].path,'/guest-session');
+ assert.equal(calls[1].body.lines[0].siteName,undefined);
+ assert.match(calls[1].body.requestKey,/^[-a-f0-9]{36}$/);
+ assert.equal(calls[2].path,'/quote-preview?reference='+reference);
+ assert.equal(await readQuotePreview(adapter,{...input,state:{lines:[]}}),null);
+ await readQuotePreview(adapter,input);
+ assert.equal(calls.filter(c=>c.body).length,1);
+ assert.ok(![...saved.values()].join('').includes('12345'));
+ assert.equal(await readQuotePreview(adapter,{...input,state:{lines:[{...state.lines[0],qty:'101'}]}}),null);
+ await readQuotePreview(adapter,{...input,quoteId:'other'});
+ assert.equal(calls.at(-1).path,'/quote-preview?id=other');
+});
 test('locked route HTML and its entire dedicated runtime take no quote values or fixture payload',async()=>{
   for(const [state,audience,action] of [['locked','unverified','verify'],['locked-guest','guest','signup']]){
     const result=await researchScene('quote-result',state);

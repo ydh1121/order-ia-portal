@@ -1,4 +1,5 @@
 import {researchPassRows} from './passes.mjs';
+import {mountConsultationCalendar} from './consultation-calendar.mjs';
 
 /** Mount the existing consultation sheet over the real application parent.
  * Its released controller still owns loading, selection, time wheels and submit.
@@ -29,6 +30,9 @@ export function mountResearchDrawer({container,scene,module,api,signal,onClose})
   for(const el of root.querySelectorAll('#order-single')){el.removeAttribute('id');if(selectionEntry)el.style.minHeight='0';}
   for(const text of scene.styles||[]){const style=document.createElement('style');style.textContent=text;root.prepend(style);}
   const local=new window.AbortController();let closed=false,disposeShared,disposeModule,polish;
+  // Archive-specific calendar overrides still belong to historical screens.
+  for(const style of root.querySelectorAll('style'))style.textContent=style.textContent.replaceAll('.consult-date-dialog','.consult-date-dialog:not([data-order-calendar])');
+  mountConsultationCalendar(root,local.signal,api.reduced);
   const dispose=()=>{if(closed)return;closed=true;local.abort();signal?.removeEventListener('abort',dispose);polish?.();disposeModule?.();disposeShared?.();window.ORDER_PRODUCT_UI?.dispose?.(root);root.remove();};
   if(signal?.aborted){dispose();return dispose;}
   signal?.addEventListener('abort',dispose,{once:true});

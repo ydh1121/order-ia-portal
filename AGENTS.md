@@ -1,3 +1,15 @@
+# 잠금 견적 및 디자인 피드백 후속 지시 · 2026-12-02
+
+- [서명 아이콘 확정 원문](https://drive.google.com/file/d/1VkCt8P1qF3WwTQwq3vq14iYFU_HfDJBN/view), UTF-8 70바이트, SHA256 `84403d3f30224f200bab6959177c50fd6497c105123c3f7e1138ae9f5c92d2c6`. 사용자가 직접 수정한 Figma 1415:9078 서명 아이콘을 적용한다.
+- [잠금 견적 원문](https://drive.google.com/file/d/1gnwAihgf-j5sxwyR1hQYn2sYlw-OxPH1/view), UTF-8 115바이트, SHA256 `e7cb405ac37a947ab2097d302935fc023f11de96126d8c5b89493be10b867504`. 실제 발행 근거로 서버가 정한 넓은 구간과 고정 텍스트 실루엣을 표시한다.
+- [피드백 및 Figma 배치 원문](https://drive.google.com/file/d/1b4h_s_EfYXhppFlB0uLt4sTaA19H-MsH/view), UTF-8 384바이트, SHA256 `b5c154a3a905bd9621f5b8ef3803f484f56a1414e633733cc3f2d34d285e083a`. 후속 점검에서는 해결된 본문을 재열지 않는다. Figma의 같은 종류·상태를 가까이 나란히 배열하고 전체 배치를 확인한다.
+
+# 사용자 피드백 전수 점검과 공통 모듈 대조 — 2026-12-02
+
+- 같은 WO-ORDER-20261101-ASTRA-ENGINE-001 / MSG0585, 기준 IA main `d371e3b69345d1d718ad55c0e07063ca1190e68a`. [지시 원문](https://drive.google.com/file/d/1Dq3Jpxga1NbFjDpial-7ysei6O6xgMyh/view) UTF-8 408바이트, 3줄, 끝 개행 없음, SHA256 `1ed6e2c77f53365e949667b37edc179655fe256fdf6a256c02ba849eee0a7f14`.
+- 사용자 피드백을 원문·현재 화면과 전수 대조해 아직 반영되지 않은 부분을 확인한다. 점검 결과에 따라 Figma 에셋 배치·중복을 정리하고, 기존 컴포넌트 사용처와 메모 스레드의 원위치를 보존한다.
+- 사용자가 확인한 드롭다운 스타일 차이를 정규본 공통 모듈과 대조한다. 연구본에서 누락된 공통 모듈 적용도 함께 점검한다.
+
 # 디자인 종류별 라이브러리·거래증빙·오더 패스 주문·관리자 PC — 2026-11-29
 
 - 같은 WO-ORDER-20261101-ASTRA-ENGINE-001 / MSG0585, 기준 IA main `69697c9481d39317955f69e1cff41954f485ecef`. [지시 원문](https://drive.google.com/file/d/17BbJrGNE6YwHj_ggGU_ggQs812vXTpBd/view) UTF-8 2,935바이트, SHA256 `b5d7f043302cf04433fcb28b57ac6db57ea1984423297b80c7c52d894417b044`.

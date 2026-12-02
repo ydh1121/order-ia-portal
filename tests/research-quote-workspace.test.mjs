@@ -64,7 +64,7 @@ test('research endpoint keeps sealed business modules exact and fails closed on 
   assert.throws(()=>getResearchQuoteSource('web/app.mjs',original.replace('const addressEditor=createAddressEditor({','const addressEditor = createAddressEditor({')),/SOURCE_MISMATCH/);
   assert.equal(digest(JSON.stringify(quoteFiles)),sealedBefore);
   assert.doesNotMatch(getResearchQuoteMarkup(),/<header class="header"|<script|<iframe/);
-  assert.match(getResearchQuoteStyleSource('web/styles.css',text('web/styles.css')),/^@scope \(\[data-research-quote\]\)/);
+  assert.match(getResearchQuoteStyleSource('web/styles.css',text('web/styles.css')),/^@scope \(\[data-research-quote\], \[data-consult-calendar-scope\]\)/);
 });
 
 test('actual simple/detailed factories boot one header with Q1–Q4 and dispose every owned lifetime',async()=>{
@@ -488,6 +488,7 @@ test('issued result gate uses the live actor and re-reads the same quote after v
     f.services.context={actor,endpoints:{price:'/api/ia/r3-price',role:'/api/ia/r3-role'}};
     f.services.adapter={ready:Promise.resolve(),async priceRequest(path){
       requests.push(path);
+      if(path.startsWith('/quote-preview?'))return {preview:{band:'neutral',direction:'unknown'}};
       if(status!==200)throw Object.assign(Error('ACCESS_REQUIRED'),{status});
       return {id,status:'ISSUED',expiresAt:new Date(Date.now()+86400000).toISOString(),issuedAt:new Date().toISOString(),
         response:{status:'OK',completion:'COMPLETE',quotes:[{currency:'KRW',total:{minorUnits:'738241',decimal:'738241',scale:0},comparisonEligibility:'INELIGIBLE'}]}};
@@ -499,7 +500,8 @@ test('issued result gate uses the live actor and re-reads the same quote after v
     await open();
     const guest=result().querySelector('.oq-lock');
     assert.equal(guest.dataset.state,'guest');assert.doesNotMatch(result().innerHTML,/738,?241|최저가를 찾았어요!/);
-    assert.equal(requests.length,0);
+    const preview='/quote-preview?id='+id,detail='/quote?id='+id+'&history=graph';
+    assert.deepEqual(requests,[preview]);
     guest.querySelector('[data-action=signup]').click();assert.deepEqual(actions,['signup']);
     guest.querySelector('[data-action=consult]').click();assert.equal(f.navigate.at(-1).screen,'role-consult');
     actor.authenticated=true;status=403;await open();
@@ -509,7 +511,7 @@ test('issued result gate uses the live actor and re-reads the same quote after v
     assert.equal(result().querySelector('[data-order-result]').dataset.state,'offer');
     assert.match(result().textContent,/738,241/);
     status=403;await open();assert.doesNotMatch(result().innerHTML,/738,?241/);
-    assert.deepEqual(requests,Array(3).fill('/quote?id='+id+'&history=graph'));
+    assert.deepEqual(requests,[preview,detail,preview,detail,detail,preview]);
     workspace.dispose();
   }finally{f.close();}
 });

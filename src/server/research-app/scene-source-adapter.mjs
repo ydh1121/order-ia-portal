@@ -36,6 +36,10 @@ export function researchSceneSource(screen,source){
     source=researchPassesSource(source);
   }
   if(screen==='consultation'){
+    // The info route supplies the same released date control as the booking
+    // route. Keep the wheel template from inserting a second sample date.
+    source=once(source,'sheet.insertBefore(part,notice);',
+      "if(!part.matches('.booking-day')||!sheet.querySelector('[data-action=choose-consult-date]'))sheet.insertBefore(part,notice);");
     // The original date helper used a document already present at script load.
     // A retained application imports the runtime before attaching its next
     // scene, so bind that exact helper to the drawer mount and its disposal.

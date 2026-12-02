@@ -242,6 +242,11 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['e71d75ac3e539ee780cb99a663ee0023543483ba9f3cb084186d530ccca40772',{
    pack:'f54c109aa234d032248000224ea08eb092b3c44eb917e6430d2924cf167e332f',
    simple:'576b147e70f2b0e0df5873349321916bf3104fadcd2a73524e86f0e371d6d8ce',detailed:'7de2eb96f9c2148102fd3ac0a70aa58bf36931c919176e7239793f12c7a0fdcd'
+  }],
+  // PR35 on the canonical research host, including the corrected Q1 error paint.
+  ['4d112a6f1ad41e031c50a90d5272197e08b12dad57dc803c22efe777aad12bc5',{
+   pack:'0e4dbe3ef967e22b7555bd07c50441d3622bbc4547b4df4b4b7222bbc5902dd1',
+   simple:'9e16aa66e0e0bfd198b4434707c4b9e3cccbaf64fc238e26b4a31e31509435b2',detailed:'3e172ca8232e7abb0e7c789fad481b413bda064eb4b9fda73321dd8b44ba6e73'
   }]
  ]);
  for(const [build,identity]of publishedResearch){

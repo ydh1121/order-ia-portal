@@ -112,12 +112,14 @@ def check_order_panel(page, frame):
         const r=panel.getBoundingClientRect(),trigger=document.querySelector('.research-order-trigger');
         const word=trigger.querySelector('.brand-word').getBoundingClientRect(),arrow=trigger.querySelector('.research-order-arrow').getBoundingClientRect();
         const rows=[...panel.querySelectorAll('[data-order-mode]')];
-        return {width:r.width,arrowGap:arrow.left-word.right,buttonCount:panel.querySelectorAll('button').length,
+        const type=getComputedStyle(rows[0]);
+        return {width:r.width,rowTypography:[type.fontSize,type.fontWeight,type.lineHeight],arrowGap:arrow.left-word.right,buttonCount:panel.querySelectorAll('button').length,
             iconsBeforeLabels:rows.every(row=>row.firstElementChild?.matches('svg.research-order-icon')),
             noCheckmarks:rows.every(row=>!row.textContent.includes('✓')&&['none','normal'].includes(getComputedStyle(row,'::after').content)),
             unified:trigger.tagName==='BUTTON'&&!!trigger.querySelector('.brand-word')&&!!trigger.querySelector('.research-order-arrow')};
     }""")
     assert 120 <= geometry['width'] <= 200 and 0 <= geometry['arrowGap'] <= 10, geometry
+    assert geometry['rowTypography'] == ['14px','400','21px'], geometry
     assert geometry['buttonCount'] == 2 and geometry['iconsBeforeLabels'] and geometry['noCheckmarks'] and geometry['unified'], geometry
     rows.first.press('End')
     expect(rows.last).to_be_focused()

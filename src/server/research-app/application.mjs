@@ -1,3 +1,4 @@
+import {readQuotePreview} from './quote-preview-client.mjs';
 import {mountMerchantEntry,usesPurchaseOperations} from './merchant-entrypoints.mjs';
 import {createOrderBrand,mountOrderBrandElement} from '../order-engine/browser/brand.mjs';
 import {createRegularServices} from './regular-services.mjs';
@@ -13,6 +14,7 @@ import {mountResearchSavedQuotePanel} from './saved-quote-panel.mjs';
 import {mountResearchArrowMotion} from './interaction-polish.mjs';
 import {mountResearchNotifications} from './notifications.mjs';
 import {installResearchWorkflowPolish} from './workflow-polish.mjs';
+import {mountResearchListFilter} from './toolbar-select.mjs';
 import {installResearchPasses} from './passes.mjs';
 import {mountResearchOrderMenu} from './order-menu.mjs';
 
@@ -25,7 +27,7 @@ export async function mountResearchApplication(config, environment) {
   const header=doc.getElementById('order-app-header'), page=doc.getElementById('order-app-page'), quote=doc.getElementById('order-app-quote'), pricing=doc.getElementById('order-app-pricing');
   const status=doc.getElementById('order-app-status'), modules=new Map(), scenePromises=new Map(), fields=new Map(), brandListeners=new Set();
   const arrowMotion=mountResearchArrowMotion(doc,{signal});
-  const workflowPolish=installResearchWorkflowPolish(win),releasePasses=installResearchPasses(win);
+  const workflowPolish=installResearchWorkflowPolish(win),releasePasses=installResearchPasses(win,environment.bindToolbarMenu);
   let route=researchRoute(config.initial), pageRoute=null, epoch=0, pageDispose=null, sharedDispose=null, workspace=null, priceWorkspace=null, brandMenu=null, authSheet=null, drawerDispose=null, disposed=false,started=false,reviewSelecting=false,fixtureSelecting=false,navigating=0,activeAccountPanel=null,authReturn=null;
   const isQuoteLock=state=>state==='locked'||state==='locked-guest';
   // History carries only navigation intent. Prices and authorization come from
@@ -104,7 +106,12 @@ export async function mountResearchApplication(config, environment) {
     }
     return navigate({screen:'quote-result',state:authenticated()?'locked':'locked-guest',mode:destination.mode},{replace:true});
   }
-  const api={mode:'product',interactive:true,adapter,readMarketChart:(query,options)=>environment.priceWorkspace.readChart(query,options),variant:'email',get screen(){return route.screen;},get reviewScenario(){return fixtureSelecting;},get brandAccount(){return win.ORDER_BRAND_ACCOUNT_CONTEXT;},applicationHeader:{element:header,get menu(){return brandMenu;},subscribe(listener){brandListeners.add(listener);if(brandMenu)listener(brandMenu.inspect());return()=>brandListeners.delete(listener);}},signal,
+  async function readLockedResult(signal){
+    const quoteId=new URL(win.location.href).searchParams.get('quote');
+    const stored=quoteId?null:await repository.read(route.mode||'simple',{signal});
+    return readQuotePreview(adapter,{quoteId,state:stored?.data,crypto:win.crypto,storage:repository.storageOptions.localStorage,mode:route.mode,signal});
+  }
+  const api={readQuotePreview:readLockedResult,mode:'product',interactive:true,adapter,readMarketChart:(query,options)=>environment.priceWorkspace.readChart(query,options),variant:'email',get screen(){return route.screen;},get reviewScenario(){return fixtureSelecting;},get brandAccount(){return win.ORDER_BRAND_ACCOUNT_CONTEXT;},applicationHeader:{element:header,get menu(){return brandMenu;},subscribe(listener){brandListeners.add(listener);if(brandMenu)listener(brandMenu.inspect());return()=>brandListeners.delete(listener);}},signal,
     reduced:()=>win.matchMedia('(prefers-reduced-motion: reduce)').matches,select:(screen,state,options={})=>{
       if(route.screen==='quote-result'&&isQuoteLock(route.state)&&(screen==='signup'||screen==='business')){
         return startQuoteVerification(screen==='signup'?'signup':'verify','preview');
@@ -218,7 +225,7 @@ export async function mountResearchApplication(config, environment) {
     }
     if(next.screen==='notifications'){
       clearPage();page.hidden=false;quote.hidden=true;pricing.hidden=true;
-      pageDispose=mountResearchNotifications({container:page,adapter,signal,mode:'full',setUnread:count=>brandMenu?.setUnread(count)});
+      pageDispose=mountResearchNotifications({container:page,adapter,signal,mode:'full',bindToolbarMenu:environment.bindToolbarMenu,setUnread:count=>brandMenu?.setUnread(count)});
       page.dataset.researchSceneConnection='connected';pageRoute=next;return;
     }
     if(next.kind==='pricing'){
@@ -262,10 +269,11 @@ export async function mountResearchApplication(config, environment) {
     const entryDispose=mountMerchantEntry(page,next,{adapter,navigate});
     const inspectDocument=(fixtureSelecting||!pageRoute)&&environment.kind==='research-fixture'&&['admin-billing','receipt'].includes(next.screen);
     const mountedApi={...api,screen:purchaseEntry?'store-purchase':next.screen,variant:next.variant,module,...(inspectDocument?{reviewDocumentState:next.state}:{}),...(next.screen==='business'&&quoteVerification?{returnToLockedQuote}:{})};
+    const disposeFilter=mountResearchListFilter(page,next.screen,environment.bindToolbarMenu);
     sharedDispose=win.QAUI?.sharedMount?.(page,mountedApi);
     const mountState=purchaseEntry?'select':next.state;
     const release=win.ORDER_PRODUCT_UI?.mount(module,page,mountState,mountedApi)||module?.mount?.(page,mountState,mountedApi);
-    pageDispose=entryDispose?()=>{entryDispose();release?.();}:release;
+    pageDispose=()=>{disposeFilter?.();entryDispose?.();release?.();};
     page.dataset.researchSceneConnection=module||entryDispose?'connected':'unconnected';
     pageRoute=next;
     if(!module&&!entryDispose)notify('이 화면의 동작은 아직 서비스에 연결되지 않았어요.');
