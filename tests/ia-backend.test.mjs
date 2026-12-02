@@ -243,6 +243,11 @@ test('public entry remains nonconfidential and private releases are confined to 
    pack:'f54c109aa234d032248000224ea08eb092b3c44eb917e6430d2924cf167e332f',
    simple:'576b147e70f2b0e0df5873349321916bf3104fadcd2a73524e86f0e371d6d8ce',detailed:'7de2eb96f9c2148102fd3ac0a70aa58bf36931c919176e7239793f12c7a0fdcd'
   }],
+  // Preserve the first remotely reviewed PR36 bundle and both immutable catalogs.
+  ['4c644efb57ac8902e6281772d65e1bcace6e3ec0f0ba0de93503587f79d34118',{
+   pack:'56bbf486dccc3a2b1399ccd521a17946050d90d0d6fa20cd2fefa9672063945c',
+   simple:'2b479b55c0888e5c42ae0f1aa9d9b113eb29aa83601fd05168694ae26224cd79',detailed:'97263edaaf55cf6fb0b5138b0d85249e20cfb6ff079c83a2c8d0b3a9680f7f97'
+  }],
   // PR35 on the canonical research host, including the corrected Q1 error paint.
   ['4d112a6f1ad41e031c50a90d5272197e08b12dad57dc803c22efe777aad12bc5',{
    pack:'0e4dbe3ef967e22b7555bd07c50441d3622bbc4547b4df4b4b7222bbc5902dd1',
