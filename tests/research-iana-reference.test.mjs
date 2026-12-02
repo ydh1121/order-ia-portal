@@ -36,7 +36,7 @@ after(()=>rm(directory,{recursive:true,force:true}));
 test('pinned regular manifest/raw bytes have original Git identities and exact browser envelope serialization',()=>{
   const p=REGULAR_IANA_REFERENCE_PROVENANCE;
   assert.equal(p.repository,'ydh1121/order');
-  assert.equal(p.commit,'e288408a009b6c8066291f3616b710ff71718aef');
+  assert.equal(p.commit,'25c984832c4662f1d0a29495cd920b262c95733e');
   for(const [source,identity]of [[REGULAR_IANA_MANIFEST_TEXT,p.manifest],[REGULAR_IANA_RAW_TEXT,p.raw]]){
     assert.equal(blob(source),identity.gitBlobSha1);
     assert.equal(sha(source),identity.sha256);
@@ -44,7 +44,7 @@ test('pinned regular manifest/raw bytes have original Git identities and exact b
   }
   assert.equal(p.raw.sha256,regularIanaReference.manifest.sourceSha256);
   assert.equal(p.raw.bytes,regularIanaReference.manifest.sourceBytes);
-  assert.equal(regularIanaReference.manifest.version,'2026112800');
+  assert.equal(regularIanaReference.manifest.version,'2026120100');
   assert.equal(regularIanaReference.manifest.tldCount,1435);
   assert.equal(regularIanaReferenceJson,JSON.stringify({
     schemaVersion:1,manifest:JSON.parse(REGULAR_IANA_MANIFEST_TEXT),rawText:REGULAR_IANA_RAW_TEXT
@@ -60,7 +60,7 @@ test('pinned regular manifest/raw bytes have original Git identities and exact b
 
 test('the original regular browser parser and email validator reject removed TLD and altered reference bytes',async()=>{
   const reference=await iana.verifyBrowserIana(regularIanaReference,{crypto:webcrypto});
-  assert.equal(reference.version,'2026112800');assert.equal(reference.tlds.length,1435);
+  assert.equal(reference.version,'2026120100');assert.equal(reference.tlds.length,1435);
   assert.equal(iana.browserIanaFreshness(reference,now).state,'FRESH');
   const previous=await iana.verifyBrowserIana(originalEnvelope,{crypto:webcrypto});
   const raw='buyer@example.xihuan';
@@ -70,6 +70,11 @@ test('the original regular browser parser and email validator reject removed TLD
   assert.equal(result.evidence.ownershipVerified,false);
   const allowed=email.validateEmailSyntax({raw:'buyer@example.com'},{tldData:reference,nowMs:now});
   assert.equal(allowed.status,'VALID');assert.equal(allowed.evidence.dnsVerified,false);
+  const expiresAt=Math.min(Date.parse(reference.collectedAt),Date.parse(reference.sourceUpdatedAt))+reference.maxAgeMs;
+  assert.equal(iana.browserIanaFreshness(reference,expiresAt).state,'FRESH');
+  assert.equal(iana.browserIanaFreshness(reference,expiresAt+1).state,'STALE');
+  const expired=email.validateEmailSyntax({raw:'buyer@example.com'},{tldData:reference,nowMs:expiresAt+1});
+  assert.equal(expired.status,'UNKNOWN');assert.deepEqual(expired.reasonCodes,['TLD_DATA_STALE_OR_TIME_UNKNOWN']);
   await assert.rejects(iana.verifyBrowserIana({...regularIanaReference,
     manifest:{...regularIanaReference.manifest,sourceSha256:'0'.repeat(64)}},{crypto:webcrypto}));
   await assert.rejects(iana.verifyBrowserIana({...regularIanaReference,

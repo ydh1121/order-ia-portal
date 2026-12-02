@@ -5,6 +5,7 @@ import {workingMemberships,workingPriceConnection} from './product-account-conte
 import { validateSupplyPolicy, simulateSupplyQuote, previousPeriod, PolicyError } from './order-engine/calculation/supply-policy.mjs';
 import {editPriceCatalog,checkPriceGroup} from './r3-price-catalog.mjs';
 import {personalPrice} from './r3-personal-price.mjs';
+import {ownedPreview,guestPreview,startGuestSession,openGuestRequest,guestQuoteDesk} from './r3-guest-quote.mjs';
 import {readEggMarket} from './r3-egg-market.mjs';
 import {priceWorkspace} from './r3-price-workspace-store.mjs';
 import {registrationDesk,registerProduct,updateConnection} from './r3-price-registration.mjs';
@@ -205,7 +206,25 @@ export async function handleR3Price({request,env,actor,path,clock=()=>new Date()
       if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
       return reply(await readEggMarket(env.ORDER_QA_DB,new URL(request.url).searchParams,clock()));
     }
+    if(path==='/guest-session'&&request.method==='GET')return startGuestSession(request,reply({ready:true}));
+    if(path==='/guest-requests'&&request.method==='POST')return reply(await openGuestRequest(env.ORDER_QA_DB,request,await parseBody(request,8192),clock(),actor));
+    if(path==='/quote-preview'){
+      const fallback={band:'neutral',direction:'unknown'};
+      try{
+        const url=new URL(request.url);
+        const fields=request.method==='GET'?Object.fromEntries(url.searchParams):request.method==='POST'?await parseBody(request,512):{};
+        if(Object.keys(fields).length!==1)return reply({preview:fallback});
+        const now=clock(),db=env.ORDER_QA_DB;
+        const preview=Object.hasOwn(fields,'reference')?await guestPreview(db,request,fields.reference,now,actor):
+          request.method==='GET'&&Object.hasOwn(fields,'id')?await ownedPreview(db,actor,fields.id,now):fallback;
+        return reply({preview});
+      }catch{return reply({preview:fallback});}
+    }
     if(!actor?.id)deny();
+    if(path==='/guest-quote-desk'){
+      if(!['GET','POST'].includes(request.method))return reply({error:'METHOD_NOT_ALLOWED'},405);
+      return reply(await guestQuoteDesk(env.ORDER_QA_DB,actor,request.method==='POST'?await parseBody(request,8192):null,clock()));
+    }
     let db=env.ORDER_QA_DB;if(!db)return reply({error:'SERVICE_UNAVAILABLE'},503);
     const u=new URL(request.url),now=clock(),get=request.method==='GET';
     let practiceSupplier=null;

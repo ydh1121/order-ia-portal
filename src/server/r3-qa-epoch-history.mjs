@@ -5,6 +5,7 @@ import * as rework09Epoch from './r3-ui/r3-af5ece3e-history.gen.mjs';
 import * as release10Epoch from './r3-ui/r3-e5f97029-history.gen.mjs';
 import * as release11Epoch from './r3-ui/r3-a36b41e2-history.gen.mjs';
 import * as publishedPr34 from './r3-ui/r3-reviewed-pr34-history.gen.mjs';
+import * as publishedPr35 from './r3-ui/r3-reviewed-pr35-history.gen.mjs';
 import * as component30Epoch from './r3-ui/r3-library-pr30-history.gen.mjs';
 import * as component31Epoch from './r3-ui/r3-library-pr31-history.gen.mjs';
 import * as release13Epoch from './r3-ui/r3-7da1ad50-history.gen.mjs';
@@ -172,7 +173,8 @@ const previousEpoch=reader(rework09Epoch);
 const release11Archive=deltaReader(release11Epoch,previousEpoch);
 const component30Archive=deltaReader(component30Epoch,previousEpoch);
 const exactSourceArchive=deltaReader(publishedPr34,previousEpoch);
-const epochs=[reader(r1Epoch),previousEpoch,deltaReader(release10Epoch,previousEpoch),release11Archive,deltaReader(release13Epoch,release11Archive),component30Archive,deltaReader(component31Epoch,component30Archive),exactSourceArchive];
+const exactPr35=deltaReader(publishedPr35,exactSourceArchive);
+const epochs=[reader(r1Epoch),previousEpoch,deltaReader(release10Epoch,previousEpoch),release11Archive,deltaReader(release13Epoch,release11Archive),component30Archive,deltaReader(component31Epoch,component30Archive),exactSourceArchive,exactPr35];
 export const reviewedEpochMetadata=r1Epoch.epochMetadata;
 export const reviewedEpochsMetadata=Object.freeze(epochs.map(epoch=>epoch.metadata));
 export async function readReviewedEpochBody(digest){
@@ -185,6 +187,6 @@ export async function isReviewedEpochTarget(target,release=reviewedEpochMetadata
   return false;
 }
 export async function readReviewedEpochArtifact(id,width,hash){
-  for(const epoch of epochs){const artifact=await epoch.artifact(id,width,hash);if(artifact)return epoch===exactSourceArchive?{...artifact,exactResponse:true}:artifact;}
+  for(const epoch of epochs){const artifact=await epoch.artifact(id,width,hash);if(artifact)return epoch===exactSourceArchive||epoch===exactPr35?{...artifact,exactResponse:true}:artifact;}
   return null;
 }

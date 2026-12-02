@@ -258,27 +258,35 @@ export function getResearchQuoteSource(path,source){
     source=once(source," return projectIssuedQuoteResult(data);"," const view=projectIssuedQuoteResult(data);return view.state==='expired'&&data.historyGraph?{...view,historyGraph:data.historyGraph}:view;");
     source=once(source,"'/quote?id='+encodeURIComponent(id)","'/quote?id='+encodeURIComponent(id)+'&history=graph'");
 
-    // Only the isolated review rows use a saving fixture. An operational result
-    // without an authorized issued snapshot receives a fixed, neutral lock.
+    // A locked result receives only the server's coarse presentation model.
     source=once(source,"const resultScreen=mountQuoteResult($('receipt'),{",`const resultHost=$('receipt');
 const resultScreen=mountQuoteResult(resultHost,{
  brand:!researchEnvironment?.externalHeader,onLock:status=>showLockedResult(status),`);
     source=once(source,"return privateProduct&&raw&&/^[a-z0-9_-]{1,128}$/i.test(raw)?raw:null;","return raw&&/^[a-z0-9_-]{1,128}$/i.test(raw)?raw:null;");
     source=once(source," resultScreen.show({state:'pending'});"," if(window.ORDER_APP_CONTEXT?.actor?.authenticated!==true){showLockedResult(401);return;}\n resultScreen.show({state:'pending'});");
-    source=once(source,"function clearPrivateResult(){",`function showLockedResult(status){
+    source=once(source,"function clearPrivateResult(){",`let lockedPreviewRequest=null;
+function showLockedResult(status,submit=false){
+ lockedPreviewRequest?.abort();
+ const request=new AbortController();lockedPreviewRequest=request;
  resultScreen.clear();
  const guest=status===401||window.ORDER_APP_CONTEXT?.actor?.authenticated!==true;
- const markup=(${browserFunction(quoteLockMarkup)})(guest?'guest':'unverified');
- (${browserFunction(mountQuoteLock)})(resultHost,markup,action=>{
+ const render=preview=>(${browserFunction(quoteLockMarkup)})(guest?'guest':'unverified',preview);
+ const update=(${browserFunction(mountQuoteLock)})(resultHost,render(null),action=>{
    if(action==='consult')location.assign('/ia?view=roles-r3&menu=consult');
    else onAuthRequest?.(action);
  });
+ const read=researchEnvironment?.readQuotePreview;
+ if(read)Promise.resolve(read({quoteId:issuedId(),state:S,submit,signal:request.signal})).then(preview=>{
+   if(!request.signal.aborted&&current==='result'&&preview)update(render(preview));
+ }).catch(()=>{});
 }
-function clearPrivateResult(){`);
+function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest=null;`);
+    source=once(source,"if(current!=='result'||!issuedId())return;",
+      "if(current!=='result')return;if(!issuedId()){if(!document.hidden&&!researchEnvironment?.fixtureScope)showLockedResult();return;}");
     source=once(source,"if([401,403].includes(error.status))resultScreen.gate();","if([401,403].includes(error.status))showLockedResult(error.status);");
     source=once(source," }else if(page==='result'){\n  $('result-details').hidden=false;",` }else if(page==='result' && !researchEnvironment?.fixtureScope){
   $('result-details').hidden=true;$('result-details').open=false;$('result-detail-content').replaceChildren();
-  $('email-notice').hidden=true;showLockedResult();
+  $('email-notice').hidden=true;showLockedResult(undefined,prior==='form');
  }else if(page==='result'){
   $('result-details').hidden=false;`);
     source=once(source," if(issuedId()||current!=='result')return;"," if(issuedId()||current!=='result'||!researchEnvironment?.fixtureScope)return;");
@@ -356,7 +364,23 @@ function clearPrivateResult(){`);
   }
   if(path==='web/quantity-menu.mjs'){
     source=once(source,'export function bindQuantityMenu(root){','export function bindQuantityMenu(root,researchEnvironment){');
-    return once(source,'const document=root.ownerDocument,view=document.defaultView,menu=document.createElement(\'div\');','const document=researchEnvironment?.document??root.ownerDocument,view=researchEnvironment?.window??document.defaultView,menu=document.createElement(\'div\');');
+    source=once(source,"const document=root.ownerDocument,view=document.defaultView,menu=document.createElement('div');",`const document=researchEnvironment?.document??root.ownerDocument,view=researchEnvironment?.window??document.defaultView,menu=document.createElement('div');
+ const toolbar=researchEnvironment?.toolbar;
+ const listen=(target,type,action,capture=false)=>target.addEventListener(type,action,toolbar?{capture,signal:toolbar.signal}:capture);`);
+    source=once(source,"menu.id='order-quantity-menu'","menu.id=toolbar?.id??'order-quantity-menu'");
+    source=once(source,"menu.setAttribute('aria-label','월 구매량 단위')","menu.setAttribute('aria-label',toolbar?.label??'월 구매량 단위');if(toolbar)menu.dataset.orderToolbarMenu=toolbar.motion??''");
+    source=once(source,"document.body.append(menu)","(toolbar?.portal??document.body).append(menu)");
+    source=once(source,"document.body.append(origin)","(toolbar?.portal??document.body).append(origin)");
+    source=once(source,"origin.className='ui-fixed-origin'","origin.className=toolbar?'ui-fixed-origin order-toolbar-origin':'ui-fixed-origin'");
+    source=once(source,"const placement=getMenuPlacement(rect,","if(toolbar)menu.style.setProperty('--order-toolbar-width',rect.width+'px');\n  const placement=getMenuPlacement(rect,");
+    source=once(source,"'월 구매량 단위: '+label","(toolbar?.label??'월 구매량 단위')+': '+label");
+    source=once(source,"node.id='order-unit-option-'+i","node.id=(toolbar?toolbar.id+'-option-':'order-unit-option-')+i");
+    source=once(source,"function close({focus=false}={})","function close({focus=false,immediate=false}={})");
+    source=once(source,"owner=null;menu.hidden=true;menu.replaceChildren();","owner=null;if(toolbar?.dismiss)toolbar.dismiss(menu,immediate);else{menu.hidden=true;menu.replaceChildren();}");
+    source=once(source,"function open(choice,next){close();","function open(choice,next){close({immediate:true});");
+    source=source.replace(/\b(root|menu|document|view)\.addEventListener\(/g,'listen($1,');
+    source=once(source,"return {close,refresh()", "toolbar?.signal.addEventListener('abort',()=>{close({immediate:true});menu.remove();origin.remove();},{once:true});\n return {close,refresh()");
+    return source;
   }
   if(path==='web/q4-review.mjs'){
     source=once(source,'export function createQ4Review({bridge}){','export function createQ4Review({bridge,researchEnvironment=null}){'+environmentBindings);
@@ -413,7 +437,10 @@ export function getResearchQuoteStyleSource(path,source){
   // @scope preserves complex selectors, keyframes and media queries without a
   // lossy selector parser, and confines the regular form's tokens to its root.
   const css=source.replace(/:root\b/g,':scope').replace(/(^|[},\s])(?:html|body)(?=[\s,.#[:{>+~])/g,'$1:scope');
-  return '@scope ([data-research-quote]){\n'+css+'\n}\n';
+  const calendarHeading=css.replaceAll('.qa-calendar-heading strong','.qa-calendar-heading :is(strong,h2)');
+  const headingReset=path==='web/date-field.css'?'\n[data-consult-calendar-scope] .qa-calendar-heading h2{margin:0}':'';
+  const scope=path==='web/spinning-counter.css'?'[data-research-quote]':'[data-research-quote], [data-consult-calendar-scope]';
+  return '@scope ('+scope+'){\n'+calendarHeading+headingReset+'\n}\n';
 }
 
 /** Existing business/draft integrations, with the same scoped lifetime/IO. */

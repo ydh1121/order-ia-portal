@@ -1,3 +1,4 @@
+import {passSearchTagCss} from './product-ui/pass-search-tag.mjs';
 import {mountAsyncMotion,asyncMotionCss} from './r3-async-motion.mjs';
 import {createCommonMotion,createCommonControlPaint} from './r3-common-motion.mjs';
 import {createCustomerControls} from './r3-customer-controls.mjs';
@@ -33,7 +34,7 @@ export function renderR3RolePage(nonce){
 
   ${asyncMotionCss}
   ${productWorkflowMotionCss}
-  .role-badge{border-radius:1rem;background:#a72d43;color:white;display:inline-flex;min-width:1rem;justify-content:center;margin-left:5px;font:600 12px/1.45 system-ui;font-variant-numeric:tabular-nums}#role-search-tags{display:flex;gap:4px;flex-wrap:wrap}#role-search-tags button{padding:3px 7px;border-radius:5px}
+  .role-badge{border-radius:1rem;background:#a72d43;color:white;display:inline-flex;min-width:1rem;justify-content:center;margin-left:5px;font:600 12px/1.45 system-ui;font-variant-numeric:tabular-nums}#role-search-tags{display:flex;gap:4px;flex-wrap:wrap}
   #account-panel{overflow:clip}#account-panel .customer-panel-page{display:grid;gap:9px;min-width:0}
   #account-panel .customer-panel-leaving{position:absolute;inset:18px;pointer-events:none}
   #queue-list>.signed-passes{padding:0;border:0;background:none;display:block}
@@ -47,6 +48,7 @@ export function renderR3RolePage(nonce){
   @media(prefers-reduced-motion:no-preference){.signed-pass{transition:transform .3s cubic-bezier(.2,.8,.3,1)}}
   *{scrollbar-width:none}select[multiple]{scrollbar-width:thin}:focus-visible{outline:3px solid #3966bd;outline-offset:2px}
   @media(max-width:700px){main{grid-template-columns:minmax(0,1fr)}#detail:not(:empty){grid-row:1}body{padding:12px}}@media(prefers-reduced-motion:no-preference){#detail:not(:empty){animation:appear .15s ease-out}@keyframes appear{from{opacity:.4;transform:translateY(3px)}}}
+  ${passSearchTagCss}
   </style></head><body><header><h1>내 업무</h1><button hidden id="account-trigger" type="button" aria-expanded="false" aria-controls="account-panel">내 계정</button><a id="home" href="/ia?view=roles-r3">내 업무 홈</a></header>
   <section id="account-panel" aria-label="계정 패널" hidden></section>
   <nav id="role-menu" aria-label="내 역할의 업무"></nav><p role="status" id="status"></p>

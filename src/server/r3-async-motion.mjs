@@ -93,7 +93,7 @@ export function mountAsyncMotion(root,{source='server'}={}){
   const labels={pending:'처리 중',success:'완료',error:'실패',...opts.labels};
   const aria={label:button?.getAttribute('aria-label'),busy:key.getAttribute('aria-busy'),regionBusy:region?.getAttribute('aria-busy')};
   const record={button,region,key,controller,requestId,labels,aria,pending:true};
-  if(region)record.skeleton=win.ORDER_COMMON_MOTION?.skeleton(region);
+  if(region)record.skeleton=win.ORDER_COMMON_MOTION?.skeleton(region,{shapeSelector:opts.shapeSelector});
   if(button){
    const style=win.getComputedStyle(button),height=button.getBoundingClientRect().height;
    button.style.setProperty('--r3-motion-height',(height||44)+'px');

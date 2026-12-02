@@ -14,7 +14,8 @@ function fixture(t,comments=[],{includeActiveTarget,legacyKey='login/empty/email
   db.prepare('INSERT INTO qa_legacy_sources(sha256,original_bytes,chunk_count,record_count,normalization_version) VALUES(?,0,0,1,1)').run(sourceSha);
   db.prepare('INSERT INTO qa_legacy_records VALUES(?,?,?,?,?)').run(sourceSha,legacyKey,'/records/original',1,payload);
   db.prepare('UPDATE qa_legacy_sources SET complete=1 WHERE sha256=?').run(sourceSha);
-  const binding={prepare(sql){return {bind(...args){const statement=db.prepare(sql);return {
+  const calls=[];
+  const binding={prepare(sql){return {bind(...args){calls.push({sql,args});const statement=db.prepare(sql);return {
     first:async()=>statement.get(...args),all:async()=>({results:statement.all(...args)}),run:async()=>({meta:statement.run(...args)})
   };}};}};
   let request=0;
@@ -27,7 +28,7 @@ function fixture(t,comments=[],{includeActiveTarget,legacyKey='login/empty/email
   };
   const records=extra=>read('/records?release='+release+(extra||'')).then(response=>response.json());
   const originalRows=()=>db.prepare('SELECT * FROM qa_review_events ORDER BY cursor').all();
-  return {db,seed,read,records,originalRows,payload};
+  return {db,seed,read,records,originalRows,payload,calls};
 }
 
 test('default feedback responses omit resolved and archived bodies, replies and drafts; explicit history remains intact',async t=>{
@@ -119,4 +120,44 @@ test('legacy active projection excludes resolved threads while retaining origina
   h.seed('feedback','accepted',{target,parent,status:'recheck'},{revision:2});
   const reopened=await (await h.read('/legacy?release='+release)).json();
   assert.deepEqual(reopened.items[0].data.comments,[comments[1],comments[2]]);
+});
+
+test('audit gates body queries by active root and distinguishes a frozen first read from subsequent deltas',async t=>{
+  const h=fixture(t,[{id:'legacy-live',status:'open',body:'old original',replies:[{id:'first-reply',body:'old follow-up'}]},
+    {id:'legacy-closed',status:'resolved',body:'never fetch closed'}]);
+  const parent={origin:'current',id:'issue'};
+  h.seed('comment','issue',{target,body:'original'});
+  h.seed('comment','issue',{target,body:'updated'},{revision:2});
+  const reply={target,parent,purpose:'rework',sourceArtifactHash:currentHash,body:'first rework'};
+  h.seed('reply','work',reply);h.seed('reply','work',{...reply,body:'amended rework'},{revision:2});
+  h.seed('comment','closed',{target,body:'old private'});
+  h.seed('feedback','done',{target,parent:{origin:'current',id:'closed'},status:'resolved'});
+  const get=async q=>{const r=await h.read('/feedback-audit?'+q);assert.equal(r.status,200);return r.json();};
+  const page=await get('initial=1&limit=2');
+  assert.equal(page.hasMore,true);assert.equal(page.items.length,1);assert.equal(page.items[0].original,'original');
+  assert.equal(page.items[0].currentBody,'updated');assert.deepEqual(page.items[0].replies.map(r=>r.body),['amended rework']);
+  const continuation=await get('initial=1&until='+page.until+'&offset='+page.nextOffset+'&limit=2');
+  assert.deepEqual(continuation.items.map(r=>[r.id,r.original,r.replies[0].body]),[['legacy-live','old original','old follow-up']]);
+  const bodyCalls=h.calls.filter(call=>call.sql.includes('WITH wanted AS'));
+  assert.ok(bodyCalls.length>0);assert.ok(bodyCalls.every(call=>!call.args[0].includes('closed')));
+  const cursor=page.until;
+  h.calls.length=0;
+  let next=await get('since='+cursor);assert.deepEqual(next.items,[]);assert.equal(next.until,cursor);
+  assert.equal(h.calls.some(c=>c.sql.includes('qa_legacy_records')||c.sql.includes("'$.body'")),false);
+  h.seed('change','developer',{target,body:'evidence only'});
+  next=await get('since='+cursor);assert.deepEqual(next.items,[]);assert.ok(next.until>cursor);
+  h.seed('feedback','close-issue',{target,parent,status:'resolved'});
+  h.calls.length=0;next=await get('since='+cursor);assert.deepEqual(next.items.map(r=>[r.id,r.state]),[['issue','resolved']]);
+  assert.equal(h.calls.some(c=>c.sql.includes("'$.body'")),false);
+  const closed=next.until;
+  h.seed('feedback','close-issue',{target,parent,status:'recheck'},{revision:2});
+  h.seed('reply','next',{...reply,body:'new user follow-up'});
+  const reopened=await get('since='+closed);assert.deepEqual(reopened.items.map(r=>r.id),['issue']);
+  assert.equal(reopened.items[0].state,'recheck');assert.equal(reopened.items[0].original,'original');
+  assert.deepEqual(reopened.items[0].replies.map(r=>r.body),['amended rework','new user follow-up']);
+  h.seed('comment','issue',{target,body:'no leak on deletion'},{revision:3,action:'delete'});
+  assert.deepEqual((await get('since='+closed+'&until='+reopened.until)).items,[],'do not emit a body when the live state changed after a frozen page');
+  const deletion=await get('since='+reopened.until);assert.equal(deletion.items[0].state,'archived');assert.equal('original' in deletion.items[0],false);
+  assert.equal((await h.read('/feedback-audit?initial=1&since=0')).status,400);
+  assert.equal((await h.read('/feedback-audit?since='+(deletion.until+1))).status,400);
 });

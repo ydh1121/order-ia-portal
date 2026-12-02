@@ -1,3 +1,4 @@
+import {mountGuestQuoteDesk} from './r3-guest-quote-desk.mjs';
 import {getProductUiBootstrap} from './product-ui/bootstrap.gen.mjs';
 import {installQaSession} from './qa-session-client.mjs';
 import {createPriceBookModel} from './r3-price-book-model.mjs';
@@ -15,7 +16,7 @@ import {createPriceMatrixModel} from './order-engine/calculation/price-matrix.mj
 import {mountPriceMatrix,matrixMarkup,matrixCss} from './r3-matrix-editor.mjs';
 import {mountCarrierEditor,carrierMarkup,carrierCss} from './r3-carrier-page.mjs';
 
-function priceDesk(createWait,makeWaitScene,montages,makeResult,project,makeModel,mountMatrix,mountCarrier,mountMotion,bindEditors,makeShell,makeBook, mountBook,installSession) {
+function priceDesk(createWait,makeWaitScene,montages,makeResult,project,makeModel,mountMatrix,mountCarrier,mountMotion,bindEditors,makeShell,makeBook, mountBook,installSession,guestQuoteDesk) {
   const $=id=>document.getElementById(id);
   installSession();
   const state={csrf:'',scope:[],versions:[],country:[],regionVersion:'',current:null,pending:null,operation:false,dirty:false,practice:new URLSearchParams(location.search).get('practice')==='1'};
@@ -39,6 +40,7 @@ function priceDesk(createWait,makeWaitScene,montages,makeResult,project,makeMode
   const statusNames={DRAFT:'초안',SUBMITTED:'검토 중',APPROVED:'승인',RETURNED:'보완 요청',WITHDRAWN:'철회'};
   const actionNames={create:'초안 생성',edit:'수정',submit:'검토 요청',approve:'승인',return:'보완 요청',withdraw:'철회'};
   const scope=()=>state.scope[Number($('scope').value)];
+  const showGuestQuoteDesk=guestQuoteDesk($('guest-quote-desk'),api);
   const dirty=()=>{state.dirty=true;};
   for(const id of ['pricing-fields','staff-settings-fields','price-content'])$(id).addEventListener('input',e=>{if(!['egg-shell','pack-size'].includes(e.target.id))dirty();});
   $('pricing-editor').addEventListener('click',e=>{if(e.target.closest('[data-mx=apply],[data-mx=copy],[data-mx=remove],[data-mx=add],#addRegion'))dirty();});
@@ -373,6 +375,7 @@ function priceDesk(createWait,makeWaitScene,montages,makeResult,project,makeMode
     const d=await api('/desk'),sites=new Map();
     for(const s of d.scopes){const k=[s.supplier_id,s.origin_id,s.product_id].join('/');if(!sites.has(k)||s.role==='OPERATOR'||sites.get(k).role==='WRITER')sites.set(k,s);}
     const old=scope();state.scope=[...sites.values()];state.versions=d.versions;
+    void showGuestQuoteDesk(!state.practice&&d.scopes.some(s=>s.role==='OPERATOR'));
     selectOptions($('scope'),state.scope.map((s,i)=>[i,s.definition?[s.definition.supplierName,s.definition.originName,s.definition.productName].join(' · '):'표시명 등록 대기 '+(i+1)]));
     const prior=old&&state.scope.findIndex(s=>s.supplier_id===old.supplier_id&&s.origin_id===old.origin_id&&s.product_id===old.product_id);if(prior>=0&&prior!=null)$('scope').value=prior;
     selectOptions($('versions'),[['','가격표 선택'],...d.versions.map(v=>[v.id,[v.name||'기존 가격표',v.shell&&shellName(v.shell),v.packSize&&v.packSize+'구',statusNames[v.status],'r'+v.revision].filter(Boolean).join(' · ')])]);
@@ -477,7 +480,7 @@ function priceDesk(createWait,makeWaitScene,montages,makeResult,project,makeMode
     if(mode==='new'){
       $('quoteQty').value='';$('quoteDay').value='';$('offerSelect').selectedIndex=-1;updateBuyerGrade();$('offerSelect').focus();
     } else if(id)run(()=>restoreQuoteInputs(id))();else $('quoteQty').focus();
-  });
+  },id=>api('/quote-preview?id='+encodeURIComponent(id)));
   function invalidateQuote(){
     inputRevision++;quoteWait.stop();buyerState.retry=null;resultView.clear();
   }
@@ -494,14 +497,14 @@ function priceDesk(createWait,makeWaitScene,montages,makeResult,project,makeMode
   $('offerSelect').onchange=updateBuyerGrade;
   async function showOffers(){
     clearQuote();
-    const site=buyerState.sites[Number($('buyerSite').value)];if($('buyerSite').value===''||!site || site.verification!=='VERIFIED'){resultView.gate();return;}
+    const site=buyerState.sites[Number($('buyerSite').value)];if($('buyerSite').value===''||!site || site.verification!=='VERIFIED'){resultView.gate('unverified',query.get('quote'));return;}
     const scope=offerScope;const d=await api('/offers?org='+encodeURIComponent(site.org_id)+'&site='+encodeURIComponent(site.site_id));if(scope!==offerScope)return;buyerState.offers=d.offers;if(!d.offers.length&&!d.quotes.length)resultView.empty();
     $('offerSelect').replaceChildren(...d.offers.map((o,i)=>new Option([o.displayName||'승인 상품',o.shell?shellName(o.shell):o.packaging,o.packSize+'구'].filter(Boolean).join(' · '),String(i))));
     updateBuyerGrade();
     $('quoteHistory').replaceChildren(...d.quotes.map(q=>new Option(q.id,q.id)));
   }
   async function buyerSites(){
-    const d=await api('/sites');buyerState.sites=d.sites;$('quote').hidden=!d.sites.length;if(!d.sites.some(site=>site.verification==='VERIFIED'))resultView.gate();
+    const d=await api('/sites');buyerState.sites=d.sites;$('quote').hidden=!d.sites.length;if(!d.sites.some(site=>site.verification==='VERIFIED'))resultView.gate('unverified',query.get('quote'));
     $('buyerSite').replaceChildren(new Option('사업장 선택',''),...d.sites.map((site,i)=>new Option(site.org_id+' · '+site.site_id+(site.verification==='VERIFIED'?'':' · 인증 필요'),String(i))));
   }
   async function restoreQuoteInputs(id){
@@ -602,6 +605,7 @@ ${matrixCss}${carrierCss}${buyerResultCss}${asyncMotionCss}${editorMotionCss}${w
 <details id="price-registration" hidden><summary id="registrationTitle">공급처·출고장·상품 등록</summary>
 <div class="product-setup" id="productSetup" hidden><div class="fields"><label>등록할 소속<select id="setupOrg"></select></label><label>공급처명<input id="setupSupplier" maxlength="60"></label><label>출고장명<input id="setupOrigin" maxlength="60"></label><label>상품명<input id="setupProduct" maxlength="60"></label><label>판매 난각번호<select id="setupShell"><option value="">선택</option><option value="1">1번</option><option value="2">2번</option><option value="3">3번</option><option value="4">4번</option><option value="unspecified">구분 없음</option></select></label><label>판당 구수<input id="setupPack" inputmode="numeric" type="number" min="1" max="360"></label></div><button id="registerProduct" class="primary">상품 등록하고 가격 입력</button><a id="supplierInvite" hidden>공급처 담당자용 연결 주소</a></div>
 <div id="connectionForm" hidden><p>담당 공급처에 상품 연결을 요청하면 이곳에서 진행 상태를 확인할 수 있습니다.</p><label>연결할 공급처 이름<input id="requestCompany" maxlength="60"></label><button id="requestConnection">담당 가격표 연결 요청</button></div><ul class="connection-list" id="connectionStatus" aria-live="polite"></ul><div id="connectionReview"></div></details>
+<details id="guest-quote-desk" hidden><summary>비회원 견적 발행</summary><p role="status"></p><div data-guest-quote-list></div></details>
 <div id="staff-desk" class="price-toolbar" hidden><nav class="price-tabs" aria-label="가격표와 배송"><button type="button" id="priceTab" aria-pressed="true">계란 가격표</button><button type="button" id="shippingTab" aria-pressed="false">배송 정책</button></nav><div class="price-main-actions"><button type="button" data-price-open="staffSettings">설정</button><button class="primary" data-action="save">저장</button></div></div>
 <div id="pricing-editor" hidden><p id="current"></p>
 <details id="versions-panel"><summary>저장한 가격표 · 새 가격표</summary><div class="bar"><label>저장된 가격표<select id="versions"></select></label><button id="open">열기</button><button id="new">새 계란 가격표</button><button id="next">후속 버전</button></div></details>
@@ -621,5 +625,5 @@ ${matrixCss}${carrierCss}${buyerResultCss}${asyncMotionCss}${editorMotionCss}${w
 </main><script nonce="${nonce}">${getProductUiBootstrap().script}${bloubScript}
 ${quoteJellyRuntime}
 window.OrderMagneticAction=(${browserFunction(mountMagneticAction)});
-;(${browserFunction(priceDesk)})(${browserFunction(createQuoteWait)},${browserFunction(mountWaitScene)},${JSON.stringify({...bloubMontages,...waitMontages})},${buyerResultClient},${browserFunction(projectBuyerResult)},${browserFunction(createPriceMatrixModel)},${browserFunction(mountPriceMatrix)},${browserFunction(mountCarrierEditor)},${browserFunction(mountAsyncMotion)},${browserFunction(bindEditorMotion)},${browserFunction(mountPriceShell)},${browserFunction(createPriceBookModel)},${browserFunction(mountPriceBook)},${browserFunction(installQaSession)});</script></body></html>`;
+;(${browserFunction(priceDesk)})(${browserFunction(createQuoteWait)},${browserFunction(mountWaitScene)},${JSON.stringify({...bloubMontages,...waitMontages})},${buyerResultClient},${browserFunction(projectBuyerResult)},${browserFunction(createPriceMatrixModel)},${browserFunction(mountPriceMatrix)},${browserFunction(mountCarrierEditor)},${browserFunction(mountAsyncMotion)},${browserFunction(bindEditorMotion)},${browserFunction(mountPriceShell)},${browserFunction(createPriceBookModel)},${browserFunction(mountPriceBook)},${browserFunction(installQaSession)},${browserFunction(mountGuestQuoteDesk)});</script></body></html>`;
 }

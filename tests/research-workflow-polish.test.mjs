@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {webcrypto} from 'node:crypto';
+import {createHash,webcrypto} from 'node:crypto';
+import {signatureReceiptSvg} from '../src/server/research-app/signature-receipt.mjs';
 import {installProductWorkflowMotion,productWorkflowMotionCss} from '../src/server/product-workflow-motion.mjs';
 import {createEvidenceEditor} from '../src/server/r3-evidence-client.mjs';
 import {installResearchWorkflowPolish} from '../src/server/research-app/workflow-polish.mjs';
@@ -180,6 +181,23 @@ test('proof waits for every selected file and keeps a failed replacement on the 
   assert.equal(status.textContent,reason);
 });
 
+test('a new file selection preserves synchronous count and aggregate-size errors from the evidence editor',async t=>{
+  const v=await setup(t);
+  const editor=v.w.ORDER_WORKFLOW_MOTION.mountEvidence(v.root,{api:{screen:'proof',adapter:v.adapter,motion:v.motion},kind:'reprice'});
+  v.owned.push(editor.destroy);
+  await until(()=>v.root.querySelector('.research-proof-next'));
+  const input=v.root.querySelector('input[type=file]'),status=v.root.querySelector('.wf-status');
+  for(const [count,size] of [[9,100],[3,8_000_000]]){
+    const files=Array.from({length:count},()=>({size,type:'image/png'}));
+    Object.defineProperty(input,'files',{value:files,configurable:true});
+    input.dispatchEvent(new v.w.Event('change',{bubbles:true}));
+    assert.equal(status.dataset.error,'true');
+    assert.match(status.textContent,/파일 수 또는 전체 크기를 줄여/);
+    assert.equal(v.root.querySelectorAll('.research-evidence-pages canvas').length,0);
+    assert.equal(v.adapter.fixture.inspect().calls.filter(call=>call.method==='POST').length,0);
+  }
+});
+
 for(const [screen,states]of [['proof',['empty','selected','oversize','format','checking','blocked','error','ready']],['signature',['empty','drawn','missing','processing','done']]])for(const state of states)test('explicit '+screen+'/'+state+' review uses the real editor without a submission or changed case',async t=>{
   const v=await setup(t),before=JSON.stringify(v.adapter.fixture.inspect().data.cases),source=await researchScene(screen,state,'email');v.w.ORDER_DESIGN_MODULES=[];v.w.eval(source.mount);const module=v.w.ORDER_DESIGN_MODULES.find(row=>row.id===screen);v.root.innerHTML=source.html;v.owned.push(module.mount(v.root,state,{screen,reviewScenario:true,adapter:v.adapter,motion:v.motion,reduced:()=>true,toast(){},select(){}}));
   await until(()=>v.root.querySelector('.research-evidence-page')?.dataset.reviewReady==='true',screen+'/'+state+' review ready');
@@ -189,7 +207,18 @@ for(const [screen,states]of [['proof',['empty','selected','oversize','format','c
   if(screen==='signature'&&state==='missing'){assert.equal(settings.querySelector('.wf-signature').getAttribute('aria-invalid'),'true');assert.ok(settings.querySelector('[data-workflow-error] svg'));}
   if(screen==='signature'&&['drawn','processing'].includes(state))assert.equal(settings.querySelector('.wf-signature').dataset.ink,'true');
   if(state==='processing'||state==='checking')assert.equal(button(settings,'가림 처리본 제출')?.getAttribute('aria-busy')||settings.querySelector('button[aria-busy=true]')?.getAttribute('aria-busy'),'true');
-  const receipt=panel.querySelector('.research-workflow-receipt');assert.equal(Boolean(receipt),screen==='signature'&&state==='done');if(receipt){assert.equal(receipt.dataset.reviewOnly,'true');assert.equal(receipt.getAttribute('aria-label'),'검토용 접수 예시');assert.match(receipt.textContent,/최대 2영업일/);}
+  const receipt=panel.querySelector('.research-workflow-receipt');
+  assert.equal(Boolean(receipt),screen==='signature'&&state==='done');
+  if(receipt){
+    assert.equal(receipt.dataset.reviewOnly,'true');
+    assert.equal(receipt.getAttribute('aria-label'),'검토용 접수 예시');
+    assert.match(receipt.textContent,/최대 2영업일/);
+    const glyph=receipt.querySelector('[data-signature-receipt]');
+    assert.equal(createHash('sha256').update(signatureReceiptSvg).digest('hex'),'f7a27915bd2d8cb11e2ebbfc22fe055c849c02e629914ec43b8bb8d12465156d');
+    assert.equal(glyph.getAttribute('viewBox'),'0 0 64 64');
+    const paths=[...glyph.children].map(path=>['d','stroke','stroke-width','stroke-linecap','stroke-linejoin'].map(attr=>path.getAttribute(attr)));
+    assert.equal(createHash('sha256').update(JSON.stringify(paths)).digest('hex'),'0c14e8f261d4e406dceef9bdc3858a23347395fde7a48b489cc5b497e25b18a3');
+  }
   assert.equal(JSON.stringify(v.adapter.fixture.inspect().data.cases),before);assert.equal(v.adapter.fixture.inspect().calls.filter(call=>call.method==='POST').length,0);
 });
 test('a done route cannot create a receipt without an explicit dummy review scenario',async t=>{

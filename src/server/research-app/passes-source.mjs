@@ -69,13 +69,41 @@ export function mountPassTearMotion(root,{signal,confirm,reduced=()=>false}){
   return {attach,reset,complete};
 }
 
+
+/** Own the shortcut only while this collection and its active surface are visible. */
+export function mountPassPaletteShortcut(root,signal){
+  const doc=root.ownerDocument;
+  const details=root.querySelector('.collection-search');
+  const input=details?.querySelector('input');
+  if(!input)return;
+  const hidden='[hidden],[inert],[aria-hidden="true"]';
+  const editor='input,textarea,select,[role="textbox"],[role="combobox"]';
+  const overlays='[popover],dialog[open],[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]';
+  const visible=element=>!element.closest(hidden)&&element.getClientRects().length>0&&doc.defaultView.getComputedStyle(element).visibility==='visible';
+  doc.addEventListener('keydown',event=>{
+    if(event.key.toLowerCase()!=='k'||event.ctrlKey===event.metaKey||event.altKey||event.shiftKey||event.repeat||event.isComposing||event.defaultPrevented)return;
+    if(event.composedPath().some(node=>node.isContentEditable||node.matches?.(editor)))return;
+    if(!details.isConnected||!visible(details))return;
+    for(const layer of doc.querySelectorAll(overlays)){
+      if(!layer.contains(details)&&visible(layer))return;
+    }
+    event.preventDefault();
+    details.open=true;
+    input.focus();
+  },{signal});
+}
+
 /** Adapt the preserved renderer at its data and acknowledgement seams. All
- * deck, palette, cut confirmation and keyboard bodies remain the same. */
+ * deck, search, cut confirmation and card navigation keep their original owners. */
 const once=(source,before,after)=>{if(source.split(before).length!==2)throw Error('RESEARCH_PASS_SOURCE_CHANGED:'+before.slice(0,80));return source.replace(before,after);};
 export function researchPassesSource(source){
+  source=once(source,'${esc(text)} ${icon(\'close\',14)}</button>',
+    '<span class="pass-tag-label">${esc(text)}</span>${icon(\'close\',16)}</button>');
   source=once(source,'지난 견적은 가격이 달라질 수 있어요. 새 견적을 확인해 주세요.',
     '<span>지난 견적은 가격이 달라질 수 있어요.<br>새 견적을 확인해 주세요.</span>');
 
+  source=once(source,"root.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){const details=root.querySelector('.collection-search');if(details){e.preventDefault();details.open=true;details.querySelector('input').focus();}}",
+    '('+browserFunction(mountPassPaletteShortcut)+")(root,signal);\n  root.addEventListener('keydown',e=>{");
   source=once(source,'const passes=[','let passes=[');
   source=once(source,'const sites=[...new Set(passes.map(p=>p.site))];',`
 const reviewPasses=passes;

@@ -1,3 +1,4 @@
+import {readQuotePreview} from './quote-preview-client.mjs';
 /**
  * One regular quote workspace inside the application document. The original
  * createOrderApp owns all Q1–Q4 validation, edits, save gates and calculations.
@@ -128,6 +129,7 @@ export function createResearchQuoteEnvironment(root,{mode,services={},onNavigate
   const local=services.repository?.storageOptions.localStorage||scopedStorage(services.storage?.localStorage||window.localStorage,'order.app.'+namespace+':');
   const session=services.repository?.storageOptions.sessionStorage||scopedStorage(services.storage?.sessionStorage||window.sessionStorage,'order.app.'+namespace+':');
   const environment={document:scopedDocument,window:scopedWindow,location,history,localStorage:local,sessionStorage:session,fetch:fetcher,
+    readQuotePreview:options=>readQuotePreview(services.adapter,{...options,storage:local,crypto:window.crypto,mode}),
     externalHeader,fixtureScope,canFocus,showModal,addressService:services.addressService||services.regular?.addressService||services.address,
     storageOptions:{...services.storage,localStorage:local,sessionStorage:session,locks:services.storage?.locks||window.navigator.locks,crypto:services.storage?.crypto||window.crypto,now:services.now||Date.now,...services.repository?.storageOptions,partition,keyPrefix:'order_application_quote_v1_'},
     setTimeout(fn,ms,...args){let id;id=window.setTimeout(()=>{timers.delete(id);if(!disposed)fn(...args);},ms);timers.add(id);return id;},

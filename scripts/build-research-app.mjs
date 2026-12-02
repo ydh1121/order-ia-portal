@@ -33,7 +33,7 @@ sources.push('src/server/product-ui/business-directory.mjs',...['page','client',
 sources.push('public/vendor/research/nts-industry-2025-edfa839b2a2d90fc.json');
 sources.push('src/server/product-ui/egg-market-chart.mjs','src/server/product-ui/egg-market-chart-style.mjs','src/server/product-ui/onboarding-market-chart.mjs','src/server/product-ui/market-price-icon.mjs');
 sources.push('src/server/product-ui/onboarding-gooey-style.mjs','src/server/product-fonts.mjs','public/vendor/fonts/pretendard-variable-9599f12fd42f.woff2','public/vendor/fonts/Pretendard-LICENSE.txt');
-sources.push('src/server/product-ui/selection-controls.mjs',...priceMarketReleaseFiles);
+sources.push('src/server/product-ui/pass-search-tag.mjs','src/server/product-ui/selection-controls.mjs',...priceMarketReleaseFiles);
 for(const file of [...new Set(sources)].sort())identities[file]=hash(await readFile(path.join(root,file)));
 const researchBuild={format:'order-research-build/v1',digest:hash(JSON.stringify(identities)),sources:identities};
 const researchAssets={};for(const [name,file]of files){const source=name==='r3-common-motion.mjs'?commonControlPaintSource:await readFile(path.join(root,file));researchAssets[name]=gzipSync(source,{level:9,mtime:0}).toString('base64');}

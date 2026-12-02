@@ -1,3 +1,4 @@
+import {signatureReceiptMarkup} from './signature-receipt.mjs';
 /** Presentation for the existing business/evidence contracts. The original
  * editor owns rasterization, masking, signature hashes, retries and disposal. */
 export const researchWorkflowPolishCss=String.raw`
@@ -201,7 +202,9 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
   function evidenceReceipt(panel,kind,reviewOnly=false){
     if(panel.querySelector('.research-workflow-receipt'))return;const receipt=el('section',undefined,'research-workflow-receipt'),status=panel.querySelector('.wf-status');
     for(const child of panel.children)if(child!==status)child.hidden=true;
-    receipt.append(icon('check'),el('p',kind==='business'?'사업자등록증을 접수했어요.':'거래내역 증빙과 서명을 접수했어요.'),el('p','최대 2영업일 이내에 검토 결과를 안내해 드릴게요.'));
+    if(kind==='business')receipt.append(icon('check'));
+    else receipt.innerHTML=signatureReceiptMarkup;
+    receipt.append(el('p',kind==='business'?'사업자등록증을 접수했어요.':'거래내역 증빙과 서명을 접수했어요.'),el('p','최대 2영업일 이내에 검토 결과를 안내해 드릴게요.'));
     if(reviewOnly){receipt.dataset.reviewOnly='true';receipt.setAttribute('aria-label','검토용 접수 예시');if(status)status.hidden=true;}else if(status)receipt.append(status);panel.append(receipt);
   }
   function evidenceReviewState(panel,options,life){
@@ -278,7 +281,7 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
         upload.hidden=signing&&hasDocuments;if(hint)hint.hidden=signing;galleryHead.hidden=!signing||!hasDocuments;signature.hidden=consent.hidden=save.hidden=!signing;next.hidden=signing;
       };
       const file=upload.querySelector('input'),confirmed=consent.querySelector('input');
-      file.addEventListener('change',()=>{hasDocuments=false;fileCount=file.files?.length||0;const status=panel.querySelector('.wf-status');if(status.dataset.error==='true'){status.textContent='';status.dataset.error='false';}},{signal:life.signal});
+      file.addEventListener('change',()=>{hasDocuments=false;fileCount=file.files?.length||0;const status=panel.querySelector('.wf-status');if(status.dataset.error==='true'){status.textContent='';status.dataset.error='false';}},{capture:true,signal:life.signal});
       next.addEventListener('click',()=>{
         if(file.disabled)return;
         const status=panel.querySelector('.wf-status');

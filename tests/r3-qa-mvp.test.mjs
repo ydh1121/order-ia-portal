@@ -203,9 +203,12 @@ test('sales is the discoverable first analytics state while original analytics a
     const url=new URL(doc.application.url,'https://order-ia-portal.pages.dev');assert.equal(url.searchParams.get('screen'),row.screen);assert.equal(url.searchParams.get('state'),row.state);
     const scene=await researchScene(row.screen,row.state,row.variant);
     const iconLink=/<button\b[^>]*data-op-route="admin-icon-library"[^>]*>[\s\S]*?<\/button>/g;
-    const original=gunzipSync(Buffer.from(frames[row.current],'base64')).toString();
-    assert.equal([...scene.html.matchAll(iconLink)].length,['normal','partial','empty'].includes(row.state)?1:0,'only screens with the shared admin menu gain the icon link');
-    assert.equal(scene.html.replace(iconLink,''),original,'all existing analytics controls and content remain identical');
+    // Loading measures the normal analytics layout. Its sealed historical
+    // artifact above still keeps the identity recorded against its own state.
+    const layout=row.state==='loading'?catalog.find(entry=>entry.screen===row.screen&&entry.state==='normal'&&entry.variant===row.variant):row;
+    const original=gunzipSync(Buffer.from(frames[layout.current],'base64')).toString();
+    assert.equal([...scene.html.matchAll(iconLink)].length,['normal','partial','empty'].includes(layout.state)?1:0,'only screens with the shared admin menu gain the icon link');
+    assert.equal(scene.html.replace(iconLink,''),original,'analytics controls and content must match the corresponding original layout');
   }
   const shell=setup(approvedShellBody()),link=shell.window.document.querySelector('#consult-candidates a');
   assert.equal(link.getAttribute('href'),'/ia?view=roles-r3&menu=consult');assert.equal(link.closest('iframe'),null);assert.equal(shell.window.document.querySelector('#frame').getAttribute('sandbox'),'allow-scripts');shell.window.close();

@@ -1,3 +1,4 @@
+import {readFeedbackAudit} from './r3-feedback-audit.mjs';
 const sourceSha = 'e27b3a1ea210fbdad4e1a7a8cf7537619820bad5db7e6ccac7cd1d5aaa09d144';
 const kinds = new Set(['comment','reply','draft','review','change','figma','artifact','screen','feedback']);
 const actions = new Set(['save','relocate','resolve','delete','reopen']);
@@ -213,14 +214,18 @@ function pageNumber(s,fallback,min,max) {
 }
 const feedbackViewKey=target=>JSON.stringify([target.screen,target.state,target.variant,target.viewport,reviewMode(target)]);
 const feedbackParentKey=(parent,target)=>JSON.stringify([parent.origin,parent.id,feedbackViewKey(target)]);
-async function activeFeedbackAt(db,release,until,currentArtifactHash,includeActiveTarget){
+async function activeFeedbackAt(db,release,until,currentArtifactHash,includeActiveTarget,parents){
   // Only state and source identity are needed to decide which original bodies
   // belong in the active queue. The append-only event and legacy bytes stay put.
+  const currentIds=parents?.filter(p=>p.origin==='current').map(p=>p.id),legacyIds=parents?.filter(p=>p.origin==='legacy').map(p=>p.id);
+  const parentIds=parents?.map(p=>JSON.stringify([p.origin,p.id]));
+  const metadataFilter=parents?`AND ((e.kind='comment' AND e.id IN (SELECT value FROM json_each(?))) OR
+    (e.kind='feedback' AND json_array(json_extract(e.data,'$.parent.origin'),json_extract(e.data,'$.parent.id')) IN (SELECT value FROM json_each(?))))`:'';
   const rows=(await db.prepare(`SELECT e.kind,e.id,e.action,e.cursor,
     json_extract(e.data,'$.target') AS target,json_extract(e.data,'$.parent') AS parent,json_extract(e.data,'$.status') AS status
-    FROM qa_review_events e WHERE e.release=? AND e.cursor<=? AND e.kind IN ('comment','feedback')
+    FROM qa_review_events e WHERE e.release=? AND e.cursor<=? AND e.kind IN ('comment','feedback') ${metadataFilter}
     AND NOT EXISTS (SELECT 1 FROM qa_review_events n WHERE n.release=e.release AND n.kind=e.kind AND n.id=e.id AND n.revision>e.revision AND n.cursor<=?)
-    ORDER BY e.cursor`).bind(release,until,until).all()).results;
+    ORDER BY e.cursor`).bind(release,until,...(parents?[JSON.stringify(currentIds),JSON.stringify(parentIds)]:[]),until).all()).results;
   const sources=new Map(),feedback=new Map(),hashes=new Map(),states=new Map();
   for(const row of rows){
     const target=JSON.parse(row.target),parent=row.kind==='comment'?{origin:'current',id:row.id}:JSON.parse(row.parent);
@@ -228,10 +233,10 @@ async function activeFeedbackAt(db,release,until,currentArtifactHash,includeActi
     if(row.kind==='comment')sources.set(key,{...row,target});
     else{if(!feedback.has(key))feedback.set(key,[]);feedback.get(key).push({...row,target});}
   }
-  const legacy=(await db.prepare(`SELECT r.source_key,json_extract(c.value,'$.id') AS id,
+  const legacy=legacyIds?.length===0?[]:(await db.prepare(`SELECT r.source_key,json_extract(c.value,'$.id') AS id,
     json_extract(c.value,'$.status') AS status,coalesce(json_extract(c.value,'$.deleted'),0) AS deleted
     FROM qa_legacy_records r JOIN qa_legacy_sources s ON s.sha256=r.source_sha AND s.complete=1,
-    json_each(r.payload,'$.comments') c WHERE r.source_sha=?`).bind(sourceSha).all()).results;
+    json_each(r.payload,'$.comments') c WHERE r.source_sha=? ${parents?"AND json_extract(c.value,'$.id') IN (SELECT value FROM json_each(?))":''}`).bind(sourceSha,...(parents?[JSON.stringify(legacyIds)]:[])).all()).results;
   for(const row of legacy){
     const [screen,state,variant,width]=row.source_key.split('/'),target={screen,state,variant,viewport:Number(width)};
     sources.set(feedbackParentKey({origin:'legacy',id:row.id},target),{...row,target,cursor:0});
@@ -255,6 +260,8 @@ async function activeFeedbackAt(db,release,until,currentArtifactHash,includeActi
   };
   const isActive=async(parent,target)=>!['resolved','archived','inactive'].includes(await stateFor(parent,target));
   return {
+    stateFor,
+    sourceFor(parent){for(const row of sources.values())if(row.id===parent.id&&(row.kind==='comment'?'current':'legacy')===parent.origin)return row;return null;},
     async record(row){
       const data=JSON.parse(row.data),parent=row.kind==='comment'?{origin:'current',id:row.id}:data.parent;
       if(includeActiveTarget?.(data.target,release)===false)return false;
@@ -275,6 +282,7 @@ async function activeFeedbackAt(db,release,until,currentArtifactHash,includeActi
 }
 async function read(db,url,path,currentArtifactHash,includeActiveTarget) {
   const q=url.searchParams,limit=pageNumber(q.get('limit'),50,1,150);
+  if(path==='/feedback-audit')return readFeedbackAudit({db,query:q,sourceSha,activeFeedbackAt,currentArtifactHash,includeActiveTarget,json,invalid});
   if(limit===null) return invalid();
   if(path==='/legacy-source'){
     const source=await db.prepare('SELECT original_bytes,chunk_count,complete FROM qa_legacy_sources WHERE sha256=?').bind(sourceSha).first();
@@ -334,7 +342,7 @@ async function read(db,url,path,currentArtifactHash,includeActiveTarget) {
 export async function handleR3Review({request,env,actor,path,checkTarget,currentArtifactHash,includeActiveTarget}) {
   if(!env.ORDER_QA_DB)return json({error:'QA_STORE_UNAVAILABLE'},503);
   try {
-    if(request.method==='GET' && ['/records','/events','/legacy','/legacy-source','/backup'].includes(path))return await read(env.ORDER_QA_DB,new URL(request.url),path,currentArtifactHash,includeActiveTarget);
+    if(request.method==='GET' && ['/records','/events','/legacy','/legacy-source','/backup','/feedback-audit'].includes(path))return await read(env.ORDER_QA_DB,new URL(request.url),path,currentArtifactHash,includeActiveTarget);
     if(request.method==='POST' && path==='/records'){
       const body=await readJson(request);
       if(checkTarget){

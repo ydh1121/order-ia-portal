@@ -1,4 +1,5 @@
 import {mountNotificationPreferences} from './notification-preferences-ui.mjs';
+import {mountToolbarSelect} from './toolbar-select.mjs';
 import {createCommonControlPaint} from '../r3-common-motion.mjs';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -44,7 +45,7 @@ function notificationItems(response) {
 /** The account preview and the full notification page share the same reader.
  * Opening a list never marks anything read; opening one message uses the
  * adapter's revision/idempotency contract before updating unread counts. */
-export function mountResearchNotifications({container, adapter, signal, mode = 'preview', showPreferences = mode === 'full', onOpenAll, setUnread, now = () => Date.now(), timeZone = 'Asia/Seoul'} = {}) {
+export function mountResearchNotifications({container, adapter, signal, bindToolbarMenu, mode = 'preview', showPreferences = mode === 'full', onOpenAll, setUnread, now = () => Date.now(), timeZone = 'Asia/Seoul'} = {}) {
   if (!container?.ownerDocument || typeof adapter?.request !== 'function' || !['preview', 'full'].includes(mode)) throw TypeError('RESEARCH_NOTIFICATIONS_CONTEXT');
   const document = container.ownerDocument, window = document.defaultView, controller = new AbortController();
   const operations = new Map(), listeners = [], timestamps = new Map();
@@ -99,14 +100,15 @@ export function mountResearchNotifications({container, adapter, signal, mode = '
     if (!alive()) return; selected = null; clearView();
     root.dataset.notificationView = 'list'; title.textContent = '알림'; root.querySelector('[data-notification-preferences]')?.removeAttribute('hidden');
     if (mode === 'full') {
-      const label = node('label', undefined, 'research-notification-filter'), select = node('select');
+      const field = node('div', undefined, 'research-notification-filter'), select = node('select');
       select.setAttribute('aria-label', '알림 종류'); select.dataset.notificationFilter = '';
       for (const [value, name] of Object.entries(CATEGORIES)) {const option = node('option', name); option.value = value; select.append(option);}
-      const arrow = createCommonControlPaint(document).chevron({size:17,strokeWidth:1.8,linecap:'round',linejoin:'round',focusable:false});
-      arrow.classList.add('research-notification-filter-arrow');
-      arrow.setAttribute('aria-hidden','true');
-      select.value = category; label.append(select,arrow); heading.append(label);
-      listen(select, 'change', () => {category = select.value; visible = PAGE_SIZE; renderList(); heading.querySelector('[data-notification-filter]')?.focus();});
+      select.value = category; field.append(select); heading.append(field);
+      listeners.push(mountToolbarSelect(select, bindToolbarMenu, 'order-notification-kind'));
+      listen(select, 'change', () => {
+        category = select.value; visible = PAGE_SIZE; renderList();
+        (heading.querySelector('.order-toolbar-trigger') || heading.querySelector('[data-notification-filter]'))?.focus({preventScroll: true});
+      });
     }
     const filtered = category === 'all' ? items : items.filter(item => notificationCategory(item) === category);
     if (!filtered.length) {content.append(node('p', category === 'all' ? '새 알림이 없어요.' : `${CATEGORIES[category]} 알림이 없어요.`, 'research-notifications-empty')); appendPreviewLink(); return;}

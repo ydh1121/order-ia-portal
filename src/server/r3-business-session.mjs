@@ -22,7 +22,7 @@ export async function businessActor(request,env,fetcher=fetch,now=Math.floor(Dat
     || url.pathname.startsWith('/ia/r3-product/')
     || /^\/api\/ia\/r3-role\/(session|businesses)$/.test(url.pathname)
     || /^\/api\/ia\/product\/(session|account|notifications|notification-preferences|notification-push|features|drafts\/(simple|detailed))$/.test(url.pathname)
-    || /^\/api\/ia\/r3-price\/(registration|personal-draft|session|desk|version|sites|simulate|workspace)$/.test(url.pathname);
+    || /^\/api\/ia\/r3-price\/(registration|personal-draft|session|desk|version|sites|simulate|workspace|guest-session|guest-requests|quote-preview)$/.test(url.pathname);
   if(!grant&&!personalInput)throw Error('BUSINESS_MEMBERSHIP_REQUIRED');
   // Token-bound synchronizer value is returned only by the same-origin authenticated session endpoint.
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('order.business.csrf.v1.'+request.headers.get('Cf-Access-Jwt-Assertion')));

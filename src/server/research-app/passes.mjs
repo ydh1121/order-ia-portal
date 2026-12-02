@@ -1,3 +1,4 @@
+import {mountToolbarSelect} from './toolbar-select.mjs';
 const units={tray:'판',pack:'팩',box:'상자',piece:'개'};
 const statuses={AWAITING_CASH:['입금 대기','review'],AWAITING_CARD:['결제 대기','review'],PAID:['결제 완료','active'],DISPATCHED:['배송 중','active'],RECEIVED:['수령 확인','active'],CANCELLED:['취소','expired']};
 const quantity=(value,unit)=>Number.isFinite(Number(value))?Number(value).toLocaleString('ko-KR')+(units[unit]||'판'):'수량 확인';
@@ -36,18 +37,18 @@ export function researchPassRows(purchases={},workspace={},now=Date.now()){
   return rows;
 }
 
-export function installResearchPasses(win=window){
+export function installResearchPasses(win=window,bindToolbarMenu){
   if(win.ORDER_RESEARCH_PASSES)return win.ORDER_RESEARCH_PASSES;
   const active=new Set();
   function mount(root,state,api,renderer){
-    const document=root.ownerDocument,controller=new win.AbortController(),signal=controller.signal,adapter=api.adapter,pending=new Map();let disposeRuntime,disposed=false,generation=0;
-    const dispose=()=>{if(disposed)return;disposed=true;generation++;controller.abort();api.signal?.removeEventListener('abort',dispose);disposeRuntime?.();active.delete(dispose);};active.add(dispose);api.signal?.addEventListener('abort',dispose,{once:true});
+    const document=root.ownerDocument,controller=new win.AbortController(),signal=controller.signal,adapter=api.adapter,pending=new Map();let disposeRuntime,disposeSort,disposed=false,generation=0;
+    const dispose=()=>{if(disposed)return;disposed=true;generation++;controller.abort();api.signal?.removeEventListener('abort',dispose);disposeSort?.();disposeRuntime?.();active.delete(dispose);};active.add(dispose);api.signal?.addEventListener('abort',dispose,{once:true});
     // Authored scene styles can live inside its original nested <main>. Keep
     // those same nodes across data paints, including loading and retry states.
     const sourceStyles=[...root.querySelectorAll('style')];
     const live=()=>!disposed&&!signal.aborted;
     const paint=(state,rows)=>{
-      disposeRuntime?.();renderer.setRows(rows);root.innerHTML=renderer.render(state);root.prepend(...sourceStyles);
+      disposeSort?.();disposeRuntime?.();renderer.setRows(rows);root.innerHTML=renderer.render(state);root.prepend(...sourceStyles);
       // This application/panel has one retained header. Repainting data cannot
       // introduce a second brand or a static sample label.
       for(const element of root.querySelectorAll('.page-head,.brand,.nav-sample'))element.remove();
@@ -65,8 +66,8 @@ export function installResearchPasses(win=window){
           .ds .passes-page .pass-toolbar{
             display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:center;gap:12px;margin:12px 0
           }
-          .ds .passes-page .pass-toolbar>label{display:flex;align-items:center;gap:8px;min-width:0}
-          .ds .passes-page .pass-toolbar select{min-width:0;max-width:100%;height:40px}
+          .ds .passes-page .pass-toolbar>.order-pass-sort{display:flex;align-items:center;gap:8px;min-width:0}
+          .ds .passes-page .order-toolbar-field{width:132px;max-width:100%}
           .ds .passes-page .pass-view{display:inline-flex;flex:none;width:auto;align-items:center}
           .ds .passes-page .pass-view button{width:40px;min-height:40px;padding:0}
           .ds .passes-page .pass-view button[aria-pressed=true]{background:var(--order-control-active,#315de6);color:#fff}
@@ -80,6 +81,12 @@ export function installResearchPasses(win=window){
           }
         `;
         root.prepend(style);
+        const sort=root.querySelector('[data-sort]');
+        if(sort){
+          const label=sort.closest('label');
+          if(label){const field=document.createElement('div');field.className='order-pass-sort';field.append(...label.childNodes);label.replaceWith(field);}
+          disposeSort=mountToolbarSelect(sort,bindToolbarMenu,'order-pass-sort','spring');
+        }
       }
       disposeRuntime=renderer.mount(root,state,{...api,signal,passReceipt:receive});
       root.dataset.passDataSource=adapter.fixture?'qa-fixture':'service';
@@ -126,7 +133,7 @@ export function installResearchPasses(win=window){
         const actual=renderer.screen==='passes'?(rows.length?(state==='deck'?'deck':'grid'):'empty'):(state==='detail'&&!rows.length?'empty':state);
         paint(actual,rows);root.dataset.passDataState='ready';
       }catch(error){
-        if(!live()||own!==generation)return;loading?.destroy();disposeRuntime?.();disposeRuntime=null;root.dataset.passDataState='error';
+        if(!live()||own!==generation)return;loading?.destroy();disposeSort?.();disposeRuntime?.();disposeRuntime=null;root.dataset.passDataState='error';
         const notice=document.createElement('p');notice.setAttribute('role','alert');notice.textContent=adapter.message?.(error)||'오더 패스를 불러오지 못했어요.';
         const retry=document.createElement('button');retry.type='button';retry.className='btn secondary';retry.textContent='다시 불러오기';retry.addEventListener('click',load,{signal});root.replaceChildren(...sourceStyles,notice,retry);
       }finally{loading?.destroy();}

@@ -102,6 +102,53 @@ def select(page, screen, state):
     })()''')
 
 
+def list_filters_probe(page):
+    evidence = {}
+    routes = {'admin-quotes': 'list', 'admin-buyers': 'list', 'admin-suppliers': 'list',
+              'admin-facilities': 'list', 'admin-catalog': 'list', 'supplier-settlements': 'summary',
+              'admin-settlements': 'summary', 'admin-icon-library': 'list'}
+    for screen, state in routes.items():
+        select(page, screen, state)
+        field = page.locator('[data-list-filter]')
+        button = field.get_by_role('combobox')
+        expect(button).to_be_visible()
+        native = field.locator('select')
+        native.evaluate("""node=>{node.dataset.observedChanges=0;node.addEventListener('change',()=>node.dataset.observedChanges++);}""")
+        button.press('ArrowDown')
+        menu = page.get_by_role('listbox', name=native.get_attribute('aria-label') or '아이콘', exact=True)
+        expect(menu).to_be_visible()
+        menu.evaluate("""async menu => {
+          await Promise.all(menu.getAnimations().map(animation => animation.finished.catch(() => {})));
+        }""")
+        current = menu.evaluate("""m=>{const t=document.getElementById(m.id+'-trigger'),b=t.getBoundingClientRect(),
+          r=m.getBoundingClientRect();return {width:b.width,height:b.height,menuWidth:r.width,row:m.firstElementChild.getBoundingClientRect().height,
+          options:m.childElementCount,withinViewport:r.left>=0&&r.right<=innerWidth+1,arrows:t.querySelectorAll('svg').length};}""")
+        assert current['height'] == current['row'] == 44 and current['arrows'] == 1, current
+        assert abs(current['width']-current['menuWidth']) <= 1 and current['withinViewport'], current
+        words = menu.get_by_role('option').all_text_contents()
+        assert words == native.locator('option').all_text_contents()
+        button.press('Escape')
+        expect(menu).to_be_hidden()
+        expect(button).to_be_focused()
+        button.click()
+        menu.get_by_role('option',name=words[1],exact=True).click()
+        expect(button).to_be_focused()
+        assert native.evaluate('e=>e.selectedIndex===1&&e.dataset.observedChanges==="1"')
+        if screen.endswith('-settlements'):
+            actual = page.locator('.ops-table tbody tr:visible td:first-child').all_text_contents()
+            assert actual and all(start.startswith('10.') for start in actual), actual
+        elif screen == 'admin-icon-library':
+            expect(page.locator('[data-icon-uses]:visible h2')).to_have_text(words[1])
+        else:
+            actual = page.locator('#order-app-page table tbody tr:visible').all_text_contents()
+            assert all(words[1] in row for row in actual), actual
+        evidence[screen] = current
+    select(page, 'admin-simulation', 'normal')
+    expect(page.locator('select[name=sku]')).to_have_count(1)
+    expect(page.locator('[data-list-filter],[id^=order-list-filter-]')).to_have_count(0)
+    return evidence
+
+
 def platform_fonts(cdp, selector):
     root = cdp.send('DOM.getDocument')['root']['nodeId']
     node = cdp.send('DOM.querySelector', {'nodeId': root, 'selector': selector})['nodeId']
@@ -560,6 +607,14 @@ def consultation_pass_probe(page):
 
 
 def pass_loading_probe(page):
+    select(page, 'search', 'results')
+    tag = page.locator('.tag-field .search-tag').first
+    expect(tag).to_have_css('font-size', '14px')
+    expect(tag.locator('svg')).to_have_css('width', '16px')
+    assert tag.bounding_box()['height'] >= 44
+    tag.focus()
+    tag.press('Enter')
+    expect(page.locator('.tag-field input')).to_be_focused()
     select(page, 'passes', 'loading')
     cards = page.locator('.pass-loading .order-pass')
     expect(cards).to_have_count(3)
@@ -571,6 +626,123 @@ def pass_loading_probe(page):
     page.screenshot(path=str(OUT / 'passes-loading-brand-390.png'), full_page=True)
     select(page, 'passes', 'grid')
     return {'cards': rows, 'geometryOwner': 'each actual pass card', 'fullVisualAcceptance': False}
+
+
+def loading_layout_probe(parent):
+    fixtures = {
+        'admin-overview': ('loading', 'normal', 'error', '.pm-widget,.pm-widget-edit'),
+        'negotiation': ('submitting', 'filled', 'error', '.mf-product-head,.mf-row,.check-row,input:not([type=hidden]),.mf-actions button'),
+        'store-home': ('loading', 'normal', 'error', '.mf-next-delivery,.mf-metric-row>*,.mf-row,.mf-actions button'),
+        'customer-orders': ('loading', 'list', 'error', '.research-merchant-actions button,[data-purchase-operations],[data-order-select],.mf-actions button'),
+        'supplier-home': ('loading', 'normal', 'error', '.ops-metric,.ops-panel'),
+        'admin-analytics': ('loading', 'normal', 'partial', '.ops-metric,.ops-panel')
+    }
+    measure = """selector => {
+      const region=document.querySelector('#order-app-page .qa-admin-main,#order-app-page .ops-content,#order-app-page .mf-page');
+      const layer=region.querySelector(':scope>.r3-geometry-skeleton');
+      const bounds=el=>Array.from(['x','y','width','height'],key=>el.getBoundingClientRect()[key]);
+      const visible=el=>el.getBoundingClientRect().width>0 && el.getBoundingClientRect().height>0;
+      const fields=Array.from(region.querySelectorAll(selector)).filter(visible);
+      return {items:fields.map(bounds),paint:layer?Array.from(layer.querySelectorAll('[data-skeleton-shape]'),bounds):[],
+        textRects:Number(layer?.dataset.textRects||0),inert:region.inert,busy:region.getAttribute('aria-busy')};
+    }"""
+    page = parent.context.new_page()
+    result = {}
+    try:
+        page.emulate_media(reduced_motion='reduce')
+        page.goto(parent.url.split('?')[0] + '?view=research-r3&screen=onboarding&state=guest-2')
+        wait_for_expression(page, 'document.documentElement.dataset.productScreen==="onboarding"')
+        for width in (390, 1280):
+            page.set_viewport_size({'width': width, 'height': 906 if width == 390 else 960})
+            for screen, (pending, ready, error, selector) in fixtures.items():
+                select(page, screen, pending)
+                region = page.locator('[data-research-skeleton]')
+                expect(region).to_have_attribute('data-r3-skeleton', 'pending')
+                # Async data and fonts can complete after the route has mounted.
+                # Wait for the actual consumer and for its measured overlay.
+                page.wait_for_function("""selector=>{
+                  const r=document.querySelector('[data-research-skeleton]'), layer=r?.querySelector('.r3-geometry-skeleton');
+                  if (!layer || !Number(layer.dataset.textRects)) return false;
+                  const items=[...r.querySelectorAll(selector)].filter(e=>e.checkVisibility());
+                  const shapes=[...layer.querySelectorAll('[data-skeleton-shape]')].map(e=>e.getBoundingClientRect());
+                  return items.length>0 && items.every(e=>{const b=e.getBoundingClientRect();return shapes.some(s=>['x','y','width','height'].every(k=>Math.abs(s[k]-b[k])<.5));});
+                }""", arg=selector)
+                waiting = page.evaluate(measure, selector)
+                assert waiting['inert'] and waiting['busy'] == 'true' and waiting['textRects'] > 0, (screen, waiting)
+                assert waiting['items'] and waiting['paint'], screen
+                has_focus = region.evaluate("""r=>{const first=r.querySelector('button,input,select,textarea');first?.focus();return r.contains(document.activeElement);}""")
+                assert not has_focus, screen
+                select(page, screen, ready)
+                expect(region).to_have_count(0)
+                expected = waiting['items']
+                same_layout = '({selector, expected}) => {const r=(' + measure + ''')(selector);
+                  return !r.inert && r.items.length===expected.length &&
+                    r.items.every((box,i)=>box.every((n,k)=>Math.abs(n-expected[i][k])<=.5));
+                }'''
+                page.wait_for_function(same_layout, arg={'selector': selector, 'expected': expected})
+                rendered = page.evaluate(measure, selector)
+                delta = max(abs(a-b) for left,right in zip(expected,rendered['items']) for a,b in zip(left,right))
+                result[f'{screen}/{width}'] = {'components': len(expected), 'paintedShapes': len(waiting['paint']),
+                                                 'textRectangles': waiting['textRects'], 'maxDifferencePx': delta}
+                if width == 390:
+                    for mode, target in [('complete', 'submitted' if screen == 'negotiation' else ready), ('error', error)]:
+                        select(page, screen, pending)
+                        page.locator('#order-app-page').evaluate("(owner,mode)=>owner.dispatchEvent(new CustomEvent('r3-motion-scenario',{detail:{mode}}))", mode)
+                        wait_for_expression(page, 'document.documentElement.dataset.productState===' + json.dumps(target))
+                        expect(region).to_have_count(0)
+        return result
+    finally:
+        page.close()
+
+
+def pass_shortcut_probe(page):
+    select(page, 'passes', 'grid')
+    details = page.locator('.collection-search')
+    trigger = details.locator('summary')
+    search = details.locator('input')
+    expect(trigger).to_be_visible()
+    header = page.locator('#order-app-header button:visible').first
+    page.evaluate("""() => {
+      window.__passShortcutKeys=[];
+      window.__passShortcutObserver=event=>{
+        if(event.key.toLowerCase()==='k')window.__passShortcutKeys.push(event.defaultPrevented);
+      };
+      window.addEventListener('keydown',window.__passShortcutObserver);
+      document.activeElement.blur();
+    }""")
+    assert page.evaluate('document.activeElement===document.body')
+    page.keyboard.press('Control+k')
+    expect(search).to_be_focused()
+    search.fill('특')
+    search.press('Control+k')
+    expect(search).to_have_value('특')
+    trigger.click()
+    header.press('Meta+k')
+    expect(search).to_be_focused()
+    trigger.click()
+
+    page.locator('[data-pass-id=qa-order-shipped]').click()
+    page.locator('.expanded-pass [data-action=tear-ticket]').click()
+    cancel = page.locator('.tear-confirm [data-action=cancel-tear]')
+    expect(cancel).to_be_visible()
+    cancel.press('Control+k')
+    expect(cancel).to_be_focused()
+    expect(details).not_to_have_attribute('open', '')
+    cancel.click()
+
+    previous = details.element_handle()
+    select(page, 'notifications', 'list')
+    expect(page.locator('#order-notification-kind-trigger')).to_be_visible()
+    header.press('Control+k')
+    expect(header).to_be_focused()
+    assert not previous.evaluate('node=>node.isConnected')
+    prevented = page.evaluate("""() => {
+      window.removeEventListener('keydown',window.__passShortcutObserver);
+      return window.__passShortcutKeys;
+    }""")
+    assert prevented == [True, False, True, False, False], prevented
+    return {'bodyControlK': True, 'headerMetaK': True, 'editorPreserved': True,
+            'receiptDialogPreserved': True, 'unmounted': True}
 
 
 def pass_tear_probe(page, capture):
@@ -824,6 +996,12 @@ def existing_presentation_probe(page, capture):
     terms.locator('.bottom-actions [data-action=back]').click()
     expect(signup.locator('[name=required-consent]')).not_to_be_checked()
     signup.locator('[data-action=open-terms]').click()
+    terms.locator('[data-action=terms-done]').click()
+    missing_chip = terms.locator('[data-term=required]')
+    expect(missing_chip).to_be_focused()
+    expect(missing_chip).to_have_css('color', 'rgb(211, 52, 67)')
+    expect(missing_chip).to_have_css('background-color', 'rgb(255, 245, 246)')
+    expect(check).to_have_attribute('aria-invalid', 'true')
     for stage in ('privacy', 'optional'):
         expect(check).to_be_enabled()
         check.click()
@@ -852,7 +1030,7 @@ def existing_presentation_probe(page, capture):
         }))''')
         for item in readings:
             if item['term'] == active:
-                assert (item['pressed'], item['background'], item['color']) == ('true', 'rgb(255, 255, 255)', 'rgb(37, 79, 201)'), readings
+                assert (item['pressed'], item['background'], item['color']) == ('true', 'rgb(32, 39, 43)', 'rgb(255, 255, 255)'), readings
             else:
                 assert (item['pressed'], item['background'], item['color']) == ('false', 'rgba(0, 0, 0, 0)', 'rgb(88, 101, 116)'), readings
         filters.append(readings)
@@ -930,6 +1108,9 @@ def main():
             receipt['checks'].append('a778707d canonical compound pass expansion/shrink, top layer, focus, retained draft and reduced motion')
             receipt['passLoading'] = pass_loading_probe(page)
             receipt['checks'].append('e3b7703c pass silhouettes, measured skeleton geometry and three gray brand dots')
+            receipt['loadingLayouts'] = loading_layout_probe(page)
+            receipt['listFilters'] = list_filters_probe(page)
+            receipt['passShortcut'] = pass_shortcut_probe(page)
             receipt['passTear'] = pass_tear_probe(page, capture)
             receipt['checks'].append('a5dc1435 native partial tear, 48px confirmation, failure/cancel restore and ACK-gated visual separation in memory fixture')
             receipt['evidencePresentation'] = evidence_presentation_probe(page, capture)

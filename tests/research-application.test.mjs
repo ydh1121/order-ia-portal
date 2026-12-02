@@ -994,6 +994,7 @@ test('an issued quote deep link and its verification return always read the same
      const adapter=await create(options);
      adapter.priceRequest=async path=>{
        reads.push(path);
+       if(path==='/quote-preview?id='+id)return {preview:{band:'wide',direction:'lower'}};
        if(!allowed)throw Object.assign(Error('ACCESS_REQUIRED'),{status:403});
        return {id,status:'ISSUED',expiresAt:new Date(Date.now()+86400000).toISOString(),issuedAt:new Date().toISOString(),
          response:{status:'OK',completion:'COMPLETE',quotes:[{currency:'KRW',total:{minorUnits:'738241',decimal:'738241',scale:0},comparisonEligibility:'INELIGIBLE'}]}};
@@ -1004,12 +1005,16 @@ test('an issued quote deep link and its verification return always read the same
  try{
    const receipt=f.doc.querySelector('#order-app-quote #receipt');
    await waitFor(()=>receipt.querySelector('.oq-lock-primary'));
+   await waitFor(()=>receipt.querySelector('.oq-lock-heading h2')?.textContent==='최저가를 찾았어요!');
+   assert.equal(receipt.innerHTML.includes('738241'),false);
    assert.equal(receipt.textContent.includes('738,241'),false);assert.equal(f.doc.querySelector('[data-review-result]'),null);
    receipt.querySelector('.oq-lock-primary').click();await waitFor(()=>f.app.snapshot().pageRoute.screen==='business');
    allowed=true;f.doc.querySelector('[data-app-back]').click();
    await waitFor(()=>receipt.textContent.includes('738,241'));
    assert.equal(f.app.snapshot().pageRoute.screen,'quote-result');assert.equal(new URL(f.win.location.href).searchParams.get('quote'),id);
-   assert.ok(reads.length>=2);assert.ok(reads.every(path=>path==='/quote?id='+id+'&history=graph'));
+   assert.ok(reads.filter(path=>path==='/quote?id='+id+'&history=graph').length>=2);
+   assert.ok(reads.includes('/quote-preview?id='+id));
+   assert.ok(reads.every(path=>path==='/quote?id='+id+'&history=graph'||path==='/quote-preview?id='+id));
  }finally{await f.close();}
 });
 

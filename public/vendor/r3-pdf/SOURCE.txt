@@ -1,1 +1,4 @@
-Mozilla's pdfjs-dist 5.6.205 (Apache-2.0); upstream distribution, build/pdf.min.mjs and build/pdf.worker.min.mjs. Both retain their license banners. https://github.com/mozilla/pdf.js/releases/tag/v5.6.205
+Mozilla pdfjs-dist 5.6.205 (Apache-2.0), legacy/build/pdf.min.mjs and legacy/build/pdf.worker.min.mjs.
+Both assets are unmodified from the upstream package and retain their license banners.
+The legacy distribution supplies the same PDF renderer with compatibility for older browser APIs.
+https://github.com/mozilla/pdf.js/releases/tag/v5.6.205
