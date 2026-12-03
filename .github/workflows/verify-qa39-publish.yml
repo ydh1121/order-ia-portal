@@ -25,6 +25,8 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=8192
         run: |
+          node scripts/r3/collect-qa-assets.mjs > "$RUNNER_TEMP/qa39-asset-usage.json"
+          node scripts/r3/build-product-ui-bootstrap.mjs
           node scripts/build-product-wallet.mjs
           node scripts/build-notification-reader.mjs
           node scripts/r3/build-qa-review-runtime.mjs
@@ -38,6 +40,7 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=8192
         run: |
+          node scripts/r3/build-product-ui-bootstrap.mjs --check
           node scripts/build-product-wallet.mjs --check
           node scripts/build-notification-reader.mjs --check
           node scripts/r3/build-qa-review-runtime.mjs --check
@@ -95,6 +98,10 @@ jobs:
         run: |
           npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/order-ia-worker.bundle"
           node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/order-ia-worker.bundle"
+      - name: Verify raw and private archived readers on their native module conditions
+        run: |
+          node tests/r3-pr39-reference-condition.mjs node
+          node --conditions=workerd tests/r3-pr39-reference-condition.mjs worker
       - run: npm run test:ia
   browsers:
     needs: build
