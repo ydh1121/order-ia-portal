@@ -1,3 +1,4 @@
+import {accountPanelStates} from './account-panel-states.mjs';
 import {signatureReceiptMarkup} from './signature-receipt.mjs';
 import {openPassOrder,passOrderCss} from '../product-ui/pass-order.mjs';
 import {catalog,frames,cssGzip} from '../product-ui/catalog.gen.mjs';
@@ -63,7 +64,8 @@ const notificationRow=Object.freeze({id:'notifications/list/email',screen:'notif
 const memberLockRow=catalog.find(row=>row.id==='quote-result/locked/email');
 const guestLockRow=Object.freeze({id:'quote-result/locked-guest/email',screen:'quote-result',state:'locked-guest',variant:'email',group:memberLockRow.group,label:memberLockRow.label,stateLabel:'비회원 잠금',defaultWidth:390,role:memberLockRow.role,phase:'current',runtimeFamily:'researchQuoteLock',supplemental:true});
 const codeLoginRow=Object.freeze({...catalog.find(row=>row.screen==='otp'&&row.state==='empty'),id:'otp/empty/login-code',variant:'login-code',stateLabel:'이메일 로그인 코드 입력',supplemental:true});
-export const researchNativeRows=Object.freeze([notificationRow,guestLockRow,adminIconRow,codeLoginRow]);
+const accountRows=Object.entries(accountPanelStates).filter(([state])=>!catalog.some(row=>row.screen==='profile'&&row.state===state&&row.variant==='email')).map(([state,[,title]])=>({...notificationRow,id:'profile/'+state+'/email',screen:'profile',state,label:'프로필·알림·관리',stateLabel:title,runtimeFamily:'researchAccount'}));
+export const researchNativeRows=Object.freeze([...accountRows,notificationRow,guestLockRow,adminIconRow,codeLoginRow]);
 let runtimeSources;
 async function researchRuntime(family){
   if(family==='researchAdminIcons')return '('+browserFunction(installAdminIconUsage)+')();';
@@ -89,6 +91,7 @@ export async function listResearchAssetPaths(){
 }
 
 export async function researchScene(screen,state='default',variant='email'){
+  if(screen==='profile'&&variant==='email'){const row=accountRows.find(r=>r.state===state);if(row)return {row,html:'<section aria-label="'+row.stateLabel+'"></section>',family:'researchAccount',mount:'',css:''};}
   if(screen===adminIconRow.screen && ['default','list'].includes(state) && variant==='email')return {row:adminIconRow,html:await adminIconMarkup(row=>!isRetiredResearchRow(row)),family:adminIconRow.runtimeFamily,mount:await researchRuntime(adminIconRow.runtimeFamily),css:adminIconCss};
   if(screen==='notifications'&&['list','default'].includes(state)&&variant==='email')return {row:notificationRow,html:'<section class="research-notifications" aria-label="알림"></section>',family:'researchNotifications',mount:'',css:''};
   if(screen==='quote-result'&&['locked','locked-guest'].includes(state)&&variant==='email'){
@@ -151,7 +154,7 @@ export async function serveResearchAsset(path,env,origin='https://order-ia-porta
   }
   else if(/^scene\/[\w-]+\/[\w-]+\/[\w-]+\.mjs$/.test(name)){
     const [screen,state,variant]=name.slice(6,-4).split('/'),scene=await researchScene(screen,state,variant);if(!scene)return response('Unknown application route.','text/plain; charset=utf-8',404);
-    body=(scene.family==='researchNotifications'?'export const modules=[];':'export {modules} from "'+researchAssetBase+'runtime/'+scene.family+'.mjs";')+'export const scene='+js({screen:scene.row.screen,state:scene.row.state,html:scene.html,styles:scene.css?[scene.css]:[]})+';';
+    body=(['researchNotifications','researchAccount'].includes(scene.family)?'export const modules=[];':'export {modules} from "'+researchAssetBase+'runtime/'+scene.family+'.mjs";')+'export const scene='+js({screen:scene.row.screen,state:scene.row.state,html:scene.html,styles:scene.css?[scene.css]:[]})+';';
   }else{
     const original=r3ProductAsset('/ia/r3-product/'+name);if(!original.ok)return response('Unknown application asset.','text/plain; charset=utf-8',404);
     body=await original.text();type=original.headers.get('Content-Type')||type;
