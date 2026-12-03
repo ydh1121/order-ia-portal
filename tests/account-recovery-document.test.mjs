@@ -37,7 +37,7 @@ test('a consented synthetic registration creates a human review receipt once and
   assert.equal(h.stored.size,1);assert.deepEqual(Object.keys(JSON.parse([...h.stored.values()][0])).sort(),['businessName','businessNumber','consentVersion']);
   assert.equal(JSON.stringify(h.db.prepare('SELECT * FROM order_recovery_document').all()).includes('합성 상호'),false);
   assert.deepEqual(await (await h.intake(h.request(key))).json(),item);assert.equal(h.calls.length,1);
-  h.bytes[25]++;assert.equal((await h.intake(h.request(key))).status,409);assert.equal(h.calls.length,1);
+  h.bytes[25]++;assert.equal((await h.intake(h.request(key))).status,409);assert.equal(h.calls.length,1);h.bytes[25]--;
   const path=origin+'/api/ia/account-recovery/reviews/'+item.receipt,staff={id:'designated',csrf:'test-csrf'};
   assert.equal((await recoveryReview(new Request(path),h.env,{id:'other'},item.receipt)).status,403);
   assert.equal((await (await recoveryReview(new Request(path),h.env,staff,item.receipt)).json()).businessName,'합성 상호');
