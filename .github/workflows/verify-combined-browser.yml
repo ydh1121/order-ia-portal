@@ -1,0 +1,57 @@
+name: Measure combined Worker and restored browser flows
+on:
+  push:
+    branches: [verify/qa39-combined-browser-20261203]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa39-generated-inputs
+          github-token: ${{ github.token }}
+          run-id: 47083809886
+          path: ${{ runner.temp }}/qa39-build
+      - run: git apply --binary "$RUNNER_TEMP/qa39-build/generated.patch"
+      - name: Measure actual bundled Worker
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/order-ia-worker.bundle"
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/order-ia-worker.bundle"
+      - uses: actions/setup-python@v5
+        if: ${{ !cancelled() }}
+        with:
+          python-version: '3.12'
+      - name: Install isolated browser dependencies
+        if: ${{ !cancelled() }}
+        run: |
+          npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/qa39-chrome" --no-audit --no-fund playwright-core@1.56.0
+          python -m pip install playwright==1.56.0
+      - name: Signed wallet and management screens
+        if: ${{ !cancelled() }}
+        env:
+          ORDER_WALLET_PLAYWRIGHT: ${{ runner.temp }}/qa39-chrome/node_modules/playwright-core/index.mjs
+          ORDER_MGMT_PLAYWRIGHT: ${{ runner.temp }}/qa39-chrome/node_modules/playwright-core/index.mjs
+        run: node --test tests/customer-wallet.browser.mjs tests/management-mobile.browser.mjs
+      - name: Public and member back navigation
+        if: ${{ !cancelled() }}
+        env:
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+        run: python tests/research-global-back-browser.py
+      - name: Real pin-placement and recovery
+        if: ${{ !cancelled() }}
+        env:
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+        run: python tests/r3-pin-restoration-browser.py
