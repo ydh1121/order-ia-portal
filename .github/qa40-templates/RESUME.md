@@ -9,4 +9,6 @@
 - **양수 캡처** — `prep/qa40-positive-capture-reader@81c92604`의 `scripts/r3/prepare-qa40-captured-reader.mjs`에 archive head·실제 receipt 경로·정확한 SHA256를 제공한다. 검증 후 `--apply`로 기존 응답 조회기에 연결하고 private delivery를 생성한다. 캡처 0건이면 연결 절차를 건너뛴다. [Node/Worker 원본 바이트 검증](https://github.com/ydh1121/order-ia-portal/actions/runs/47097587881)
 - **최종** — [stage → 전용 후보 ref → 정식 검사 7개 → verified/save](https://github.com/ydh1121/order-ia-portal/blob/56c09b03d1173f15f918c5b4f05ce0a244a966b2/.github/qa40-templates/FINAL.md). QA40 PR의 실제 후보와 검사 SHA를 맞춘 뒤 QA main 병합 및 Pages 동일 SHA 성공을 확인한다. D1 접근/운영 영수증은 별도로 기록한다.
 
+- **배포와 별도인 실제 복구 조건** — 허가된 QA 저장소에서 마이그레이션 0023~0025의 `order_recovery_attempt`, `order_recovery_challenge`, `order_recovery_credential`, `order_recovery_document` 테이블·인덱스와 역할을 확인한다. 고객 계정/문서 내용을 읽을 필요가 없다. D1 한도 시 Pages 배포 영수증과 스키마 확인 대기를 구분한다. OAuth의 허용 audience/계정, 웹 인증 RP/신뢰 origin 및 가입자 본인의 실제 등록, 문서 검토용 비공개 저장소·승인 심사자·서버 전용 모델 설정/비용 한도는 별도 운영 조건이다. 외부 키·실문서·유료 호출 없이 구성 확인 가능 범위만 기록한다.
+
 현재 이 기록은 QA40 정식 배포 전이다. 실제 사람의 패스키·사업자등록증이나 유료 모델 호출·실기기 푸시 수신은 위 CI에서 확인하지 않았다.
