@@ -166,6 +166,12 @@ export async function serveResearchAsset(path,env,origin='https://order-ia-porta
 }
 
 export const researchApplicationCss=String.raw`
+/* The bitmap-free 78px brand row uses its existing member or guest layout. */
+#order-single #order-app-header{--header-gutter:26px}
+#order-single #order-app-header:has(>[data-app-back]:not([hidden])){height:122px;padding-bottom:44px}
+#order-single #order-app-header>[data-app-back]:not([hidden]){position:absolute;bottom:0;inset-inline-start:calc(var(--header-gutter) - 8px);display:flex;align-items:center;justify-content:flex-start;margin:0;padding:0;width:44px;height:44px;color:#191f28}
+@media(min-width:768px){#order-single #order-app-header{--header-gutter:max(28px,calc((100vw - 960px)/2))}}
+
 /* Keep the retained design font across legacy component typography. These
    selectors only replace the family; each component owns its size and geometry. */
 #order-single{--font:Pretendard,-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans KR',sans-serif}

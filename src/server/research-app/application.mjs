@@ -77,7 +77,8 @@ export async function mountResearchApplication(config, environment) {
       win.history.replaceState(entry,'');
     }
     const url=researchRouteUrl(route,win.location.href);
-    win.history[replace?'replaceState':'pushState']({research:true,route,...(quoteVerification?{quoteVerification}:{}),...(authReturn?{authReturn}:{})},'',url);
+    const hasAppPrevious=replace?prior?.hasAppPrevious===true:prior?.research===true&&Boolean(prior.route);
+    win.history[replace?'replaceState':'pushState']({research:true,hasAppPrevious,route,...(quoteVerification?{quoteVerification}:{}),...(authReturn?{authReturn}:{})},'',url);
   }
   function localState(state){if(typeof state!=='string'||state===route.state)return;route={...route,state};updateLocation(true);emit();}
   async function performAction(action,detail={}){
@@ -179,7 +180,7 @@ export async function mountResearchApplication(config, environment) {
   refreshBrand();await adapter.ready;refreshBrand();
   const headerStyle=doc.createElement('style');headerStyle.dataset.researchBrandCss='';
   headerStyle.textContent=doc.querySelector('[data-order-brand-header-css]').textContent.replaceAll('.order-product-brand','#order-app-header .order-product-brand');doc.head.append(headerStyle);
-  const back=header.querySelector('[data-app-back]');back.onclick=()=>{if(route.screen==='business'&&quoteVerification)return returnToLockedQuote();if(workspace&&route.kind==='quote'&&workspace.back())return;return route.kind==='quote'&&/^q[2-4]$/.test(route.screen)?navigate({screen:'q'+(Number(route.screen.slice(1))-1),mode:route.mode}):navigate(route.parent||{screen:'onboarding',state:authenticated()?'member-4':'guest-4'});};
+  const back=header.querySelector('[data-app-back]');back.onclick=()=>{if(route.screen==='business'&&quoteVerification)return returnToLockedQuote();if(workspace&&route.kind==='quote'&&workspace.back())return;if(!route.parent&&win.history.state?.hasAppPrevious){win.history.back();return;}return route.kind==='quote'&&/^q[2-4]$/.test(route.screen)?navigate({screen:'q'+(Number(route.screen.slice(1))-1),mode:route.mode}):navigate(route.parent||{screen:'onboarding',state:authenticated()?'member-4':'guest-4'});};
   authSheet=win.ORDER_AUTH_SHEET?.attach(root,api,{getState:()=>pageRoute?.screen==='onboarding'&&/^(guest|member)-[1-4]$/.test(pageRoute.state)?pageRoute.state:authenticated()?'member-4':'guest-4'});
   function navigatePanelDestination(destination){
     if(typeof destination==='object')return navigate(destination);
