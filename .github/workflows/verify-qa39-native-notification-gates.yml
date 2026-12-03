@@ -1,0 +1,40 @@
+name: Verify QA39 native notification owners
+on:
+  push:
+    branches:
+      - verify/qa39-native-notification-gates-20261203
+permissions:
+  contents: read
+concurrency:
+  group: qa39-native-notification-gates
+  cancel-in-progress: true
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [research-application-browser, notification-push-browser]
+    env:
+      R3_BROWSER_BINARY: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: bash scripts/r3/install-qa-fonts.sh
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - run: python -m pip install playwright==1.56.0
+      - run: python tests/${{ matrix.script }}.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-${{ matrix.script }}
+          path: artifacts
+          retention-days: 3
