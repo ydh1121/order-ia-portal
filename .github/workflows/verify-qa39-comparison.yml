@@ -1,0 +1,20 @@
+name: Verify mounted QA card navigation
+on:
+  push:
+    branches: [verify/qa39-mounted-comparisons]
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c940f07b89bc9a27ae67313d4914629720a07b08
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix tests/build-tools --ignore-scripts --no-audit --no-fund
+      - run: node --test tests/research-host-integration.test.mjs
