@@ -1,0 +1,51 @@
+name: Verify shipped standard verifier on complete QA40 preview
+on:
+  push:
+    branches: [verify/qa40-locked-verifier]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      ORDER_RECOVERY_CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cf5fe8383fb52b7139b8bdce93a3482c873387ab
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --prefix tests/build-tools --ignore-scripts --no-package-lock --no-audit --no-fund
+      - name: Measure original complete official request
+        run: |
+          node scripts/build-research-app.mjs >/dev/null
+          node scripts/seal-research-release.mjs >/dev/null
+          node scripts/build-research-delivery.mjs >/dev/null
+          node scripts/build-qa-research-catalog.mjs >/dev/null
+          node scripts/r3/build-qa-review-runtime.mjs >/dev/null
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/baseline.bundle"
+      - name: Add only reviewed vendor and fingerprint inputs
+        run: |
+          git fetch --depth=1 origin cdce9894eab70f4c88517daf7ec3d046ef8b5988
+          git checkout FETCH_HEAD -- scripts/build-recovery-verifier.mjs src/server/vendor src/server/recovery-identity.mjs
+          node scripts/build-recovery-verifier.mjs --check
+          node --test tests/recovery-passkey-browser.test.mjs
+      - name: Measure final complete official request independently of release gates
+        run: |
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/candidate.bundle"
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {gzipSync} from 'node:zlib';
+          const get=name=>readFileSync(process.env.RUNNER_TEMP+'/'+name+'.bundle');
+          const before=get('baseline'),after=get('candidate');
+          const cap=25*1024*1024;
+          if(!after.toString('utf8',0,1024).includes('"main_module":'))throw Error('Expected actual raw multipart');
+          console.log(JSON.stringify({before:before.length,after:after.length,bytesSaved:before.length-after.length,remainingBeforeOtherWork:cap-after.length,gzipBefore:gzipSync(before).length,gzipAfter:gzipSync(after).length}));
+          if(before.length-after.length<300000)throw Error('Packaging regressed');
+          JS
