@@ -32,7 +32,7 @@ try:
                 if screen=="passes":
                     frame.locator("[data-app-back]").focus()
                     frame.locator("[data-app-back]").press("Enter")
-                    frame.wait_for_function("document.documentElement.dataset.productScreen==='onboarding'")
+                    frame.locator('html[data-product-screen="onboarding"]').wait_for(state="attached")
             print(screen,state,result,flush=True)
         browser.close()
 finally:
