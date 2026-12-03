@@ -74,11 +74,13 @@ export async function serveR3Artifact(request,env){
     const additions=await getQaSupplemental(),byId=new Map(additions.rows.map(row=>[row.id,row]));
     const supplemental=additions.rows.filter(row=>row.supplemental),sales=supplemental.filter(row=>row.screen==='admin-analytics');
     let salesInserted=false;
-    const inventory=[...catalog.flatMap(row=>{
+    const authoredInventory=[...catalog.flatMap(row=>{
       const selected=byId.get(row.id)||row;
       if(row.screen==='admin-analytics'&&!salesInserted){salesInserted=true;return [...sales,selected];}
       return [selected];
-    }),...supplemental.filter(row=>row.screen!=='admin-analytics'),...researchNativeRows];
+    }),...supplemental.filter(row=>row.screen!=='admin-analytics')];
+    const authoredIds=new Set(authoredInventory.map(row=>row.id));
+    const inventory=[...authoredInventory,...researchNativeRows.filter(row=>!authoredIds.has(row.id))];
     const currentInventory=inventory.filter(row=>!isRetiredResearchRow(row));
     const items=await Promise.all((mode==='detailed'?currentInventory.filter(isResearchRow):currentInventory).map(async row=>{
       const {id,screen,state,variant,group,label,stateLabel,defaultWidth,phase,role,authoredChange,supplemental}=row;

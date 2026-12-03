@@ -83,7 +83,7 @@ async function researchRuntime(family){
 export async function listResearchRows(){
   const {rows}=await getProductDocuments(),pricing=await getPriceWorkspaceQaDocuments(),byId=new Map([...catalog,...rows,...pricing.map(document=>document.row)].map(row=>[row.id,row]));
   const purchase=byId.get('store-purchase/select/email');
-  for(const row of researchNativeRows)byId.set(row.id,row);
+  for(const row of researchNativeRows)if(!byId.has(row.id))byId.set(row.id,row);
   for(const [state,fixture]of [['qa-loading',{scenario:'loading'}],['qa-error',{scenario:'error'}],['qa-empty',{scenario:'empty'}],['qa-guest',{authenticated:false}]])byId.set('store-purchase/'+state+'/email',{...purchase,id:'store-purchase/'+state+'/email',state,fixture});
   return [...byId.values()].filter(isResearchRow);
 }
