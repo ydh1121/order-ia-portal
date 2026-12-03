@@ -1,0 +1,114 @@
+name: Verify the signed business scope fix preserves every issued QA artifact
+on:
+  push:
+    branches: [verify/qa39-business-directory-historical-20261203]
+permissions:
+  actions: read
+  contents: read
+env:
+  SOURCE: e10a49c899a382791306b522b1fe3c7f530b013c
+  BASE: e98ff006f8567dc4da9a965d62b2a142205e625a
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Generate signed-product, QA and private delivery assets
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          node scripts/r3/collect-qa-assets.mjs > "$RUNNER_TEMP/qa39-asset-usage.json"
+          node scripts/r3/build-product-ui-bootstrap.mjs
+          node scripts/build-product-wallet.mjs
+          node scripts/build-notification-reader.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/r3/prepare-reviewed-delivery.mjs
+          node scripts/build-product-manifest.mjs
+      - name: Ensure every tracked source and release index is reproducible
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          node scripts/r3/build-product-ui-bootstrap.mjs --check
+          node scripts/build-product-wallet.mjs --check
+          node scripts/build-notification-reader.mjs --check
+          node scripts/r3/build-qa-review-runtime.mjs --check
+          node scripts/build-research-app.mjs --check
+          node scripts/seal-research-release.mjs --check
+          node scripts/build-research-delivery.mjs --check
+          node scripts/build-qa-research-catalog.mjs --check
+          node scripts/r3/prepare-reviewed-delivery.mjs --check
+          node scripts/build-product-manifest.mjs --check
+          git add -- public/ia/research-releases src/server
+          git diff --cached --exit-code --stat
+  historical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        part: [1,2,3,4,5,6,7,8,9,10,11,12]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE }}
+          path: baseline
+          persist-credentials: false
+      - name: Require all recorded targets to preserve their observed state and source
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          set -o pipefail
+          node scripts/r3/collect-review-targets.mjs baseline "$RUNNER_TEMP/qa38-scope.json"
+          node scripts/r3/select-reviewed-changes.mjs baseline . "$RUNNER_TEMP/qa38-scope.json" "$RUNNER_TEMP/changed.json" "$PART/12" --require-preserved | tee "$RUNNER_TEMP/final-$PART.json"
+      - name: Verify every newly restored response on the real private HTTP delivery
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {gunzipSync} from 'node:zlib';
+          import {createHash} from 'node:crypto';
+          import assert from 'node:assert/strict';
+          import {serveDeliveredQaArtifact,isDeliveredReviewTarget} from './src/server/r3-qa-delivery.mjs';
+          import {createPrivateResearchAssets} from './tests/helpers/private-research-assets.mjs';
+          const manifests=['reviewed-pr39-e98ff006','reviewed-pr39-authored-e98ff006'];
+          const targetChecks=manifests.flatMap(name=>JSON.parse(gunzipSync(readFileSync('tests/fixtures/'+name+'.capture.json.gz'))).targetChecks);
+          const keys=new Set(targetChecks.map(({release,target})=>JSON.stringify([release,target.screen,target.state,target.variant,target.viewport,target.mode??'simple',target.artifactHash])));
+          assert.equal(keys.size,targetChecks.length,'an issued original must appear in one capture only');
+          const part=Number(process.env.PART),items=targetChecks.slice(Math.floor((part-1)*targetChecks.length/12),Math.floor(part*targetChecks.length/12));
+          const env={ASSETS:createPrivateResearchAssets()},origin='https://order-ia-portal.pages.dev';
+          for(const {release,target,sourceResponseSha256} of items){
+            const url=new URL('/api/ia/r3-qa/artifact',origin);
+            url.search=new URLSearchParams({id:[target.screen,target.state,target.variant].join('/'),width:String(target.viewport),version:'recorded',artifactHash:target.artifactHash});
+            const response=await serveDeliveredQaArtifact(new Request(url),env);
+            assert.equal(response.status,200,url.search);
+            assert.equal(createHash('sha256').update(await response.text()).digest('hex'),sourceResponseSha256,url.search);
+            assert.equal(await isDeliveredReviewTarget(target,release,env,origin),true,url.search);
+          }
+          console.log('Verified private original response bytes and target validation',items.length);
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa39-final-history-${{ matrix.part }}
+          path: ${{ runner.temp }}/final-*.json
+          retention-days: 30
