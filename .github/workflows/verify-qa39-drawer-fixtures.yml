@@ -24,3 +24,8 @@ jobs:
       - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - run: node scripts/r3/build-qa-review-runtime.mjs
       - run: node --test tests/r3-qa-interactions.test.mjs tests/r3-qa-retry-order.test.mjs tests/r3-pin-source-host.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.56.0
+      - run: python tests/verify-qa39-draft-quota.py
