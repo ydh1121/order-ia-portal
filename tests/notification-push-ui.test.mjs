@@ -146,3 +146,27 @@ test('failed device removal keeps the confirmed switch on and leaves the browser
   button.click();await until(()=>button.getAttribute('aria-checked')==='false'&&!button.disabled,'confirmed removal');
   assert.deepEqual(tried[0],tried[1]);assert.equal(f.browser.unsubscribe,1);
 });
+
+test('the preview opens the complete board and only the complete board paginates', async t => {
+  const f = await fixture(t, {mode: 'qa-fixture'}); f.dispose();
+  f.w.matchMedia = () => ({matches: true});
+  f.w.eval(notificationSettingsBootstrap());
+  const items = Array.from({length: 35}, (_, i) => ({
+    id: String(i), revision: 1, category: 'order', title: String(i), body: '계란', readAt: null,
+    createdAt: new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString(),
+  }));
+  const adapter = {context: {mode: 'qa-fixture'}, request: async () => ({items})};
+  let opened = 0;
+  const preview = f.w.ORDER_NOTIFICATION_SETTINGS.inbox({container: f.container, adapter, mode: 'preview', onOpenAll: () => {opened++;}});
+  await preview.ready;
+  assert.equal(f.container.querySelectorAll('[data-notification-id]').length, 3);
+  const all = f.container.querySelector('[data-action=research-all-notifications]');
+  assert.equal(all.textContent, '알림 전체 보기'); all.click(); assert.equal(opened, 1);
+  preview();
+  const board = f.w.ORDER_NOTIFICATION_SETTINGS.inbox({container: f.container, adapter, mode: 'full'});
+  t.after(board); await board.ready;
+  const count = () => f.container.querySelectorAll('[data-notification-id]').length;
+  const total = count(), next = f.container.querySelector('[data-action=research-more-notifications]');
+  assert.equal(next.textContent, '더 보기'); next.click(); assert.ok(count() > total);
+  assert.equal(f.container.querySelector('[data-action=research-all-notifications]'), null);
+});
