@@ -13,7 +13,7 @@ function reviewInboxes(now) {
   return {
     buyer: [
       notice('qa-notice-1', 'delivery', '배송 완료를 확인했어요', '특란 30구'),
-      notice('qa-notice-2', 'quote', '새 견적이 발행됐어요', '내 견적에서 내용을 확인해 주세요.', now)
+      notice('qa-notice-2', 'quote', '새 견적이 발행됐어요', '오더 패스에서 확인해 주세요.', now)
     ],
     supplier: [
       notice('qa-supplier-order', 'order', '새 주문이 들어왔어요', '특란 30구'),
