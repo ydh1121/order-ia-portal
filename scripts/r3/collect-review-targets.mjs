@@ -23,7 +23,7 @@ async function collect(label,callback){
   function add(release,raw){
     const {screen,state,variant,artifactHash}=raw,viewport=Number(raw.viewport),mode=raw.mode??'simple';
     if(!release||![screen,state,variant].every(value=>typeof value==='string'&&value.length>0)||
-        !Number.isInteger(viewport)||viewport<=0||!['simple','detailed'].includes(mode)||!/^[a-f0-9]{64}$/.test(artifactHash))throw Error('Invalid review identifier in '+label);
+        !Number.isInteger(viewport)||viewport<=0||!['simple','detailed'].includes(mode)||!/^[a-f0-9]{64}$/.test(artifactHash))throw Error('Invalid review identifier in '+label+' '+JSON.stringify([release,screen,state,variant,viewport,mode,String(artifactHash).slice(0,70)]));
     const key=JSON.stringify([release,screen,state,variant,viewport,mode,artifactHash]);
     sourceKeys.add(key);
     if(!records.has(key))records.set(key,{release,target:{screen,state,variant,viewport,artifactHash,...(mode==='detailed'?{mode}:{})}});

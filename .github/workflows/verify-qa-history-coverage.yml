@@ -18,6 +18,7 @@ jobs:
           node-version: 24
       - name: Collect all baseline identifiers and validate representative reads
         run: |
+          set -o pipefail
           git worktree add --detach "$RUNNER_TEMP/qa-baseline" e98ff006f8567dc4da9a965d62b2a142205e625a
           node scripts/r3/collect-review-targets.mjs "$RUNNER_TEMP/qa-baseline" "$RUNNER_TEMP/catalogue.json" | tee "$RUNNER_TEMP/coverage.json"
           node --input-type=module - "$RUNNER_TEMP" <<'NODE'
