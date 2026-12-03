@@ -1,0 +1,38 @@
+name: QA39 signed annotation and outage recovery
+on:
+  push:
+    branches: ['verify/qa39-combined-memo-pin-20261203']
+permissions:
+  contents: read
+jobs:
+  chrome:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [annotation, comment-recovery]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet playwright==1.56.0
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Compile the real host and bind its shell identity
+        run: |
+          node scripts/r3/build-qa-review-runtime.mjs
+          node --input-type=module <<'NODE'
+          import {createHash} from 'node:crypto';
+          import {renderR3Qa} from './src/server/r3-qa-shell.mjs';
+          import {qaShellDigest} from './src/server/r3-ui/qa-shell-pack.gen.mjs';
+          const full=renderR3Qa('a'.repeat(36)),markup=full.slice(0,full.indexOf('<script')).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
+          console.log('Verified memo release shell',qaShellDigest,createHash('sha256').update(full).digest('hex'),createHash('sha256').update(markup).digest('hex'));
+          NODE
+      - name: Real QA host with a temporary SQLite and isolated account
+        env:
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+        run: python tests/r3-${{ matrix.suite }}-browser.py
