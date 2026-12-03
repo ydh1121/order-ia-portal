@@ -1,3 +1,4 @@
+import {prepareBusinessBody} from '../product-ui/business-directory.mjs';
 const ASSET_PREFIX = '/ia/research-assets/';
 let sequence = 0;
 
@@ -124,19 +125,8 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
         return current() ? {ok: true} : {ok: false, message: '확인 중 입력이 바뀌었습니다. 현재 내용을 다시 확인해 주세요.'};
       }
     };
-    const section = root.querySelector('.business-layout aside');
-    const showList = () => {if (!body || !alive()) return;form.hidden = true;section.hidden = false;$('business-add').focus({preventScroll:true});};
-    const showForm = () => {if (!body || !alive()) return;section.hidden = true;form.hidden = false;};
-    if (body) {
-      const heading = section.querySelector('h1');
-      heading.replaceChildren(document.createTextNode('사업장 정보 '), $('business-count'));
-      form.hidden = true;
-      form.querySelector('.note')?.remove();
-      const region = document.createElement('div');region.className='mgmt-business-status';root.append(region);region.append($('business-status'));
-      const cancel = button('취소','business-body-cancel',()=>runtime?.cancelEdit());
-      form.querySelector('[type="submit"]').before(cancel);
-    }
-    runtime = module.bootResearchBusinessDirectory(() => {}, regions, {root, adapter, signal: controller.signal, ask: confirm, fieldBridge, onEdit:showForm, onCancel:showList, onSaved:showList});
+    const presentation=body?prepareBusinessBody(root,()=>runtime?.cancelEdit()):{};
+    runtime = module.bootResearchBusinessDirectory(() => {}, regions, {root, adapter, signal: controller.signal, ask: confirm, fieldBridge, ...presentation});
     shared = U?.sharedMount?.(root, {mode: 'product', reduced: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false});
     // Membership data is read from the same adapter; directory saves do not
     // create membership, identity verification or commercial permissions.
@@ -145,7 +135,7 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
       const navigation = document.createElement('div'); navigation.className = 'mf-actions';
       navigation.append(button('구성원과 권한', 'research-business-members', () => {
         if (push) push('manage.business.members', '구성원과 권한'); else onNavigate?.('store-settings', 'members');
-      })); if(body)section.querySelector('.business-tools').append(navigation.firstElementChild);else root.prepend(navigation);
+      })); if(body)presentation.section.querySelector('.business-tools').append(navigation.firstElementChild);else root.prepend(navigation);
     }).catch(() => {});
     await runtime.ready;
     if (!alive()) return false;
