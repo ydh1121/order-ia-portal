@@ -1,0 +1,49 @@
+name: QA40 twelve signed shell comparisons after QA39 feedback hydration
+on:
+  push:
+    branches: ['verify/qa40-revised39-shell-20261203']
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Rebuild exact QA release inputs
+        run: |
+          node scripts/r3/collect-qa-assets.mjs > "$RUNNER_TEMP/qa39-asset-usage.json"
+          node scripts/r3/build-product-ui-bootstrap.mjs
+          node scripts/build-product-wallet.mjs
+          node scripts/build-notification-reader.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/r3/prepare-reviewed-delivery.mjs
+          node scripts/build-product-manifest.mjs
+      - name: Identify the new host and keep the immutable approved markup
+        run: |
+          node --input-type=module <<'NODE'
+          import {createHash} from 'node:crypto';
+          import {renderR3Qa} from './src/server/r3-qa-shell.mjs';
+          import {qaShellDigest} from './src/server/r3-ui/qa-shell-pack.gen.mjs';
+          const html=renderR3Qa('a'.repeat(36)),markup=html.slice(0,html.indexOf('<script')).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
+          console.log('QA40 full, markup and private shell',createHash('sha256').update(html).digest('hex'),createHash('sha256').update(markup).digest('hex'),qaShellDigest);
+          NODE
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: bash scripts/r3/install-qa-fonts.sh
+      - run: python -m pip install --quiet playwright==1.56.0
+      - name: Compare signed QA40 and approved customer QA shells
+        env:
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+          GITHUB_HEAD_SHA: ${{ github.sha }}
+        run: python tests/r3-approved-shell-browser.py
