@@ -1,0 +1,30 @@
+name: Isolated recovery contract
+on:
+  push:
+    branches:
+      - work/qa40-recovery-ci
+permissions:
+  contents: read
+jobs:
+  sqlite-and-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: work/qa40-member-recovery
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Identify tested source
+        run: git rev-parse HEAD
+      - name: Install pinned verifier
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Verify captured credential and all rate scopes
+        env:
+          ORDER_RECOVERY_CHROME: /usr/bin/google-chrome
+        run: node --test tests/recovery-passkey-browser.test.mjs
+      - name: Reproducible dependency graph
+        if: success()
+        run: cat package-lock.json
