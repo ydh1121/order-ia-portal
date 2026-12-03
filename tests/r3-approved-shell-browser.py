@@ -103,8 +103,10 @@ def configure(page, url, candidate, preview_width, mode, panel):
     else:
         expect(page.locator(".preview-unit:not([hidden])").nth(1)).to_be_visible()
     if candidate and mode != "focus":
+        # The board loads a preview when it enters the visible stage.
         for frame in page.locator(".preview-unit:not([hidden]) iframe").all():
-            frame.content_frame.locator("#order-single").wait_for(state="attached")
+            if frame.evaluate("(f) => {const r=f.getBoundingClientRect(), stage=f.closest('.lab-stage').getBoundingClientRect();return r.bottom>stage.top && r.top<stage.bottom && r.right>stage.left && r.left<stage.right;}"):
+                frame.content_frame.locator("#order-single").wait_for(state="attached")
     # CSS drawer transforms must finish before recording bounding rectangles.
     page.evaluate("async()=>{await document.fonts.ready;await Promise.all(document.getAnimations().filter(a=>a.effect?.target?.matches?.('.lab-drawer,.lab-sidebar')).map(a=>a.finished.catch(()=>{})));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));}")
 
@@ -125,14 +127,14 @@ def compare(name, original, candidate, drawer, mode):
     # The admin icon library adds one module; only q1–q4 have a second menu entry.
     calculator_modules = {"q1", "q2", "q3", "q4"}
     module_counts = {module:candidate["navModules"].count(module) for module in set(candidate["navModules"])}
-    require(candidate["navCount"]==107 and len(module_counts)==103 and {"price-workspace","notifications","admin-icon-library"}.issubset(module_counts),"expected 103 modules and 107 menu entries, including price, notifications and admin icon usage")
+    require(candidate["navCount"]==108 and len(module_counts)==104 and {"price-workspace","notifications","admin-icon-library","payment-settlements"}.issubset(module_counts),"expected the original 107 menu entries and one payment settlements entry")
     require({module for module,count in module_counts.items() if count!=1}==calculator_modules and all(module_counts.get(module)==2 for module in calculator_modules),"only q1–q4 may have the authorized pair of calculator entries")
     for module in calculator_modules:
         entries = [entry for entry in candidate["navEntries"] if entry["module"]==module]
         require(sorted(entry["mode"] or "" for entry in entries)==["detailed","simple"],f"{module} must expose simple and detailed exactly once")
         require(len(entries)==2 and entries[0]["states"]==entries[1]["states"]==candidate["navStateCounts"].get(module),f"{module} mode entries must preserve the original state inventory")
     state_counts = candidate["navStateCounts"]
-    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and sum(state_counts.values())==543,"expected the 541 retained states plus the guest quote lock and admin icon usage list")
+    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and sum(state_counts.values())==553,"expected 543 retained states, nine additional profile panel states, and one payment settlements state")
     require(candidate["navGroups"]==["mvp","future"],"MVP and future accordions missing")
     require(candidate["bodyOverflow"] <= 1, f"document horizontal overflow {candidate['bodyOverflow']}px")
     def compare_box(what, a, b, axes=range(4), tol=2):
@@ -211,6 +213,8 @@ def verify_review_controls(browser, auth, origin):
     page.keyboard.press("Escape")
     expect(page.locator("#drawer")).to_be_hidden()
     page.locator("#points").click()
+    page.on("request", lambda req: print("Figma write sent", str((req.post_data_json or {}).get("data",{}).get("status")), str((req.post_data_json or {}).get("data",{}).get("note"))) if req.method=="POST" and "/r3-qa/records" in req.url else None)
+    page.on("response", lambda resp: print("Figma write HTTP",resp.status,resp.text()[:1200]) if resp.request.method=="POST" and "/r3-qa/records" in resp.url else None)
     page.locator("#figma-stage").select_option("editing")
     page.locator("#figma-memo").fill("검토 셸 브라우저 검사")
     page.locator("#link-figma").click()
@@ -221,6 +225,7 @@ def verify_review_controls(browser, auth, origin):
     page.locator("#close-drawer").click();page.locator("button[data-mode=board]").click()
     other=page.locator(".preview-unit:not([hidden])").nth(1)
     state=other.get_attribute("data-state");assert state and state!="empty"
+    other.scroll_into_view_if_needed()
     veil=other.locator("iframe").content_frame.locator("#r3-veil");veil.wait_for(state="attached")
     page.locator("#new").click();expect(veil).to_be_visible()
     veil.click(position={"x":22,"y":35})
