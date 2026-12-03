@@ -69,7 +69,7 @@ export function mountBrandAccountMenu(brand, initial = {}) {
   if(jelly?.mount)player=jelly.mount(svg,{auto:!reduced(),interactive:false,minDelay:10000,maxDelay:15000});
   let authenticated=false,phase='closed',generation=0,navigation=0,arrivalGeneration=0,destroyed=false,paused=false,pageTimer=null,motionTimer=null,arrivalTimer=null,frame=null;
   let animations=[],authAnimations=[],pageAnimations=[],titleFlights=[],flights=[],lastRootRects=[],pages=[],unread=0,arrivalCount=0,swipe=null,blockClickUntil=0;
-  const titleById={root:'내 계정',profile:'프로필',notifications:'알림',manage:'관리','profile.account':'계정','profile.personal':'개인정보','profile.connections':'연결된 계정','manage.delivery':'납품일정','manage.payments':'결제 및 정산','manage.quotes':'내 견적','manage.business':'사업장 정보','manage.dashboard':'대시보드'};
+  const titleById={root:'내 계정',profile:'프로필',notifications:'알림',manage:'관리','profile.account':'계정','profile.personal':'개인정보','profile.connections':'연결된 계정','manage.delivery':'납품일정','manage.payments':'결제 및 정산','manage.quotes':'오더 패스','notifications.detail':'알림 상세','notifications.device':'이 기기 알림','manage.business':'사업장 정보','manage.dashboard':'대시보드'};
   const structure={profile:['profile.account','profile.personal','profile.connections'],manage:['manage.delivery','manage.payments','manage.quotes','manage.business','manage.dashboard']};
   const badges=[];
   function allowed(id){
@@ -97,7 +97,7 @@ export function mountBrandAccountMenu(brand, initial = {}) {
       const head=create('header','obm-panel-head'),back=create('button','obm-back','‹');back.type='button';back.setAttribute('aria-label','이전 메뉴');back.dataset.obmBack='';back.onclick=()=>pop();
       const heading=create('h2','obm-heading',title);heading.tabIndex=-1;head.append(back,heading);node.append(head);
       const content=create('div','obm-panel-content');node.append(content);
-      if(structure[id])for(const key of structure[id]){const item=button('',key);item.hidden=!allowed(key);item.append(create('span','obm-label',titleById[key]),create('span','obm-chevron','›'));item.onclick=()=>push(key,item);content.append(item);}
+      if(structure[id])for(const key of structure[id]){const item=button('',key);item.hidden=!allowed(key);item.append(create('span','obm-label',titleById[key]),create('span','obm-chevron','›'));item.onclick=()=>{if(key==='manage.quotes'||key==='manage.business'){options.navigate?.(key==='manage.quotes'?{screen:'passes',state:'grid'}:{screen:'store-settings',state:'list'});}else push(key,item);};content.append(item);}
       else{
         content.setAttribute('aria-busy','true');
         const pending=create('div','obm-pending');pending.setAttribute('role','status');pending.setAttribute('aria-label','불러오는 중');content.append(pending);
@@ -275,9 +275,10 @@ export function mountBrandAccountMenu(brand, initial = {}) {
     pageTimer=win.setTimeout(()=>{if(version===navigation&&!destroyed){settlePages();notify();}},duration+20);
   }
   function resetPages(){++navigation;win.clearTimeout(pageTimer);while(pages.length>1)disposePage(pages.pop());settlePages();}
-  function open(section=null,{last=false,title=null}={}){
+  function open(section=null,{last=false,title=null,parents=false}={}){
+    const openSection=()=>{const parent=section?.split('.')[0];if(parents&&parent&&parent!==section&&Object.hasOwn(titleById,parent)&&!pages.some(p=>p.id===parent))push(parent);return push(section,null,title);};
     if(!authenticated||destroyed||paused||(section&&(!allowed(section)||!validPage(section,title))))return false;
-    if(phase==='open'||phase==='opening')return section?push(section,null,title):true;
+    if(phase==='open'||phase==='opening')return section?openSection():true;
     const from=points(),version=++generation;cancelArrival();halt();
     phase='opening';brand.dataset.accountOpen='true';trigger.setAttribute('aria-expanded','true');trigger.setAttribute('aria-label','계정 메뉴 닫기');
     panel.hidden=false;panel.inert=false;try{if(panel.showPopover&&!panel.matches(':popover-open'))panel.showPopover();else if(!panel.showPopover)panel.removeAttribute('popover');}catch{panel.removeAttribute('popover');}
@@ -288,7 +289,7 @@ export function mountBrandAccountMenu(brand, initial = {}) {
     // Measure the final row positions without freezing layout or scaling text.
     lastRootRects=rootPointsAtRest();
     pointTravel(from,lastRootRects,duration);
-    completeMotion(version,duration+2*time('--duration-stagger',40),()=>{phase='open';delete root.node.dataset.pointsMoving;lastRootRects=rootPointsAtRest();if(section)push(section,null,title);else{const items=[...root.node.querySelectorAll('[data-obm-item]')].filter(item=>!item.hidden);items[last?items.length-1:0]?.focus({preventScroll:true});}notify();});notify();return true;
+    completeMotion(version,duration+2*time('--duration-stagger',40),()=>{phase='open';delete root.node.dataset.pointsMoving;lastRootRects=rootPointsAtRest();if(section)openSection();else{const items=[...root.node.querySelectorAll('[data-obm-item]')].filter(item=>!item.hidden);items[last?items.length-1:0]?.focus({preventScroll:true});}notify();});notify();return true;
   }
   function close({focus=true,immediate=false}={}){
     if(phase==='closed'||destroyed)return false;
