@@ -34,6 +34,7 @@ export function mountAccountRecovery(host,api,signal){
   async function verify(method){
     if(busy)return;const own=epoch;busy=true;sync();notice.textContent='계정을 확인하고 있어요.';
     try{
+      if(api.adapter?.fixture||api.adapter?.context?.mode==='lab'){notice.textContent='연습 계정에서는 실제 본인 확인을 진행하지 않아요.';return;}
       client??=win.ORDER_RECOVERY_IDENTITY?.();
       if(!client)throw Error('RECOVERY_UNAVAILABLE');
       const status=await client.getStatus();if(!valid(own))return;
@@ -67,6 +68,7 @@ export function mountAccountRecovery(host,api,signal){
   listen(submit,'click',async()=>{
     if(busy||!ready||!consent.checked)return;const own=epoch;busy=true;sync();notice.textContent='사업자등록증을 확인하고 있어요.';
     try{
+      if(api.adapter?.fixture||api.adapter?.context?.mode==='lab'){notice.textContent='연습 계정에서는 서류가 전송되지 않아요.';return;}
       const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
       const packet=new Uint8Array(10+pixels.length/4),v=new DataView(packet.buffer);packet.set([79,82,80,88,1,1]);v.setUint16(6,canvas.width);v.setUint16(8,canvas.height);
       for(let i=0;i<pixels.length;i+=4)packet[10+i/4]=(77*pixels[i]+150*pixels[i+1]+29*pixels[i+2])>>8;
