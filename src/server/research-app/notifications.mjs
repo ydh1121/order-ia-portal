@@ -75,7 +75,7 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
     if (callback) listen(result, 'click', callback); return result;
   }
   function appendPreviewLink() {
-    if (mode === 'preview' && typeof onOpenAll === 'function') content.append(button(items.length > PREVIEW_LIMIT ? '더 보기' : '알림 전체 보기', 'research-all-notifications', 'research-notifications-more', () => {if (alive()) onOpenAll();}));
+    if (mode === 'preview' && typeof onOpenAll === 'function') content.append(button('알림 전체 보기', 'research-all-notifications', 'research-notifications-more', () => {if (alive()) onOpenAll();}));
   }
   function timestamp(item) {
     const result = node('time', '', 'research-notification-time'); result.dataset.notificationTime = item.id;
