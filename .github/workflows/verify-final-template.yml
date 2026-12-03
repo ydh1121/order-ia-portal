@@ -1,0 +1,38 @@
+name: Validate inactive QA40 release template
+on:
+  push:
+    branches: [verify/qa40-final-template-contract]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check template, synthetic bindings and rejected release conditions
+        run: |
+          node --check .github/qa40-templates/final-gates.mjs
+          node test-release-template-contract.mjs
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$(go env GOPATH)/bin/actionlint" -shellcheck= -pyflakes= .github/qa40-templates/final-publish.yml
+      - uses: actions/checkout@v4
+        with:
+          ref: 7a0fd22b27ef3a40e8864a9f84144ae83eed2a52
+          path: candidate
+          persist-credentials: false
+      - name: Verify actual binary module bodies in the complete preview multipart request
+        working-directory: candidate
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npm ci --no-audit --no-fund
+          node scripts/r3/build-epoch-binaries.mjs --check
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/probe.bundle"
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/probe.bundle"
+          node ../.github/qa40-templates/final-gates.mjs multipart "$RUNNER_TEMP/probe.bundle"
