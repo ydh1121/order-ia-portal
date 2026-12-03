@@ -35,8 +35,7 @@ jobs:
               name=part.get_param('name',header='content-disposition'); b=part.get_payload(decode=True)
               print(len(b),name)
               if name and (name.endswith('.js') or name.endswith('.mjs')):
-                  marks=list(re.finditer(rb'^// (.+?)\r? "$RUNNER_TEMP/worker.bundle"
-,b,re.M)); scores=collections.Counter()
+                  marks=list(re.finditer(rb'^// (.+?)\r?$',b,re.M)); scores=collections.Counter()
                   for i,m in enumerate(marks):
                       tag=m[1].decode('utf-8','replace')
                       if not re.match(r'(node_modules/|src/|functions/|\.\./)',tag): continue
