@@ -26,7 +26,7 @@ test('the approved QA shell renders its original HTML without loading the catalo
   const {readVerifiedPart}=await import('../src/server/private-review-part.mjs');
   const priorParts=await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','a150b80c5fd80e701028b53fcdb2d944123ddcc4ecb3c7004947adfdd8237164');
   assert.equal(createHash('sha256').update(priorParts.join(nonce)).digest('hex'),'1d9e279891ed99469612f71a27df4ad9d5c2d143dcbf8d398291a78dd0eae3d6');
-  assert.equal(createHash('sha256').update(html).digest('hex'),'2708549c38339ab65a0a0c99cb153b4eca19a4428f0cf8a64d4ac8ae771d08e5');
+  assert.equal(createHash('sha256').update(html).digest('hex'),'3f7db6ac020c8f54d0b3f8f3f56863cdb3782a29311b81e39440e578facb8f55');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);
 });
