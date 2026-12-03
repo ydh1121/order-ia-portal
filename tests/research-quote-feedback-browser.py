@@ -384,6 +384,29 @@ def qa_mode_navigation_checks(open_source, receipt):
                 expect(host.locator('#catalog button[data-module="' + screen + '"][data-quote-mode="' + mode + '"]')).to_have_count(1)
             observations.append({'mode': mode, 'artifactHash': artifact['hash'], 'url': host.url,
                 'footerCount': host.locator('#open-total').inner_text()})
+        # Check the current chips, direct access and an existing pin independently.
+        for mode, removed, expected in (
+            ('simple', ['single', 'mixed'], {'empty', 'filled', 'unknown', 'error'}),
+            ('detailed', ['unknown'], {'empty', 'filled', 'single', 'error', 'mixed'}),
+        ):
+            control = host.locator(f'#catalog button[data-module="q2"][data-quote-mode="{mode}"]')
+            control.click()
+            expect(control).to_have_attribute('aria-current', 'page')
+            chips = host.locator('#state-buttons [data-state]')
+            expect(chips).to_have_count(len(expected))
+            assert set(chips.evaluate_all('buttons => buttons.map(b => b.dataset.state)')) == expected
+            endpoint = urljoin(host.url, '/api/ia/r3-qa/artifact')
+            catalog = host.request.get(endpoint, params={'mode': mode}).json()
+            rows = {row['state']: row for row in catalog['items'] if row['screen'] == 'q2'}
+            for state in removed:
+                row = rows[state]
+                assert mode not in row['qaModes']
+                query = {'id': row['id'], 'width': '390', 'mode': mode, 'version': 'current'}
+                response = host.request.get(endpoint, params=query)
+                assert response.status == 404 and response.json()['error'] == 'RETIRED_REVIEW_TARGET'
+                query.update(version='recorded', artifactHash=row['hashes']['390'])
+                recorded = host.request.get(endpoint, params=query)
+                assert recorded.ok and recorded.json()['hash'] == query['artifactHash']
         assert observations[0]['artifactHash'] != observations[1]['artifactHash']
         assert observations[0]['footerCount'] == observations[1]['footerCount'], 'Changing calculator mode must not hide other review counts'
         receipt['checks'].append({'check': 'C624 separate QA menu buttons select distinct simple/detailed sources', 'initialSource': identity, 'observed': observations})
@@ -394,6 +417,9 @@ def qa_mode_navigation_checks(open_source, receipt):
 def assert_q1_missing_group(page, group):
     choices = page.locator('#picks-' + group + ' [data-pick]')
     expect(choices.first).to_have_css('background-color', 'rgb(255, 240, 242)')
+    if group == 'size':
+        for egg in choices.locator('.q1-egg').all():
+            expect(egg).to_have_css('fill', 'rgb(180, 35, 50)')
     seen = page.locator('#picks-' + group).evaluate("""group => {
       const style = getComputedStyle(group);
       return {outer: [style.borderTopWidth, style.outlineWidth, style.boxShadow],
@@ -442,6 +468,10 @@ def core_checks(open_source, receipt):
             page.wait_for_expression('ORDER_RESEARCH_APP.snapshot().quote.lines.length===1')
             expect(page.locator('#err-q1')).to_be_hidden()
             expect(page.locator('#section-q1 .ui-badge-label')).to_have_css('color', 'rgb(32, 39, 42)')
+            if mode == 'simple':
+                edit = page.locator('#added-lines button[data-edit]')
+                expect(edit).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+                expect(edit).to_have_css('border-top-width', '0px')
             line = page_quote(page)['lines'][0]
             assert all(line[key] == value for key, value in [('housing', '1'), ('size', '대란'), ('pack', '30'), ('qty', '')])
             receipt['checks'].append({'check': 'Q1 real completion, individual missing-field exposure and per-group repair', 'mode': mode, 'initialSource': identity, 'line': line})
@@ -452,6 +482,7 @@ def core_checks(open_source, receipt):
     try:
         gate=page.locator('#q2-prerequisite')
         expect(gate).to_be_visible()
+        expect(gate.locator('.q2-preview-overlay')).to_have_css('background-color', 'rgba(255, 255, 255, 0.85)')
         gate.get_by_role('button',name='입력하기').click()
         wait_review_session(page.native_page, 'q1')
         expect(page.container).to_have_js_property('inert', False)
@@ -495,6 +526,29 @@ def core_checks(open_source, receipt):
         assert page_quote(page) == before
         receipt['checks'].append({'check': 'Q2 native numeric input -> regular Q1 tags; row edit and swipe-delete cancellation', 'initialSource': identity,
                                   'quantity': before['lines'][0]['qty'], 'price': before['lines'][0]['price'], 'cancelPreservedExactQuote': True})
+    finally:
+        page.close()
+
+
+def check_quote_phone(open_source, receipt):
+    page, _, _ = open_source('q3', 'open', 'detailed', 390)
+    try:
+        shell = page.locator('[data-phone-for="site-store-phone"]')
+        first = page.locator('#site-store-phone')
+        second = page.locator('#site-store-phone-part2')
+        bounds = shell.bounding_box()
+        assert bounds
+        position = {'x': bounds['width'] - 5, 'y': bounds['height'] / 2}
+        shell.click(position=position)
+        expect(first).to_be_focused()
+        first.press_sequentially('15881234')
+        expect(first).to_have_value('1588')
+        expect(second).to_have_value('1234')
+        expect(page.locator('#site-store-phone-part3')).to_be_hidden()
+        shell.click(position=position)
+        expect(second).to_be_focused()
+        assert second.evaluate('input => input.selectionStart') == 4
+        receipt['checks'].append({'check': 'Q3 whole phone field entry, representative number and suffix caret'})
     finally:
         page.close()
 
@@ -754,6 +808,7 @@ def main():
                 'sameQaIframeRetained': True, 'sourceMutatedForCapture': False}
 
         qa_mode_navigation_checks(open_source, receipt)
+        check_quote_phone(open_source, receipt)
         check_delivery_insets(open_source, receipt)
         core_checks(open_source, receipt)
         mode_motion_checks(open_source, receipt)
