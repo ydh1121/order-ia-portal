@@ -1,0 +1,24 @@
+name: Verify signed business navigation and profile changes
+on:
+  push:
+    branches: [verify/qa39-signed-brand-profile-browser]
+permissions:
+  contents: read
+jobs:
+  navigation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.56.0
+      - name: Check pass filtering, tag search, profile settings and booking hours
+        env:
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+        run: python tests/r3-navigation-browser.py
