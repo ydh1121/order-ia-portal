@@ -1,3 +1,4 @@
+import {mountResearchManagement} from './management.mjs';
 import {readQuotePreview} from './quote-preview-client.mjs';
 import {skeletonReadyState,mountSceneSkeleton} from './scene-skeleton.mjs';
 import {mountMerchantEntry,usesPurchaseOperations} from './merchant-entrypoints.mjs';
@@ -224,6 +225,14 @@ export async function mountResearchApplication(config, environment) {
       markWorkspaceResult(next.mode);
       return true;
     }
+    if(next.kind==='page' && (next.screen==='delivery-schedule'&&next.state==='detail' || next.screen==='payment-settlements'&&next.state==='list' || next.screen==='store-settings'&&['list','add','detail','edit'].includes(next.state))){
+      clearPage();page.hidden=false;quote.hidden=true;pricing.hidden=true;
+      if(next.screen==='store-settings'){
+        pageDispose=mountResearchBusinessPanel({container:page,adapter,services,signal,body:true,initialState:next.state,
+          loadModule:environment.loadBusinessModule,push:(id,title)=>brandMenu?.open(id,{title})});
+      }else pageDispose=mountResearchManagement({container:page,screen:next.screen,adapter,navigate,signal});
+      page.dataset.researchSceneConnection='connected';pageRoute=next;return;
+    }
     if(next.screen==='notifications'){
       clearPage();page.hidden=false;quote.hidden=true;pricing.hidden=true;
       pageDispose=mountResearchNotifications({container:page,adapter,signal,mode:'full',bindToolbarMenu:environment.bindToolbarMenu,setUnread:count=>brandMenu?.setUnread(count)});
@@ -304,6 +313,9 @@ export async function mountResearchApplication(config, environment) {
       try{introScene=await loadScene(next);if(typeof introScene.html!=='string'||!introScene.html)throw Error('INTRO_SOURCE_UNAVAILABLE');}
       catch{if(sequence===epoch&&!disposed)notify('화면을 불러오지 못했어요. 다시 시도해 주세요.');return false;}
       if(sequence!==epoch||disposed)return false;
+    }
+    if(pageDispose?.beforeLeave && (!['account','sheet','auth'].includes(next.kind) || scenario) && (scenario || next.screen!==pageRoute?.screen || next.state!==pageRoute?.state)){
+      if(!await pageDispose.beforeLeave() || sequence!==epoch || disposed){if(!history)updateLocation(true);return false;}
     }
     const resetsQuote=next.kind==='quote'&&(restartQuote||scenario||workspace?.mode!==next.mode);
     if(workspace&&(resetsQuote||(route.kind==='quote'||pageRoute?.kind==='quote')&&!['quote','auth','account','sheet'].includes(next.kind))&&!workspace.canLeave()){if(!history)updateLocation(true);return false;}
