@@ -89,24 +89,7 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
       actions.append(button('개인 정보', 'research-open-personal', () => navigate('profile.personal', '개인 정보')),
         button('연결된 계정', 'research-open-connections', () => navigate('profile.connections', '연결된 계정')));
       root.append(actions);
-      const identityFactory=container.ownerDocument.defaultView.ORDER_RECOVERY_IDENTITY;
-      if(typeof identityFactory==='function'&&!adapter.fixture&&adapter.context?.mode!=='lab'){
-        const identity=identityFactory();
-        identity.getStatus().then(available=>{
-          if(!alive()||!available.canRegister)return;
-          const register=button('패스키 등록','register-recovery-passkey',async()=>{
-            if(register.disabled)return;
-            register.disabled=true;status.textContent='';
-            try{
-              const result=await identity.registerPasskey();
-              if(alive())status.textContent=result?.registered===true?'패스키를 등록했어요.':'패스키 등록을 확인하지 못했어요.';
-            }catch{if(alive())status.textContent='패스키 등록을 마치지 못했어요. 다시 시도해 주세요.';}
-            finally{if(alive())register.disabled=false;}
-          });
-          actions.append(register);
-          if(status.parentNode!==root)root.append(status);
-        }).catch(()=>{});
-      }
+      container.ownerDocument.defaultView.ORDER_REGISTER_RECOVERY_PASSKEY?.(actions,{adapter,signal:controller.signal});
       return true;
     }
     const form = node('form'), name = field('이름', 'name', current.profile.name, {max: 80, required: true, autocomplete: 'name'});
