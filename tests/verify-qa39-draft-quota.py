@@ -29,7 +29,10 @@ try:
             route.fulfill(status=503,json={"error":"QA_DAILY_READ_LIMIT"})
         page.route(re.compile(r"/api/ia/r3-qa/records(?:\?|$)"), quota)
         page.reload()
+        expect(page.frame_locator("#frame").locator("#order-single input[name=email]")).to_be_visible()
+        expect(page.locator("#frame")).to_have_js_property("inert",False)
         page.locator("#points").click()
+        expect(page.locator("#drawer")).to_be_visible()
         page.locator("#general").click()
         body = "합성 Chrome 재접속 초안"
         page.locator("#body-text").fill(body)
@@ -37,7 +40,10 @@ try:
         expect(page.locator("#save-error")).to_contain_text("일일 읽기 한도")
         assert len(packets) == 1
         page.reload()
+        expect(page.frame_locator("#frame").locator("#order-single input[name=email]")).to_be_visible()
+        expect(page.locator("#frame")).to_have_js_property("inert",False)
         page.locator("#points").click()
+        expect(page.locator("#drawer")).to_be_visible()
         link = page.locator("#notes button").filter(has_text=body)
         expect(link).to_contain_text("서버 저장 대기")
         assert len(packets) == 1
