@@ -384,6 +384,29 @@ def qa_mode_navigation_checks(open_source, receipt):
                 expect(host.locator('#catalog button[data-module="' + screen + '"][data-quote-mode="' + mode + '"]')).to_have_count(1)
             observations.append({'mode': mode, 'artifactHash': artifact['hash'], 'url': host.url,
                 'footerCount': host.locator('#open-total').inner_text()})
+        # Check the current chips, direct access and an existing pin independently.
+        for mode, removed, expected in (
+            ('simple', ['single', 'mixed'], {'empty', 'filled', 'unknown', 'error'}),
+            ('detailed', ['unknown'], {'empty', 'filled', 'single', 'error', 'mixed'}),
+        ):
+            control = host.locator(f'#catalog button[data-module="q2"][data-quote-mode="{mode}"]')
+            control.click()
+            expect(control).to_have_attribute('aria-current', 'page')
+            chips = host.locator('#state-buttons [data-state]')
+            expect(chips).to_have_count(len(expected))
+            assert set(chips.evaluate_all('buttons => buttons.map(b => b.dataset.state)')) == expected
+            endpoint = urljoin(host.url, '/api/ia/r3-qa/artifact')
+            catalog = host.request.get(endpoint, params={'mode': mode}).json()
+            rows = {row['state']: row for row in catalog['items'] if row['screen'] == 'q2'}
+            for state in removed:
+                row = rows[state]
+                assert mode not in row['qaModes']
+                query = {'id': row['id'], 'width': '390', 'mode': mode, 'version': 'current'}
+                response = host.request.get(endpoint, params=query)
+                assert response.status == 404 and response.json()['error'] == 'RETIRED_REVIEW_TARGET'
+                query.update(version='recorded', artifactHash=row['hashes']['390'])
+                recorded = host.request.get(endpoint, params=query)
+                assert recorded.ok and recorded.json()['hash'] == query['artifactHash']
         assert observations[0]['artifactHash'] != observations[1]['artifactHash']
         assert observations[0]['footerCount'] == observations[1]['footerCount'], 'Changing calculator mode must not hide other review counts'
         receipt['checks'].append({'check': 'C624 separate QA menu buttons select distinct simple/detailed sources', 'initialSource': identity, 'observed': observations})
