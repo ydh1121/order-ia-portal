@@ -1,12 +1,11 @@
 // Immutable reviewed-release payloads. Current product code is never consulted
 // while reconstructing these HTML, mount, fixture or source bytes.
-import * as r1Epoch from './r3-ui/r1-e8e12588-history.gen.mjs';
-import * as rework09Epoch from './r3-ui/r3-af5ece3e-history.gen.mjs';
+import {r1Epoch,rework09Epoch} from '#order/review-epoch-inputs';
 import * as release10Epoch from './r3-ui/r3-e5f97029-history.gen.mjs';
 import * as release11Epoch from './r3-ui/r3-a36b41e2-history.gen.mjs';
 import * as publishedPr34 from './r3-ui/r3-reviewed-pr34-history.gen.mjs';
 import * as publishedPr35 from './r3-ui/r3-reviewed-pr35-history.gen.mjs';
-import {createPr39Archives} from '#reviewed-pr39';
+import {createPr39Archives,createPr40Archive} from '#reviewed-pr39';
 import * as component30Epoch from './r3-ui/r3-library-pr30-history.gen.mjs';
 import * as component31Epoch from './r3-ui/r3-library-pr31-history.gen.mjs';
 import * as release13Epoch from './r3-ui/r3-7da1ad50-history.gen.mjs';
@@ -14,7 +13,7 @@ import * as release13Epoch from './r3-ui/r3-7da1ad50-history.gen.mjs';
 const enc=new TextEncoder();
 const sha=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(value))),v=>v.toString(16).padStart(2,'0')).join('');
 async function unpack(packed,expected){
-  const bytes=Uint8Array.from(atob(packed),c=>c.charCodeAt(0));
+  const bytes=typeof packed==='string'?Uint8Array.from(atob(packed),c=>c.charCodeAt(0)):new Uint8Array(packed);
   const text=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   if(await sha(text)!==expected)throw Error('Reviewed epoch integrity mismatch');
   return JSON.parse(text);
@@ -175,7 +174,16 @@ const release11Archive=deltaReader(release11Epoch,previousEpoch);
 const component30Archive=deltaReader(component30Epoch,previousEpoch);
 const exactSourceArchive=deltaReader(publishedPr34,previousEpoch);
 const exactPr35=deltaReader(publishedPr35,exactSourceArchive);
-const exactArchives=new Set([exactSourceArchive,exactPr35,...createPr39Archives(deltaReader,exactSourceArchive)]);
+const pr40Archive=createPr40Archive(deltaReader,exactSourceArchive);
+const pr40=pr40Archive.metadata,delta40=pr40.delta;
+if(pr40.bodyCount!==0||pr40.scope!=='explicit-review-targets'||pr40.format!=='order-reviewed-epoch/v1'||
+   !Number.isSafeInteger(pr40.recordCount)||pr40.recordCount<1||pr40.epoch!=='pr40-'+pr40.commit.slice(0,8)||
+   pr40.release!==exactSourceArchive.metadata.release||
+   delta40?.format!=='order-reviewed-epoch-key-delta/v1'||delta40.recordReference!=='previous-key-table/v1'||
+   delta40.indexPack?.format!=='order-reviewed-index-digests/v1'||delta40.fragmentPack?.format!=='order-reviewed-fragment-slices/v1'||
+   delta40.baseEpoch!==exactSourceArchive.metadata.epoch||delta40.baseIndexSha256!==exactSourceArchive.metadata.delta.indexSha256)
+  throw Error('Unsupported QA40 capture. Check its bodies, record references and immutable PR34 base.');
+const exactArchives=new Set([exactSourceArchive,exactPr35,...createPr39Archives(deltaReader,exactSourceArchive),pr40Archive]);
 const epochs=[reader(r1Epoch),previousEpoch,deltaReader(release10Epoch,previousEpoch),release11Archive,deltaReader(release13Epoch,release11Archive),component30Archive,deltaReader(component31Epoch,component30Archive),...exactArchives];
 export const reviewedEpochMetadata=r1Epoch.epochMetadata;
 export const reviewedEpochsMetadata=Object.freeze(epochs.map(epoch=>epoch.metadata));

@@ -87,7 +87,9 @@ export function installProductAdapter(context,options={}){
     if(id==='profile.connections'){container.append(node('p',current.profile.connections?.length?'연결된 계정':'연결된 간편 로그인 계정이 없어요.','muted'));return;}
     const form=node('form'),[nameWrap,name]=formField(id,'이름','name',current.profile.name),[phoneWrap,phone]=formField(id,'전화번호','phone',current.profile.phone);name.required=true;phone.type='tel';
     const email=node('p',current.profile.email,'muted'),save=button('저장',async()=>{window.QAUI.setFieldError(name,name.value.trim()?'':'이름을 입력해 주세요.');window.QAUI.setFieldError(phone,/^[-+() 0-9]*$/.test(phone.value)?'':'전화번호를 확인해 주세요.');if(!name.value.trim()||!/^[-+() 0-9]*$/.test(phone.value))return;save.disabled=true;try{const result=await adapter.request('/account',{action:'update',expectedRevision:current.revision,requestKey:crypto.randomUUID(),profile:{name:name.value,phone:phone.value}});current.revision=result.revision;status.textContent='저장했어요.';}catch(error){status.textContent=adapter.message(error);}finally{save.disabled=false;}},true);
-    form.onsubmit=e=>{e.preventDefault();save.click();};form.append(email,nameWrap,phoneWrap,save,status);container.append(form);status.textContent='';return;
+    form.onsubmit=e=>{e.preventDefault();save.click();};form.append(email,nameWrap,phoneWrap,save,status);container.append(form);status.textContent='';
+    if(id==='profile.account')window.ORDER_REGISTER_RECOVERY_PASSKEY?.(container,{adapter,signal});
+    return;
    }
    if(id==='manage.business'){
     const [{businesses},account]=await Promise.all([adapter.roleRequest('/businesses',null,signal),adapter.roleRequest('/account',null,signal).catch(()=>({members:[]}))]);if(signal?.aborted)return;container.replaceChildren();

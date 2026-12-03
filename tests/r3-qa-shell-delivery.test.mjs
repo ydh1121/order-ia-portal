@@ -22,7 +22,11 @@ test('the approved QA shell renders its original HTML without loading the catalo
   // Its navigation, feedback controls and rendered shell markup stay byte-pinned.
   const markup=html.slice(0,html.indexOf('<script')).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
   assert.equal(createHash('sha256').update(markup).digest('hex'),'5da77037752eb4988dcba6ad34c9f5763aabb440548e227b85cdaa0eb2855ecd');
-  assert.equal(createHash('sha256').update(html).digest('hex'),'1d9e279891ed99469612f71a27df4ad9d5c2d143dcbf8d398291a78dd0eae3d6');
+  // Preserve the exact issued QA39 shell as the current script gains calculator-mode navigation.
+  const {readVerifiedPart}=await import('../src/server/private-review-part.mjs');
+  const priorParts=await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','a150b80c5fd80e701028b53fcdb2d944123ddcc4ecb3c7004947adfdd8237164');
+  assert.equal(createHash('sha256').update(priorParts.join(nonce)).digest('hex'),'1d9e279891ed99469612f71a27df4ad9d5c2d143dcbf8d398291a78dd0eae3d6');
+  assert.equal(createHash('sha256').update(html).digest('hex'),'3f7db6ac020c8f54d0b3f8f3f56863cdb3782a29311b81e39440e578facb8f55');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);
 });

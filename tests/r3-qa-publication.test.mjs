@@ -20,7 +20,7 @@ test('authenticated QA catalog reads only its immutable publication', async () =
     const {candidateId, catalogDigest, productCommit} = await publicationIdentity();
     const insert = database.prepare('INSERT INTO qa_publications(candidate_id,catalog_digest,product_commit,ia_commit,deployment_id) VALUES(?,?,?,?,?)');
     const iaCommit = 'a'.repeat(40), deploymentId = '12345678-1234-1234-1234-123456789000';
-    insert.run('another-candidate',catalogDigest,productCommit,'b'.repeat(40),'99999999-1234-1234-1234-123456789000');
+    insert.run('MSG0585-R3-20261203-PANEL-PASS-PINS-01',catalogDigest,productCommit,'b'.repeat(40),'99999999-1234-1234-1234-123456789000');
     assert.equal((await catalog()).publication, null);
     const row = [candidateId,catalogDigest,productCommit,iaCommit,deploymentId];
     assert.equal(insert.run(...row).changes, 1);

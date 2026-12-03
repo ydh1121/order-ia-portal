@@ -1,5 +1,6 @@
 """Verify the selected full-board notification in native and QA panels on SQLite."""
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -65,7 +66,7 @@ const env={""")
         try:
             context = json.loads(host.stdout.readline())
             with sync_playwright() as driver:
-                browser = driver.chromium.launch()
+                browser = driver.chromium.launch(executable_path=os.environ.get("R3_BROWSER_BINARY"))
                 page = browser.new_page(viewport={'width':1440,'height':1000}, reduced_motion='reduce')
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
