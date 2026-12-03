@@ -1,0 +1,51 @@
+name: Verify archived application envelopes
+on:
+  push:
+    branches: [verify/qa39-recorded-apps-20261203]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1,2,3,4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa39-generated-inputs
+          github-token: ${{ github.token }}
+          run-id: 47083809886
+          path: ${{ runner.temp }}/qa39-build
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: qa39-selection-*
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: 47084601977
+          path: ${{ runner.temp }}/selection
+      - name: Validate each recorded app against both original response formats
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          git apply --binary "$RUNNER_TEMP/qa39-build/generated.patch"
+          git worktree add --detach "$RUNNER_TEMP/qa38" e98ff006f8567dc4da9a965d62b2a142205e625a
+          node --input-type=module - "$RUNNER_TEMP" <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          const dir=process.argv[2],targets=[];
+          for(let i=1;i<=12;i++)targets.push(...JSON.parse(readFileSync(join(dir,'selection','changed-'+i+'.json'))).transitions);
+          if(targets.length!==8660)throw Error('Incomplete transition inventory');
+          writeFileSync(join(dir,'transitions.json'),JSON.stringify({coverage:{source:'QA38 selection'},targets}));
+          NODE
+          node scripts/r3/select-reviewed-changes.mjs "$RUNNER_TEMP/qa38" . "$RUNNER_TEMP/transitions.json" "$RUNNER_TEMP/verified.json" "$PART/4" --require-preserved
