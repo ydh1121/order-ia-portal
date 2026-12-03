@@ -138,8 +138,18 @@ def check_current_brand_menu(page, origin, screen="profile", state="default"):
     response = read.value
     assert response.ok, response.status
     account = response.json()
-    expect(panel.locator('[name="name"]')).to_have_value(account["profile"]["name"])
-    expect(panel.locator('[name="phone"]')).to_have_value(account["profile"]["phone"])
+    summary = panel.locator('[data-obm-page="profile.account"]')
+    expect(summary.locator("dt")).to_have_text("로그인 이메일")
+    expect(summary.locator("dd")).to_have_text(account["profile"]["email"] or "—")
+    expect(summary.locator('[name="name"], [name="phone"]')).to_have_count(0)
+    with page.expect_response(lambda res: urlsplit(res.url).path == "/api/ia/product/account"
+                              and res.request.method == "GET") as personal_read:
+        summary.get_by_role("button", name="개인정보", exact=True).click()
+    assert personal_read.value.ok
+    personal = panel.locator('[data-obm-page="profile.personal"]')
+    expect(personal.locator('[name="email"]')).to_have_value(account["profile"]["email"])
+    expect(personal.locator('[name="name"]')).to_have_value(account["profile"]["name"])
+    expect(personal.locator('[name="phone"]')).to_have_value(account["profile"]["phone"])
     assert page.url == url
     panel.locator('[name="name"]').press("Escape")
     expect(panel).to_be_hidden()
@@ -149,7 +159,7 @@ def check_current_brand_menu(page, origin, screen="profile", state="default"):
     expect(panel.locator('[data-obm-item="manage.dashboard"]')).to_be_hidden()
     assert account["capabilities"]["dashboard"] is False
     expect(panel.locator('[data-obm-page="manage"] [data-obm-item]:visible .obm-label')).to_have_text(
-        ["납품일정", "결제 및 정산", "내 견적", "사업장 정보"])
+        ["납품일정", "결제 및 정산", "오더 패스", "사업장 정보"])
     panel.locator(".obm-heading").press("Escape")
     trigger.click()
     with page.expect_response(lambda res: urlsplit(res.url).path == "/api/ia/product/notifications"
