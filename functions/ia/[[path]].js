@@ -111,6 +111,12 @@ export async function onRequest({request,env}){
  }else if(r3View==='product-r3'){
    headers['Content-Security-Policy']+="; worker-src 'self'";
    const screen=url.searchParams.get('screen')||'store-purchase',state=url.searchParams.get('state')||'default',componentVariant=url.searchParams.get('componentVariant')||null;
+   // The wallet imports the canonical signed-in modules and stylesheet.
+   if(screen==='passes'&&productContext.actor?.authenticated===true){
+    headers['Content-Security-Policy']=headers['Content-Security-Policy']
+      .replace("script-src 'nonce-"+nonce+"'","script-src 'nonce-"+nonce+"' 'strict-dynamic'")
+      .replace("style-src 'unsafe-inline'","style-src 'self' 'unsafe-inline'")+"; font-src 'self' data:";
+   }
    if(screen==='component-library'){
     const {renderProductLibraryApplication}=await import('../../src/server/r3-qa-product-page.mjs');
     html=await renderProductLibraryApplication(nonce,productContext,screen,state,'email',componentVariant);

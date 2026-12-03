@@ -26,7 +26,11 @@ async function mountProductPasses(assetBase,state){
   const brand=branding.createOrderBrand(document);header.querySelector('[data-app-brand]').append(brand);
   const panel=branding.mountOrderBrandElement(brand);
   const selector=orderMenu.mountResearchOrderMenu({brand,adapter,signal,getRoute:()=>({screen:'passes'}),onChoose:mode=>navigate(mode+'-r3'),beforeOpen:()=>panel.requestClose()});
-  header.querySelector('[data-app-back]').addEventListener('click',()=>navigate('onboarding','member-4'),{signal});
+  header.querySelector('[data-app-back]').addEventListener('click',()=>{
+    let previous;try{previous=new URL(document.referrer);}catch{}
+    if(history.length>1&&previous?.origin===location.origin&&previous.pathname===location.pathname){history.back();return;}
+    navigate('onboarding','member-4');
+  },{signal});
   const motion=arrow.mountResearchArrowMotion(document,{signal});
   const fragment=document.createElement('template');fragment.innerHTML=view.scene.html;
   root.append(...fragment.content.querySelectorAll('style'));
