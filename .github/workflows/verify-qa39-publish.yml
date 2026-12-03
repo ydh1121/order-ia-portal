@@ -184,7 +184,10 @@ jobs:
           import assert from 'node:assert/strict';
           import {serveDeliveredQaArtifact,isDeliveredReviewTarget} from './src/server/r3-qa-delivery.mjs';
           import {createPrivateResearchAssets} from './tests/helpers/private-research-assets.mjs';
-          const {targetChecks}=JSON.parse(gunzipSync(readFileSync('tests/fixtures/reviewed-pr39-e98ff006.capture.json.gz')));
+          const manifests=['reviewed-pr39-e98ff006','reviewed-pr39-authored-e98ff006'];
+          const targetChecks=manifests.flatMap(name=>JSON.parse(gunzipSync(readFileSync('tests/fixtures/'+name+'.capture.json.gz'))).targetChecks);
+          const keys=new Set(targetChecks.map(({release,target})=>JSON.stringify([release,target.screen,target.state,target.variant,target.viewport,target.mode??'simple',target.artifactHash])));
+          assert.equal(keys.size,targetChecks.length,'an issued original must appear in one capture only');
           const part=Number(process.env.PART),items=targetChecks.slice(Math.floor((part-1)*targetChecks.length/12),Math.floor(part*targetChecks.length/12));
           const env={ASSETS:createPrivateResearchAssets()},origin='https://order-ia-portal.pages.dev';
           for(const {release,target,sourceResponseSha256} of items){
