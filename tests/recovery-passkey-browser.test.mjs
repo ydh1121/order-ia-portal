@@ -11,7 +11,16 @@ import {identityFixture} from './recovery-identity.test.mjs';
 async function virtualPasskey(browser, t) {
   const dir=await mkdtemp(join(tmpdir(),'order-passkey-'));
   const child=spawn(browser,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-address=127.0.0.1','--disable-background-networking','--disable-sync','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND','--remote-debugging-port=0','--user-data-dir='+dir,'about:blank'],{stdio:['ignore','ignore','pipe']});
-  t.after(async()=>{child.kill();await Promise.race([once(child,'exit').catch(()=>{}),delay(1500)]);await rm(dir,{recursive:true,force:true});});
+  t.after(async()=>{
+    if(child.exitCode===null&&child.signalCode===null){
+      const exited=once(child,'close').catch(()=>{});
+      child.kill();
+      await Promise.race([exited,delay(2000)]);
+      if(child.exitCode===null&&child.signalCode===null){child.kill('SIGKILL');await exited;}
+    }
+    // Chrome subprocesses may flush the isolated profile after the parent exits.
+    await rm(dir,{recursive:true,force:true,maxRetries:8,retryDelay:125});
+  });
   let log='';
   child.stderr.on('data',chunk=>{log=(log+chunk).slice(-3500);});
   const marker=join(dir,'DevToolsActivePort');

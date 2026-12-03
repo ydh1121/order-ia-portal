@@ -414,7 +414,7 @@ test('reported login failures keep typed values and use only the provider count 
 });
 
 test('account lookup keeps the masked passkey result, provider boundary and document consent in the password dialog',async t=>{
-  const f=await setup(t);
+  const f=await setup(t,{review:false});
   await f.open('password','request');const sheet=f.sheet(),w=sheet.ownerDocument.defaultView;
   f.api.adapter.fixture=false;
   let maskedEmail='customer@example.com',social=0;
