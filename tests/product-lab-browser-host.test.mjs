@@ -1,3 +1,4 @@
+import {createPrivateResearchAssets} from './helpers/private-research-assets.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -20,7 +21,7 @@ async function fixture(t){
  const migrations=new URL('../migrations/',import.meta.url);
  for(const name of readdirSync(migrations).filter(name=>name.endsWith('.sql')).sort())review.exec(readFileSync(new URL(name,migrations),'utf8'));
  lab.exec(readFileSync(new URL('../migrations/lab/0001_lab_registry.sql',import.meta.url),'utf8'));
- const env={ORDER_QA_DB:binding(review),ORDER_LAB_DB:binding(lab),IA_OWNER_LOGIN_ENABLED:'true',IA_OWNER_EMAIL:'host-test@example.invalid',IA_OWNER_PASSWORD_VERIFIER:await verifier,IA_OWNER_SESSION_KEY:randomBytes(32).toString('base64url'),CF_PAGES_COMMIT_SHA:'host-regression'};
+ const env={ASSETS:createPrivateResearchAssets(),ORDER_QA_DB:binding(review),ORDER_LAB_DB:binding(lab),IA_OWNER_LOGIN_ENABLED:'true',IA_OWNER_EMAIL:'host-test@example.invalid',IA_OWNER_PASSWORD_VERIFIER:await verifier,IA_OWNER_SESSION_KEY:randomBytes(32).toString('base64url'),CF_PAGES_COMMIT_SHA:'host-regression'};
  const session=await issueSession(env),headers={Cookie:session.cookie.split(';')[0]};
  return {env,session,review,lab,request:path=>new Request(new URL(path,origin),{headers})};
 }
