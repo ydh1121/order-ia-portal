@@ -24,6 +24,7 @@ jobs:
           node scripts/r3/build-qa-review-runtime.mjs
       - name: Trace synthetic page actions before making assertions
         run: |
+          git grep -n -E 'ORDER_ACCOUNT_WORKFLOWS|research-open-personal' -- 'src/*.mjs' ':!*gen.mjs' | cut -c1-420 | head -65 || true
           python - <<'PY'
           from pathlib import Path
           for file,anchor,obj in [
@@ -33,6 +34,7 @@ jobs:
            p=Path('tests/'+file+'.test.mjs');s=p.read_text()
            scope=obj or "account.doc.querySelector('[data-account-menu-host]')"
            diag="await new Promise(r=>setTimeout(r,120));console.log('DIAG "+file+"',("+scope+")?.outerHTML?.slice(0,4500));"
+           if file!='product-account-panels':diag+="const pn=("+scope+")?.querySelector('[data-action=research-open-personal]');pn?.click();await new Promise(r=>setTimeout(r,200));console.log('AFTER "+file+"',[...("+scope+").ownerDocument.querySelectorAll('[data-obm-page],[data-research-account-panel]')].map(e=>[e.getAttribute('data-research-account-panel'),e.getAttribute('data-obm-page'),e.getAttribute('aria-hidden')]),[...("+scope+").ownerDocument.querySelectorAll('[name=name]')].map(e=>[e.name,e.value]));"
            tmp=s.replace(anchor,diag+anchor,1) if obj else s.replace(anchor,anchor+diag)
            assert tmp!=s;p.write_text(tmp)
           PY
