@@ -1,8 +1,9 @@
 // The Worker resolves the same recorded rows through verified private asset parts.
-import {epochMetadata as metadata} from './r3-ui/r3-reviewed-pr39-history.gen.mjs';
+import {epochMetadata as published} from './r3-ui/r3-reviewed-pr39-history.gen.mjs';
+import {epochMetadata as authored} from './r3-ui/r3-reviewed-pr39-authored-history.gen.mjs';
 import {isDeliveredReviewedTarget,serveDeliveredReviewedArtifact} from './reviewed-delivery.mjs';
 
-export function createPr39Archive(){
+function privateArchive(metadata){
   if(metadata.bodyCount!==0)throw Error('Unprojected reviewed epoch bodies');
   return {
     metadata,
@@ -18,3 +19,5 @@ export function createPr39Archive(){
     }
   };
 }
+
+export const createPr39Archives=()=>[privateArchive(published),privateArchive(authored)];
