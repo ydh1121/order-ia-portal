@@ -1,4 +1,3 @@
-import {prepareBusinessBody} from '../product-ui/business-directory.mjs';
 const ASSET_PREFIX = '/ia/research-assets/';
 let sequence = 0;
 
@@ -125,7 +124,7 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
         return current() ? {ok: true} : {ok: false, message: '확인 중 입력이 바뀌었습니다. 현재 내용을 다시 확인해 주세요.'};
       }
     };
-    const presentation=body?prepareBusinessBody(root,()=>runtime?.cancelEdit()):{};
+    const presentation=body?module.prepareBusinessBody(root,()=>runtime?.cancelEdit()):{};
     runtime = module.bootResearchBusinessDirectory(() => {}, regions, {root, adapter, signal: controller.signal, ask: confirm, fieldBridge, ...presentation});
     shared = U?.sharedMount?.(root, {mode: 'product', reduced: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false});
     // Membership data is read from the same adapter; directory saves do not
