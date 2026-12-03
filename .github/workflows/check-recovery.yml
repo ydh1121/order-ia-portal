@@ -20,11 +20,13 @@ jobs:
       - name: Identify tested source
         run: git rev-parse HEAD
       - name: Install pinned verifier
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify captured credential and all rate scopes
         env:
           ORDER_RECOVERY_CHROME: /usr/bin/google-chrome
         run: node --test tests/recovery-passkey-browser.test.mjs
-      - name: Reproducible dependency graph
-        if: success()
-        run: cat package-lock.json
+      - name: Bundle for the Worker browser runtime
+        run: |
+          npx --yes esbuild@0.25.12 src/server/recovery-identity.mjs --bundle --format=esm --platform=browser --target=es2022 --minify --outfile="$RUNNER_TEMP/recovery-probe.mjs"
+          wc -c "$RUNNER_TEMP/recovery-probe.mjs"
+          gzip -c "$RUNNER_TEMP/recovery-probe.mjs" | wc -c
