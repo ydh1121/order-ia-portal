@@ -1,0 +1,10 @@
+{
+  "baselineSha": "d69ea08a707f45fe2310cf6ca52714477dcd78be",
+  "baselineTree": "4a7837d5e3309383cfe875423d46622d2cd007b2",
+  "candidateSha": "69556f2ee4d23b45610468e4506273ae969d9298",
+  "scopeCount": 75304,
+  "scopeSha256": "3173f2ef6454f9041f68268d4e89af7c18b6ddc706ad975f605697a38162802f",
+  "selectionRunId": 47102993417,
+  "selectionWorkflowSha": "d4f170e0d81ecce2eeebdf997dfa819991964741",
+  "selectionReceiptSha256": "14c7a63b3c8d2651c09735dced3c2f48d470133b44dbf4ebd0b5d1a86ea6c9c2"
+}
