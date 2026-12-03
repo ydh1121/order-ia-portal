@@ -1,3 +1,4 @@
+import {recoveryBootstrap,accountRecoveryCss} from './account-recovery-bootstrap.mjs';
 import {openPassOrder,passOrderCss} from './product-ui/pass-order.mjs';
 import {openEggMarketChart} from './product-ui/egg-market-chart.mjs';
 import {eggMarketChartCss} from './product-ui/egg-market-chart-style.mjs';
@@ -21,7 +22,7 @@ const js=value=>JSON.stringify(value).replaceAll('<','\\u003c');
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inflate=async value=>new Response(new Blob([Uint8Array.from(atob(value),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 let styles;
-export function productBootstrap(nonce,context,panels,authSheet){return `<script nonce="${nonce}">${sharedCoreScript}\n${commonMotionScript}\n${getProductUiBootstrap().script}\n${notificationSettingsBootstrap()}\n(${browserFunction(installProductAdapter)})(${js(context)});\n${panels?.script||''}\n${authSheet?.script||''}</script>`;}
+export function productBootstrap(nonce,context,panels,authSheet){return `<script nonce="${nonce}">${recoveryBootstrap}\n${sharedCoreScript}\n${commonMotionScript}\n${getProductUiBootstrap().script}\n${notificationSettingsBootstrap()}\n(${browserFunction(installProductAdapter)})(${js(context)});\n${panels?.script||''}\n${authSheet?.script||''}</script>`;}
 export function injectProductContext(html,nonce,context,panels){
  return html.replace('</head>','<style>'+productFontCss+brandPanelUiCss+getProductUiBootstrap().css+notificationSettingsCss+(panels?.css||'')+'</style>'+productBootstrap(nonce,context,panels)+'</head>');
 }
@@ -65,6 +66,7 @@ function bootProductDocument(screen,state,introArtSource,reviewLibrary=false){
  const dispose=window.ORDER_PRODUCT_UI?.mount(module,root,mountState,api)||module?.mount?.(root,mountState,api);
  if(!module)status('이 화면의 동작 연결을 준비하고 있어요.');
  const accountController=new AbortController();
+ if(screen==='password')window.ORDER_ACCOUNT_LOOKUP?.(root,{...api,state:currentState},accountController.signal);
  if(screen==='profile'){
   const container=root.querySelector('[data-account-menu-host]');
   if(container){window.ORDER_BRAND_ACCOUNT_CONTEXT.renderPanel({id:state==='notification'?'notifications':'profile.account',notificationMode:'full',container,signal:accountController.signal});const actions=document.createElement('nav');actions.className='mf-actions';actions.innerHTML=window.QAUI.button('회원탈퇴','open-withdraw','secondary');actions.querySelector('button').onclick=()=>api.select('account-settings','withdraw');container.after(actions);}
@@ -111,5 +113,5 @@ export async function renderProductUiDocument(nonce,context,document,{reviewLibr
  // Authored families register their retained modules and may carry an earlier
  // global menu factory. Install the current common owner after registration,
  // before any consumer mounts, without rewriting those historical runtimes.
- return '<!doctype html><html lang="ko" data-product-runtime="canonical" data-product-screen="'+esc(screen)+'"'+(document.componentVariantId?' data-product-component-variant="'+esc(document.componentVariantId)+'"':'')+'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'+esc(document.row.label)+' · Order</title><style>'+productFontCss+css+(document.css||'')+brandPanelUiCss+brandAccountCss+getProductUiBootstrap().css+notificationSettingsCss+panels.css+(authSheet?.css||'')+(screen==='onboarding'?onboardingGooeyCss+eggMarketChartCss+passOrderCss:'')+'\nbody{margin:0;min-height:100dvh}#order-single{min-height:100dvh;max-width:100%;overflow-x:clip}</style>'+productBootstrap(nonce,context,panels,authSheet)+'</head><body>'+document.body+'<script nonce="'+nonce+'">'+brandMotionScript+'\n'+(screen==='onboarding'?'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n':'')+document.mount+'\n'+brandAccountScript+'\n'+sharedCoreScript+'\n('+browserFunction(bootProductDocument)+')('+js(screen)+','+js(state)+','+js(screen==='onboarding'?sharedTemplates.introArtSource||null:null)+','+js(reviewLibrary)+');</script></body></html>';
+ return '<!doctype html><html lang="ko" data-product-runtime="canonical" data-product-screen="'+esc(screen)+'"'+(document.componentVariantId?' data-product-component-variant="'+esc(document.componentVariantId)+'"':'')+'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'+esc(document.row.label)+' · Order</title><style>'+productFontCss+css+(document.css||'')+brandPanelUiCss+brandAccountCss+getProductUiBootstrap().css+notificationSettingsCss+accountRecoveryCss+panels.css+(authSheet?.css||'')+(screen==='onboarding'?onboardingGooeyCss+eggMarketChartCss+passOrderCss:'')+'\nbody{margin:0;min-height:100dvh}#order-single{min-height:100dvh;max-width:100%;overflow-x:clip}</style>'+productBootstrap(nonce,context,panels,authSheet)+'</head><body>'+document.body+'<script nonce="'+nonce+'">'+brandMotionScript+'\n'+(screen==='onboarding'?'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n':'')+document.mount+'\n'+brandAccountScript+'\n'+sharedCoreScript+'\n('+browserFunction(bootProductDocument)+')('+js(screen)+','+js(state)+','+js(screen==='onboarding'?sharedTemplates.introArtSource||null:null)+','+js(reviewLibrary)+');</script></body></html>';
 }
