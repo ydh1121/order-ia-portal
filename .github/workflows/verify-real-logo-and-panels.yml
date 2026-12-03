@@ -1,0 +1,40 @@
+name: Verify real logo and account operations in Chrome
+on:
+  push:
+    branches: [verify/qa39-real-logo-account]
+permissions:
+  contents: read
+jobs:
+  chrome:
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [product-logo-browser, product-account-panels-browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          npm install --prefix tests/build-tools --no-package-lock --no-fund --no-audit
+          python -m pip install playwright==1.56.0
+          bash scripts/r3/install-qa-fonts.sh
+          node scripts/build-product-manifest.mjs
+      - run: python tests/${{ matrix.script }}.py
+        env:
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chrome-${{ matrix.script }}
+          path: |
+            artifacts/logo-correction
+            artifacts/account-panels
+          retention-days: 2
