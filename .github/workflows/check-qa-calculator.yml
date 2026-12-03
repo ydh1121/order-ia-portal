@@ -1,4 +1,4 @@
-name: Calculator comparison baseline
+name: Calculator comparison sources
 on:
   push:
     branches: [work/qa40-calculator-ci]
@@ -6,12 +6,20 @@ permissions:
   contents: read
 jobs:
   calculator:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: previous
+            ref: e98ff006f8567dc4da9a965d62b2a142205e625a
+          - label: revised
+            ref: d35197b296c5d0f5cb9e0d0366263224785f351c
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e98ff006f8567dc4da9a965d62b2a142205e625a
+          ref: ${{ matrix.ref }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -44,11 +52,6 @@ jobs:
           sys.path.insert(0, str(Path('tests').resolve()))
           spec=importlib.util.spec_from_file_location('qa_scenes','tests/research-quote-feedback-browser.py')
           m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
-          m.MOBILE=[(s,t,o,390) for s,t,o in [
-            ('q1','error','simple'),('q1','error','detailed'),('q1','selected','simple'),
-            ('q2','empty','simple'),('q2','filled','simple'),('q2','empty','detailed'),('q2','filled','detailed'),
-            ('q3','open','detailed'),('q4','open','simple'),('q4','missing','simple'),('q4','open','detailed'),('q4','missing','detailed')]]
-          m.DESKTOP=[];m.RELATED=[]
           def inspect_extra(open_source, receipt):
               for step,state,label in [('q3','open','q3-representative-detailed-390'),('q4','mixed','q4-expanded-detailed-390')]:
                   page,source,_=open_source(step,state,'detailed',390)
@@ -61,7 +64,8 @@ jobs:
                   paint=page.evaluate(m.CAPTURE, {'expected':source,'label':label})
                   m.write_json(m.OUT/(label+'.dom-paint.json'),paint)
                   page.screenshot(m.OUT/(label+'.viewport.png'))
-          m.check_delivery_insets=inspect_extra
+          original=m.check_delivery_insets
+          m.check_delivery_insets=lambda op,rec: (original(op,rec),inspect_extra(op,rec))
           m.main()
           PY
       - name: Read measured calculator layers for editable design
@@ -70,7 +74,9 @@ jobs:
           from pathlib import Path
           import json, gzip, base64
           out=Path('artifacts/research-quote-feedback')
+          selected={'q1-error-simple-390','q1-error-detailed-390','q1-selected-simple-390','q2-empty-simple-390','q2-empty-detailed-390','q2-filled-simple-390','q2-filled-detailed-390','q3-open-detailed-390','q3-representative-detailed-390','q4-expanded-detailed-390','q4-open-detailed-390','q4-missing-detailed-390','q4-open-simple-390','q4-missing-simple-390'}
           for p in sorted(out.glob('q[1-4]-*-390.dom-paint.json')):
+              if p.name.split('.')[0] not in selected: continue
               d=json.loads(p.read_text());norm=lambda s:[round(s[k],2) for k in ('x','y','width','height')]
               elements=[]
               for e in d['elements']:
@@ -81,12 +87,12 @@ jobs:
               inputs=[[v['owner'],v['value'],v['placeholder']] for v in d['controls'] if v['type']!='password']
               spec={'label':d['label'],'viewport':[d['viewport']['width'],d['viewport']['height']],'elements':elements,'texts':text,'inputs':inputs}
               raw=json.dumps(spec,ensure_ascii=False,separators=(',',':')).encode()
-              print('FIGBASE', d['label'], base64.b64encode(gzip.compress(raw,mtime=0)).decode())
+              print('FIGSCENE', d['label'], base64.b64encode(gzip.compress(raw,mtime=0)).decode())
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: calculator-baseline-receipt
+          name: calculator-feedback-${{ matrix.label }}
           path: |
             artifacts/research-quote-feedback/receipt.json
             artifacts/research-quote-feedback/q[1-4]-*-390.viewport.png
