@@ -1,6 +1,7 @@
 export function mountAccountRecovery(host,api,signal){
   const doc=host.ownerDocument,win=doc.defaultView,sheet=host.querySelector('.auth-sheet')||host;
   if(api.screen!=='password'||sheet.querySelector('.auth-account-lookup')||!sheet.querySelector('[data-action=send-reset]'))return;
+  const rehearsal=api.reviewScenario===true||api.adapter?.fixture||api.adapter?.context?.mode==='lab';
   const wrap=doc.createElement('section');wrap.className='auth-account-lookup';
   wrap.innerHTML='<button type="button" class="lookup-link" aria-haspopup="dialog" aria-expanded="false">가입한 이메일을 모르겠어요</button><dialog class="order-recovery" aria-label="가입 이메일 찾기"><header><h2>가입 이메일 찾기</h2><button type="button" data-close aria-label="닫기">×</button></header><section data-step="methods"><button type="button" data-choose="passkey">패스키로 찾기</button><button type="button" data-choose="social">소셜 로그인으로 찾기</button><button type="button" data-choose="document">사업자등록증으로 찾기</button></section><section data-step="passkey" hidden><p>가입한 계정에 등록한 패스키로 확인해 주세요.</p><button type="button" data-check>패스키 확인</button></section><section data-step="social" hidden><p>가입할 때 연결한 소셜 계정으로 확인해 주세요.</p><button type="button" data-social>연결한 계정으로 계속</button></section><section data-step="document" hidden><label>사업자등록증 사진<input type="file" accept="image/png,image/jpeg" data-file></label><canvas data-mask hidden aria-label="가릴 부분을 마우스나 손가락으로 드래그하세요"></canvas><p data-help hidden>주민등록번호·주소 등 불필요한 정보는 미리 가리거나 사진 위에서 드래그해 가려 주세요.</p><label class="recovery-consent"><input type="checkbox" data-consent>가린 이미지를 OpenAI에 보내 상호와 사업자등록번호를 읽고, 담당자가 등록된 연락처로 본인을 확인하는 데 동의합니다.</label><button type="button" data-submit disabled>확인 요청</button></section><p role="status" data-lookup-state></p><button type="button" data-back hidden>다른 방법 선택</button></dialog>';
   sheet.append(wrap);
@@ -34,7 +35,7 @@ export function mountAccountRecovery(host,api,signal){
   async function verify(method){
     if(busy)return;const own=epoch;busy=true;sync();notice.textContent='계정을 확인하고 있어요.';
     try{
-      if(api.adapter?.fixture||api.adapter?.context?.mode==='lab'){notice.textContent='연습 계정에서는 실제 본인 확인을 진행하지 않아요.';return;}
+      if(rehearsal){notice.textContent='연습 계정에서는 실제 본인 확인을 진행하지 않아요.';return;}
       client??=win.ORDER_RECOVERY_IDENTITY?.();
       if(!client)throw Error('RECOVERY_UNAVAILABLE');
       const status=await client.getStatus();if(!valid(own))return;
@@ -68,7 +69,7 @@ export function mountAccountRecovery(host,api,signal){
   listen(submit,'click',async()=>{
     if(busy||!ready||!consent.checked)return;const own=epoch;busy=true;sync();notice.textContent='사업자등록증을 확인하고 있어요.';
     try{
-      if(api.adapter?.fixture||api.adapter?.context?.mode==='lab'){notice.textContent='연습 계정에서는 서류가 전송되지 않아요.';return;}
+      if(rehearsal){notice.textContent='연습 계정에서는 서류가 전송되지 않아요.';return;}
       const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
       const packet=new Uint8Array(10+pixels.length/4),v=new DataView(packet.buffer);packet.set([79,82,80,88,1,1]);v.setUint16(6,canvas.width);v.setUint16(8,canvas.height);
       for(let i=0;i<pixels.length;i+=4)packet[10+i/4]=(77*pixels[i]+150*pixels[i+1]+29*pixels[i+2])>>8;
