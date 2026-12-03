@@ -1,0 +1,31 @@
+name: Derive the QA39 publication receipt from the clean canonical deployment
+on:
+  push:
+    branches: [verify/qa39-publication-receipt-20261203]
+permissions:
+  contents: read
+jobs:
+  receipt:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d69ea08a707f45fe2310cf6ca52714477dcd78be
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Generate the production publication entry with the repository release script
+        env:
+          DEPLOYMENT: '{"id":"dcdc120b-5b24-4507-bf04-d8034e90193d","environment":"production","project_name":"order-ia-portal","url":"https://dcdc120b.order-ia-portal.pages.dev","latest_stage":{"name":"deploy","status":"success"},"deployment_trigger":{"metadata":{"commit_hash":"d69ea08a707f45fe2310cf6ca52714477dcd78be","branch":"main","commit_dirty":false}},"uses_functions":true}'
+          PROJECT: '{"name":"order-ia-portal","subdomain":"order-ia-portal.pages.dev","production_branch":"main","canonical_deployment":{"id":"dcdc120b-5b24-4507-bf04-d8034e90193d"}}'
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {writeFileSync} from 'node:fs';
+          for(const name of ['DEPLOYMENT','PROJECT']) {
+            const file=process.env.RUNNER_TEMP+'/'+name+'.json';
+            writeFileSync(file,JSON.stringify(JSON.parse(process.env[name])));
+          }
+          NODE
+          node scripts/r3/prepare-publication-receipt.mjs "$RUNNER_TEMP/DEPLOYMENT.json" "$RUNNER_TEMP/PROJECT.json"
