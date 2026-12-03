@@ -1,3 +1,4 @@
+import {accountPanelStates} from './account-panel-states.mjs';
 /** Application routes are independent of the review catalogue and its state chips. */
 export const AUTH_ROUTES = new Set(['login','signup','otp','password','terms']);
 export const QUOTE_ROUTES = new Set(['q1','q2','q3','q4']);
@@ -38,6 +39,7 @@ export function researchRoute(input={}, previous={}) {
     if(state==='empty'||state==='notification')panel='notifications';
     if(state==='restricted')panel='profile.account';
   }
+  if(screen==='profile'&&Object.hasOwn(accountPanelStates,state))panel=accountPanelStates[state][0];
   return {screen,state,variant,mode,kind,parent,panel};
 }
 export function researchRouteUrl(route, base, {replace=false}={}) {
