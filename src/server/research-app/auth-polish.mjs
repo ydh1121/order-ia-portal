@@ -53,7 +53,7 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.active{background:#20272b;color:#fff;box-shadow:none}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:0;text-decoration:underline;text-underline-offset:3px}
 @media(forced-colors:active){.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:2px solid Highlight;outline-offset:1px}}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.terms-invalid{background:#fff5f6;color:var(--order-control-error,#d33443)}
+.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.terms-invalid{background:#20272b;color:#fff}
 .ds .product-auth-sheet .terms-page .terms-body{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c5ccd5 transparent}
 .ds .product-auth-sheet .terms-page .terms-reading{position:relative}
 .ds .product-auth-sheet .terms-page .terms-body [data-policy-content]{padding-inline-end:52px;min-width:0;box-sizing:border-box}
@@ -70,9 +70,9 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row input{flex:0 0 auto;accent-color:var(--blue)}
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row.terms-invalid{outline:none;border:0;box-shadow:none;color:var(--danger,#d33443)}
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row.terms-invalid input{accent-color:var(--danger,#d33443)}
-.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]:not(.auth-resend-motion){position:relative;color:transparent}
-.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]:not(.auth-resend-motion)::after{content:'';position:absolute;left:50%;top:50%;width:18px;height:18px;border:2px solid var(--blue,#315de6);border-right-color:transparent;border-radius:50%;animation:research-auth-pending 700ms linear infinite}
-.ds .product-auth-sheet .auth-sheet .btn.primary[aria-busy=true]:not(.auth-resend-motion)::after{border-color:white;border-right-color:transparent}
+.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]{position:relative;color:transparent}
+.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]::after{content:'';position:absolute;left:50%;top:50%;width:18px;height:18px;border:2px solid var(--blue,#315de6);border-right-color:transparent;border-radius:50%;animation:research-auth-pending 700ms linear infinite}
+.ds .product-auth-sheet .auth-sheet .btn.primary[aria-busy=true]::after{border-color:white;border-right-color:transparent}
 .ds .product-auth-sheet .auth-sheet [data-auth-pending-field]>:not(.auth-pending-placeholder){opacity:0!important}
 .ds .product-auth-sheet .auth-sheet [data-auth-pending-field]{position:relative}
 .ds .product-auth-sheet .auth-sheet .auth-pending-placeholder{position:absolute;inset:0;display:flex;align-items:center;padding-inline:16px;font-size:16px;line-height:1.5;white-space:pre;overflow:hidden;color:var(--muted,#6b7684);pointer-events:none}
@@ -147,33 +147,7 @@ export function installResearchAuthPolish(win=window){
     header?.remove();
 
   }
-  function mountAccountLookup(root,api,signal){
-    if(api.screen!=='password'||!['request','request-error','sent'].includes(root.dataset.authState))return;
-    const sheet=root.querySelector('.auth-sheet'),wrap=win.document.createElement('section');
-    if(!sheet)return;
-    wrap.className='auth-account-lookup';
-    wrap.innerHTML='<button type="button" class="lookup-link" aria-expanded="false">가입한 이메일을 모르겠어요</button><div data-lookup-panel hidden><p>가입할 때 사용한 계정으로 확인해 주세요.</p><div class="lookup-providers"><button type="button" data-provider="kakao">카카오</button><button type="button" data-provider="naver">네이버</button><button type="button" data-provider="google">구글</button></div><p role="status" data-lookup-state></p></div>';
-    sheet.append(wrap);
-    const toggle=wrap.querySelector('.lookup-link'),panel=wrap.querySelector('[data-lookup-panel]'),notice=wrap.querySelector('[role=status]'),providers=[...wrap.querySelectorAll('[data-provider]')];
-    let busy=false;
-    toggle.addEventListener('click',()=>{panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)providers[0].focus();},{signal});
-    for(const button of providers)button.addEventListener('click',async()=>{
-      if(busy)return;busy=true;for(const item of providers)item.disabled=true;notice.textContent='계정 확인 중…';
-      try{
-        // A verified provider identity is resolved by the service. Never infer
-        // a mailbox or merge local accounts from a name, phone, or email claim.
-        const provider=button.dataset.provider;
-        const result=await api.performAction?.('recover-social-account',{root:panel,button,provider,signal});
-        if(signal.aborted)return;
-        if(result?.confirmed===true&&result.provider===provider&&result.ownershipVerified===true&&result.accountLinked===true&&typeof result.maskedEmail==='string'&&/^[^@\s]{0,4}\*+@[^@\s]+$/.test(result.maskedEmail)){
-          notice.textContent='가입한 이메일은 '+result.maskedEmail+'입니다.';
-        }else if(!result||result.error==='AUTH_PROVIDER_UNAVAILABLE'){
-          notice.textContent='간편 로그인 제공자가 아직 연결되지 않았어요.';
-        }else notice.textContent='이 계정으로 가입 정보를 확인할 수 없어요. 다른 가입 방법을 확인해 주세요.';
-      }catch{if(!signal.aborted)notice.textContent='계정을 확인하지 못했어요. 다시 시도해 주세요.';}
-      finally{busy=false;if(!signal.aborted)for(const item of providers)item.disabled=false;}
-    },{signal});
-  }
+
   function mountRecovery(root,api,signal){
     // A challenge belongs to one open sheet. Signup OTP and a later visit must
     // never inherit the login-code challenge from an earlier request.
@@ -253,10 +227,10 @@ export function installResearchAuthPolish(win=window){
   }
   function mount(root,api){
     const controller=new win.AbortController(),signal=controller.signal;
-    mountRecovery(root,api,signal);mountAccountLookup(root,api,signal);observeLoginFailures(root,api,signal);mountOptionalChoice(root,signal);polishTerms(root,api);
+    mountRecovery(root,api,signal);observeLoginFailures(root,api,signal);mountOptionalChoice(root,signal);polishTerms(root,api);
     const motion=win.ORDER_RESEARCH_AUTH_MOTION.mount(root,api);
-    for(const button of root.querySelectorAll('[data-action=resend],[data-action=verify-otp]'))motions.set(button,motion);
-    let timer,pending=null;
+    const verify=root.querySelector('[data-action=verify-otp]');if(verify)motions.set(verify,motion);
+    let pending=null;
     function endPending(){
       if(!pending)return;
       for(const saved of pending.controls){saved.input.readOnly=saved.readOnly;saved.input.disabled=saved.disabled;}
@@ -293,24 +267,12 @@ export function installResearchAuthPolish(win=window){
       if(enter)enter.textContent='인증번호 입력';
       if(copy){
         const deadline=value=>typeof value==='number'?value:Date.parse(value||'');
-        let expires=deadline(signupExpiry.get(root)??auth?.otpExpiresAt);
+        const expires=deadline(signupExpiry.get(root)??auth?.otpExpiresAt);
         const timerChip=win.document.createElement('span'),help=win.document.createElement('span'),resend=win.document.createElement('button');
         copy.classList.add('signup-mail-info');timerChip.className='auth-expiry-time';timerChip.setAttribute('role','timer');help.className='signup-mail-help';help.textContent='메일이 오지 않으면 스팸메일함을 확인해 주세요.';
         resend.type='button';resend.className='signup-mail-resend';resend.textContent='인증번호 다시 받기';
         copy.replaceChildren(timerChip,help,resend);
-        const tick=()=>{if(signal.aborted||!copy.isConnected)return;
-          if(!Number.isFinite(expires)){timerChip.textContent='받은 메일에서 만료 시간을 확인해 주세요.';return;}
-          copy.dataset.authExpiry='';const remaining=Math.max(0,Math.ceil((expires-Date.now())/1000));
-          timerChip.textContent=remaining?'인증번호 만료까지 '+String(Math.floor(remaining/60)).padStart(2,'0')+'분 '+String(remaining%60).padStart(2,'0')+'초':'인증번호가 만료됐어요.';
-          if(remaining)timer=win.setTimeout(tick,1000);
-        };tick();
-        resend.addEventListener('click',async()=>{if(resend.disabled)return;resend.disabled=true;
-          try{const sent=await api.performAction?.('resend',{root,button:resend,signal});if(signal.aborted)return;
-            if(sent?.confirmed===true){expires=deadline(sent.otpExpiresAt||sent.expiresAt);signupExpiry.set(root,expires);win.clearTimeout(timer);delete copy.dataset.authExpiry;tick();api.toast('새 인증번호를 이메일로 보냈어요.');}
-            else api.toast('이메일 재전송 서비스가 아직 연결되지 않았어요.');
-          }catch{if(!signal.aborted)api.toast('인증번호를 다시 보내지 못했어요.');}
-          finally{if(!signal.aborted)resend.disabled=false;}
-        },{signal});
+        if(Number.isFinite(expires)){copy.dataset.authExpiry='';copy.dataset.otpExpiresAt=String(expires);}
       }
     }
     // The original Check path owns its actual stroke length. Scaling the icon
@@ -321,7 +283,7 @@ export function installResearchAuthPolish(win=window){
       let length=20;try{const measured=path.getTotalLength();if(Number.isFinite(measured)&&measured>0)length=Math.ceil(measured)+1;}catch{}
       path.style.setProperty('--auth-check-length',String(length));
     }
-    signal.addEventListener('abort',()=>{win.clearTimeout(timer);busyObserver.disconnect();endPending();motion.dispose();if(pendingViews.get(root)===beginPending)pendingViews.delete(root);},{once:true});
+    signal.addEventListener('abort',()=>{busyObserver.disconnect();endPending();motion.dispose();if(pendingViews.get(root)===beginPending)pendingViews.delete(root);},{once:true});
     return ()=>controller.abort();
   }
   function finish(button,callback,signal){
@@ -356,6 +318,7 @@ export function installResearchAuthPolish(win=window){
     return Promise.resolve(response).then(result=>{
       if(detail.signal.aborted||recoveryForms.get(root)!==view)return {confirmed:false};
       if(result?.confirmed!==true){
+        if(operation==='resend-login-code')return result;
         if(result?.error==='AUTH_PROVIDER_UNAVAILABLE')view.toast('이메일 복구 서비스가 아직 연결되지 않았어요.');
         else if(result?.error!=='INVALID_CONTACT')failed();
         return result;
@@ -363,8 +326,11 @@ export function installResearchAuthPolish(win=window){
       if(operation==='send-login-code'||operation==='resend-login-code'){
         const id=result.challengeId||(operation==='resend-login-code'?challenge:null);
         if(typeof id!=='string'||!id.trim()){failed();return {confirmed:false};}
+        if(operation==='resend-login-code'){
+          const value=result.otpExpiresAt??result.expiresAt,until=typeof value==='number'?value:Date.parse(value);
+          if(!Number.isFinite(until)||until<=win.Date.now())return {confirmed:false};
+        }else successSteps.set(detail.button,()=>view.select('otp','empty'));
         challenges.set(root,id);
-        successSteps.set(detail.button,()=>view.select('otp','empty'));
       }else if(operation==='verify-login-code'){
         successSteps.set(detail.button,()=>view.select('login','success'));
       }else if(operation==='send-temporary-password'){
@@ -374,7 +340,7 @@ export function installResearchAuthPolish(win=window){
       }
       return result;
     },error=>{
-      if(!detail.signal.aborted&&recoveryForms.get(root)===view)failed();
+      if(operation!=='resend-login-code'&&!detail.signal.aborted&&recoveryForms.get(root)===view)failed();
       throw error;
     });
   }

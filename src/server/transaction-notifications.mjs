@@ -17,7 +17,7 @@ export function transactionNoticeVisible(memberships) {
 }
 
 function issuedQuoteNotice(db, quoteId, now) {
-  const message = {category:'quote', title:'새 견적이 발행됐어요', body:'내 견적에서 내용을 확인해 주세요.',
+  const message = {category:'quote', title:'새 견적이 발행됐어요', body:'오더 패스에서 확인해 주세요.',
     route:'quotes', entityId:quoteId, source:{kind:'issued-quote'}};
   return db.prepare(`INSERT OR IGNORE INTO order_notification(id,actor_id,revision,data_json,created_at)
     SELECT ?,m.actor_id,1,?,? FROM r3_price_quote q JOIN r3_business_site s ON s.org_id=q.org_id AND s.site_id=q.site_id

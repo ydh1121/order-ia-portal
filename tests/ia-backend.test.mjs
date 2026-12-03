@@ -194,9 +194,17 @@ test('public entry remains nonconfidential and private releases are confined to 
   const accountRows=panelStates.map(([state,stateLabel])=>({...notifications,id:'profile/'+state+'/email',
    screen:'profile',state,label:'프로필·알림·관리',stateLabel,description:profile.description,routeIds:profile.routeIds}));
   const settlements={...notifications,id:'payment-settlements/list/email',screen:'payment-settlements',label:'결제 및 정산',stateLabel:'결제 내역'};
-  expected.items.splice(notificationIndex,0,...accountRows);
+  const signupFilled=previous.items.find(row=>row.id==='signup/filled/email');
+  const notices={...signupFilled,id:'signup/notices/email',state:'notices',stateLabel:'선택 소식 안내',supplemental:true};
+  const resent={...signupOtp,id:'otp/resent/email',state:'resent',stateLabel:'재전송 완료',supplemental:true};
+  const consents=[['required','가입 · 이용약관'],['privacy','가입 · 개인정보'],['optional','가입 · 선택 동의']].map(([state,stateLabel])=>{
+   const terms=previous.items.find(row=>row.id==='terms/'+state+'/email');
+   return {...terms,id:'terms/'+state+'/signup-consent',variant:'signup-consent',variantLabel:'signup-consent',stateLabel,supplemental:true};
+  });
+  expected.items.splice(notificationIndex,0,resent,notices,...consents,...accountRows);
   expected.items.push(settlements,guest,iconLibrary,loginCode);
   for(const row of expected.items){
+   if(row.screen==='q2'&&['single','mixed','unknown'].includes(row.state))row.qaModes=[row.state==='unknown'?'simple':'detailed'];
    const widths=Object.keys(row.hashes);
    if(row.application){
     assert.ok(sealedRowsByBuild.get(deliveryBuild).has(row.id));

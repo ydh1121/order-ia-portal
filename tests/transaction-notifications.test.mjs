@@ -16,6 +16,7 @@ test('signed transactions deliver buyer, supplier and operator notices to their 
   for(const actor of ['buyer','peer-buyer']){
     const items=await inbox(actor);assert.equal(items.length,1);assert.equal(items[0].entityId,quote);
     assert.equal(items[0].title,'새 견적이 발행됐어요');assert.equal(items[0].category,'quote');
+    assert.equal(items[0].body,'오더 패스에서 확인해 주세요.');
     assert.doesNotMatch(JSON.stringify(items),/unitPrice|supplierId|total|sourceDigest/);
   }
   for(const actor of ['supplier','operator','wrong-site','supplier-buyer','revoked-buyer'])assert.deepEqual(await inbox(actor),[]);
@@ -40,6 +41,14 @@ test('signed transactions deliver buyer, supplier and operator notices to their 
     assert.equal(items.filter(n=>n.category==='quote').length,actor==='buyer'?1:0,'the purchase quote calculation did not create another alert');
   }
   for(const actor of ['wrong-site','supplier-buyer','revoked-buyer'])assert.deepEqual(await inbox(actor),[]);
+  // Already-sent notices are displayed from the stored transaction snapshot.
+  const previousBody='내 견적에서 내용을 확인해 주세요.';
+  f.db.prepare(`INSERT INTO order_notification(id,actor_id,revision,data_json,created_at)
+    SELECT 'archived-quote',actor_id,revision,json_set(data_json,'$.body',?),created_at
+    FROM order_notification WHERE id=? AND actor_id='buyer'`).run(previousBody,'quote:'+quote);
+  const saved=await inbox('buyer');
+  assert.equal(saved.find(item=>item.id==='archived-quote').body,previousBody);
+  assert.equal(saved.find(item=>item.id==='quote:'+quote).body,'오더 패스에서 확인해 주세요.');
   f.db.prepare("UPDATE r3_membership SET active=0 WHERE actor_id='supplier'").run();
   assert.deepEqual(await inbox('supplier'),[]);
   f.db.prepare("UPDATE r3_business_site SET verification='REVOKED' WHERE org_id='store' AND site_id='site'").run();
