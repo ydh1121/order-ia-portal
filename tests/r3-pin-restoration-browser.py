@@ -443,6 +443,11 @@ def check_duplicate_original(context, origin, result):
 
 def check_resolved_reload(page, current_hash, source_ids):
     before = records(page)
+    writes = []
+    def track(request):
+        if request.method == "POST" and urlsplit(request.url).path.endswith("/r3-qa/records"):
+            writes.append(request.post_data_json)
+    page.on("request", track)
     page.locator("#points").click()
     page.locator('[data-comment-filter="all"]').click()
     for source_id in source_ids:
@@ -457,6 +462,9 @@ def check_resolved_reload(page, current_hash, source_ids):
         assert saved.value.ok
         assert saved.value.request.post_data_json["data"]["status"] == "resolved"
         expect(card).to_have_attribute("data-feedback-status", "resolved")
+        card.get_by_role("button", name="의견 해결", exact=True).click()
+    assert len(writes) == len(source_ids), writes
+    assert all(row["kind"] == "feedback" and set(row["data"]) == {"target", "parent", "status"} for row in writes)
     frame = page.frame_locator("#frame")
     expect(frame.locator(".r3-pin")).to_have_count(0)
     expect(page.locator("#show-resolved-pins")).not_to_be_checked()
@@ -476,13 +484,15 @@ def check_resolved_reload(page, current_hash, source_ids):
     after = records(page)
     for source_id in source_ids:
         assert after[source_id]["data"] == before[source_id]["data"], "Resolution preserves the original body, artifact and anchor"
-        if before[source_id]["data"]["target"]["artifactHash"] != current_hash:
-            assert after[source_id] == before[source_id], "An older source is resolved through feedback without rewriting its original event"
+        assert after[source_id] == before[source_id], "Resolution keeps the original comment revision on every artifact"
     assert all(next(record for record in after.values() if record["kind"] == "feedback" and
                     record["data"]["parent"]["id"] == source_id)["data"]["status"] == "resolved" for source_id in source_ids)
     page.locator("#close-drawer").click()
     page.screenshot(path=str(OUT / "resolved-after-reload.png"))
+    assert len(writes) == len(source_ids), "Reopening the page must not save resolved bodies or write review records"
+    page.remove_listener("request", track)
     return {"sourceIds": source_ids, "resolvedAfterReload": True, "visiblePins": 0,
+            "statusWrites": len(writes), "newContentCopies": 0, "repeatAndReloadWrites": 0,
             "defaultActionableListExcludesResolved": True,"originalBodiesAnchorsAndHashesPreserved": True}
 
 

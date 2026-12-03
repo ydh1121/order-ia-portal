@@ -428,14 +428,15 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     try{
       const view={...target},prior=feedbackRecord(parent,view),source=parent.origin==='current'?records.get(localKey('comment',parent.id)):null;
       const same=source&&match(source.data.target,view,view.viewport)&&source.data.target.artifactHash===view.artifactHash;
-      const action=same?(value==='resolved'&&source.action!=='resolve'?'resolve':value!=='resolved'&&source.action==='resolve'?'reopen':null):null;
-      if(!action&&prior?.data.status===value){await refresh(false,true);return;}
-      const reason=action?window.prompt('이유를 입력해 주세요.')?.trim():'';
-      if(action&&!reason)return;
+      const shown=same?feedbackState(parent,source.action==='resolve'?'resolved':'unresolved',view):null;
+      if((same?shown:prior?.data.status)===value){await refresh(false,true);return;}
+      const crossing=same&&(value==='resolved'||shown==='resolved');
+      const reason=crossing?window.prompt('이유를 입력해 주세요.')?.trim():'';
+      if(crossing&&!reason)return;
+      const sourceState=same?{revision:source.revision,cursor:prior?.cursor||0,status:shown}:null;
       const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([view,parent])));
       const id=prior?.id||'feedback:'+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
-      if(action&&!await write('comment',source.id,source.data,source.revision,action,reason))return;
-      await write('feedback',id,{target:view,parent,status:value},prior?.revision??0);
+      await write('feedback',id,{target:view,parent,status:value},prior?.revision??0,'save',reason,sourceState);
       await refresh();
       // A failed status write can follow a confirmed source event. Render that
       // event so the reviewer sees the actual state and can safely retry.
@@ -881,7 +882,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
         old.href=url.href;old.textContent='의견을 남긴 화면 열기';card.append(old);
       }
       if(!same&&$('version').value==='current')card.append(btn('새 판에 위치 연결',()=>edit(null,{id:r.id,body:r.data.body},true)));
-      const editable=same&&r.action!=='resolve'&&feedback!=='resolved'&&$('version').value!=='prior-r3';
+      const editable=same&&feedback!=='resolved'&&$('version').value!=='prior-r3';
       if(editable)card.append(btn('수정',()=>edit(r)),btn('위치 다시 연결',()=>{edit(r);editor.action='relocate';body.readOnly=true;pick();}));
       if(same&&$('version').value!=='prior-r3')card.append(btn('삭제',()=>eventReason(r,'delete')));
       thread(card,{origin:'current',id:r.id},editable,{allowRework:$('version').value==='current'&&feedback!=='resolved',sourceArtifactHash:r.data.target.artifactHash});
@@ -892,9 +893,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     else if(reviewAvailable&&!box.querySelector('article')&&!past)box.append(node('p','등록된 의견이 없습니다.'));
     updatePinLocations();
   }
-  async function write(kind,id,data,rev,action='save',reason=''){
+  async function write(kind,id,data,rev,action='save',reason='',sourceState=null){
     if($('version').value==='prior-r3'){status('보관한 검토판입니다. 이번 판에서 새 의견을 작성해 주세요.');return false;}
-    const packet={release,id,kind,expectedRevision:rev,data,action,reason};const sig=JSON.stringify(packet);
+    const packet={release,id,kind,expectedRevision:rev,data,action,reason,...(sourceState?{sourceState}:{})};const sig=JSON.stringify(packet);
     if(storing)return false;
     const draftEditor=editor&&['comment','reply','draft'].includes(kind)&&editor.id===id?editor:null;
     if(draftEditor)showEditorSaveError('');
