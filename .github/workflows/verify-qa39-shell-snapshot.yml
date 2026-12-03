@@ -13,6 +13,8 @@ jobs:
         with: {node-version: 24}
       - name: Measure deterministic markup and full browser behavior
         run: |
+          node scripts/r3/collect-qa-assets.mjs > "$RUNNER_TEMP/approved-assets.json"
+          node scripts/r3/build-product-ui-bootstrap.mjs
           node scripts/r3/build-qa-review-runtime.mjs
           node --input-type=module <<'NODE'
           import {createHash} from 'node:crypto';

@@ -628,8 +628,14 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     }
     pumpPinSources();
   }
-  addEventListener('pagehide',()=>{pinSourcePaused=true;cancelPinSources();});
-  addEventListener('pageshow',()=>{pinSourcePaused=false;syncPins();});
+  addEventListener('pagehide',()=>{
+    pinSourcePaused=true;reviewSnapshotGeneration++;clearDetails();clearVisiblePages();cancelPinSources();
+  });
+  addEventListener('pageshow',event=>{
+    pinSourcePaused=false;
+    if(event.persisted){void refresh(false,true);if(!drawer.hidden&&!editor)notes(subset);}
+    syncPins();
+  });
   function pinsForDisplay(view,document,post){
     // Refresh swaps complete maps atomically. While a list is unavailable,
     // only newly acknowledged writes are visible, never partial page results.
@@ -765,11 +771,35 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   function stopPointMode(){continuousPoints=false;wantsPoint=false;remember();send('mode',false);syncPins();}
   function cancelPoint(){stopPointMode();if(editor)stage();else notes();}
 
+  function showLocalDrafts(box){
+    for(const draft of draftsForScreen()){
+      const label=(draft.purpose==='rework'?'저장하지 않은 재작업 지시 이어쓰기':draft.parent?'저장하지 않은 답글 이어쓰기':'저장하지 않은 의견 이어쓰기')+' · '+(draft.body||(draft.anchor?'위치 지정됨':'내용 없음')).slice(0,40);
+      box.append(btn(label+(draft.saveFailure?.waiting?' · 서버 저장 대기':''),()=>edit(null,null,false,null,draft)));
+    }
+    for(const saved of earlierDraftsForScreen()){
+      const {draft}=saved,label=(draft.purpose==='rework'?'이전 판의 미저장 재작업 지시 이어쓰기':draft.parent?'이전 판의 미저장 답글 이어쓰기':'이전 판의 미저장 의견 이어쓰기')+' · '+(draft.body||(draft.anchor?'위치 지정됨':'내용 없음')).slice(0,40);
+      box.append(btn(label+(draft.saveFailure?.waiting?' · 서버 저장 대기':''),()=>resumeEarlierDraft(saved)));
+    }
+    for(const [key,draft] of edits){
+      const view=draft.waitingTarget;
+      if(!draft.saveFailure?.waiting||!view||match(view,target,target.viewport))continue;
+      const row=screens.find(item=>item.screen===view.screen&&item.state===view.state&&item.variant===view.variant);
+      if(!row||key!==reviewKey(view,view.viewport)+'/'+view.artifactHash+'|'+draft.id)continue;
+      box.append(btn('서버 저장 대기 · '+qaLabel(row)+' · '+row.stateLabel+' · '+(draft.body||'').slice(0,40),async()=>{
+        $('width').value=String(view.viewport);const source=atMode(row,modeOf(view));
+        await select(source);
+        if(!target||!match(target,view,view.viewport))return;
+        if(target.artifactHash===view.artifactHash)edit(null,null,false,null,draft);
+        else await resumeEarlierDraft({hash:view.artifactHash,draft});
+      }));
+    }
+  }
   function notes(ids=null){
     if(!target)return;remember();editor=null;subset=ids;drawer.hidden=false;$('blocks').hidden=false;$('authoring').hidden=true;
     shell?.setTab('review');shell?.historyLinks();syncPins();
     const box=$('notes');box.replaceChildren();
-    if(!ensureDetails()){
+    if(!ids)showLocalDrafts(box);
+    if(!ensureDetails()&&(reviewAvailable||!reviewReadError)){
       box.append(node('p',detailPending?.error?'의견을 불러오지 못했어요.':'의견을 불러오는 중입니다.'));
       if(detailPending?.error)box.append(btn('다시 시도',()=>{clearDetails();notes(ids);}));
       return detailPending?.promise;
@@ -794,27 +824,6 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     syncFigma(past);
     box.append(node('p',[info.previous?'이전 수정 요청':null,info.blocked?'구현 보류':info.verified?'구현 검증':info.untouched?'미착수':info.changed?'이번 판 수정':info.unknown?'구현 확인 전':null,info.approved?'사용자 통과':info.requested?'이번 판 수정 요청':info.needs?'재검토 대기':'이번 판 미검토',info.oldApproval?'이전 판 통과':null].filter(Boolean).join(' · ')));
     if(!ids){
-      for(const draft of draftsForScreen()){
-        const label=(draft.purpose==='rework'?'저장하지 않은 재작업 지시 이어쓰기':draft.parent?'저장하지 않은 답글 이어쓰기':'저장하지 않은 의견 이어쓰기')+' · '+(draft.body||(draft.anchor?'위치 지정됨':'내용 없음')).slice(0,40);
-        box.append(btn(label+(draft.saveFailure?.waiting?' · 서버 저장 대기':''),()=>edit(null,null,false,null,draft)));
-      }
-      for(const saved of earlierDraftsForScreen()){
-        const {draft}=saved,label=(draft.purpose==='rework'?'이전 판의 미저장 재작업 지시 이어쓰기':draft.parent?'이전 판의 미저장 답글 이어쓰기':'이전 판의 미저장 의견 이어쓰기')+' · '+(draft.body||(draft.anchor?'위치 지정됨':'내용 없음')).slice(0,40);
-        box.append(btn(label+(draft.saveFailure?.waiting?' · 서버 저장 대기':''),()=>resumeEarlierDraft(saved)));
-      }
-      for(const [key,draft] of edits){
-        const view=draft.waitingTarget;
-        if(!draft.saveFailure?.waiting||!view||match(view,target,target.viewport))continue;
-        const row=screens.find(item=>item.screen===view.screen&&item.state===view.state&&item.variant===view.variant);
-        if(!row||key!==reviewKey(view,view.viewport)+'/'+view.artifactHash+'|'+draft.id)continue;
-        box.append(btn('서버 저장 대기 · '+qaLabel(row)+' · '+row.stateLabel+' · '+(draft.body||'').slice(0,40),async()=>{
-          $('width').value=String(view.viewport);const source=atMode(row,modeOf(view));
-          await select(source);
-          if(!target||!match(target,view,view.viewport))return;
-          if(target.artifactHash===view.artifactHash)edit(null,null,false,null,draft);
-          else await resumeEarlierDraft({hash:view.artifactHash,draft});
-        }));
-      }
       for(const d of [...records.values()].filter(r=>r.kind==='draft'&&match(r.data.target,target,target.viewport)&&r.data.target.artifactHash===target.artifactHash&&r.data.body&&records.get(localKey(r.data.parent?'reply':'comment',r.id))?.data.body!==r.data.body)){box.append(btn(d.data.purpose==='rework'?'임시 재작업 지시 이어쓰기':'임시 의견 이어쓰기',()=>{edit();editor={id:d.id,revision:records.get(localKey(d.data.parent?'reply':'comment',d.id))?.revision??0,body:d.data.body,anchor:d.data.anchor,parent:d.data.parent,purpose:d.data.purpose,sourceArtifactHash:d.data.sourceArtifactHash,draftRevision:d.revision};setEditorFields();}));}
       if(past?.note)box.append(node('small','이전 화면 의견'),node('p',past.note));
     }
@@ -1560,7 +1569,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   $('open').onclick=()=>{$('choose').show();$('search').focus();};$('close-choose').onclick=()=>$('choose').close();
   $('search').oninput=()=>{list();clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if(searchSnapshot!==Boolean($('search').value.trim()))void refresh();},180);};$('width').onchange=()=>select(current);$('version').onchange=()=>select(current);
   $('next').onclick=()=>{const rows=screens.filter(row=>actionableWidth(row));if(rows.length){const row=rows[(rows.findIndex(r=>r.id===current?.id)+1)%rows.length];$('width').value=String(actionableWidth(row));return select(row);}else status('해당하는 미해결 화면이 없습니다.');};
-  $('points').onclick=()=>{stopPointMode();notes();};$('new').onclick=()=>{if(continuousPoints||wantsPoint)cancelPoint();else beginPointComment(true);};$('general').onclick=()=>{stopPointMode();remember();edit();};$('reposition').onclick=pick;
+  $('points').onclick=()=>{stopPointMode();return notes();};$('new').onclick=()=>{if(continuousPoints||wantsPoint)cancelPoint();else beginPointComment(true);};$('general').onclick=()=>{stopPointMode();remember();edit();};$('reposition').onclick=pick;
   if($('drawer-new-location'))$('drawer-new-location').onclick=()=>beginPointComment(false);
   $('pick-cancel').onclick=cancelPoint;$('close-drawer').onclick=hideDrawer;$('hide-pins').onclick=()=>{displayPins=!displayPins;syncPins();$('hide-pins').setAttribute('aria-pressed',String(!displayPins));};
   addEventListener('keydown',event=>{if(event.key==='Escape'&&(continuousPoints||wantsPoint)){event.preventDefault();cancelPoint();}});
@@ -1700,7 +1709,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   $('audit-demo').onchange=()=>{list();syncPins();};
   for(const b of document.querySelectorAll('[data-comment-filter]')) b.onclick=()=>{
     commentFilter=b.dataset.commentFilter;
-    if(!reviewAvailable)void refresh();notes();
+    if(!reviewAvailable)void refresh();return notes();
   };
   shell=bootShell({
     snapshot:()=>({screens,current,records,legacy,navigation,navigationPending,navigationReady}),saveNavigation,select,notes,close:hideDrawer,width:widthFor,isTest,label:qaLabel,feedbackFor,feedbackCounts,
