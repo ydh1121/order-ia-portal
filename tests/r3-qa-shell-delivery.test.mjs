@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {registerHooks} from 'node:module';
+import {createPrivateResearchAssets} from './helpers/private-research-assets.mjs';
 
 test('the approved QA shell renders its original HTML without loading the catalog or historical artifacts',async()=>{
   const loaded=[];
@@ -29,6 +30,32 @@ test('the approved QA shell renders its original HTML without loading the catalo
 test('the compressed production shell preserves every reviewed byte and binds the request nonce',async()=>{
   const {renderPackedQaShell}=await import('../src/server/r3-qa-packed-shell.mjs');
   const {renderR3Qa}=await import('../src/server/r3-qa-shell.mjs');
-  for(const nonce of ['a'.repeat(36),'9e'.repeat(18)])assert.equal(await renderPackedQaShell(nonce),renderR3Qa(nonce));
+  const binding=createPrivateResearchAssets(),origin='https://qa.example';
+  for(const nonce of ['a'.repeat(36),'9e'.repeat(18)])assert.equal(await renderPackedQaShell(nonce,binding,origin),renderR3Qa(nonce));
   await assert.rejects(renderPackedQaShell('bad"nonce'),/Invalid QA shell nonce/);
+});
+
+test('unavailable and invalid shell deliveries fail closed and can be retried',async()=>{
+  const {renderPackedQaShell}=await import('../src/server/r3-qa-packed-shell.mjs');
+  const {qaShellDigest}=await import('../src/server/r3-ui/qa-shell-pack.gen.mjs');
+  const {onRequest}=await import('../functions/ia/[[path]].js');
+  const origin='https://qa.example',nonce='a'.repeat(36);
+  const path='/ia/research-releases/qa-shell/'+qaShellDigest+'.json.gz';
+  const response=await onRequest({request:new Request(origin+path),env:{}});
+  assert.equal(response.status,404);
+  await assert.rejects(renderPackedQaShell(nonce,null,origin),/unavailable/);
+  let calls=0;
+  const assets=createPrivateResearchAssets();
+  const binding={fetch(request){
+    assert.equal(new URL(request.url).pathname,path);
+    if(++calls===1)return new Response(null,{status:404});
+    if(calls===2)return new Response('broken bytes');
+    return assets.fetch(request);
+  }};
+  await assert.rejects(renderPackedQaShell(nonce,binding,origin),/Missing immutable/);
+  await assert.rejects(renderPackedQaShell(nonce,binding,origin),/integrity mismatch/);
+  const [first,second]=await Promise.all([renderPackedQaShell(nonce,binding,origin),renderPackedQaShell('b'.repeat(36),binding,origin)]);
+  assert.equal(first.split(nonce).length,3);
+  assert.equal(second.split('b'.repeat(36)).length,3);
+  assert.equal(calls,3);
 });
