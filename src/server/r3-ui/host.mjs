@@ -628,8 +628,14 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     }
     pumpPinSources();
   }
-  addEventListener('pagehide',()=>{pinSourcePaused=true;cancelPinSources();});
-  addEventListener('pageshow',()=>{pinSourcePaused=false;syncPins();});
+  addEventListener('pagehide',()=>{
+    pinSourcePaused=true;reviewSnapshotGeneration++;clearDetails();clearVisiblePages();cancelPinSources();
+  });
+  addEventListener('pageshow',event=>{
+    pinSourcePaused=false;
+    if(event.persisted){void refresh(false,true);if(!drawer.hidden&&!editor)notes(subset);}
+    syncPins();
+  });
   function pinsForDisplay(view,document,post){
     // Refresh swaps complete maps atomically. While a list is unavailable,
     // only newly acknowledged writes are visible, never partial page results.
