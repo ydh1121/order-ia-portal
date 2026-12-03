@@ -1146,6 +1146,11 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const rollback=researchConfirmed;
     const requestedMode=row.application?(researchNavigation?.mode??row.mode??reviewMode):'simple';
     if(!validMode(requestedMode)){status('검토 모드를 확인할 수 없습니다.');return;}
+    if(version==='current'&&!pinnedHash&&row.qaModes&&!row.qaModes.includes(requestedMode)){
+      const compatible=screens.find(item=>item.screen===row.screen&&item.variant===row.variant&&(!item.qaModes||item.qaModes.includes(requestedMode)));
+      if(!compatible)return;
+      row=compatible;
+    }
     remember();reviewMode=requestedMode;row=atMode(row,requestedMode);
     cancelPinSources();clearDetails();clearVisiblePages();requestedPin=null;pinSelection=null;showPreviousPins=false;
     if($('show-previous-pins'))$('show-previous-pins').checked=false;

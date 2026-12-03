@@ -42,7 +42,7 @@ export function researchAuthSheetSource(source){
 
   result=replaceOne(result,'비밀번호를 확인해 주세요.','비밀번호가 틀렸어요.');
   result=replaceOne(result,'이메일을 확인해 주세요.','등록된 이메일 정보가 없어요.');
-  result=replaceOne(result,"const c=new AbortController(),session=pendingTermsSession,check=root.querySelector('[name=terms-check]');",`const c=new AbortController(),session=pendingTermsSession||(api.reviewScenario&&s==='missing'?{checks:{},review:true}:null),check=root.querySelector('[name=terms-check]');
+  result=replaceOne(result,"const c=new AbortController(),session=pendingTermsSession,check=root.querySelector('[name=terms-check]');",`const c=new AbortController(),session=pendingTermsSession||(api.reviewScenario&&(s==='missing'||api.consentReview)?{checks:{},review:true}:null),check=root.querySelector('[name=terms-check]');
     root.dataset.termsContext=session?'consent':'read';
     if(session?.draft){session.checks.required??=session.draft.required;session.checks.privacy??=session.draft.required;session.checks.optional??=session.draft.marketing;}`);
   result=replaceOne(result,"if(session?.draft&&interactive(api))check.checked=session.checks[s]??(s==='optional'?session.draft.marketing:session.draft.required);",

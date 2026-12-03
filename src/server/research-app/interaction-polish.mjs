@@ -43,7 +43,21 @@ export function mountResearchArrowMotion(document, {signal} = {}) {
   signal?.addEventListener('abort', dispose, {once:true}); return dispose;
 }
 
+// Signup's 0.98 press and the regular calculator's blue hover are shared
+// across action surfaces. Navigation, form fields and toggles own their gestures.
+const activeAction='#order-single :is(.btn,.ob.member .ob-mode,.ob-login,.stage-submit,.ui-choice,.ui-transaction-action,.code1-text-action,.oq-actions button,.research-q2-lock button,#page-form .primary):not(:disabled,[aria-disabled=true])';
+const blueAction='#order-single :is(.btn.primary,.ob-login,.ob.member .ob-mode.detail,.stage-submit,.ui-transaction-action--primary,#page-form .primary):not(:disabled,[aria-disabled=true])';
+const choiceAction='#order-single #order-app-quote [data-research-quote] .ui-choice:not(:disabled,[aria-invalid=true],[aria-disabled=true])';
 export const researchInteractionCss = String.raw`
+#order-single{--action-hover-blue:#284fbd}
+@media(hover:hover) and (pointer:fine){
+  ${blueAction}:hover{background-color:var(--action-hover-blue);color:white}
+  ${choiceAction}:hover,#order-single .ob.member .ob-mode.simple:hover{background-color:var(--action-hover-blue);border-color:var(--action-hover-blue);color:white}
+}
+@media(prefers-reduced-motion:no-preference){
+  ${activeAction}{transition-property:scale,background-color,color,border-color;transition-duration:150ms}
+  ${activeAction}:active{scale:.98;transform:none}
+}
 /* Transitions.dev 24-learn-more-hover, pinned add5b467b13be16664d10fd888330ce2f3288b07.
    Existing semantic tokens are reused; only this product root supplies defaults. */
 #order-single{--learn-shift:2px;--learn-spread:8deg;--learn-in:350ms;--learn-out:350ms;--learn-ease:cubic-bezier(0.22,1,0.36,1)}
