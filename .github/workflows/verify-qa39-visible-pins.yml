@@ -1,0 +1,47 @@
+name: QA39 visible pins in Chromium
+on:
+  push:
+    branches:
+      - verify/qa39-visible-pin-chromium-20261203
+permissions:
+  contents: read
+concurrency:
+  group: qa39-visible-pin-chromium
+  cancel-in-progress: true
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Rebuild review shell from recovery source
+        run: node scripts/r3/build-qa-review-runtime.mjs
+      - name: SQLite projections
+        run: node --test tests/r3-active-feedback.test.mjs
+      - run: python -m pip install playwright==1.56.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Visible and historical pin reads in Chromium
+        run: python tests/qa39-visible-pin-smoke.py
+      - name: Archived geometry and original location in Chromium
+        if: ${{ !cancelled() }}
+        run: python tests/r3-pin-restoration-browser.py
+      - name: Pin source lifecycle and concurrency
+        if: ${{ !cancelled() }}
+        run: node --test tests/r3-pin-source-host.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: qa39-visible-pin-chromium
+          path: |
+            artifacts/r1-pin-restoration/receipt.json
+            artifacts/qa39-visible-pins.json
+          if-no-files-found: warn
