@@ -1,0 +1,60 @@
+name: Verify private QA epoch binaries
+on:
+  push:
+    branches: [verify/qa40-private-epoch-modules]
+permissions:
+  contents: read
+jobs:
+  checked:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Compare protected gzip bytes to the immutable captures
+        run: node scripts/r3/build-epoch-binaries.mjs --check
+      - name: Refresh isolated snapshots and measure the actual Pages multipart
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/worker.bundle"
+          python - "$RUNNER_TEMP/worker.bundle" <<'PY'
+          import email,email.policy,hashlib,pathlib,sys
+          b=pathlib.Path(sys.argv[1]).read_bytes();boundary=b.split(b'\r\n',1)[0][2:]
+          m=email.message_from_bytes(b'Content-Type: multipart/form-data; boundary="'+boundary+b'"\r\n\r\n'+b,policy=email.policy.default)
+          blobs={hashlib.sha256(p.get_payload(decode=True)).digest() for p in m.iter_parts()}
+          for path in pathlib.Path('src/server/r3-ui/epoch-binary').glob('*.bin'):
+              assert hashlib.sha256(path.read_bytes()).digest() in blobs, f'Missing binary data module: {path.name}'
+          print('Wrangler carried all four source-exact gzip data modules.')
+          PY
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/worker.bundle"
+      - name: Compare both epoch readers in actual local workerd and Node
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npx --yes wrangler@3.114.17 dev .qa40-epoch-probe.mjs --ip 127.0.0.1 --port 8841 --local --compatibility-date 2025-03-01 --show-interactive-dev-session false > "$RUNNER_TEMP/workerd.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do if curl -fsS http://127.0.0.1:8841/ > /dev/null 2>&1; then break; fi; sleep 1; done
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import probe from './.qa40-epoch-probe.mjs';
+          for(const path of ['/first','/next']){
+            const req=new Request('http://127.0.0.1:8841'+path),expected=await (await probe.fetch(req)).json();
+            const response=await fetch(req);assert.equal(response.status,200);
+            const actual=await response.json();assert.equal(actual.binary,true);assert.equal(expected.binary,false);
+            assert.equal(expected.hash,actual.hash);assert.equal(expected.records,actual.records);
+            console.log(path,actual.records,actual.hash);
+          }
+          NODE
