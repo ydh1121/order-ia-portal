@@ -164,3 +164,31 @@ test('unresolved compact login pin opens through the private delivery path with 
   assert.equal(response.status, 200);
   assert.equal(await response.text(), JSON.stringify({...source.artifact, replayFrame: source.replayFrame, archivedSource: source.archivedSource}));
 });
+
+test('issued QA38 wrappers retain their original endpoint bytes in the private delivery', async () => {
+  const captured = await unpack(new URL('./fixtures/reviewed-pr39-e98ff006.capture.json.gz', import.meta.url));
+  assert.equal(captured.commit, 'e98ff006f8567dc4da9a965d62b2a142205e625a');
+  assert.equal(captured.tree, '62945ab0a0152b65f340df110467242cc85dd777');
+  assert.equal(captured.targetChecks.length, captured.recordCount);
+  const groups = new Map();
+  for (const item of captured.targetChecks) {
+    const target = item.target;
+    const id = [target.screen, target.state, target.variant].join('/');
+    const key = [id, target.viewport, target.artifactHash].join('|');
+    assert.equal(captured.captures[key], item.sourceResponseSha256);
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(item);
+  }
+  assert.equal(groups.size, captured.rowCount);
+  const ids = [...groups.keys()].sort();
+  for (const id of [ids[0], ids[Math.floor(ids.length / 2)], ids.at(-1)]) {
+    for (const {release, target, sourceResponseSha256} of groups.get(id)) {
+      const url = new URL('/api/ia/r3-qa/artifact', origin);
+      url.search = new URLSearchParams({id, width: String(target.viewport), version: 'recorded', artifactHash: target.artifactHash});
+      const response = await serveDeliveredQaArtifact(new Request(url), env);
+      assert.equal(response.status, 200, url.search);
+      assert.equal(createHash('sha256').update(await response.text()).digest('hex'), sourceResponseSha256, url.search);
+      assert.equal(await isDeliveredReviewTarget(target, release, env, origin), true);
+    }
+  }
+});
