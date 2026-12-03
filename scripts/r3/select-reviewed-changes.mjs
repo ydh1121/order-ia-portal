@@ -4,7 +4,10 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-const [baseline,candidate,feedbackFile,output]=process.argv.slice(2);
+const [baseline,candidate,feedbackFile,output,partition]=process.argv.slice(2);
+const match=partition&&/^(\d+)\/(\d+)$/.exec(partition);
+const part=match?Number(match[1]):1,total=match?Number(match[2]):1;
+if(partition&&(!match||part<1||total<part||total>256))throw Error('Partition must be N/TOTAL between 1 and 256');
 if(!baseline||!candidate||!feedbackFile||!output)throw Error('Usage: select-reviewed-changes.mjs baseline-checkout candidate-checkout feedback-targets.json output.json');
 const origin='https://order-ia-portal.pages.dev/api/ia/r3-artifact';
 const digest=value=>createHash('sha256').update(value).digest('hex');
@@ -24,14 +27,14 @@ async function open(root){
   }};
 }
 const old=await open(baseline),next=await open(candidate);
-const inputs=JSON.parse(await readFile(feedbackFile,'utf8')).targets;
+const {targets:inputs,coverage}=JSON.parse(await readFile(feedbackFile,'utf8'));
 const retain=new Map();
 function add(target,release){
   const {screen,state,variant,viewport,artifactHash,mode}=target;
   retain.set([release,screen,state,variant,viewport,mode||'simple',artifactHash].join('|'),{target,release});
 }
 for(const {target,release} of inputs)add(target,release);
-for(const row of old.inventory.items){
+for(const row of coverage?[]:old.inventory.items){
   if(!['common','component-library','price-workspace','q2'].includes(row.screen))continue;
   for(const [width,raw] of Object.entries(row.contentHashes)){
     const {screen,state,variant}=row,viewport=Number(width),owner=old.rows.get(row.id);
@@ -39,7 +42,9 @@ for(const row of old.inventory.items){
   }
 }
 const targets=[];let retained=0,missing=0;
-for(const {target,release} of retain.values()){
+const ordered=[...retain.values()];
+const selection=ordered.slice(Math.floor(ordered.length*(part-1)/total),Math.floor(ordered.length*part/total));
+for(const {target,release} of selection){
   const before=await old.check(target,release);
   const after=await next.check(target,release);
   if(!before.valid||before.status!==200){
@@ -51,4 +56,4 @@ for(const {target,release} of retain.values()){
   targets.push({target,release,baseline:{status:before.status,valid:before.valid},sourceResponseSha256:before.sha});
 }
 await writeFile(output,JSON.stringify({targets},null,2)+'\n');
-console.log(JSON.stringify({checked:retain.size,unchanged:retained,previouslyUnavailable:missing,capture:targets.length}));
+console.log(JSON.stringify({part,total,scope:retain.size,checked:selection.length,unchanged:retained,previouslyUnavailable:missing,capture:targets.length}));
