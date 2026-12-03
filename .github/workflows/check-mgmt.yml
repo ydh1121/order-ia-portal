@@ -1,0 +1,22 @@
+name: Isolated management screens
+on:
+  push:
+    branches:
+      - recovery/qa39-management-ci
+permissions:
+  contents: read
+jobs:
+  signed-ledgers-and-directory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: recovery/qa39-management-20261203
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: git rev-parse HEAD
+      - run: npm ci --prefix tests/build-tools --ignore-scripts --no-audit --no-fund
+      - run: node --test tests/management-bodies.test.mjs tests/r3-saved-businesses.test.mjs
