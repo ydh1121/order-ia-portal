@@ -88,7 +88,9 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
       const actions = node('div', undefined, 'mf-actions');
       actions.append(button('개인 정보', 'research-open-personal', () => navigate('profile.personal', '개인 정보')),
         button('연결된 계정', 'research-open-connections', () => navigate('profile.connections', '연결된 계정')));
-      root.append(actions); return true;
+      root.append(actions);
+      container.ownerDocument.defaultView.ORDER_REGISTER_RECOVERY_PASSKEY?.(actions,{adapter,signal:controller.signal});
+      return true;
     }
     const form = node('form'), name = field('이름', 'name', current.profile.name, {max: 80, required: true, autocomplete: 'name'});
     const phone = field('전화번호', 'phone', current.profile.phone, {type: 'tel', autocomplete: 'tel'});

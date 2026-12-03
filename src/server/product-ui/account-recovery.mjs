@@ -1,0 +1,116 @@
+export function mountAccountRecovery(host,api,signal){
+  const doc=host.ownerDocument,win=doc.defaultView,sheet=host.querySelector('.auth-sheet')||host;
+  if(api.screen!=='password'||sheet.querySelector('.auth-account-lookup')||!sheet.querySelector('[data-action=send-reset]'))return;
+  const wrap=doc.createElement('section');wrap.className='auth-account-lookup';
+  wrap.innerHTML='<button type="button" class="lookup-link" aria-haspopup="dialog" aria-expanded="false">가입한 이메일을 모르겠어요</button><dialog class="order-recovery" aria-label="가입 이메일 찾기"><header><h2>가입 이메일 찾기</h2><button type="button" data-close aria-label="닫기">×</button></header><section data-step="methods"><button type="button" data-choose="passkey">패스키로 찾기</button><button type="button" data-choose="social">소셜 로그인으로 찾기</button><button type="button" data-choose="document">사업자등록증으로 찾기</button></section><section data-step="passkey" hidden><p>가입한 계정에 등록한 패스키로 확인해 주세요.</p><button type="button" data-check>패스키 확인</button></section><section data-step="social" hidden><p>가입할 때 연결한 소셜 계정으로 확인해 주세요.</p><button type="button" data-social>연결한 계정으로 계속</button></section><section data-step="document" hidden><label>사업자등록증 사진<input type="file" accept="image/png,image/jpeg" data-file></label><canvas data-mask hidden aria-label="가릴 부분을 마우스나 손가락으로 드래그하세요"></canvas><p data-help hidden>주민등록번호·주소 등 불필요한 정보는 미리 가리거나 사진 위에서 드래그해 가려 주세요.</p><label class="recovery-consent"><input type="checkbox" data-consent>가린 이미지를 OpenAI에 보내 상호와 사업자등록번호를 읽고, 담당자가 등록된 연락처로 본인을 확인하는 데 동의합니다.</label><button type="button" data-submit disabled>확인 요청</button></section><p role="status" data-lookup-state></p><button type="button" data-back hidden>다른 방법 선택</button></dialog>';
+  sheet.append(wrap);
+  const get=q=>wrap.querySelector(q),dialog=get('dialog'),toggle=get('.lookup-link'),file=get('[data-file]'),canvas=get('canvas'),notice=get('[role=status]'),back=get('[data-back]'),submit=get('[data-submit]'),consent=get('[data-consent]');
+  let busy=false,ready=false,key=null,point=null,epoch=0,client;
+  const valid=e=>e===epoch&&dialog.open&&!signal.aborted;
+  const sync=()=>{submit.disabled=busy||!ready||!consent.checked;file.disabled=busy;consent.disabled=busy;back.disabled=busy;get('[data-check]').disabled=busy;get('[data-social]').disabled=busy;};
+  function step(id){
+    for(const section of dialog.querySelectorAll('[data-step]'))section.hidden=section.dataset.step!==id;
+    back.hidden=id==='methods';notice.textContent='';dialog.querySelector('[data-step]:not([hidden]) button,[data-step]:not([hidden]) input')?.focus();
+  }
+  function resetFile(){ready=false;key=null;point=null;file.value='';consent.checked=false;canvas.width=0;canvas.height=0;canvas.hidden=true;get('[data-help]').hidden=true;}
+  function close(){++epoch;busy=false;resetFile();sync();if(dialog.open&&dialog.close)dialog.close();else dialog.removeAttribute('open');toggle.setAttribute('aria-expanded','false');if(!signal.aborted)toggle.focus();}
+  const listen=(el,event,fn)=>el.addEventListener(event,fn,{signal});
+  listen(toggle,'click',()=>{if(!dialog.open){if(dialog.showModal)dialog.showModal();else dialog.setAttribute('open','');toggle.setAttribute('aria-expanded','true');step('methods');}});
+  listen(get('[data-close]'),'click',close);listen(dialog,'cancel',e=>{e.preventDefault();close();});
+  listen(dialog,'keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}});
+  for(const choice of dialog.querySelectorAll('[data-choose]'))listen(choice,'click',()=>step(choice.dataset.choose));
+  listen(back,'click',()=>{if(!busy)step('methods');});
+  function message(code){
+    switch(code){
+    case 'RECOVERY_RATE_LIMITED':return '15분에 세 번까지 확인할 수 있어요. 잠시 후 다시 시도해 주세요.';
+    case 'DOCUMENT_UNREADABLE':return '상호와 사업자등록번호가 선명한 사진을 다시 선택해 주세요.';
+    case 'DOCUMENT_BUDGET_REACHED':return '오늘 문서 확인 접수가 마감됐어요. 다른 방법을 선택해 주세요.';
+    case 'REVIEW_REQUEST_PROCESSING':return '확인 요청을 처리하고 있어요. 잠시 후 다시 확인해 주세요.';
+    case 'PASSKEY_UNAVAILABLE':return '이 기기에서 패스키를 사용할 수 없어요.';
+    case 'NotAllowedError':return '패스키 확인을 마치지 않았어요.';
+    default:return '지금 이 방법으로 확인할 수 없어요. 다른 방법을 선택해 주세요.';
+    }
+  }
+  async function verify(method){
+    if(busy)return;const own=epoch;busy=true;sync();notice.textContent='계정을 확인하고 있어요.';
+    try{
+      if(api.adapter?.fixture||api.adapter?.context?.mode==='lab'){notice.textContent='연습 계정에서는 실제 본인 확인을 진행하지 않아요.';return;}
+      client??=win.ORDER_RECOVERY_IDENTITY?.();
+      if(!client)throw Error('RECOVERY_UNAVAILABLE');
+      const status=await client.getStatus();if(!valid(own))return;
+      if(method==='social'){if(!status.social)throw Error('RECOVERY_UNAVAILABLE');await client.recoverWithSocial();return;}
+      if(!status.passkey)throw Error('PASSKEY_UNAVAILABLE');
+      const result=await client.recoverPasskey();if(!valid(own))return;
+      if(typeof result.maskedEmail!=='string'||!/^[^@\s]{0,4}\*+@[^@\s]+$/.test(result.maskedEmail))throw Error('RECOVERY_UNAVAILABLE');
+      notice.textContent='가입한 이메일은 '+result.maskedEmail+'입니다.';
+    }catch(e){if(valid(own))notice.textContent=message(e.name==='NotAllowedError'?e.name:e.message);}
+    finally{if(valid(own)){busy=false;sync();}}
+  }
+  listen(get('[data-check]'),'click',()=>verify('passkey'));listen(get('[data-social]'),'click',()=>verify('social'));
+  listen(file,'change',async()=>{
+    const own=++epoch;ready=false;key=null;consent.checked=false;canvas.hidden=true;get('[data-help]').hidden=true;notice.textContent='';sync();
+    const source=file.files?.[0];if(!source)return;
+    if(!['image/jpeg','image/png'].includes(source.type)||source.size>4*1024*1024){notice.textContent='4MB 이하의 JPG 또는 PNG 사진을 선택해 주세요.';return;}
+    let image;
+    try{
+      image=await win.createImageBitmap(source);if(!valid(own))return;
+      const scale=Math.min(1,1400/Math.max(image.width,image.height));canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
+      if(Math.min(canvas.width,canvas.height)<32)throw Error('TOO_SMALL');
+      const g=canvas.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,canvas.width,canvas.height);g.drawImage(image,0,0,canvas.width,canvas.height);
+      ready=true;canvas.hidden=false;get('[data-help]').hidden=false;sync();
+    }catch{if(valid(own))notice.textContent='사진을 열지 못했어요. 다른 파일을 선택해 주세요.';}finally{image?.close();}
+  });
+  const position=e=>{const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*canvas.width/r.width,(e.clientY-r.top)*canvas.height/r.height];};
+  listen(canvas,'pointerdown',e=>{if(busy||e.button!==0)return;point={id:e.pointerId,at:position(e)};canvas.setPointerCapture?.(e.pointerId);});
+  listen(canvas,'pointercancel',()=>{point=null;});
+  listen(canvas,'pointerup',e=>{if(!point||point.id!==e.pointerId||busy)return;const [x,y]=point.at,[xx,yy]=position(e);point=null;const g=canvas.getContext('2d');g.fillStyle='#000';g.fillRect(Math.min(x,xx),Math.min(y,yy),Math.max(2,Math.abs(xx-x)),Math.max(2,Math.abs(yy-y)));key=null;});
+  listen(consent,'change',sync);
+  listen(submit,'click',async()=>{
+    if(busy||!ready||!consent.checked)return;const own=epoch;busy=true;sync();notice.textContent='사업자등록증을 확인하고 있어요.';
+    try{
+      if(api.adapter?.fixture||api.adapter?.context?.mode==='lab'){notice.textContent='연습 계정에서는 서류가 전송되지 않아요.';return;}
+      const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      const packet=new Uint8Array(10+pixels.length/4),v=new DataView(packet.buffer);packet.set([79,82,80,88,1,1]);v.setUint16(6,canvas.width);v.setUint16(8,canvas.height);
+      for(let i=0;i<pixels.length;i+=4)packet[10+i/4]=(77*pixels[i]+150*pixels[i+1]+29*pixels[i+2])>>8;
+      key??=win.crypto.randomUUID();
+      const res=await win.fetch('/api/ia/account-recovery/document',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:{'Content-Type':'application/vnd.order.masked-rasters','X-Order-Recovery-Consent':'business-registration-review-v1','Idempotency-Key':key},body:packet});
+      const result=await res.json();if(!valid(own))return;
+      if(res.status!==202||result.state!=='review_pending'||typeof result.receipt!=='string'){if(['DOCUMENT_NEW_REQUEST_REQUIRED','DOCUMENT_UNREADABLE'].includes(result.error))key=null;notice.textContent=message(result.error);return;}
+      resetFile();step('methods');notice.textContent='확인 요청을 접수했어요. 담당자가 사업장에 등록된 연락처로 확인합니다. 접수 번호 '+result.receipt;
+    }catch{if(valid(own))notice.textContent='접수를 확인하지 못했어요. 같은 사진으로 다시 시도해 주세요.';}
+    finally{if(valid(own)){busy=false;sync();}}
+  });
+  signal.addEventListener('abort',()=>{close();wrap.remove();},{once:true});
+}
+
+export const accountRecoveryCss=[
+'.auth-account-lookup{text-align:center;margin-top:12px}.auth-account-lookup .lookup-link{min-height:44px;border:0;background:none;color:#425d9d;font:inherit;font-size:14px}',
+'.order-recovery{box-sizing:border-box;width:min(calc(100% - 32px),400px);max-height:85dvh;margin:auto;padding:22px 20px;border:0;border-radius:18px;background:white;color:#191f28;box-shadow:0 12px 48px #182c4028;text-align:left;overflow:auto;font:inherit}.order-recovery::backdrop{background:#25364c70}.order-recovery [hidden]{display:none!important}',
+'.order-recovery header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}.order-recovery h2{margin:0;font-size:20px;line-height:1.4;letter-spacing:-.035em}.order-recovery [data-step]{display:grid;gap:10px}.order-recovery button{border:0;border-radius:10px;min-height:44px;padding:10px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}.order-recovery [data-step] button{width:100%;text-align:left;background:#f2f4f6;color:#253140}',
+'.order-recovery :is([data-check],[data-submit],[data-social]){background:#315de6!important;color:white!important;text-align:center!important}.order-recovery [data-close]{background:transparent;font-size:22px}.order-recovery p,.order-recovery label{font-size:14px;line-height:1.5;margin:0}.order-recovery [role=status]:not(:empty){margin-top:12px}.order-recovery [data-back]{background:transparent;color:#526475;margin-top:12px;padding-inline:0}.order-recovery button:disabled{opacity:.5;cursor:default}',
+'.order-recovery input[type=file]{display:block;width:100%;margin-top:8px}.order-recovery canvas{width:auto;height:auto;max-width:100%;max-height:220px;touch-action:none}.order-recovery .recovery-consent{display:flex;align-items:flex-start;gap:8px}.order-recovery [type=checkbox]{width:20px;height:20px;flex:none;accent-color:#315de6}'
+].join('');
+
+export async function mountRecoveryRegistration(container,{adapter,signal}={}){
+  const doc=container.ownerDocument,win=doc.defaultView;
+  if(signal?.aborted||adapter?.fixture||adapter?.context?.mode==='lab'||container.querySelector('[data-action=register-recovery-passkey]')||typeof win.ORDER_RECOVERY_IDENTITY!=='function')return;
+  const alive=()=>container.isConnected&&!signal?.aborted;
+  const identity=win.ORDER_RECOVERY_IDENTITY();
+  let available;
+  try{available=await identity.getStatus();}catch{return;}
+  if(!alive()||available?.canRegister!==true||container.querySelector('[data-action=register-recovery-passkey]'))return;
+  const holder=doc.createElement('div');
+  holder.innerHTML=win.QAUI?.button('패스키 등록','register-recovery-passkey','secondary')||'<button type="button" data-action="register-recovery-passkey">패스키 등록</button>';
+  const register=holder.firstElementChild,notice=doc.createElement('p');
+  register.type='button';notice.setAttribute('role','status');notice.hidden=true;
+  container.append(register,notice);
+  register.addEventListener('click',async()=>{
+    if(register.disabled||!alive())return;
+    register.disabled=true;notice.hidden=true;
+    try{
+      const result=await identity.registerPasskey();
+      if(alive())notice.textContent=result?.registered===true?'패스키를 등록했어요.':'패스키 등록을 확인하지 못했어요.';
+    }catch{if(alive())notice.textContent='패스키 등록을 마치지 못했어요. 다시 시도해 주세요.';}
+    finally{if(alive()){notice.hidden=false;register.disabled=false;}}
+  },signal?{signal}:undefined);
+}
