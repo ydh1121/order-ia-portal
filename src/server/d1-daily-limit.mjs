@@ -9,6 +9,10 @@ export function isD1DailyReadLimit(error) {
   return false;
 }
 
+// The shared product router folds session store errors into its public 503.
+// The Pages QA entry can report a known quota cause on this request only.
+export const qaSessionReadLimits = new WeakSet();
+
 export function qaDailyLimitHeaders(now = Date.now()) {
   const seconds = Math.floor(now / 1000);
   return {'Retry-After': String(86400 - seconds % 86400)};

@@ -1,4 +1,4 @@
-import {isD1DailyReadLimit,qaDailyLimitResponse} from './d1-daily-limit.mjs';
+import {isD1DailyReadLimit,qaDailyLimitResponse,qaSessionReadLimits} from './d1-daily-limit.mjs';
 /** Existing Pages only: single OWNER password verifier and fixed 12-hour cookie.
  * All secrets are injected by Pages as encrypted bindings; none are stored in Git.
  * Per-isolate throttling is defense-in-depth only, NOT a distributed rate limit.
@@ -191,7 +191,11 @@ async function sessionDetails(env,p,now){
   return {id:'owner',role:'OWNER',email:env.IA_OWNER_EMAIL.trim().toLowerCase(),csrf:b64(await sign(key,'ia.csrf.v1.'+p.sid)),expiresAt:p.exp,absoluteExpiresAt:p.iat+OWNER_SESSION_MAX_SECONDS,serverNow:now};
 }
 export async function readSession(request,env,now=Math.floor(Date.now()/1000)){
-  return sessionDetails(env,await readSessionPayload(request,env,now),now);
+  try {return sessionDetails(env,await readSessionPayload(request,env,now),now);}
+  catch (error) {
+    if(isD1DailyReadLimit(error))qaSessionReadLimits.add(request);
+    throw error;
+  }
 }
 export async function ownerActor(request,env,now){const {id,email,role}=await readSession(request,env,now);return{id,email,role};}
 export const clearSessionCookie=()=>`${COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict`;
