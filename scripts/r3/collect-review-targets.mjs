@@ -56,13 +56,20 @@ for(const name of (await readdir(fixtures)).sort()){
   if(!name.endsWith('.capture.json.gz')&&!/review-targets.*\.json$/.test(name))continue;
   const bytes=await readFile(join(fixtures,name));
   const file=JSON.parse(name.endsWith('.gz')?gunzipSync(bytes):bytes);
+  let release=file.release;
+  if(!release&&file.captures){
+    if(!/^r3-reviewed-[0-9a-f]+$/.test(file.epoch))throw Error('No release metadata for '+name);
+    const {epochMetadata}=await fromBaseline('src/server/r3-ui/'+file.epoch+'-history.gen.mjs');
+    if(epochMetadata.commit!==file.commit||epochMetadata.tree!==file.tree||epochMetadata.epoch!==file.epoch)throw Error('Mismatched source identity for '+name);
+    release=epochMetadata.release;
+  }
   await collect(name,add=>{
     for(const key of Object.keys(file.captures??{})){
       const [id,viewport,artifactHash]=key.split('|'),[screen,state,variant]=id.split('/');
-      add(file.release,{screen,state,variant,viewport,artifactHash});
+      add(release,{screen,state,variant,viewport,artifactHash});
     }
     for(const group of ['targetChecks','unavailableTargets','targets']){
-      for(const item of file[group]??[])add(item.release??file.release,item.target);
+      for(const item of file[group]??[])add(item.release??release,item.target);
     }
   });
 }
