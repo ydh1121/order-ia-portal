@@ -1,0 +1,39 @@
+name: Verify canonical panel, purchase and archived-source paths
+on:
+  push:
+    branches: [verify/qa39-account-and-archive]
+permissions:
+  contents: read
+jobs:
+  panel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --prefix tests/build-tools --no-package-lock --ignore-scripts --no-audit --no-fund
+      - name: Freshly generate canonical assets before evaluating the invariants
+        run: |
+          node scripts/r3/collect-qa-assets.mjs
+          node scripts/r3/build-product-ui-bootstrap.mjs
+          node scripts/build-notification-reader.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+      - name: Trace synthetic page actions before making assertions
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for file,anchor,obj in [
+           ('product-account-panels',"await until(()=>content.querySelector('[data-purchase-offer]')","content"),
+           ('product-runtime-boundaries',"await until(()=>normal.root.querySelector('[data-account-menu-host] [name=name]')","normal.root.querySelector('[data-account-menu-host]')"),
+           ('product-lab-route-selection',"const account=await f.mount(frame.src);","")]:
+           p=Path('tests/'+file+'.test.mjs');s=p.read_text()
+           scope=obj or "account.doc.querySelector('[data-account-menu-host]')"
+           diag="await new Promise(r=>setTimeout(r,120));console.log('DIAG "+file+"',("+scope+")?.outerHTML?.slice(0,4500));"
+           tmp=s.replace(anchor,diag+anchor,1) if obj else s.replace(anchor,anchor+diag)
+           assert tmp!=s;p.write_text(tmp)
+          PY
+          node --test tests/product-account-panels.test.mjs tests/product-lab-route-selection.test.mjs tests/product-runtime-boundaries.test.mjs tests/r3-reviewed-epoch-host.test.mjs
