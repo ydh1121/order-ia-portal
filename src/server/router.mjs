@@ -14,6 +14,17 @@ export async function handleIaRequest(request,env,dependencies={}) {
     const {handleRecoveryIdentity}=await import('./recovery-identity.mjs');
     return handleRecoveryIdentity(request,env,dependencies);
   }
+  if(pathname==='/api/ia/account-recovery/document'){
+    if(request.method!=='POST')return json({error:'METHOD_NOT_ALLOWED'},405);
+    if(!sameOrigin(request,env))return json({error:'ORIGIN_DENIED'},403);
+    let accountId;
+    if(hasSessionCookie(request)||request.headers.has('Cf-Access-Jwt-Assertion')){
+      try{const actor=await businessActor(request,env,dependencies.fetcher||fetch,dependencies.now);if(actor.role==='BUSINESS')accountId=actor.id;}
+      catch{return json({error:'ACCOUNT_CONTEXT_UNAVAILABLE'},403);}
+    }
+    const {registrationIntake}=await import('./account-recovery-review.mjs');
+    return registrationIntake(request,env,{accountId,fetcher:dependencies.fetcher||fetch});
+  }
   const publicPolicy=pathname.match(/^\/api\/ia\/product\/policies\/(required|privacy|optional)$/);
   if(publicPolicy&&request.method==='GET'){try{const {readPublishedPolicy}=await import('./product-experience-operations.mjs');return json(await readPublishedPolicy(env.ORDER_PRODUCT_DB||env.ORDER_QA_DB,publicPolicy[1]));}catch(error){return json({error:error.status?error.message:'POLICY_SERVICE_UNAVAILABLE'},error.status||503);}}
   if(pathname==='/api/ia/r3-price/workspace/chart'&&request.method==='GET'){
@@ -44,6 +55,11 @@ export async function handleIaRequest(request,env,dependencies={}) {
   if(url.pathname==='/api/ia/research-address'){
     const {handleResearchAddress}=await import('./research-app/research-address-api.mjs');
     return handleResearchAddress({request,env,actor},dependencies);
+  }
+  const review=url.pathname.match(/^\/api\/ia\/account-recovery\/reviews(?:\/([a-f0-9-]+))?$/);
+  if(review){
+    try{const {recoveryReview}=await import('./account-recovery-review.mjs');return await recoveryReview(request,env,actor,review[1]);}
+    catch{return json({error:'DOCUMENT_REVIEW_UNAVAILABLE'},503);}
   }
   const productRoute=url.pathname.match(/^\/api\/ia\/(lab|product)(\/.*)?$/);
   if(productRoute){
