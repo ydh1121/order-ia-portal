@@ -1279,7 +1279,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       detailKey=key;detailPending=null;notes(subset);
     }).catch(error=>{
       if(detailPending!==work)return;
-      if(error.message==='REVIEW_SNAPSHOT_CHANGED'){clearDetails();return refresh(false,true);}
+      if(error.message==='REVIEW_SNAPSHOT_CHANGED'){clearDetails();return refresh();}
       work.error=error;announceError(error);if(!drawer.hidden&&!editor)notes(subset);
     });
     return false;
