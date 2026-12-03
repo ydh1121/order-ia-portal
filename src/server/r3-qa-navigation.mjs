@@ -4,7 +4,7 @@ export const mvpScreens = new Set([
   'delivery-request','application-status','saved-quote','passes','search',
   'login','signup','otp','password','terms','profile','notifications','account-settings','session-access',
   'business','proof','signature','store-home','store-settings','customer-orders','order-detail',
-  'delivery-schedule','trade-documents','price-policy','consultation','help-center',
+  'delivery-schedule','payment-settlements','trade-documents','price-policy','consultation','help-center',
   'admin-access','admin-overview','admin-buyers','admin-business-review','admin-quotes',
   'admin-billing','receipt','admin-orders','admin-payments','admin-shipments','admin-documents',
   'admin-support','admin-settlements','admin-analytics','admin-price-approval','admin-catalog','admin-negotiations','admin-campaigns',
