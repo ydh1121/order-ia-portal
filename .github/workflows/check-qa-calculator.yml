@@ -13,7 +13,7 @@ jobs:
           - label: previous
             ref: e98ff006f8567dc4da9a965d62b2a142205e625a
           - label: revised
-            ref: d35197b296c5d0f5cb9e0d0366263224785f351c
+            ref: 61df41d0fb8e1b9e2e28e8ed1a5e266d0365e102
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -58,6 +58,7 @@ jobs:
                   if step=='q3':
                       field=page.locator('#site-store-phone')
                       field.click();field.press_sequentially('15881234');field.press('Tab')
+                      print('PHONEWIDTH',field.evaluate('''i=>{const c=getComputedStyle(i),x=document.createElement('canvas').getContext('2d');x.font=[c.fontWeight,c.fontSize,c.fontFamily].join(' ');return {glyph:x.measureText(i.value).width,scroll:i.scrollWidth,left:i.scrollLeft,rect:i.getBoundingClientRect().width,client:i.clientWidth,padding:[c.paddingLeft,c.paddingRight],positions:[...i.parentElement.children].filter(n=>n.getBoundingClientRect().width).map(n=>[n.tagName,n.getBoundingClientRect().x,n.getBoundingClientRect().width])}}'''))
                   else:
                       page.locator('#section-q4 .q4-body-toggle').first.click()
                   m.settle(page)
