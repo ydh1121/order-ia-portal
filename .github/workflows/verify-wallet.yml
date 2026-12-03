@@ -18,8 +18,9 @@ jobs:
           node-version: '22'
       - run: git rev-parse HEAD
       - run: npm install --prefix tests/build-tools --no-fund --no-audit --ignore-scripts
-      - name: Rebuild regular customer module
-        run: node scripts/build-product-wallet.mjs
-      - name: Return deterministic product module
+      - name: Verify the released bytes
+        run: node scripts/build-product-wallet.mjs --check
+      - name: Run an actual signed-in mobile account
         run: |
-          node -e 'const f=require("node:fs");const v=f.readFileSync("src/server/product-wallet.gen.mjs","utf8");for(let i=0;i<v.length;i+=900)console.log("WALLET_TEXT="+JSON.stringify(v.slice(i,i+900)));'
+          npm install --prefix "$RUNNER_TEMP/wallet-test" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          ORDER_WALLET_PLAYWRIGHT="$RUNNER_TEMP/wallet-test/node_modules/playwright-core/index.mjs" node --test tests/customer-wallet.browser.mjs
