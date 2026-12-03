@@ -183,6 +183,10 @@ export async function handleR3Role({request,env,actor,path}) {
         }
         return json({case:publicCase(row,grants,actor.id),events});
       }
+      if(url.searchParams.get('settlements')==='summary'){
+        const row=await db.prepare(`SELECT count(*) AS pending FROM r3_case c WHERE c.kind='delivery' AND c.state='SETTLEMENT_REVIEW' AND ${visibleCase}`).bind(actor.id).first();
+        return json({pending:row.pending});
+      }
       const cursor=url.searchParams.get('after')||'';if(cursor&&!id(cursor))return json({error:'INVALID_CURSOR'},400);
       const withContext=url.searchParams.get('context')==='1';
       const extra=withContext?", (SELECT json_extract(n.context_json,'$.businessName') FROM r3_case_note n WHERE n.case_id=c.id AND n.revision=1) businessName, (SELECT json_extract(n.context_json,'$.desiredDate') FROM r3_case_note n WHERE n.case_id=c.id AND json_extract(n.context_json,'$.desiredDate') IS NOT NULL ORDER BY revision DESC LIMIT 1) desiredDate":'';
