@@ -27,4 +27,22 @@ jobs:
           node scripts/build-qa-research-catalog.mjs
           node scripts/r3/build-qa-review-runtime.mjs
           npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/worker.bundle"
+          python - "$RUNNER_TEMP/worker.bundle" <<'PY'
+          import re,sys,collections,email,email.policy
+          data=open(sys.argv[1],'rb').read(); delimiter=data.split(b'\r\n',1)[0][2:]
+          msg=email.message_from_bytes(b'Content-Type: multipart/form-data; boundary="'+delimiter+b'"\r\n\r\n'+data,policy=email.policy.default)
+          for part in msg.iter_parts():
+              name=part.get_param('name',header='content-disposition'); b=part.get_payload(decode=True)
+              print(len(b),name)
+              if name and (name.endswith('.js') or name.endswith('.mjs')):
+                  marks=list(re.finditer(rb'^// (.+?)\r? "$RUNNER_TEMP/worker.bundle"
+,b,re.M)); scores=collections.Counter()
+                  for i,m in enumerate(marks):
+                      tag=m[1].decode('utf-8','replace')
+                      if not re.match(r'(node_modules/|src/|functions/|\.\./)',tag): continue
+                      next_mark=marks[i+1].start() if i+1<len(marks) else len(b)
+                      scores[tag]+=next_mark-m.start()
+                  for name,size in scores.most_common(28): print('module',size,name[:100])
+                  print('npm bytes attributed',sum(n for s,n in scores.items() if 'node_modules/' in s))
+          PY
           node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/worker.bundle"
