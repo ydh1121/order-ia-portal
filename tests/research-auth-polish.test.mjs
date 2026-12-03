@@ -389,20 +389,23 @@ test('reported login failures keep typed values and use only the provider count 
   await f.advance(3000);assert.equal(submit.disabled,false);assert.equal(submit.textContent,'로그인');
 });
 
-test('account recovery accepts only the chosen provider’s verified existing link and a masked mailbox',async t=>{
-  let result={confirmed:false,error:'AUTH_PROVIDER_UNAVAILABLE'};
-  const f=await setup(t,{performAction:async(action,detail)=>{
-    assert.equal(action,'recover-social-account');assert.equal(detail.provider,'naver');return result;
-  }});
-  await f.open('password','request');const sheet=f.sheet();
+test('account lookup keeps the masked passkey result, provider boundary and document consent in the password dialog',async t=>{
+  const f=await setup(t);
+  await f.open('password','request');const sheet=f.sheet(),w=sheet.ownerDocument.defaultView;
+  let maskedEmail='customer@example.com',social=0;
+  w.ORDER_RECOVERY_IDENTITY=()=>({getStatus:async()=>({passkey:true,social:true}),recoverPasskey:async()=>({maskedEmail}),recoverWithSocial:async()=>{social++;}});
   sheet.querySelector('.lookup-link').click();
-  const button=sheet.querySelector('[data-provider=naver]'),notice=sheet.querySelector('[data-lookup-state]');
-  button.click();await flush();assert.match(notice.textContent,/아직 연결되지/);
-  result={confirmed:true,provider:'naver',accountLinked:true,maskedEmail:'customer@example.com'};
-  button.click();await flush();assert.doesNotMatch(notice.textContent,/example\.com/);
-  result={...result,ownershipVerified:true,maskedEmail:'c***@example.com',provider:'google'};
-  button.click();await flush();assert.doesNotMatch(notice.textContent,/example\.com/);
-  result.provider='naver';button.click();await flush();assert.match(notice.textContent,/c\*\*\*@example\.com/);
+  const dialog=sheet.querySelector('.order-recovery'),notice=dialog.querySelector('[data-lookup-state]');
+  assert.equal(dialog.open,true);
+  dialog.querySelector('[data-choose=passkey]').click();dialog.querySelector('[data-check]').click();await flush();
+  assert.doesNotMatch(notice.textContent,/customer@example/);
+  maskedEmail='c***@example.com';dialog.querySelector('[data-check]').click();await flush();
+  assert.ok(notice.textContent.includes(maskedEmail));
+  dialog.querySelector('[data-back]').click();dialog.querySelector('[data-choose=social]').click();dialog.querySelector('[data-social]').click();await flush();
+  assert.equal(social,1);
+  dialog.querySelector('[data-back]').click();dialog.querySelector('[data-choose=document]').click();
+  assert.equal(dialog.querySelector('[data-submit]').disabled,true);assert.equal(dialog.querySelector('[data-consent]').checked,false);
+  dialog.querySelector('[data-close]').click();assert.equal(dialog.open,false);assert.equal(w.document.activeElement,sheet.querySelector('.lookup-link'));
 });
 
 test('the login code review entry cannot verify a signup OTP or manufacture an issued challenge',async t=>{
