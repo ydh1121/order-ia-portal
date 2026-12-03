@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from time import monotonic
+from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -239,8 +240,19 @@ def verify_review_controls(browser, auth, origin):
     legacy_text="합성 시험용 390px 이전 의견"
     legacy_row={"sourceKey":source_key,"data":{"status":"fix","comments":[
         {"id":"qa-width-fixture","body":legacy_text,"status":"open"}]}}
-    page.route("**/api/ia/r3-qa/legacy?**",lambda route:route.fulfill(
-        json={"items":[legacy_row],"hasMore":False,"nextCursor":1}))
+    detail_reads=[]
+    def legacy_page(route):
+        query=parse_qs(urlsplit(route.request.url).query)
+        if query.get("projection")==["summary"]:
+            items=[{"sourceKey":source_key,"data":{"status":"fix","comments":[
+                {"id":"qa-width-fixture","status":"open"}]}}]
+        elif query.get("view")==[source_key]:
+            detail_reads.append(source_key)
+            items=[legacy_row]
+        else:
+            items=[]
+        route.fulfill(json={"items":items,"hasMore":False,"nextCursor":1})
+    page.route("**/api/ia/r3-qa/legacy?**",legacy_page)
     page.goto(origin+"/ia?view=qa-lab&screen=login%2Fempty%2Femail&width=320")
     page.frame_locator("#frame").locator("#r3-veil").wait_for(state="attached")
     previous=page.locator('#review-summary [data-metric="previous"] strong')
@@ -248,9 +260,11 @@ def verify_review_controls(browser, auth, origin):
     page.locator("#points").click()
     expect(page.locator("#notes article").filter(has_text=legacy_text)).to_have_count(0)
     expect(page.locator('[data-review="unreviewed"]')).to_have_class(re.compile(r"\bactive\b"))
+    assert not detail_reads, "Other-width opinions were fetched before opening their original view"
     page.locator("#other-width-history").get_by_role("button",name=re.compile("390px 이전 검토 보기")).click()
     expect(page).to_have_url(re.compile(r"[?&]width=390(?:&|$)"))
     expect(page.locator("#notes article").filter(has_text=legacy_text)).to_be_visible()
+    assert detail_reads and set(detail_reads)=={source_key}
     ctx.close()
     return {"rails":rail,"figmaStage":"editing","figmaNoteAfterReload":True,"secondaryBoardTarget":saved,
             "legacyWidth":{"fixture":"one invented prior fix","sourceWidth":390,"startWidth":320,
