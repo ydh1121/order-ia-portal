@@ -1,0 +1,90 @@
+diff --git a/src/server/reviewed-pr39-node.mjs b/src/server/reviewed-pr39-node.mjs
+--- a/src/server/reviewed-pr39-node.mjs
++++ b/src/server/reviewed-pr39-node.mjs
+@@ -2,4 +2,7 @@
+ import * as published from './r3-ui/r3-reviewed-pr39-history.gen.mjs';
+ import * as authored from './r3-ui/r3-reviewed-pr39-authored-history.gen.mjs';
+ 
++import * as pr40 from './r3-ui/r3-reviewed-pr40-history.gen.mjs';
++
++export const createPr40Archive=(reader,base)=>reader(pr40,base);
+ export const createPr39Archives=(reader,base)=>[reader(published,base),reader(authored,base)];
+diff --git a/src/server/reviewed-pr39-worker.mjs b/src/server/reviewed-pr39-worker.mjs
+--- a/src/server/reviewed-pr39-worker.mjs
++++ b/src/server/reviewed-pr39-worker.mjs
+@@ -1,6 +1,7 @@
+ // The Worker resolves the same recorded rows through verified private asset parts.
+ import {epochMetadata as published} from './r3-ui/r3-reviewed-pr39-history.gen.mjs';
+ import {epochMetadata as authored} from './r3-ui/r3-reviewed-pr39-authored-history.gen.mjs';
++import {epochMetadata as pr40} from './r3-ui/r3-reviewed-pr40-history.gen.mjs';
+ import {isDeliveredReviewedTarget,serveDeliveredReviewedArtifact} from './reviewed-delivery.mjs';
+ 
+ function privateArchive(metadata){
+@@ -20,4 +21,5 @@
+   };
+ }
+ 
++export const createPr40Archive=()=>privateArchive(pr40);
+ export const createPr39Archives=()=>[privateArchive(published),privateArchive(authored)];
+diff --git a/src/server/r3-qa-epoch-history.mjs b/src/server/r3-qa-epoch-history.mjs
+--- a/src/server/r3-qa-epoch-history.mjs
++++ b/src/server/r3-qa-epoch-history.mjs
+@@ -5,7 +5,7 @@
+ import * as release11Epoch from './r3-ui/r3-a36b41e2-history.gen.mjs';
+ import * as publishedPr34 from './r3-ui/r3-reviewed-pr34-history.gen.mjs';
+ import * as publishedPr35 from './r3-ui/r3-reviewed-pr35-history.gen.mjs';
+-import {createPr39Archives} from '#reviewed-pr39';
++import {createPr39Archives,createPr40Archive} from '#reviewed-pr39';
+ import * as component30Epoch from './r3-ui/r3-library-pr30-history.gen.mjs';
+ import * as component31Epoch from './r3-ui/r3-library-pr31-history.gen.mjs';
+ import * as release13Epoch from './r3-ui/r3-7da1ad50-history.gen.mjs';
+@@ -174,7 +174,16 @@
+ const component30Archive=deltaReader(component30Epoch,previousEpoch);
+ const exactSourceArchive=deltaReader(publishedPr34,previousEpoch);
+ const exactPr35=deltaReader(publishedPr35,exactSourceArchive);
+-const exactArchives=new Set([exactSourceArchive,exactPr35,...createPr39Archives(deltaReader,exactSourceArchive)]);
++const pr40Archive=createPr40Archive(deltaReader,exactSourceArchive);
++const pr40=pr40Archive.metadata,delta40=pr40.delta;
++if(pr40.bodyCount!==0||pr40.scope!=='explicit-review-targets'||pr40.format!=='order-reviewed-epoch/v1'||
++   !Number.isSafeInteger(pr40.recordCount)||pr40.recordCount<1||pr40.epoch!=='pr40-'+pr40.commit.slice(0,8)||
++   pr40.release!==exactSourceArchive.metadata.release||
++   delta40?.format!=='order-reviewed-epoch-key-delta/v1'||delta40.recordReference!=='previous-key-table/v1'||
++   delta40.indexPack?.format!=='order-reviewed-index-digests/v1'||delta40.fragmentPack?.format!=='order-reviewed-fragment-slices/v1'||
++   delta40.baseEpoch!==exactSourceArchive.metadata.epoch||delta40.baseIndexSha256!==exactSourceArchive.metadata.delta.indexSha256)
++  throw Error('Unsupported QA40 capture. Check its bodies, record references and immutable PR34 base.');
++const exactArchives=new Set([exactSourceArchive,exactPr35,...createPr39Archives(deltaReader,exactSourceArchive),pr40Archive]);
+ const epochs=[reader(r1Epoch),previousEpoch,deltaReader(release10Epoch,previousEpoch),release11Archive,deltaReader(release13Epoch,release11Archive),component30Archive,deltaReader(component31Epoch,component30Archive),...exactArchives];
+ export const reviewedEpochMetadata=r1Epoch.epochMetadata;
+ export const reviewedEpochsMetadata=Object.freeze(epochs.map(epoch=>epoch.metadata));
+diff --git a/scripts/r3/prepare-reviewed-delivery.mjs b/scripts/r3/prepare-reviewed-delivery.mjs
+--- a/scripts/r3/prepare-reviewed-delivery.mjs
++++ b/scripts/r3/prepare-reviewed-delivery.mjs
+@@ -16,6 +16,7 @@
+ import * as publishedPr35 from '../../src/server/r3-ui/r3-reviewed-pr35-history.gen.mjs';
+ import * as publishedPr39 from '../../src/server/r3-ui/r3-reviewed-pr39-history.gen.mjs';
+ import * as publishedPr39Authored from '../../src/server/r3-ui/r3-reviewed-pr39-authored-history.gen.mjs';
++import * as publishedPr40 from '../../src/server/r3-ui/r3-reviewed-pr40-history.gen.mjs';
+ import * as existing from '../../src/server/reviewed-delivery-index.gen.mjs';
+ 
+ const output = new URL('../../public/ia/research-releases/reviewed-recorded/', import.meta.url);
+@@ -41,8 +42,9 @@
+ const pr35Archive = reader(publishedPr35, pr34Archive);
+ const pr39Archive = reader(publishedPr39, pr34Archive);
+ const pr39AuthoredArchive = reader(publishedPr39Authored, pr34Archive);
+-const pr39Archives = new Set([pr39Archive, pr39AuthoredArchive]);
+-const exactEpochs = new Set([pr33Archive, pr34Archive, pr35Archive, ...pr39Archives]);
++const pr40Archive = reader(publishedPr40, pr34Archive);
++const privateArchives = new Set([pr39Archive, pr39AuthoredArchive, pr40Archive]);
++const exactEpochs = new Set([pr33Archive, pr34Archive, pr35Archive, ...privateArchives]);
+ const epochs = [previous, reader(ten, previous), later, reader(thirteen, later), priceArchive, pr31Archive, ...exactEpochs];
+ const seen = new Set(await reader(r1).keys());
+ const recordBuckets = () => Array.from({length: 64}, () => Object.create(null));
+@@ -83,7 +85,7 @@
+     seen.add(key);
+     const [id, width, hash] = key.split('|');
+     const raw = await epoch.rawRecordKey(key);
+-    if ((!source.exactResponse || pr39Archives.has(epoch)) && source.replay === undefined && !raw.fields.replayFrame && !raw.metadata.replayFrame) {
++    if ((!source.exactResponse || privateArchives.has(epoch)) && source.replay === undefined && !raw.fields.replayFrame && !raw.metadata.replayFrame) {
+       const saved = await epoch.artifact(id, Number(width), hash);
+       source.replay = intern(saved.replayFrame);
+     }
