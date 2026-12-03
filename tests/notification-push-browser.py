@@ -19,7 +19,7 @@ OUT = Path(os.environ.get('R3_NOTIFICATION_EVIDENCE_DIR', ROOT / 'artifacts/noti
 
 def snapshot(page):
     return page.evaluate('''() => ({...notificationFixture,
-      state:document.querySelector('[data-notification-push]').dataset.pushState,
+      state:document.querySelector('[data-notification-push]')?.dataset.pushState ?? null,
       text:document.querySelector('main').innerText,
       horizontalOverflow:document.documentElement.scrollWidth>innerWidth,
       font:getComputedStyle(document.querySelector('main')).fontFamily,
@@ -72,42 +72,59 @@ def main():
                     s['visible'] and s['width'] >= 32 and s['height'] >= 18 and s['thumbWidth'] >= 12
                     and s['background'] not in ['transparent', 'rgba(0, 0, 0, 0)']
                     for s in before['switches']), before['switches']
+                assert before['state'] is None and before['deviceReads'] == 0 and before['storage'] == 0
+                assert not any(call['path'] == '/notification-push' for call in before['calls'])
+                expect(page.get_by_role('switch')).to_have_count(3)
                 page.screenshot(path=str(OUT / (mode + '-initial.png')), full_page=True)
                 if mode == 'product':
-                    expect(toggle).to_be_enabled()
-                    assert before['state'] == 'off'
                     page.locator('[data-notification-preference=price]').check()
                     page.wait_for_function("notificationFixture.calls.some(c=>c.path==='/notification-preferences'&&c.body?.preferences.price)")
                     assert snapshot(page)['permission'] == 0
-                    toggle.click()
-                    page.wait_for_function("document.querySelector('[data-notification-push]').dataset.pushState==='registered'")
                     page.locator('[data-notification-preference=price]').evaluate('''async input => {
                         await Promise.all(input.closest('label').getAnimations({subtree:true})
                             .map(animation=>animation.finished.catch(()=>{})));
                     }''')
+                    changed = snapshot(page)
+                    assert any(row['trusted'] and row['preference'] == 'price' for row in changed['clicks'])
+                    assert changed['permission'] == 0 and changed['subscribe'] == 0 and not changed['horizontalOverflow']
+                    initial_price = next(s for s in before['switches'] if s['name'] == 'price')
+                    connected_price = next(s for s in changed['switches'] if s['name'] == 'price')
+                    assert connected_price['checked'] and connected_price['thumbOffset'] > initial_price['thumbOffset'] + 8
+                    assert connected_price['background'] != initial_price['background']
+                page.get_by_role('button', name='이 기기 알림', exact=True).click()
+                expect(page.locator('main')).to_have_attribute('data-panel','notifications.device')
+                if mode == 'product':
+                    expect(toggle).to_be_enabled()
+                    expect(toggle).to_have_attribute('aria-checked','false')
+                    assert snapshot(page)['state'] == 'off'
+                    toggle.click()
+                    page.wait_for_function("document.querySelector('[data-notification-push]').dataset.pushState==='registered'")
+                    expect(toggle).to_have_attribute('aria-checked','true')
                     connected = snapshot(page)
                     assert connected['permission'] == 1 and connected['subscribe'] == 1 and connected['register'] == 1
                     assert any(row['trusted'] and row['device'] for row in connected['clicks'])
-                    assert any(row['trusted'] and row['preference'] == 'price' for row in connected['clicks'])
-                    assert connected['horizontalOverflow'] is False
-                    initial_price = next(s for s in before['switches'] if s['name'] == 'price')
-                    connected_price = next(s for s in connected['switches'] if s['name'] == 'price')
-                    assert connected_price['checked'] and connected_price['thumbOffset'] > initial_price['thumbOffset'] + 8
-                    assert connected_price['background'] != initial_price['background']
+                    assert not connected['horizontalOverflow']
                     page.screenshot(path=str(OUT / 'product-connected.png'), full_page=True)
                     toggle.click()
                     page.wait_for_function("document.querySelector('[data-notification-push]').dataset.pushState==='off'")
+                    expect(toggle).to_have_attribute('aria-checked','false')
                     disconnected = snapshot(page)
                     assert disconnected['permission'] == 1 and disconnected['unsubscribe'] == 1
                     writes = [row['body'] for row in disconnected['calls'] if row['path'] == '/notification-push' and row['body']]
                     assert [row['action'] for row in writes] == ['subscribe', 'unsubscribe']
+                    page.get_by_role('button',name='이전',exact=True).click()
                     expect(page.locator('[data-notification-preference=price]')).to_be_checked()
-                    receipt['screens'][mode] = {'before': before, 'connected': connected, 'disconnected': disconnected}
+                    receipt['screens'][mode] = {'before': before, 'preferencesSaved': changed, 'connected': connected, 'disconnected': disconnected}
                 else:
                     expect(toggle).to_be_disabled()
-                    assert before['state'] == 'review' and before['storage'] == 0 and before['deviceReads'] == 0
-                    assert not any(row['path'] == '/notification-push' for row in before['calls'])
-                    receipt['screens'][mode] = before
+                    expect(toggle).to_have_attribute('aria-checked','false')
+                    device = snapshot(page)
+                    assert device['state'] == 'review' and device['storage'] == 0 and device['deviceReads'] == 0
+                    assert device['permission'] == 0 and device['subscribe'] == 0
+                    assert not any(row['path'] == '/notification-push' for row in device['calls'])
+                    page.get_by_role('button',name='이전',exact=True).click()
+                    expect(page.locator('[data-notification-preference]')).to_have_count(3)
+                    receipt['screens'][mode] = {'before': before, 'device': device}
                 assert not unexpected, unexpected
                 context.close()
             browser.close()

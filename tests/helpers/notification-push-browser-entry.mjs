@@ -1,6 +1,6 @@
 // Native-renderer fixture only. No real permission, service worker, API or
 // provider is reachable from this isolated page.
-import {mountResearchNotifications} from '../../src/server/research-app/notifications.mjs';
+import {mountResearchAccountPanel} from '../../src/server/research-app/account-panels.mjs';
 import {researchNotificationsCss} from '../../src/server/research-app/notifications-style.mjs';
 import {productFontCss} from '../../src/server/product-fonts.mjs';
 import {createCommonMotion} from '../../src/server/r3-common-motion.mjs';
@@ -73,8 +73,19 @@ document.addEventListener('click', event => trace.clicks.push({trusted: event.is
 const label = document.createElement('p'); label.className = 'fixture-label';
 label.textContent = mode === 'product' ? '제품 공용 컴포넌트 · 권한 및 응답 fixture' : 'QA fixture · 실제 기기 알림 미등록'; document.body.append(label);
 const main = document.createElement('main'); document.body.append(main);
-const dispose = mountResearchNotifications({container: main, adapter, mode: 'full'});
-window.disposeNotificationFixture = dispose;
-await dispose.ready;
+const back = document.createElement('button');
+back.type = 'button'; back.textContent = '이전'; back.dataset.fixtureBack = '';
+const content = document.createElement('section'); main.append(back, content);
+let mounted;
+function openPanel(id) {
+  mounted?.();
+  back.hidden = id === 'notifications';
+  main.dataset.panel = id;
+  mounted = mountResearchAccountPanel({id, container: content, adapter, push: openPanel});
+  return mounted.ready;
+}
+back.addEventListener('click', () => openPanel('notifications'));
+window.disposeNotificationFixture = () => mounted?.();
+await openPanel('notifications');
 await document.fonts.ready;
 trace.ready = true;
