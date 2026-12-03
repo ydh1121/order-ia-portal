@@ -64,11 +64,11 @@ async function registrationActor(request,env,db,fetcher,now) {
   if (actor.role !== 'BUSINESS' || !validSubject(actor.id) || (await existingMember(db,actor.id))?.state === 'WITHDRAWN') return null;
   return actor;
 }
-async function begin(db,purpose,challenge,actorId,now) {
+async function begin(db,purpose,challenge,actorId,rateActorId,now) {
   const nonce = b64(crypto.getRandomValues(new Uint8Array(32)));
   await db.batch([
     db.prepare('DELETE FROM order_recovery_challenge WHERE handle IN (SELECT handle FROM order_recovery_challenge WHERE expires_ms<=? ORDER BY expires_ms LIMIT 128)').bind(now),
-    db.prepare('INSERT INTO order_recovery_challenge(handle,purpose,challenge,actor_id,expires_ms) VALUES(?,?,?,?,?)').bind(b64(await hash(nonce)),purpose,challenge,actorId,now+ttl)
+    db.prepare('INSERT INTO order_recovery_challenge(handle,purpose,challenge,actor_id,rate_actor_id,expires_ms) VALUES(?,?,?,?,?,?)').bind(b64(await hash(nonce)),purpose,challenge,actorId,rateActorId,now+ttl)
   ]);
   return nonce;
 }
@@ -77,9 +77,9 @@ async function consume(request,db,purpose,actorId,now) {
   if (segments.length !== 1) fail();
   const nonce = segments[0].slice(cookie.length+1);
   if (!/^[a-zA-Z0-9_-]{43}$/.test(nonce)) fail();
-  const saved = await db.prepare('DELETE FROM order_recovery_challenge WHERE handle=? AND purpose=? AND actor_id IS ? AND expires_ms>? RETURNING challenge').bind(b64(await hash(nonce)),purpose,actorId,now).first();
+  const saved = await db.prepare('DELETE FROM order_recovery_challenge WHERE handle=? AND purpose=? AND actor_id IS ? AND expires_ms>? RETURNING challenge,rate_actor_id').bind(b64(await hash(nonce)),purpose,actorId,now).first();
   if (!saved) fail();
-  return saved.challenge;
+  return saved;
 }
 async function verifyProof(check) {
   try {const result=await check(); if (result.verified) return result;} catch {}
@@ -119,12 +119,12 @@ export async function handleRecoveryIdentity(request, env, {fetcher = fetch, now
     }
     if (action === 'social/return') {
       if (!social) fail('SOCIAL_RECOVERY_UNAVAILABLE',503);
-      await consume(request,db,'social',null,now);
+      const ceremony = await consume(request,db,'social',null,now);
       let identity;
       try {identity=await verifyAccessIdentity(request,env.IA_ACCESS_TEAM_DOMAIN,env.RECOVERY_SOCIAL_ACCESS_AUD,fetcher,Math.floor(now/1000));}
       catch (error) {if(error?.message==='AUTH_KEY_UNAVAILABLE')throw error;fail();}
       if (!validSubject(identity.id)) fail();
-      await reserveVerifiedRecoveryAccount(env,identity.id,{now});
+      if (ceremony.rate_actor_id !== identity.id) await reserveVerifiedRecoveryAccount(env,identity.id,{now});
       const account = await existingMember(db,identity.id);
       if (account?.state === 'WITHDRAWN') fail();
       const profileEmail = account?.profile_json ? JSON.parse(account.profile_json)?.email : null;
@@ -141,23 +141,26 @@ export async function handleRecoveryIdentity(request, env, {fetcher = fetch, now
     const body = await readJson(request);
     if (action === 'social/start') {
       if (!social) fail('SOCIAL_RECOVERY_UNAVAILABLE',503);
-      await reserveRecoveryAttempt(env,request,{now});
-      return asJson({redirect:root+'social/return'},200,extraCookie(await begin(db,'social','',null,now)));
+      const member = await registrationActor(request,env,db,fetcher,now);
+      await reserveRecoveryAttempt(env,request,{accountId:member?.id,now});
+      return asJson({redirect:root+'social/return'},200,extraCookie(await begin(db,'social','',null,member?.id || null,now)));
     }
     const registering = action.startsWith('passkey/register/');
     const purpose = registering ? 'register' : 'recover';
     const actor = registering ? await registrationActor(request,env,db,fetcher,now) : null;
     if (registering && (!actor || !actor.csrf || request.headers.get('X-IA-CSRF') !== actor.csrf)) fail();
     if (action.endsWith('/options')) {
-      await reserveRecoveryAttempt(env,request,{accountId:actor?.id,now});
+      const member = actor || await registrationActor(request,env,db,fetcher,now);
+      await reserveRecoveryAttempt(env,request,{accountId:member?.id,now});
       let options;
       if (actor) {
         const prior = await db.prepare('SELECT credential_id FROM order_recovery_credential WHERE actor_id=?').bind(actor.id).all();
         options = await generateRegistrationOptions({rpName:'Order',rpID,userName:actor.email,userDisplayName:actor.email,userID:await hash('order.recovery.user.v1/'+actor.id),timeout:120000,attestationType:'none',supportedAlgorithmIDs:[-7,-257],authenticatorSelection:{residentKey:'required',userVerification:'required'},excludeCredentials:prior.results.map(r => ({id:r.credential_id}))});
       } else options = await generateAuthenticationOptions({rpID,timeout:120000,userVerification:'required'});
-      return asJson({options},200,extraCookie(await begin(db,purpose,options.challenge,actor?.id || null,now)));
+      return asJson({options},200,extraCookie(await begin(db,purpose,options.challenge,actor?.id || null,member?.id || null,now)));
     }
-    const expectedChallenge = await consume(request,db,purpose,actor?.id || null,now);
+    const ceremony = await consume(request,db,purpose,actor?.id || null,now);
+    const expectedChallenge = ceremony.challenge;
     const response = body.response;
     if (!response || typeof response.id !== 'string' || !/^[A-Za-z0-9_-]{1,2048}$/.test(response.id)) fail();
     const expected = {response,expectedChallenge,expectedOrigin:url.origin,expectedRPID:rpID,requireUserVerification:true};
@@ -172,7 +175,7 @@ export async function handleRecoveryIdentity(request, env, {fetcher = fetch, now
     const row = await db.prepare('SELECT * FROM order_recovery_credential WHERE credential_id=?').bind(response.id).first();
     if (!row || response.response?.userHandle !== row.user_handle) fail();
     const {authenticationInfo} = await verifyProof(() => verifyAuthenticationResponse({...expected,credential:{id:row.credential_id,publicKey:bytes(row.public_key),counter:row.counter}}));
-    await reserveVerifiedRecoveryAccount(env,row.actor_id,{now});
+    if (ceremony.rate_actor_id !== row.actor_id) await reserveVerifiedRecoveryAccount(env,row.actor_id,{now});
     const saved = await db.prepare('UPDATE order_recovery_credential SET counter=? WHERE credential_id=? AND counter=? AND '+activeAccountCondition()).bind(authenticationInfo.newCounter,row.credential_id,row.counter,row.actor_id).run();
     if (saved.meta?.changes !== 1) fail();
     return asJson({maskedEmail:row.masked_email},200,extraCookie(''));
