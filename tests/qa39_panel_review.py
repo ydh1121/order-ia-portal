@@ -30,7 +30,7 @@ try:
      detail=scope.locator('[data-obm-page="notifications.detail"]');expect(detail.locator('[data-notification-detail]')).to_be_visible();detail.get_by_role('button',name='이전 메뉴').click()
      expect(active.locator('[data-notification-id]').first).to_have_attribute('data-read','true')
     if state in ['payment-summary','delivery-summary']:expect(active.get_by_role('button',name='상세 보기',exact=False)).to_be_visible()
-    if state=='manage':expect(active.get_by_role('button',name='오더 패스')).to_be_visible()
+    if state=='manage':expect(active.get_by_role('menuitem',name='오더 패스')).to_be_visible()
     print('QA PANEL',width,state,flush=True)
   for state in ['account','personal','connections','notification','device','delivery-summary','payment-summary']:
    r=page.goto(url('product-r3','profile',state));assert r.status==200,(state,r.status)
