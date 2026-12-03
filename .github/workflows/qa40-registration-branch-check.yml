@@ -1,0 +1,16 @@
+name: Registration recovery isolated check
+on:
+  push:
+    branches: [work/qa40-registration-review]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix tests/build-tools --ignore-scripts
+      - run: node --test tests/account-recovery-document.test.mjs tests/research-auth-polish.test.mjs
