@@ -229,6 +229,10 @@ def geometry(frame, marker, selector, anchor):
     return result
 
 
+def show_previous_pins(page):
+    page.locator("#show-previous-pins").evaluate("(toggle) => { if (!toggle.checked) toggle.click(); }")
+
+
 def check_legacy(context, origin, result):
     page = context.new_page()
     page.set_default_timeout(20000)
@@ -281,6 +285,7 @@ def check_legacy(context, origin, result):
         current = read_json(page, endpoint + "&version=current")
         page.goto(url(origin, width=390))
         frame = ready(page, current["hash"])
+        show_previous_pins(page)
         pin = frame.locator('.r3-pin.is-previous[data-previous-count="1"][data-current-count="0"]')
         expect(pin).to_have_count(1)
         expect(pin).to_have_css("background-color", "rgb(124, 58, 237)")
@@ -310,6 +315,7 @@ def check_legacy(context, origin, result):
         expect(page.locator("#notes article").filter(has=page.get_by_text(legacy_body, exact=True))).to_have_count(0)
         page.goto(url(origin, width=390))
         frame = ready(page, current["hash"])
+        show_previous_pins(page)
         expect(frame.locator('.r3-pin.is-previous[data-previous-count="1"]')).to_have_count(1)
         assert records(page) == before_records
         assert json.dumps(fixture, ensure_ascii=False, sort_keys=True) == original_fixture
@@ -529,6 +535,7 @@ def check_dynamic_logo_pins(context, origin, result):
             frame = ready(page, current["hash"], CURRENT_LOGO_DOT)
             assert current.get('application'), 'Historical logo pins must be tested against the current application'
             assert page.locator('#frame').get_attribute('srcdoc') is None
+            show_previous_pins(page)
             previous = frame.locator('.r3-pin.is-previous[data-previous-count="1"][data-current-count="0"]')
             expect(previous).to_have_count(1)
             expect(previous).to_be_visible()
@@ -607,6 +614,7 @@ def main():
             page.goto(url(fixture["url"]))
             frame = ready(page, current["hash"])
             actual_size(page)
+            show_previous_pins(page)
             previous = frame.locator('.r3-pin.is-previous[data-previous-count="1"][data-current-count="0"]')
             expect(previous).to_have_count(1)
             expect(previous).to_have_css("background-color", "rgb(124, 58, 237)")
@@ -616,6 +624,7 @@ def main():
             page.reload()
             frame = ready(page, current["hash"])
             page.mouse.move(4, 4)
+            show_previous_pins(page)
             previous = frame.locator('.r3-pin.is-previous[data-current-count="0"]')
             present = frame.locator('.r3-pin[data-previous-count="0"][data-current-count="1"]')
             expect(previous).to_have_css("background-color", "rgb(124, 58, 237)")
@@ -642,6 +651,7 @@ def main():
             # A full reload restores the R1 shell's checked fit-to-space default.
             # Restore the recorded 1:1 preview scale before comparing its scroll.
             actual_size(page)
+            show_previous_pins(page)
             mixed = frame.locator('.r3-pin.is-mixed[data-previous-count="1"][data-current-count="1"]')
             expect(mixed).to_have_count(1)
             expect(mixed).to_have_attribute("data-cluster", "+1")

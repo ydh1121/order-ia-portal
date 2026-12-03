@@ -429,6 +429,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       const view={...target},prior=feedbackRecord(parent,view),source=parent.origin==='current'?records.get(localKey('comment',parent.id)):null;
       const same=source&&match(source.data.target,view,view.viewport)&&source.data.target.artifactHash===view.artifactHash;
       const action=same?(value==='resolved'&&source.action!=='resolve'?'resolve':value!=='resolved'&&source.action==='resolve'?'reopen':null):null;
+      if(!action&&prior?.data.status===value){await refresh(false,true);return;}
       const reason=action?window.prompt('이유를 입력해 주세요.')?.trim():'';
       if(action&&!reason)return;
       const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([view,parent])));
@@ -633,11 +634,12 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     // only newly acknowledged writes are visible, never partial page results.
     const displayed=displayPins&&!globalThis.document.hidden&&!pinSourcePaused;
     const currentScreen=target&&match(target,view,view.viewport)&&target.artifactHash===view.artifactHash;
-    const includeEarlier=currentScreen&&(showPreviousPins||Boolean(requestedPin));
-    const page=displayed?visiblePinRows(view,currentScreen&&(showPreviousPins||$('show-resolved-pins')?.checked)):null;
+    const legacySource=currentScreen&&document?.version==='previous';
+    const includeEarlier=currentScreen&&(legacySource||showPreviousPins||Boolean(requestedPin));
+    const page=displayed?visiblePinRows(view,currentScreen&&(legacySource||showPreviousPins||$('show-resolved-pins')?.checked)):null;
     const pins=displayed?reviewPins(view,document,page?.rows,page?.legacy).filter(p=>
       (!p.resolved||currentScreen&&$('show-resolved-pins')?.checked)&&(!p.previous||p.sourceArtifactHash===view.artifactHash||
-      includeEarlier&&(showPreviousPins||p.id===requestedPin))):[];
+      includeEarlier&&(showPreviousPins||p.id===requestedPin||legacySource&&p.sourceArtifactHash==='legacy'))):[];
     if(displayed&&currentScreen&&pinSelection&&requestedPin===pinSelection.id&&!pins.some(p=>p.id===requestedPin)&&(!pinSelection.resolved||$('show-resolved-pins')?.checked))pins.push(pinSelection);
     loadPinSources(view,pins);
     const sources=[...new Set(pins.map(p=>p.sourceArtifactHash))].map(hash=>pinSources.get(pinSourceKey(view,hash))).filter(Boolean);
@@ -1216,7 +1218,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
         [...nextLegacy].some(([key,row])=>JSON.stringify(legacy.get(key))!==JSON.stringify(row));
       const removed=[...records].some(([key,row])=>row.kind==='comment'&&!nextRecords.has(key))||
         [...legacy].some(([key,row])=>(row.comments||[]).some(comment=>!(nextLegacy.get(key)?.comments||[]).some(next=>next.id===comment.id)));
-      if(removed)cancelPinSources();clearDetails();clearVisiblePages();searchSnapshot=wantedSearch;
+      if(removed){requestedPin=null;pinSelection=null;cancelPinSources();}clearDetails();clearVisiblePages();searchSnapshot=wantedSearch;
       records.clear();for(const [key,row]of nextRecords)records.set(key,row);
       legacy.clear();for(const [key,row]of nextLegacy)legacy.set(key,row);
       focusRetryAt=0;cursor=until??after;knownCursor=until!==null;reviewReadError=null;loadedReviewScope=scope;reviewAvailable=true;legacyAvailable=true;
@@ -1258,7 +1260,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     Promise.all([readRecords(scope,cursor,extra,signal),readLegacy(scope,cursor,extra,signal)]).then(([rows,old])=>{
       if(detailPending!==work||drawer.hidden||editor||!target||!match(target,view,view.viewport))return;
       const put=(map,k,v)=>{overrides.push([map,k,v,map.get(k)]);map.set(k,v);};
-      for(const [k,r] of rows.map){if(!(records.get(k)?.revision>r.revision))put(records,k,r);}
+      for(const [k,r] of rows.map){if(match(r.data.target,view,view.viewport)&&!(records.get(k)?.revision>r.revision))put(records,k,r);}
       const id=reviewKey(view,view.viewport);
       if(old.has(id))put(legacy,id,old.get(id));
       detailKey=key;detailPending=null;notes(subset);
@@ -1672,11 +1674,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   observeFrame(frame);
   const historySetting=$('show-resolved-pins');
   if(historySetting){
-    const label=node('label'),toggle=node('input');
-    toggle.type='checkbox';toggle.id='show-previous-pins';label.append(toggle,document.createTextNode('현재 화면의 이전 판 핀 표시'));
-    historySetting.closest('label')?.after(label);
+    const toggle=$('show-previous-pins');
     toggle.onchange=()=>{showPreviousPins=toggle.checked;requestedPin=null;pinSelection=null;if(!toggle.checked)cancelPinSources();syncPins();};
-    historySetting.onchange=()=>{clearDetails();clearVisiblePages();syncPins();if(!drawer.hidden&&!editor)notes(subset);};
+    historySetting.onchange=()=>{clearDetails();clearVisiblePages();if(!historySetting.checked)cancelPinSources();syncPins();if(!drawer.hidden&&!editor)notes(subset);};
   }
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){clearDetails();clearVisiblePages();cancelPinSources();return;}
