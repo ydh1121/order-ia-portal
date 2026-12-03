@@ -1,0 +1,42 @@
+name: Measure historical QA coverage
+on:
+  push:
+    branches: [verify/qa39-review-coverage-20261203]
+permissions:
+  contents: read
+jobs:
+  catalogue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 5
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Collect all baseline identifiers and validate representative reads
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/qa-baseline" e98ff006f8567dc4da9a965d62b2a142205e625a
+          node scripts/r3/collect-review-targets.mjs "$RUNNER_TEMP/qa-baseline" "$RUNNER_TEMP/catalogue.json" | tee "$RUNNER_TEMP/coverage.json"
+          node --input-type=module - "$RUNNER_TEMP" <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          const directory=process.argv[2],{coverage,targets}=JSON.parse(readFileSync(join(directory,'catalogue.json')));
+          if(!coverage.sources['catalogue/simple']||!coverage.sources['catalogue/detailed']||!Object.keys(coverage.sources).some(n=>n.endsWith('.capture.json.gz')))throw Error('Missing expected inventory');
+          const samples=Array.from({length:24},(_,k)=>targets[Math.floor(k*targets.length/24)]);
+          writeFileSync(join(directory,'sample.json'),JSON.stringify({coverage,targets:samples}));
+          NODE
+          node scripts/r3/select-reviewed-changes.mjs "$RUNNER_TEMP/qa-baseline" . "$RUNNER_TEMP/sample.json" "$RUNNER_TEMP/changed.json"
+          node --input-type=module - "$RUNNER_TEMP/changed.json" <<'NODE'
+          import {readFileSync} from 'node:fs';
+          if(JSON.parse(readFileSync(process.argv[2])).targets.length)throw Error('Catalogue-only changes affected responses');
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa38-recorded-target-metadata
+          path: |
+            ${{ runner.temp }}/catalogue.json
+            ${{ runner.temp }}/coverage.json
+          retention-days: 30
