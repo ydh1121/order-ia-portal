@@ -415,8 +415,8 @@ test('reported login failures keep typed values and use only the provider count 
 
 test('account lookup keeps the masked passkey result, provider boundary and document consent in the password dialog',async t=>{
   const f=await setup(t,{review:false});
-  await f.open('password','request');const sheet=f.sheet(),w=sheet.ownerDocument.defaultView;
   f.api.adapter.fixture=false;
+  await f.open('password','request');const sheet=f.sheet(),w=sheet.ownerDocument.defaultView;
   let maskedEmail='customer@example.com',social=0;
   w.ORDER_RECOVERY_IDENTITY=()=>({getStatus:async()=>({passkey:true,social:true}),recoverPasskey:async()=>({maskedEmail}),recoverWithSocial:async()=>{social++;}});
   sheet.querySelector('.lookup-link').click();
