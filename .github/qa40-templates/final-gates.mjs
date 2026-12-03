@@ -131,6 +131,8 @@ export function checkGeneratedPaths() {
     const privateBin=names.some(n=>name==='src/server/r3-ui/epoch-binary/'+n);
     assert.ok(code&&['M','A'].includes(status)||(immutable||privateBin)&&status==='A','unexpected generated change '+status+' '+name);
   }
+  const index=new Map(git('ls-files','--stage','-z').split('\0').filter(Boolean).map(row=>{const i=row.indexOf('\t');return [row.slice(i+1),row.slice(0,i).split(' ')[0]];}));
+  for(let n=1;n<paths.length;n+=2)assert.equal(index.get(paths[n]),'100644','expected a regular generated file: '+paths[n]);
   return paths.length/2;
 }
 function generated() {
