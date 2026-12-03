@@ -15,7 +15,8 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   let screens=[],current=null,artifact=null,target=null,csrf='',filter='all',session='',generation=0,cursor=0,editor=null,pending=null,storing=false,missing=new Set(),subset=null;
   let legacyAvailable=false,reviewAvailable=false,displayPins=true,wantsPoint=false,continuousPoints=false;
   let shell, commentFilter='open';
-  let reviewSnapshotGeneration=0,reviewMutation=0,loadedReviewScope='active';
+  let reviewSnapshotGeneration=0,reviewMutation=0,loadedReviewScope='active',reviewReadError=null;
+  let focusRefresh=null,focusRetryAt=0,knownCursor=false,activeReads=0;
   const reviewScope=()=>commentFilter==='all'||commentFilter==='resolved'||$('show-resolved-pins')?.checked?'all':'active';
   let pendingPurchaseFixture=null;
   let navigation=null,navigationPending=false,navigationReady=false;
@@ -156,7 +157,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   }
   let sessionNotice;
   document.addEventListener('ia-session-expired',()=>{
-    remember();
+    remember();csrf='';
     if(!sessionNotice){
       sessionNotice=node('aside');sessionNotice.id='qa-session-notice';sessionNotice.setAttribute('role','alert');
       const label=node('span','로그인을 다시 연결해 주세요. 작성 중인 의견은 이 탭에 남아 있어요.');
@@ -169,9 +170,10 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   });
   document.addEventListener('ia-session-restored',event=>{
     if(typeof event.detail?.csrf!=='string')return;
+    if(draftOwner&&event.detail.email&&event.detail.email.toLowerCase()!==draftOwner){remember();location.reload();return;}
     csrf=event.detail.csrf;if(sessionNotice)sessionNotice.hidden=true;
     if(!navigationReady)void loadNavigation();
-    refresh().then(()=>status('다시 연결했어요. 작성 중인 의견을 계속 저장할 수 있어요.'));
+    refresh().then(ok=>{if(ok)status('다시 연결했어요. 작성 중인 의견을 계속 저장할 수 있어요.');});
   });
   const reviewKey=(v,width)=>[v.screen,v.state,v.variant,width].join('/')+(modeOf(v)==='detailed'?'/detailed':'');
   const localKey=(kind,id)=>kind+'/'+id;
@@ -181,7 +183,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     return records.get(key);
   }
   const match=(t,v,width)=>t&&t.screen===v.screen&&t.state===v.state&&t.variant===v.variant&&t.viewport===width&&modeOf(t)===modeOf(v);
-  const announceError=e=>status(e.status===401||e.status===403?'접근 권한을 확인해 주세요.':'불러오지 못했습니다. 다시 시도해 주세요.');
+  const dailyLimit='QA_DAILY_READ_LIMIT';
+  const readErrorMessage=e=>e.message===dailyLimit?'QA 저장소의 일일 읽기 한도에 도달했습니다.':'검토 기록을 불러오지 못했습니다.';
+  const announceError=e=>status(e.message===dailyLimit?readErrorMessage(e):e.status===401||e.status===403?'접근 권한을 확인해 주세요.':'불러오지 못했습니다. 다시 시도해 주세요.');
   async function api(url,options={}){
     const r=await fetch(url,{cache:'no-store',credentials:'same-origin',...options});
     const json=(r.headers.get('content-type')||'').includes('application/json');
@@ -195,7 +199,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       if(r.status===401||r.status===403&&['SESSION_DENIED','LOGIN_DENIED','AUTHENTICATION_REQUIRED','IA_ACCESS_DENIED'].includes(j.error))invalidate(j.error||'SESSION_REQUIRED');
       // Permission and CSRF denials do not prove that the user signed out.
       if(j.error==='CSRF_DENIED')document.dispatchEvent(new Event('ia-session-check'));
-      const e=Error(j.error||'FAILED');Object.assign(e,{status:r.status,current:j.current});throw e;
+      const e=Error(j.error||'FAILED');Object.assign(e,{status:r.status,current:j.current,retryAfter:Number(r.headers.get('Retry-After'))||0});throw e;
     }
     return j;
   }
@@ -293,7 +297,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     }
   }
   function localDraft(){return target?reviewKey(target,target.viewport)+'/'+target.artifactHash:null;}
-  let draftStorageKey='';
+  let draftStorageKey='',draftOwner='';
   const draftKey=(id)=>localDraft()+'|'+id;
   function draftsForScreen(){const prefix=localDraft()+'|';return [...edits].filter(([key])=>key.startsWith(prefix)).map(([,value])=>value);}
   function earlierDraftsForScreen(){
@@ -318,15 +322,17 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     status('작성 당시 화면에서 미저장 내용을 이어 씁니다.');
   }
   function persistDrafts(){
-    if(!draftStorageKey)return;
+    if(!draftStorageKey)return false;
     try{
       if(edits.size)sessionStorage.setItem(draftStorageKey,JSON.stringify([...edits]));
       else sessionStorage.removeItem(draftStorageKey);
-    }catch{status('이 탭에 초안을 보관하지 못했습니다. 도구에서 의견을 백업해 주세요.');}
+      return true;
+    }catch{status('이 탭에 초안을 보관하지 못했습니다. 도구에서 의견을 백업해 주세요.');return false;}
   }
   async function loadDrafts(email){
     if(typeof email!=='string'||!email)return;
-    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(email.toLowerCase()));
+    draftOwner=email.toLowerCase();
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(draftOwner));
     const owner=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
     draftStorageKey='order.qa.unsent.v1.'+release+'.'+owner;
     try{
@@ -363,7 +369,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       ...(inherited&&value==='resolved'?{resolvedInArtifact:previous.data.target.artifactHash}:{})};
   }
   function feedbackFor(row,width){
-    if(!reviewAvailable||!row)return [];
+    if(!row)return [];
     const view=rowView(row,width);
     const entries=[],past=legacy.get(reviewKey(view,width));
     for(const c of past?.comments||[]){
@@ -599,9 +605,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   addEventListener('pagehide',()=>{pinSourcePaused=true;cancelPinSources();});
   addEventListener('pageshow',()=>{pinSourcePaused=false;syncPins();});
   function pinsForDisplay(view,document,post){
-    // Original comments can arrive before their later status events. Wait for
-    // the complete initial snapshot before drawing them as unresolved pins.
-    const pins=reviewAvailable?reviewPins(view,document).filter(p=>!p.resolved||$('show-resolved-pins')?.checked):[];
+    // Refresh swaps complete maps atomically. While a list is unavailable,
+    // only newly acknowledged writes are visible, never partial page results.
+    const pins=reviewPins(view,document).filter(p=>!p.resolved||$('show-resolved-pins')?.checked);
     loadPinSources(view,pins);
     const sources=[...new Set(pins.map(p=>p.sourceArtifactHash))].map(hash=>pinSources.get(pinSourceKey(view,hash))).filter(Boolean);
     post('pin-sources',sources);
@@ -668,6 +674,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   function showEditorSaveError(message){
     const box=$('save-error');if(!box)return;
     box.textContent=message;box.hidden=!message;
+    if(message&&editor?.saveFailure?.waiting){
+      box.append(document.createTextNode(' '),btn('다른 코멘트 작성',()=>{stopPointMode();notes();}));
+    }
   }
   function thread(card,parent,allowReply,{allowRework=false,sourceArtifactHash}={}){
     const replies=[...records.values()].filter(r=>r.kind==='reply'&&r.data.parent?.origin===parent.origin&&
@@ -724,21 +733,34 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const allComments=[...live.map(r=>feedbackProjection({origin:'current',id:r.id},r.action==='resolve'?'resolved':'unresolved')),
       ...(past?.comments||[]).filter(c=>!c.deleted).map(c=>feedbackProjection({origin:'legacy',id:c.id},c.status==='resolved'?'resolved':'unresolved'))];
     const openCount=reviewAvailable?allComments.filter(item=>item.actionable).length:null;
-    $('comment-count').textContent=openCount===null?'불러오는 중':'미해결 '+openCount+'개 · 전체 '+allComments.length+'개';
+    $('comment-count').textContent=openCount===null?(reviewReadError?'조회 대기':'불러오는 중'):'미해결 '+openCount+'개 · 전체 '+allComments.length+'개';
     for(const b of document.querySelectorAll('[data-review]'))b.classList.toggle('active',b.dataset.review===(info.approved?'approved':info.requested?'changes_requested':'unreviewed'));
     for(const b of document.querySelectorAll('[data-comment-filter]'))b.classList.toggle('active',b.dataset.commentFilter===commentFilter);
-    const visible=value=>reviewAvailable&&(ids||commentFilter==='all'||(commentFilter==='resolved'?value==='resolved':commentFilter==='recheck'?value==='recheck':value!=='resolved'));
+    const visible=value=>(ids||commentFilter==='all'||(commentFilter==='resolved'?value==='resolved':commentFilter==='recheck'?value==='recheck':value!=='resolved'));
     syncScreenMemo(past);
     syncFigma(past);
     box.append(node('p',[info.previous?'이전 수정 요청':null,info.blocked?'구현 보류':info.verified?'구현 검증':info.untouched?'미착수':info.changed?'이번 판 수정':info.unknown?'구현 확인 전':null,info.approved?'사용자 통과':info.requested?'이번 판 수정 요청':info.needs?'재검토 대기':'이번 판 미검토',info.oldApproval?'이전 판 통과':null].filter(Boolean).join(' · ')));
     if(!ids){
       for(const draft of draftsForScreen()){
         const label=(draft.purpose==='rework'?'저장하지 않은 재작업 지시 이어쓰기':draft.parent?'저장하지 않은 답글 이어쓰기':'저장하지 않은 의견 이어쓰기')+' · '+(draft.body||(draft.anchor?'위치 지정됨':'내용 없음')).slice(0,40);
-        box.append(btn(label,()=>edit(null,null,false,null,draft)));
+        box.append(btn(label+(draft.saveFailure?.waiting?' · 서버 저장 대기':''),()=>edit(null,null,false,null,draft)));
       }
       for(const saved of earlierDraftsForScreen()){
         const {draft}=saved,label=(draft.purpose==='rework'?'이전 판의 미저장 재작업 지시 이어쓰기':draft.parent?'이전 판의 미저장 답글 이어쓰기':'이전 판의 미저장 의견 이어쓰기')+' · '+(draft.body||(draft.anchor?'위치 지정됨':'내용 없음')).slice(0,40);
-        box.append(btn(label,()=>resumeEarlierDraft(saved)));
+        box.append(btn(label+(draft.saveFailure?.waiting?' · 서버 저장 대기':''),()=>resumeEarlierDraft(saved)));
+      }
+      for(const [key,draft] of edits){
+        const view=draft.waitingTarget;
+        if(!draft.saveFailure?.waiting||!view||match(view,target,target.viewport))continue;
+        const row=screens.find(item=>item.screen===view.screen&&item.state===view.state&&item.variant===view.variant);
+        if(!row||key!==reviewKey(view,view.viewport)+'/'+view.artifactHash+'|'+draft.id)continue;
+        box.append(btn('서버 저장 대기 · '+qaLabel(row)+' · '+row.stateLabel+' · '+(draft.body||'').slice(0,40),async()=>{
+          $('width').value=String(view.viewport);const source=atMode(row,modeOf(view));
+          await select(source);
+          if(!target||!match(target,view,view.viewport))return;
+          if(target.artifactHash===view.artifactHash)edit(null,null,false,null,draft);
+          else await resumeEarlierDraft({hash:view.artifactHash,draft});
+        }));
       }
       for(const d of [...records.values()].filter(r=>r.kind==='draft'&&match(r.data.target,target,target.viewport)&&r.data.target.artifactHash===target.artifactHash&&r.data.body&&records.get(localKey(r.data.parent?'reply':'comment',r.id))?.data.body!==r.data.body)){box.append(btn(d.data.purpose==='rework'?'임시 재작업 지시 이어쓰기':'임시 의견 이어쓰기',()=>{edit();editor={id:d.id,revision:records.get(localKey(d.data.parent?'reply':'comment',d.id))?.revision??0,body:d.data.body,anchor:d.data.anchor,parent:d.data.parent,purpose:d.data.purpose,sourceArtifactHash:d.data.sourceArtifactHash,draftRevision:d.revision};setEditorFields();}));}
       if(past?.note)box.append(node('small','이전 화면 의견'),node('p',past.note));
@@ -814,7 +836,8 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       card.append(btn('이력',async()=>{try{const j=await api(base+'/events?release='+release+'&kind=comment&id='+encodeURIComponent(r.id));for(const e of j.items)card.append(node('p','r'+e.revision+' · '+e.action+' · '+(e.reason||e.data.body||'')));}catch(e){announceError(e);}}));box.append(card);
     }
     for(const r of records.values())if((r.kind==='figma'||(r.kind==='change'&&!r.data.sourceCommentId))&&match(r.data.target,target,target.viewport)&&r.data.target.artifactHash===target.artifactHash)box.append(node('small',[r.kind,r.data.status,r.data.evidenceRef,r.data.figmaUrl].filter(Boolean).join(' · ')));
-    if(!box.querySelector('article')&&!past)box.append(node('p','등록된 의견이 없습니다.'));
+    if(reviewReadError)box.append(node('p',readErrorMessage(reviewReadError)));
+    else if(reviewAvailable&&!box.querySelector('article')&&!past)box.append(node('p','등록된 의견이 없습니다.'));
     updatePinLocations();
   }
   async function write(kind,id,data,rev,action='save',reason=''){
@@ -827,19 +850,28 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     if(!pending||pending.sig!==sig)pending={sig,key:crypto.randomUUID()};
     if(draftEditor){draftEditor.retry=pending;remember();}
     storing=true;
-    try{if(!csrf||!reviewAvailable)throw Error('STORE_UNAVAILABLE');
+    try{
+      if(!csrf)throw Object.assign(Error('SESSION_REQUIRED'),{status:401});
+      // New independent comments have UUIDs and expectedRevision 0. The server
+      // validates their target and replay key without a loaded feedback list.
+      const independent=rev===0&&action==='save'&&!data.parent&&['comment','draft'].includes(kind);
+      if(!reviewAvailable&&!independent)throw reviewReadError||Error('STORE_UNAVAILABLE');
       const r=await api(base+'/records',{method:'POST',headers:{'Content-Type':'application/json','X-IA-CSRF':csrf},body:JSON.stringify({...packet,idempotencyKey:pending.key})});
       if(r.id!==id||!Number.isInteger(r.revision))throw Error('UNCONFIRMED');
-      const latest=retainLatestRecord(kind,id,r);
+      // During a failed initial read a replay can be older than the current
+      // feedback status. Acknowledge the write, but wait for a complete list
+      // before displaying its record or pin as unresolved.
+      const latest=reviewAvailable||r.replayed!==true?retainLatestRecord(kind,id,r):records.get(localKey(kind,id));
       if(latest?.revision>r.revision){
         // An idempotency replay acknowledges its original revision; it must
         // not replace a newer record or discard the reviewer's pending text.
         const conflict=Error('NEWER_REVIEW_AVAILABLE');conflict.status=409;conflict.current=latest;throw conflict;
       }
-      if(draftEditor){delete draftEditor.retry;delete draftEditor.saveFailure;}pending=null;list();syncPins();status('저장됨 · r'+r.revision);return true;
+      if(draftEditor){delete draftEditor.retry;delete draftEditor.saveFailure;delete draftEditor.waitingTarget;}pending=null;list();syncPins();status('저장됨 · r'+r.revision);return true;
     }catch(e){
       if(e.current)e.current=retainLatestRecord(kind,id,e.current);
-      let message='서버가 저장을 완료하지 못했습니다. 입력은 이 탭에 보관했습니다.';
+      const waiting=e.message===dailyLimit||!e.status||e.status>=500;
+      let message='서버 저장을 확인하지 못했습니다. 이 탭에서 같은 저장 버튼으로 다시 시도해 주세요.';
       if(e.status===409)message='다른 탭에서 먼저 저장했습니다. 내 입력을 보관했습니다.';
       else if(e.status===401)message='로그인을 다시 연결한 뒤 저장해 주세요. 작성 중인 의견은 남아 있습니다.';
       else if(e.status===403)message='저장 권한을 확인해 주세요. 작성 중인 의견은 남아 있습니다.';
@@ -847,13 +879,18 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       else if(e.status===400)message='입력 내용이나 작성 화면을 확인할 수 없어 저장하지 못했습니다. 입력은 이 탭에 보관했습니다.';
       else if(e.message==='STORE_UNAVAILABLE')message='검토 기록을 불러온 뒤 다시 저장해 주세요. 입력은 이 탭에 보관했습니다.';
       else if(e.message==='UNCONFIRMED')message='저장 응답을 확인하지 못했습니다. 입력은 보관했으며 같은 저장 버튼으로 다시 확인할 수 있습니다.';
+      if(e.message===dailyLimit)message=readErrorMessage(e)+' 이 탭에 초안을 보관했습니다. 한도 복구 후 같은 저장 버튼으로 서버 저장을 확인해 주세요.';
       if(e.message==='REPLY_PARENT_UNAVAILABLE')message='원래 의견이 해결되었거나 삭제되었습니다. '+(data.purpose==='rework'?'재작업 지시는':'답글은')+' 초안으로 남아 있습니다.';
       if(e.message==='NEWER_REVIEW_AVAILABLE')message='이 요청은 이미 저장됐지만 이후 수정된 내용이 있습니다. 최신 내용을 확인한 뒤 계속해 주세요. 입력은 보관했습니다.';
       status(message);
       if(draftEditor){
         const code=/^[A-Z0-9_]{1,80}$/.test(e.message||'')?e.message:'SAVE_RESPONSE_UNAVAILABLE';
-        draftEditor.saveFailure={message,code,status:Number.isInteger(e.status)?e.status:0,at:new Date().toISOString()};
-        persistDrafts();
+        draftEditor.saveFailure={message,code,status:Number.isInteger(e.status)?e.status:0,at:new Date().toISOString(),waiting};
+        if(waiting)draftEditor.waitingTarget={...data.target};else delete draftEditor.waitingTarget;
+        if(!persistDrafts()){
+          message='이 탭에 초안을 보관하지 못했습니다. 화면을 닫기 전에 입력 내용을 복사해 주세요.';
+          draftEditor.saveFailure.message=message;
+        }
         if(editor===draftEditor)showEditorSaveError(message);
       }
       if(e.current&&draftEditor&&editor===draftEditor&&target&&match(target,data.target,data.target.viewport)&&target.artifactHash===data.target.artifactHash){
@@ -1038,9 +1075,24 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       list();
     }catch(e){if(n===generation){if(!researchDocumentBuild)frame.srcdoc='';researchPending=null;target=null;artifact=null;session='';frame.inert=false;announceError(e);}}
   }
-  async function refresh(first=false){
+  function onReviewFocus(){
+    if(document.hidden||focusRefresh||activeReads||Date.now()<focusRetryAt)return;
+    // Refocusing between the frame and drawer can dispatch bursts of focus.
+    focusRetryAt=Date.now()+1500;
+    focusRefresh=refresh(false,true).finally(()=>{focusRefresh=null;});
+  }
+  async function refresh(first=false,passive=false){
     const snapshot=++reviewSnapshotGeneration,mutation=reviewMutation,scope=reviewScope();
+    activeReads++;
     try{
+      if(passive&&knownCursor&&reviewAvailable&&legacyAvailable&&loadedReviewScope===scope){
+        const head=await api(base+'/cursor?release='+release);
+        if(snapshot!==reviewSnapshotGeneration)return false;
+        if(head.release===release&&head.cursor===cursor){
+          if(reviewReadError){reviewReadError=null;if(!drawer.hidden&&!editor&&shell?.activeTab()==='review')notes(subset);}
+          return true;
+        }
+      }
       const nextRecords=new Map();let after=0,until=null;
       for(;;){
         const page=await api(base+'/records?release='+release+'&scope='+scope+'&since='+after+'&limit=150'+(until===null?'':'&until='+until));
@@ -1056,7 +1108,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       // A completed write or a changed history selection wins over an older
       // in-flight snapshot. Never roll it back while replacing the active set.
       if(mutation!==reviewMutation||scope!==reviewScope())return refresh(first);
-      const changed=!reviewAvailable||!legacyAvailable||loadedReviewScope!==scope||records.size!==nextRecords.size||legacy.size!==nextLegacy.size||
+      const changed=Boolean(reviewReadError)||!reviewAvailable||!legacyAvailable||loadedReviewScope!==scope||records.size!==nextRecords.size||legacy.size!==nextLegacy.size||
         [...nextRecords].some(([key,row])=>records.get(key)?.revision!==row.revision)||
         [...nextLegacy].some(([key,row])=>JSON.stringify(legacy.get(key))!==JSON.stringify(row));
       const removed=[...records].some(([key,row])=>row.kind==='comment'&&!nextRecords.has(key))||
@@ -1064,11 +1116,18 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       if(removed)cancelPinSources();
       records.clear();for(const [key,row]of nextRecords)records.set(key,row);
       legacy.clear();for(const [key,row]of nextLegacy)legacy.set(key,row);
-      cursor=until??after;loadedReviewScope=scope;reviewAvailable=true;legacyAvailable=true;
+      focusRetryAt=0;cursor=until??after;knownCursor=until!==null;reviewReadError=null;loadedReviewScope=scope;reviewAvailable=true;legacyAvailable=true;
       // Focusing a drawer control from the iframe must not replace the button
       // between pointerdown and click when its records already match the server.
       if(changed){list();syncPins();if(!drawer.hidden&&!editor&&shell?.activeTab()==='review')notes(subset);}
-    }catch(e){if(snapshot!==reviewSnapshotGeneration)return;if(first)reviewAvailable=false;announceError(e);}
+      return true;
+    }catch(e){
+      if(snapshot!==reviewSnapshotGeneration)return false;
+      reviewReadError=e;if(first)reviewAvailable=false;
+      focusRetryAt=Date.now()+(e.message===dailyLimit?Math.min(86400,Math.max(60,e.retryAfter||0))*1000:5000);
+      if(!drawer.hidden&&!editor&&shell?.activeTab()==='review')notes(subset);
+      announceError(e);return false;
+    }finally{activeReads--;}
   }
   async function readLegacy(scope,until){
     const next=new Map();let after=0;
@@ -1432,7 +1491,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   };
   if($('show-resolved-pins'))$('show-resolved-pins').onchange=async()=>{syncPins();await refresh();};
   $('audit-demo').onchange=()=>{list();syncPins();};
-  for(const b of document.querySelectorAll('[data-comment-filter]')) b.onclick=async()=>{commentFilter=b.dataset.commentFilter;await refresh();notes();};
+  for(const b of document.querySelectorAll('[data-comment-filter]')) b.onclick=async()=>{const before=reviewScope();commentFilter=b.dataset.commentFilter;await refresh(false,before===reviewScope());notes();};
   shell=bootShell({
     snapshot:()=>({screens,current,records,legacy,navigation,navigationPending,navigationReady}),saveNavigation,select,notes,close:hideDrawer,width:widthFor,isTest,label:qaLabel,feedbackFor,feedbackCounts,
     leaveEditor:()=>{remember();editor=null;},info:(r,w)=>stateInfo(r,w,showRecords()),
@@ -1461,6 +1520,6 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const pinned=u.searchParams.get('artifactHash');
     list();await Promise.all([select(screens.find(r=>r.id===u.searchParams.get('screen'))||screens.find(r=>r.id==='login/empty/compact')||screens[0],requested==='recorded'&&pinned?'recorded':$('version').value,null,pinned),refresh(true)]);
     if(target&&draftsForScreen().length){notes();status('저장하지 않은 글이 이 탭에 남아 있습니다.');}
-    addEventListener('focus',()=>refresh());
+    addEventListener('focus',onReviewFocus);
   }catch(e){announceError(e);}})();
 }

@@ -22,9 +22,9 @@ export function qaDailyLimitResponse(headers, format = 'json', head = false) {
   if (format === 'document') {
     const reset = new Date(now + Number(retry['Retry-After']) * 1000);
     const date = (reset.getUTCMonth() + 1) + '월 ' + reset.getUTCDate() + '일';
-    body = '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>QA랩 접속 대기</title><main><h1>QA랩을 잠시 열 수 없습니다</h1><p>데이터베이스의 하루 읽기 한도에 도달했습니다. '+date+' 오전 9시(한국 시간)에 한도가 초기화됩니다.</p><p><a href="">다시 확인하기</a></p></main></html>';
+    body = '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>QA랩 접속 대기</title><link rel="stylesheet" href="/login.css"><main class="login-card"><h1>QA랩을 잠시 열 수 없습니다</h1><p class="login-description">데이터베이스의 하루 읽기 한도에 도달했습니다. '+date+' 오전 9시(한국 시간)에 한도가 초기화됩니다.</p><p><a href="">다시 확인하기</a></p></main></html>';
     type = 'text/html; charset=utf-8';
   }
   return new Response(head ? null : body, {status: 503, headers: {...headers, ...retry,
-    'Content-Type': type, 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"}});
+    'Content-Type': type, 'Content-Security-Policy': "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
 }

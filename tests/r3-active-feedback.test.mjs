@@ -10,6 +10,7 @@ const target={screen:'login',state:'empty',variant:'email',viewport:390,artifact
 function fixture(t,comments=[],{includeActiveTarget,legacyKey='login/empty/email/390'}={}){
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
   db.exec(readFileSync(new URL('../migrations/0001_r3_qa.sql',import.meta.url),'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0021_qa_feedback_parent_index.sql',import.meta.url),'utf8'));
   const payload=JSON.stringify({status:'fix',comments,note:'보존할 원래 화면 메모'});
   db.prepare('INSERT INTO qa_legacy_sources(sha256,original_bytes,chunk_count,record_count,normalization_version) VALUES(?,0,0,1,1)').run(sourceSha);
   db.prepare('INSERT INTO qa_legacy_records VALUES(?,?,?,?,?)').run(sourceSha,legacyKey,'/records/original',1,payload);
@@ -160,4 +161,52 @@ test('audit gates body queries by active root and distinguishes a frozen first r
   const deletion=await get('since='+reopened.until);assert.equal(deletion.items[0].state,'archived');assert.equal('original' in deletion.items[0],false);
   assert.equal((await h.read('/feedback-audit?initial=1&since=0')).status,400);
   assert.equal((await h.read('/feedback-audit?since='+(deletion.until+1))).status,400);
+});
+
+test('cursor revalidation is a release-scoped indexed lookup without loading feedback bodies',async t=>{
+  const h=fixture(t);
+  const cursor=async name=>(await h.read('/cursor?release='+name)).json();
+  assert.deepEqual(await cursor(release),{release,cursor:0});
+  h.seed('comment','new',{target,body:'first'});
+  assert.equal((await cursor(release)).cursor,1);
+  h.seed('comment','new',{target,body:'new body'},{revision:2});
+  h.calls.length=0;
+  assert.equal((await cursor(release)).cursor,2);
+  assert.deepEqual(await cursor('another-release'),{release:'another-release',cursor:0});
+  assert.equal(h.calls.length,2);
+  assert.match(h.db.prepare('EXPLAIN QUERY PLAN '+h.calls[0].sql).all(...h.calls[0].args)[0].detail,/COVERING INDEX qa_changes_for_release/);
+  assert.equal((await h.read('/cursor')).status,400);
+});
+
+test('active pages project only their referenced parents and hydrate only open originals',async t=>{
+  const h=fixture(t,[
+    {id:'old-closed',body:'closed',status:'resolved'},
+    {id:'old-live',body:'live',status:'open'}
+  ]);
+  h.seed('comment','closed',{target,body:'secret'},{action:'resolve'});
+  h.seed('comment','live',{target,body:'visible'});
+  h.seed('feedback','decision',{target,parent:{origin:'current',id:'live'},status:'unresolved'});
+  const records=await h.records('&kind=comment&id=live');
+  assert.deepEqual(records.items.map(row=>row.id),['live']);
+  const plan=call=>h.db.prepare('EXPLAIN QUERY PLAN '+call.sql).all(...call.args).map(row=>row.detail).join('\n');
+  const metadata=h.calls.find(call=>call.sql.includes('max(e.revision)'));
+  assert.doesNotMatch(JSON.stringify(metadata.args),/closed/);
+  assert.match(plan(metadata),/qa_feedback_parent .*<expr>=\?/);
+  const page=h.calls.find(call=>call.sql.includes(' AS sourceCommentId'));
+  assert.match(plan(page),/sqlite_autoindex_qa_review_events_1 .*id=\?/);
+  assert.equal(h.calls.some(call=>call.sql.includes('qa_legacy_records')),false);
+  h.calls.length=0;
+  assert.deepEqual((await h.records('&kind=comment&id=closed')).items,[]);
+  assert.equal(h.calls.some(call=>call.sql.includes('SELECT * FROM qa_review_events')),false);
+  h.calls.length=0;
+  await h.read('/legacy?release='+release);
+  const hydrate=h.calls.find(call=>call.sql.includes('c.value AS comment'));
+  assert.match(JSON.stringify(hydrate.args),/old-live/);
+  assert.doesNotMatch(JSON.stringify(hydrate.args),/old-closed/);
+  assert.match(plan(hydrate),/source_sha=\? AND source_key=\?/);
+  h.calls.length=0;
+  assert.deepEqual((await h.records('&since=3')).items,[]);
+  assert.equal(h.calls.some(call=>call.sql.includes('max(e.revision)')||call.sql.includes('qa_legacy_records')),false);
+  h.db.exec('DROP INDEX qa_feedback_parent');
+  assert.deepEqual(await h.records('&kind=comment&id=live'),records,'correct during rollout before the optional index is applied');
 });

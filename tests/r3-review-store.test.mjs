@@ -227,3 +227,19 @@ test('late feedback cannot conceal a concurrent source reopen or resolve on the 
   current=db.prepare("SELECT action,revision FROM qa_review_events WHERE kind='comment' AND id=? ORDER BY revision DESC LIMIT 1").get(source.id);
   assert.equal(current.action,'resolve');assert.equal(current.revision,4);
 });
+
+test('review-store quota failures return a retry time without exposing database details',async()=>{
+  const question=event('quota-classification','synthetic');
+  const failOnlyReview={prepare(sql){
+    if(!sql.includes('qa_review_events'))return binding.prepare(sql);
+    throw Error('D1_ERROR',{cause:Error("Your account has exceeded D1's free tier daily row read limit.")});
+  }};
+  const response=await send(question,{},{ORDER_QA_DB:failOnlyReview});
+  assert.equal(response.status,503);assert.deepEqual(await response.json(),{error:'QA_DAILY_READ_LIMIT'});
+  const delay=Number(response.headers.get('Retry-After'));assert.ok(delay>0&&delay<=86400);
+  const generic=await send(question,{},{ORDER_QA_DB:{prepare(sql){
+    if(!sql.includes('qa_review_events'))return binding.prepare(sql);
+    throw Error('D1_ERROR 7500 synthetic generic failure');
+  }}});
+  assert.equal(generic.status,503);assert.deepEqual(await generic.json(),{error:'QA_STORE_UNAVAILABLE'});
+});

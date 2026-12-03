@@ -85,7 +85,7 @@ test('the immediately preceding artifact hashes keep their exact body and execut
   }
 });
 
-async function hostHarness({initialRecords=[],legacyItems=[],recordPage=null,legacyPage=null,viewHash=null,viewVersion='current',initialDrafts=[],historicalArtifacts=null,canonicalHost=false,withShell=false,screenRows=null}={}){
+async function hostHarness({initialRecords=[],legacyItems=[],recordPage=null,legacyPage=null,cursorPage=null,viewHash=null,viewVersion='current',initialDrafts=[],historicalArtifacts=null,canonicalHost=false,withShell=false,screenRows=null}={}){
   const {w}=setup(approvedShellBody(),'https://order-ia-portal.pages.dev/ia?view=qa-lab&archive=1&screen=login%2Fempty%2Femail&width=390'+(viewVersion==='current'?'':'&version=recorded&artifactHash='+viewHash));
   const screens=(screenRows||['empty','closed'].map(state=>row(state))).map(entry=>({...entry,hashes:{390:entry.state==='empty'&&viewHash||entry.hashes[390]}})),screen=screens[0];
   const artifact={hash:screen.hashes[390],version:viewVersion,html:'<!doctype html><html><head><!--R3-POLICY--></head><body><main id="order-single"></main><!--R3-FRAME--></body></html>',editable:'',file:'test.html'};
@@ -106,6 +106,7 @@ async function hostHarness({initialRecords=[],legacyItems=[],recordPage=null,leg
       return response(url.searchParams.has('id')?{...artifact,hash:screens.find(r=>r.id===url.searchParams.get('id')).hashes[390]}:{release:'MSG0585-R3',items:screens});
     }
     if(url.pathname.endsWith('/legacy'))return response(legacyPage?await legacyPage(url.searchParams.get('scope')):{items:legacyItems,hasMore:false});
+    if(url.pathname.endsWith('/cursor'))return response({release:'MSG0585-R3',cursor:cursorPage?await cursorPage():records.length});
     if(url.pathname.endsWith('/events'))return response({items:records.filter(r=>r.kind===url.searchParams.get('kind')&&r.id===url.searchParams.get('id'))});
     if(url.pathname.endsWith('/records')){
       if(options.method==='POST'){
@@ -116,7 +117,8 @@ async function hostHarness({initialRecords=[],legacyItems=[],recordPage=null,leg
         const record={...body,revision:(old?.revision||0)+1,cursor:records.length+1,updatedAt:new Date().toISOString(),action:body.action||'save'};
         records.push(record);return response(record);
       }
-      return response(recordPage?await recordPage({since:Number(url.searchParams.get('since')||0),limit:Number(url.searchParams.get('limit')||150),scope:url.searchParams.get('scope'),records}):{items:records,nextCursor:records.length,hasMore:false});
+      const page=recordPage?await recordPage({since:Number(url.searchParams.get('since')||0),limit:Number(url.searchParams.get('limit')||150),scope:url.searchParams.get('scope'),records}):{items:records,nextCursor:records.length,hasMore:false};
+      return page instanceof Response?page:response(page);
     }
     throw Error('Unmocked '+url);
   };
@@ -637,5 +639,56 @@ test('blank rework content is explained before any request or failed retry draft
     assert.equal(w.document.activeElement,$('body-text'));
     const storageKey=Object.keys(w.sessionStorage).find(value=>value.startsWith('order.qa.unsent.v1.'));
     assert.equal(storageKey,undefined,'an untouched empty editor must not become a phantom failed draft');
+  }finally{w.close();}
+});
+
+test('unavailable feedback pages allow independent writes and preserve two distinct drafts across a reload',async()=>{
+  const options={canonicalHost:true,recordPage:()=>Response.json({error:'QA_DAILY_READ_LIMIT'},{status:503})};
+  const h=await hostHarness(options),{w,writes,emit,params}=h,$=id=>w.document.getElementById(id);
+  let drafts,packets;
+  try{
+    h.setFailure({error:'QA_DAILY_READ_LIMIT',status:503});
+    const point={id:'screen',instance:'login',x:.48,y:.5,viewport:{width:390,height:844},scale:1,scroll:[],layers:[],artifactHash:params.artifact};
+    $('points').click();$('drawer-new-location').click();emit('point',point);
+    for(const [index,comment] of ['위치가 있는 의견','화면 전체 의견'].entries()){
+      if(index){$('save-error').querySelector('button').click();$('general').click();}
+      $('body-text').value=comment;$('body-text').dispatchEvent(new w.Event('input'));$('save').click();
+      await until(()=>writes.length===index+1&&!$('save-error').hidden);
+      assert.match($('save-error').textContent,/일일 읽기 한도/);
+      assert.doesNotMatch($('live').textContent,/저장됨/);
+    }
+    const key=Object.keys(w.sessionStorage).find(key=>key.startsWith('order.qa.unsent.v1.'));
+    drafts=JSON.parse(w.sessionStorage.getItem(key));packets=writes.map(request=>request.body);
+    assert.equal(drafts.length,2);assert.notEqual(packets[0].id,packets[1].id);
+    assert.deepEqual({...packets[0].data.anchor,scroll:[]},point);assert.equal(packets[1].data.anchor,null);
+  }finally{w.close();}
+  const restored=await hostHarness({...options,initialDrafts:drafts}),field=id=>restored.w.document.getElementById(id);
+  try{
+    for(const packet of packets){
+      field('points').click();
+      const link=[...field('notes').querySelectorAll('button')].find(b=>b.textContent.includes(packet.data.body));
+      assert.match(link.textContent,/서버 저장 대기/);link.click();assert.equal(field('body-text').value,packet.data.body);
+      field('save').click();await until(()=>field('authoring').hidden);
+      assert.deepEqual(restored.writes.at(-1).body,packet);
+      assert.ok([...field('notes').querySelectorAll('article')].some(a=>a.textContent.includes(packet.data.body)));
+    }
+    assert.equal(restored.records.length,2);
+    assert.equal(Object.keys(restored.w.sessionStorage).some(key=>key.startsWith('order.qa.unsent.v1.')),false);
+  }finally{restored.w.close();}
+});
+
+test('focus bursts probe only the cursor until another tab changes feedback',async()=>{
+  const original=seedComment('focus'),reads=[];let head=1;
+  const h=await hostHarness({canonicalHost:true,cursorPage:()=>{reads.push('cursor');return head;},
+    recordPage:({scope})=>{reads.push('records:'+scope);return {items:head===1?[original]:[],until:head,nextCursor:head,hasMore:false};},
+    legacyPage:scope=>{reads.push('legacy:'+scope);return {items:[],until:head,hasMore:false};}});
+  const {w}=h,$=id=>w.document.getElementById(id);
+  try{
+    $('points').click();assert.ok(feedbackCard(w,original.id));
+    for(let i=0;i<8;i++)w.dispatchEvent(new w.Event('focus'));
+    await tick();assert.deepEqual(reads,['records:active','legacy:active','cursor']);
+    const clock=w.Date.now.bind(w.Date);w.Date.now=()=>clock()+5000;head=2;
+    w.dispatchEvent(new w.Event('focus'));await until(()=>!feedbackCard(w,original.id));
+    assert.deepEqual(reads,['records:active','legacy:active','cursor','cursor','records:active','legacy:active']);
   }finally{w.close();}
 });
