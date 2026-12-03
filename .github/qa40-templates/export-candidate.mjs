@@ -10,7 +10,7 @@ const repository='ydh1121/order-ia-portal';
 const stagePath='.github/workflows/qa40-final-publish.yml';
 const gatesPath='.github/qa40-templates/final-gates.mjs';
 const stageBlob='caf9ac07f88c9224847248a37ff29adb855f9be7';
-const gatesBlob='facb119bbe0314b093e3ed76a9b81b152b9cf0f0';
+const gatesBlob='3e734d441cca00aacc5f3483a6c663bfef024628';
 const hash=file=>createHash('sha256').update(readFileSync(file)).digest('hex');
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const api=path=>JSON.parse(execFileSync('gh',['api','repos/'+repository+'/'+path],{encoding:'utf8'}));
@@ -58,7 +58,7 @@ export function materialize(i,r,patch){
   assert.equal(git('rev-parse','HEAD'),oid(i.sourceSha));
   assert.equal(git('status','--porcelain','--untracked-files=no'),'');
   assert.equal(hash(patch),digest(r.patchSha256));
-  if(readFileSync(patch).length)git('apply','--index','--binary',patch);
+  if(readFileSync(patch).length)git('apply','--cached','--binary',patch);
   assert.equal(checkGeneratedPaths(),r.changed);
   assert.equal(git('write-tree'),oid(i.sealedTree));
   if(!r.changed){assert.equal(git('rev-parse','HEAD^{tree}'),i.sealedTree);return i.sourceSha;}
