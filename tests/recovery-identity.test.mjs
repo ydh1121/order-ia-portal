@@ -117,3 +117,19 @@ test('public recovery client only follows the fixed local identity callback',asy
   const unexpected=createRecoveryIdentityClient({window:win,fetcher:async()=>Response.json({redirect:'https://example.test'})});
   await assert.rejects(unexpected.recoverWithSocial());assert.equal(target,path+'social/return');
 });
+
+test('a logged-in member cannot multiply attempts across devices or methods and a proof charges them once',async()=>{
+  const {sql,env,jwt,request}=await identityFixture();
+  const memberToken=await jwt(env.IA_BUSINESS_ACCESS_AUD);
+  const callbackToken=await jwt(env.RECOVERY_SOCIAL_ACCESS_AUD,'fixture-member','linked@example.test');
+  sql.prepare("INSERT INTO order_account(actor_id,state,profile_json) VALUES(?,'ACTIVE',?)").run('fixture-member',JSON.stringify({email:'original@example.test'}));
+  const started=await request('social/start',{body:{},token:memberToken,ip:'192.0.2.41'});
+  const result=await request('social/return',{token:callbackToken,jar:started.jar});
+  assert.equal(result.status,200);
+  assert.match(result.raw,/o\*\*\*@example\.test/);
+  assert.doesNotMatch(result.raw,/linked|original/);
+  assert.equal((await request('passkey/recover/options',{body:{},token:memberToken,ip:'192.0.2.42'})).status,200);
+  assert.equal((await request('social/start',{body:{},token:memberToken,ip:'192.0.2.43'})).status,200);
+  const final=await request('social/start',{body:{},token:memberToken,ip:'192.0.2.44'});
+  assert.equal(final.status,429);assert.equal(final.response.headers.get('Retry-After'),'900');
+});
