@@ -95,9 +95,11 @@ def main():
                 expect(page.locator('main')).to_have_attribute('data-panel','notifications.device')
                 if mode == 'product':
                     expect(toggle).to_be_enabled()
+                    expect(toggle).to_have_attribute('aria-checked','false')
                     assert snapshot(page)['state'] == 'off'
                     toggle.click()
                     page.wait_for_function("document.querySelector('[data-notification-push]').dataset.pushState==='registered'")
+                    expect(toggle).to_have_attribute('aria-checked','true')
                     connected = snapshot(page)
                     assert connected['permission'] == 1 and connected['subscribe'] == 1 and connected['register'] == 1
                     assert any(row['trusted'] and row['device'] for row in connected['clicks'])
@@ -105,6 +107,7 @@ def main():
                     page.screenshot(path=str(OUT / 'product-connected.png'), full_page=True)
                     toggle.click()
                     page.wait_for_function("document.querySelector('[data-notification-push]').dataset.pushState==='off'")
+                    expect(toggle).to_have_attribute('aria-checked','false')
                     disconnected = snapshot(page)
                     assert disconnected['permission'] == 1 and disconnected['unsubscribe'] == 1
                     writes = [row['body'] for row in disconnected['calls'] if row['path'] == '/notification-push' and row['body']]
@@ -114,6 +117,7 @@ def main():
                     receipt['screens'][mode] = {'before': before, 'preferencesSaved': changed, 'connected': connected, 'disconnected': disconnected}
                 else:
                     expect(toggle).to_be_disabled()
+                    expect(toggle).to_have_attribute('aria-checked','false')
                     device = snapshot(page)
                     assert device['state'] == 'review' and device['storage'] == 0 and device['deviceReads'] == 0
                     assert device['permission'] == 0 and device['subscribe'] == 0

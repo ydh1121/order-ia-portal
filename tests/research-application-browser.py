@@ -769,7 +769,7 @@ def main():
         device_push = device_page.locator('[data-notification-push]')
         expect(device_push).to_have_attribute('data-push-state', 'review')
         expect(device_push.locator('[data-notification-push-toggle]')).to_be_disabled()
-        expect(device_push.locator('[data-notification-push-toggle]')).to_have_attribute('aria-pressed', 'false')
+        expect(device_push.get_by_role('switch',name='알림 받기')).to_have_attribute('aria-checked', 'false')
         expect(device_push).to_contain_text('검토 화면에서는 실제 기기 알림을 등록하지 않아요.')
         frame_click(page, device_page.locator('.obm-back'))
         ready_review_route(page, frame, 'profile', 'notification')
@@ -836,10 +836,11 @@ def main():
         expect(detail.locator('.research-notification-body')).to_have_text(message['body'])
         expect(detail.locator('time')).to_have_attribute('title', re.compile(r'^발송 '))
         expect(detail).not_to_have_attribute('aria-busy', 'true')
-        readback = frame.locator('#order-single').evaluate('''async (root, id) => {
-            const response=await root.ownerDocument.defaultView.ORDER_RESEARCH_APP.adapter.request('/notifications');
-            return response.items.find(item=>item.id===id) || null;
-        }''', notification_id)
+        after_read = frame.locator('#order-single').evaluate("async () => (await ORDER_RESEARCH_APP.adapter.request('/notifications')).items")
+        assert {item['id']: item['readAt'] for item in after_read if item['id'] != notification_id} == {
+            item['id']: item['readAt'] for item in messages if item['id'] != notification_id
+        }
+        readback = next((item for item in after_read if item['id'] == notification_id),None)
         assert readback and readback['id'] == notification_id, notification_id
         assert readback['readAt'] and readback['createdAt'] == message['createdAt'], readback
         page.screenshot(path=str(OUT / 'notification-detail-1440.png'), full_page=True)
