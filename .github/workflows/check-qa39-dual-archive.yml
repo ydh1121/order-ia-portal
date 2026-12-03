@@ -1,0 +1,50 @@
+name: Check both immutable QA38 replay epochs
+on:
+  push:
+    branches: [verify/qa39-authored-epoch-packing]
+permissions:
+  contents: read
+jobs:
+  epochs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cf6a190d5cb1e904ccaa968d0cf5ef0b5f3d2989
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Generate current sealed files and both private archives
+        run: |
+          node scripts/build-product-wallet.mjs
+          node scripts/build-notification-reader.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/build-product-manifest.mjs
+          node scripts/r3/prepare-reviewed-delivery.mjs
+          node scripts/r3/prepare-reviewed-delivery.mjs --check
+      - name: Check bytes, scope and corrupted archive rejection in both modes
+        run: |
+          node tests/r3-pr39-reference-condition.mjs node
+          node --conditions=workerd tests/r3-pr39-reference-condition.mjs worker
+      - name: Measure uncompressed authenticated Pages Functions upload
+        run: |
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/order-ia-worker.bundle"
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/order-ia-worker.bundle"
+          node --input-type=module - "$RUNNER_TEMP/order-ia-worker.bundle" <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile} from 'node:fs/promises';
+          import * as issued from './src/server/r3-ui/r3-reviewed-pr39-history.gen.mjs';
+          import * as authored from './src/server/r3-ui/r3-reviewed-pr39-authored-history.gen.mjs';
+          const bundle=await readFile(process.argv[2]);let count=0;
+          for(const archive of [issued,authored])for(const data of [archive.epochIndexGzip,archive.epochFragmentsGzip]){
+            assert.ok(data.length>1200);assert.equal(bundle.includes(Buffer.from(data.slice(1000,1200))),false);count++;
+          }
+          console.log('Verified reference-only data sections omitted from the actual multipart:',count);
+          JS
