@@ -85,5 +85,9 @@ test('BUSINESS wallet only serves the two authorized customer sites and regular 
  assert.equal(Math.round(header.height),122);assert.equal(Math.round(back.y-header.y),78);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=390));
  assert.deepEqual(errors,[]);
+ await page.route('**/ia/r3-product/wallet/collection.mjs',route=>route.abort());
+ await page.reload();await page.getByRole('button',{name:'다시 불러오기'}).waitFor();
+ await page.unroute('**/ia/r3-product/wallet/collection.mjs');
+ await page.getByRole('button',{name:'다시 불러오기'}).click();await page.locator('[data-pass-data-state=ready]').waitFor();
  assert.ok(seen.every(([method,path])=>method==='GET'&&!path.startsWith('/ia/research-')));
 });
