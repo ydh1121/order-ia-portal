@@ -1,0 +1,266 @@
+name: Prepare and verify the exact QA40 generated candidate
+on:
+  push:
+    branches: [verify/qa40-final-publish]
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+env:
+  QA40_INPUT: ${{ github.workspace }}/guide/.github/qa40-final-input.json
+  SELECT: ${{ github.workspace }}/selection
+  CAPTURE: ${{ github.workspace }}/capture
+jobs:
+  bind:
+    if: github.repository == 'ydh1121/order-ia-portal' && github.ref == 'refs/heads/verify/qa40-final-publish'
+    runs-on: ubuntu-latest
+    outputs:
+      source: ${{ steps.bind.outputs.source }}
+      selection: ${{ steps.bind.outputs.selection }}
+      base: ${{ steps.bind.outputs.base }}
+      sealed: ${{ steps.bind.outputs.sealed }}
+      mode: ${{ steps.bind.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: guide
+          persist-credentials: false
+      - name: Read the two exact artifact run identifiers
+        id: input
+        run: |
+          for key in selectionRunId captureRunId; do
+            value=$(jq -er --arg key "$key" '.[$key] | select(type=="string" and test("^[1-9][0-9]{0,19}$"))' "$QA40_INPUT")
+            echo "$key=$value" >> "$GITHUB_OUTPUT"
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa40-selection
+          run-id: ${{ steps.input.outputs.selectionRunId }}
+          github-token: ${{ github.token }}
+          path: selection
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa40-capture
+          run-id: ${{ steps.input.outputs.captureRunId }}
+          github-token: ${{ github.token }}
+          path: capture
+      - id: bind
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node guide/.github/qa40-templates/final-gates.mjs bind
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa40-bound-capture
+          path: capture/qa40-capture-receipt.json
+          if-no-files-found: error
+  build:
+    needs: bind
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
+      SOURCE: ${{ needs.bind.outputs.source }}
+      BASE: ${{ needs.bind.outputs.base }}
+      SEALED: ${{ needs.bind.outputs.sealed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: guide
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE }}
+          path: baseline
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa40-bound-capture
+          path: capture
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa40-catalog
+          run-id: ${{ needs.bind.outputs.selection }}
+          github-token: ${{ github.token }}
+          path: catalog
+      - name: Reproduce the frozen source inputs and immutable contents
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          git fetch --no-tags --depth=1 origin "$BASE"
+          if test -n "$SEALED"; then git fetch --no-tags --depth=1 origin "$SEALED"; fi
+          npm ci --no-fund --no-audit
+          npm install --prefix tests/build-tools --no-package-lock --no-fund --no-audit
+          node ../guide/.github/qa40-templates/final-gates.mjs immutable
+          node scripts/r3/collect-review-targets.mjs ../baseline "$RUNNER_TEMP/qa40-base-scope.json"
+          cp ../catalog/catalogue.json "$RUNNER_TEMP/qa40-scope.json"
+          node ../guide/.github/qa40-templates/final-gates.mjs scope-and-capture
+          node scripts/r3/build-epoch-binaries.mjs --check
+          if test -f src/server/vendor/recovery-passkeys.mjs; then node scripts/build-recovery-verifier.mjs --check; fi
+          node scripts/r3/build-signature-library.mjs --check
+          node scripts/r3/collect-qa-assets.mjs
+          sha256sum src/server/product-ui/assets.gen.mjs src/server/r3-ui/qa-assets.gen.mjs > "$RUNNER_TEMP/qa40-ui.sha"
+          scripts=(scripts/r3/build-product-ui-bootstrap.mjs scripts/build-product-wallet.mjs scripts/build-notification-reader.mjs scripts/r3/build-qa-review-runtime.mjs scripts/build-research-app.mjs scripts/seal-research-release.mjs scripts/build-research-delivery.mjs scripts/build-qa-research-catalog.mjs scripts/r3/prepare-reviewed-delivery.mjs scripts/build-product-manifest.mjs)
+          for script in "${scripts[@]}"; do node "$script"; done
+          for script in "${scripts[@]}"; do node "$script" --check; done
+          node scripts/r3/collect-qa-assets.mjs
+          sha256sum --check "$RUNNER_TEMP/qa40-ui.sha"
+          git add -- public/ia/research-releases src/server
+          git diff --cached --binary --full-index > "$RUNNER_TEMP/qa40-final.patch"
+          node ../guide/.github/qa40-templates/final-gates.mjs generated
+          sha256sum "$RUNNER_TEMP/qa40-final.patch" "$RUNNER_TEMP/qa40-tree.json"
+      - name: Verify raw Worker upload and scope both historical reference implementations
+        working-directory: candidate
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          node tests/r3-pr39-reference-condition.mjs node
+          node --import ./tests/helpers/review-worker-binaries.mjs --conditions=workerd tests/r3-pr39-reference-condition.mjs worker
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/order-ia-worker.bundle"
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/order-ia-worker.bundle"
+          node ../guide/.github/qa40-templates/final-gates.mjs multipart "$RUNNER_TEMP/order-ia-worker.bundle"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa40-final-generated
+          path: |
+            ${{ runner.temp }}/qa40-final.patch
+            ${{ runner.temp }}/qa40-tree.json
+            ${{ runner.temp }}/qa40-scope.json
+          if-no-files-found: error
+          retention-days: 30
+  transactions:
+    needs: [bind,build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.bind.outputs.source }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa40-final-generated
+          path: ${{ runner.temp }}/qa40
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exercise the generated application against isolated accounts and real Chrome
+        env:
+          ORDER_RECOVERY_CHROME: /usr/bin/google-chrome
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+          ORDER_MGMT_PLAYWRIGHT: ${{ runner.temp }}/qa40-chrome/node_modules/playwright-core/index.mjs
+          ORDER_WALLET_PLAYWRIGHT: ${{ runner.temp }}/qa40-chrome/node_modules/playwright-core/index.mjs
+        run: |
+          set -euo pipefail
+          if test -s "$RUNNER_TEMP/qa40/qa40-final.patch"; then git apply --index --binary "$RUNNER_TEMP/qa40/qa40-final.patch"; fi
+          test "$(git write-tree)" = "$(jq -r .sealedTree "$RUNNER_TEMP/qa40/qa40-tree.json")"
+          npm ci --no-fund --no-audit
+          npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/qa40-chrome" --no-package-lock --no-audit --no-fund playwright-core@1.56.0
+          python -m pip install playwright==1.56.0
+          node scripts/build-notification-dispatcher.mjs
+          npm run test:ia
+          node --test tests/customer-wallet.browser.mjs tests/management-mobile.browser.mjs tests/recovery-passkey-browser.test.mjs
+          python tests/r3-notification-board-browser.py
+          python tests/research-global-back-browser.py
+          python tests/r3-pin-restoration-browser.py
+  history:
+    needs: [bind,build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        part: [1,2,3,4,5,6,7,8,9,10,11,12]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: guide
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: ${{ needs.bind.outputs.source }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: baseline
+          ref: ${{ needs.bind.outputs.base }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa40-final-generated
+          path: ${{ runner.temp }}/qa40
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa40-bound-capture
+          path: capture
+      - name: Require every baseline identifier and verify original private response bytes
+        working-directory: candidate
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          set -euo pipefail
+          if test -s "$RUNNER_TEMP/qa40/qa40-final.patch"; then git apply --index --binary "$RUNNER_TEMP/qa40/qa40-final.patch"; fi
+          test "$(git write-tree)" = "$(jq -r .sealedTree "$RUNNER_TEMP/qa40/qa40-tree.json")"
+          npm ci --no-audit --no-fund
+          node scripts/r3/select-reviewed-changes.mjs ../baseline . "$RUNNER_TEMP/qa40/qa40-scope.json" "$RUNNER_TEMP/changed.json" "$PART/12" --require-preserved | tee "$RUNNER_TEMP/history-$PART.json"
+          node ../guide/.github/qa40-templates/final-gates.mjs originals "$PART"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa40-history-${{ matrix.part }}
+          path: ${{ runner.temp }}/history-*.json
+          if-no-files-found: error
+  official:
+    needs: [bind,build,transactions,history]
+    if: needs.bind.outputs.mode == 'verified' || needs.bind.outputs.mode == 'save'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: guide
+          persist-credentials: false
+      - name: Require the exact seven current checks on the rebuilt candidate SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node guide/.github/qa40-templates/final-gates.mjs official
+  save:
+    needs: [bind,official]
+    if: needs.bind.outputs.mode == 'save'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.bind.outputs.sealed }}
+          fetch-depth: 2
+      - name: Fast-forward only the dedicated work branch to the verified generated commit
+        env:
+          SOURCE: ${{ needs.bind.outputs.source }}
+          SEALED: ${{ needs.bind.outputs.sealed }}
+        run: |
+          set -euo pipefail
+          ref=refs/heads/work/qa40
+          test "$(git rev-parse HEAD)" = "$SEALED"
+          test "$(git ls-remote --refs origin "$ref" | cut -f1)" = "$SOURCE"
+          if test "$SEALED" != "$SOURCE"; then
+            test "$(git rev-parse HEAD^)" = "$SOURCE"
+            git push --force-with-lease="$ref:$SOURCE" origin "$SEALED:$ref"
+          fi
