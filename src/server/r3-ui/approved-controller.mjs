@@ -228,7 +228,7 @@ export function bootApprovedShell(h) {
       canvas.style.width=width+'px'; canvas.style.height=height+'px';canvas.style.transform='scale('+scale+')';
     }
   }
-  function card(row,width,board,epoch) {
+  function appendCard(row,width,board,epoch,before=null) {
     const unit=make('section','preview-unit '+(width>=768?'desktop':'mobile'));
     const caption=make('div','preview-caption'), bound=make('div','preview-bound'),canvas=make('div','preview-canvas');
     unit.dataset.width=width;unit.dataset.height=width>=768?900:844;unit.dataset.state=row.state;unit.dataset.module=row.screen;
@@ -243,8 +243,8 @@ export function bootApprovedShell(h) {
     frame.setAttribute('sandbox','allow-scripts');frame.title=row.label+' · '+row.stateLabel+' · '+width+'px';
     if (board) {frame.inert=true; frame.tabIndex=-1;}
     canvas.append(frame);bound.append(canvas);unit.append(caption,bound);
+    preview.insertBefore(unit,before);
     h.loadPreview(row,width,frame,board).catch(()=>{if(epoch===previewEpoch && unit.isConnected)canvas.replaceChildren(make('p','','미리보기를 불러오지 못했습니다.'));});
-    return unit;
   }
   function views(row,rows,width) {
     const version=byId('version').value;
@@ -261,10 +261,10 @@ export function bootApprovedShell(h) {
     focus.querySelector('.preview-caption').replaceChildren(make('strong','',width>=768?'PC':'모바일'));
     const b=button(width+'px','viewport-review active',()=>openTab('review'));
     b.dataset.reviewViewport=width;focus.querySelector('.preview-caption').append(b);
-    if (mode==='board') for (const item of states(rows,row)) preview.append(card(item,width,true,epoch));
+    if (mode==='board') for (const item of states(rows,row)) appendCard(item,width,true,epoch);
     if (mode==='dual') {
       const other=width>=768?mobileWidth:pcWidth;
-      const slot=card(row,other,false,epoch); if(width>=768)preview.insertBefore(slot,focus);else preview.append(slot);
+      appendCard(row,other,false,epoch,width>=768?focus:null);
     }
     layout();
   }
