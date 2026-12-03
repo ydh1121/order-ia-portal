@@ -1,0 +1,51 @@
+name: Read the verified QA40 generated tree receipt
+on:
+  push:
+    branches: [verify/qa40-read-stage-receipt]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  receipt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check source and completed stage
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync,appendFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const i=JSON.parse(readFileSync('.github/qa40-read-stage.json'));
+          assert.ok(Number.isSafeInteger(i.runId)&&i.runId>0);
+          for(const id of [i.stageSha,i.sourceSha])assert.match(id,/^[a-f0-9]{40}$/);
+          assert.match(i.receiptHash,/^[a-f0-9]{64}$/);
+          const r=JSON.parse(execFileSync('gh',['api','repos/'+process.env.GITHUB_REPOSITORY+'/actions/runs/'+i.runId]));
+          assert.equal(r.status,'completed');assert.equal(r.conclusion,'success');assert.equal(r.head_sha,i.stageSha);
+          assert.equal(r.path,'.github/workflows/qa40-final-publish.yml');assert.equal(r.head_branch,'verify/qa40-final-publish');
+          appendFileSync(process.env.GITHUB_OUTPUT,'run='+i.runId+'\n');
+          NODE
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa40-final-generated
+          run-id: ${{ steps.source.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/qa40-summary
+      - name: Display only the verified tree and commit fields
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {createHash} from 'node:crypto';
+          const i=JSON.parse(readFileSync('.github/qa40-read-stage.json')),raw=readFileSync(join(process.env.RUNNER_TEMP,'qa40-summary','qa40-tree.json'));
+          assert.equal(createHash('sha256').update(raw).digest('hex'),i.receiptHash);
+          const r=JSON.parse(raw);assert.equal(r.mode,'stage');assert.equal(r.sourceSha,i.sourceSha);
+          assert.equal(r.stageRunId,String(i.runId));assert.equal(r.stageWorkflowSha,i.stageSha);assert.match(r.sealedTree,/^[a-f0-9]{40}$/);
+          console.log('QA40 tree receipt',JSON.stringify({stageRunId:r.stageRunId,stageRunAttempt:r.stageRunAttempt,stageWorkflowSha:r.stageWorkflowSha,sourceSha:r.sourceSha,sealedTree:r.sealedTree,receiptSha256:i.receiptHash}));
+          NODE
