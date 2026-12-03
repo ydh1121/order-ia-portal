@@ -23,7 +23,8 @@ async function open(root){
     const {screen,state,variant,viewport,artifactHash,mode}=target;
     const query=new URLSearchParams({id:[screen,state,variant].join('/'),width:viewport,artifactHash,version:'recorded',...(mode?{mode}:{})});
     const response=await serveR3Artifact(new Request(origin+'?'+query),env);
-    return {status:response.status,valid:await isR3ReviewTarget(target,release),sha:digest(await response.text())};
+    const body=await response.text();
+    return {status:response.status,valid:await isR3ReviewTarget(target,release),sha:digest(body),body};
   }};
 }
 const old=await open(baseline),next=await open(candidate);
@@ -41,7 +42,7 @@ for(const row of coverage?[]:old.inventory.items){
     for(const artifactHash of new Set([raw,await old.qaReviewHash(owner,raw)]))add({screen,state,variant,viewport,artifactHash},old.inventory.release);
   }
 }
-const targets=[];let retained=0,missing=0;
+const targets=[],transitions=[];let retained=0,missing=0;
 const ordered=[...retain.values()];
 const selection=ordered.slice(Math.floor(ordered.length*(part-1)/total),Math.floor(ordered.length*part/total));
 for(const {target,release} of selection){
@@ -52,8 +53,22 @@ for(const {target,release} of selection){
     missing++;continue;
   }
   if(before.status===after.status&&before.valid===after.valid&&before.sha===after.sha){retained++;continue;}
+  const original=JSON.parse(before.body);
+  if(original.application && original.source?.kind==='research-application'){
+    const recorded=after.status===200&&after.valid?JSON.parse(after.body):null;
+    if(original.version!=='current'||recorded?.version!=='recorded'||recorded.source?.archived!==true||
+       original.hash!==target.artifactHash||recorded.hash!==target.artifactHash||
+       original.application.build!==recorded.application?.build||original.source.build!==recorded.source?.build||
+       original.viewport!==target.viewport||recorded.viewport!==target.viewport||
+       (original.mode??'simple')!==(target.mode??'simple')||(recorded.mode??'simple')!==(target.mode??'simple')){
+      throw Error('Sealed research response changed outside the live-to-recorded path: '+JSON.stringify(target));
+    }
+    transitions.push({target,release,sourceResponseSha256:before.sha,recordedResponseSha256:after.sha});
+    continue;
+  }
+  if(original.archivedSource)throw Error('Previously recorded response changed: '+JSON.stringify(target));
   if(target.mode==='detailed')throw Error('Restore this mode-bound research release with its original sealed bundle: '+JSON.stringify(target));
   targets.push({target,release,baseline:{status:before.status,valid:before.valid},sourceResponseSha256:before.sha});
 }
-await writeFile(output,JSON.stringify({targets},null,2)+'\n');
-console.log(JSON.stringify({part,total,scope:retain.size,checked:selection.length,unchanged:retained,previouslyUnavailable:missing,capture:targets.length}));
+await writeFile(output,JSON.stringify({targets,transitions},null,2)+'\n');
+console.log(JSON.stringify({part,total,scope:retain.size,checked:selection.length,unchanged:retained,previouslyUnavailable:missing,transitionsAwaitingVerification:transitions.length,capture:targets.length}));

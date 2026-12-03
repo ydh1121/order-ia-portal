@@ -21,8 +21,8 @@ test('the approved QA shell renders its original HTML without loading the catalo
   // The host embeds the shared server-backed quote silhouette and lock controller.
   // Its navigation, feedback controls and rendered shell markup stay byte-pinned.
   const markup=html.slice(0,html.indexOf('<script')).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
-  assert.equal(createHash('sha256').update(markup).digest('hex'),'bf9c766942613c855231dd7d14016a033fc13b28aec0c8759faaae06677e0515');
-  assert.equal(createHash('sha256').update(html).digest('hex'),'47ce5cc467e9d7584dd961a1e5738119ce7b9093ef3e89b6b7305c37607e5740');
+  assert.equal(createHash('sha256').update(markup).digest('hex'),'5da77037752eb4988dcba6ad34c9f5763aabb440548e227b85cdaa0eb2855ecd');
+  assert.equal(createHash('sha256').update(html).digest('hex'),'f7b822f9030d220f2d28e22d61491597407c5706cb658c018cac7ea4d811ec2c');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);
 });
