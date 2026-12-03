@@ -3,12 +3,12 @@ let sequence = 0;
 
 /** Existing business directory, with regular field controllers at its I/O
  * boundary. The same adapter supplies this panel and the Q3 saved picker. */
-export function mountResearchBusinessPanel({container, adapter, services, signal, push, onNavigate, ask, loadModule, initialState = 'list', businessId} = {}) {
+export function mountResearchBusinessPanel({container, adapter, services, signal, push, onNavigate, ask, loadModule, initialState = 'list', businessId, body = false} = {}) {
   if (!container?.ownerDocument || typeof adapter?.roleRequest !== 'function' || !services) throw TypeError('RESEARCH_BUSINESS_CONTEXT');
   const document = container.ownerDocument, window = document.defaultView, U = window.QAUI;
   const controller = new window.AbortController(), owned = new Set(), cleanup = [], instance = ++sequence;
   let disposed = false, runtime = null, shared = null, confirmation = null, sourceIdentity = null;
-  const root = document.createElement('div'); root.className = 'product-panel-body research-business-panel';
+  const root = document.createElement('div'); root.className = 'product-panel-body research-business-panel'+(body?' mgmt-business':'');
   const loading = document.createElement('p'); loading.setAttribute('role', 'status'); loading.textContent = '사업장을 불러오는 중이에요.'; root.append(loading);
   const alive = () => !disposed && !controller.signal.aborted && root.parentNode === container;
   function dispose() {
@@ -124,7 +124,19 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
         return current() ? {ok: true} : {ok: false, message: '확인 중 입력이 바뀌었습니다. 현재 내용을 다시 확인해 주세요.'};
       }
     };
-    runtime = module.bootResearchBusinessDirectory(() => {}, regions, {root, adapter, signal: controller.signal, ask: confirm, fieldBridge});
+    const section = root.querySelector('.business-layout aside');
+    const showList = () => {if (!body || !alive()) return;form.hidden = true;section.hidden = false;$('business-add').focus({preventScroll:true});};
+    const showForm = () => {if (!body || !alive()) return;section.hidden = true;form.hidden = false;};
+    if (body) {
+      const heading = section.querySelector('h1');
+      heading.replaceChildren(document.createTextNode('사업장 정보 '), $('business-count'));
+      form.hidden = true;
+      form.querySelector('.note')?.remove();
+      const region = document.createElement('div');region.className='mgmt-business-status';root.append(region);region.append($('business-status'));
+      const cancel = button('취소','business-body-cancel',()=>runtime?.cancelEdit());
+      form.querySelector('[type="submit"]').before(cancel);
+    }
+    runtime = module.bootResearchBusinessDirectory(() => {}, regions, {root, adapter, signal: controller.signal, ask: confirm, fieldBridge, onEdit:showForm, onCancel:showList, onSaved:showList});
     shared = U?.sharedMount?.(root, {mode: 'product', reduced: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false});
     // Membership data is read from the same adapter; directory saves do not
     // create membership, identity verification or commercial permissions.
@@ -133,7 +145,7 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
       const navigation = document.createElement('div'); navigation.className = 'mf-actions';
       navigation.append(button('구성원과 권한', 'research-business-members', () => {
         if (push) push('manage.business.members', '구성원과 권한'); else onNavigate?.('store-settings', 'members');
-      })); root.prepend(navigation);
+      })); if(body)section.querySelector('.business-tools').append(navigation.firstElementChild);else root.prepend(navigation);
     }).catch(() => {});
     await runtime.ready;
     if (!alive()) return false;
