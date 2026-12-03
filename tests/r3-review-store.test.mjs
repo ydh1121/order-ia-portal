@@ -243,3 +243,55 @@ test('review-store quota failures return a retry time without exposing database 
   }}});
   assert.equal(generic.status,503);assert.deepEqual(await generic.json(),{error:'QA_STORE_UNAVAILABLE'});
 });
+
+test('current UI status events keep a single source, protect stale writers and recover the original discussion',async()=>{
+  const id='compact-feedback-source',stateId='compact-feedback-status',replyId='compact-feedback-reply';
+  const secret='단일 원본 본문 · compact fixture',replyText='독립 답글 본문 · compact fixture';
+  const anchor={...target,id:'compact-location',instance:'login',x:.3,y:.45,viewport:{width:390,height:844},scale:1,scroll:[],layers:[]};
+  delete anchor.screen;delete anchor.state;delete anchor.variant;
+  const create={...event('compact-parent-create',secret),id,data:{target,body:secret,anchor}};
+  const source=await(await send(create)).json();assert.equal(source.revision,1);
+  const reply={...event('compact-reply-create',''),id:replyId,kind:'reply',data:{target,parent:{origin:'current',id},body:replyText}};
+  assert.equal((await send(reply)).status,200);
+  const snapshot=()=>db.prepare("SELECT cursor,kind,id,revision,action,reason,data FROM qa_review_events WHERE id IN (?,?,?) ORDER BY cursor").all(id,stateId,replyId);
+  const before=snapshot();
+  const set=(value,expectedRevision,state,key,reason='합성 상태 변경')=>send({
+    release:'MSG0585-R3',id:stateId,kind:'feedback',expectedRevision,idempotencyKey:key,action:'save',reason,
+    sourceState:state,data:{target,parent:{origin:'current',id},status:value}
+  });
+  const original={revision:1,cursor:0,status:'unresolved'};
+  const closed=await(await set('resolved',0,original,'compact-close')).json();
+  assert.equal(closed.data.status,'resolved');assert.equal(closed.revision,1);
+  const rows=snapshot();
+  assert.deepEqual(rows.slice(0,2),before);assert.equal(rows.length,before.length+1);
+  assert.deepEqual(Object.keys(JSON.parse(rows.at(-1).data)).sort(),['parent','status','target']);
+  assert.equal(rows.at(-1).reason,'합성 상태 변경');
+  assert(!rows.at(-1).data.includes(secret));assert(!rows.at(-1).data.includes(replyText));
+  assert(!rows.at(-1).data.includes('compact-location'));
+  const repeated=await(await set('resolved',0,original,'compact-close')).json();
+  assert.equal(repeated.replayed,true);assert.equal(repeated.cursor,closed.cursor);
+  assert.equal((await set('recheck',0,original,'compact-race')).status,409);
+  assert.deepEqual(snapshot(),rows);
+  const current=async()=> (await(await read('/records?release=MSG0585-R3&scope=active&kind=comment&id='+id)).json()).items;
+  assert.deepEqual(await current(),[]);
+  assert.equal((await send({...reply,id:'compact-late',idempotencyKey:'compact-late-reply'})).status,409);
+  assert.equal((await send({...reply,expectedRevision:1,idempotencyKey:'compact-late-edit'})).status,409);
+  assert.equal((await send({...create,expectedRevision:1,idempotencyKey:'compact-silent-edit'})).status,409);
+  const oldThread=await(await read('/records?release=MSG0585-R3&scope=all&kind=reply&id='+replyId)).json();
+  assert.equal(oldThread.items[0].data.body,replyText);
+  const reopened=await(await set('unresolved',1,{revision:1,cursor:closed.cursor,status:'resolved'},'compact-open')).json();
+  assert.equal(reopened.revision,2);assert.deepEqual((await current())[0].data,source.data);
+  assert.deepEqual(snapshot().slice(0,2),before);
+  assert.equal((await send({...reply,id:'compact-now-open',idempotencyKey:'compact-after-open'})).status,200);
+  const updated=await(await send({...create,expectedRevision:1,idempotencyKey:'compact-edited',data:{...create.data,body:'다른 탭 수정'}})).json();
+  assert.equal(updated.revision,2);
+  assert.equal((await set('resolved',2,{revision:1,cursor:reopened.cursor,status:'unresolved'},'compact-stale-after-edit')).status,409);
+  // An old client can still publish its original resolve action. The new client
+  // reopens it using a status-only event. The edit afterward uses the source revision.
+  const historical=await(await send({...create,expectedRevision:2,idempotencyKey:'compact-legacy-close',action:'resolve',reason:'이전 클라이언트',data:updated.data})).json();
+  assert.equal(historical.revision,3);
+  const priorCount=snapshot().length;
+  const transition=await set('unresolved',2,{revision:3,cursor:reopened.cursor,status:'resolved'},'compact-open-old');
+  assert.equal(transition.status,200);assert.equal(snapshot().length,priorCount+1);
+  assert.equal((await send({...create,expectedRevision:3,idempotencyKey:'compact-edit-after-old-reopen',data:updated.data})).status,200);
+});

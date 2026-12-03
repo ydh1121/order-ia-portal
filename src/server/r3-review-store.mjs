@@ -130,14 +130,28 @@ function shape(r) {
     action:r.action,reason:r.reason,actor:r.actor,updatedAt:r.updated_at,cursor:r.cursor};
 }
 const currentSql='SELECT * FROM qa_review_events WHERE release=? AND kind=? AND id=? ORDER BY revision DESC LIMIT 1';
+const statusOfSourceParent=`FROM qa_review_events f WHERE f.release=p.release AND f.kind='feedback'
+  AND json_array(json_extract(f.data,'$.parent.origin'),json_extract(f.data,'$.parent.id'))=json_array('current',p.id)`;
+const sameSourceHash="json_extract(f.data,'$.target.artifactHash')=json_extract(p.data,'$.target.artifactHash')";
+const sourceDecisionCursor=`coalesce((SELECT max(f.cursor) ${statusOfSourceParent} AND ${sameSourceHash}),
+  (SELECT max(f.cursor) ${statusOfSourceParent}))`;
+const sourceDecision=`coalesce((SELECT json_extract(d.data,'$.status') FROM qa_review_events d
+  WHERE d.cursor=${sourceDecisionCursor} AND d.cursor>p.cursor),
+  CASE WHEN p.action='resolve' THEN 'resolved' ELSE 'unresolved' END)`;
+
 async function write(db,actor,b) {
-  if (!keys(b,allowed('release','id','kind','expectedRevision','idempotencyKey','data','action','reason')) ||
+  if (!keys(b,allowed('release','id','kind','expectedRevision','idempotencyKey','data','action','reason','sourceState')) ||
       !pointId(b.release)||!kinds.has(b.kind)||!recordId(b.id)||!pointId(b.idempotencyKey)||
       !integer(b.expectedRevision,0,2147483646)||!validData(b.kind,b.data)) return invalid();
   const action=b.action??'save',reason=b.reason??'';
   if (!actions.has(action)||!text(reason,1000)||
       (action!=='save' && (!reason.trim()||b.kind!=='comment'||b.expectedRevision<1))) return invalid();
-  const clean={id:b.id,release:b.release,kind:b.kind,data:b.data,expectedRevision:b.expectedRevision,action,reason};
+  const state=b.sourceState;
+  if(state!==undefined&&(b.kind!=='feedback'||b.data.parent.origin!=='current'||!keys(state,allowed('revision','cursor','status'))||
+    !integer(state.revision,1,2147483647)||!integer(state.cursor,0,Number.MAX_SAFE_INTEGER)||
+    !['resolved','unresolved','recheck'].includes(state.status)||state.status===b.data.status||
+    ((state.status==='resolved'||b.data.status==='resolved')&&!reason.trim())))return invalid();
+  const clean={id:b.id,release:b.release,kind:b.kind,data:b.data,expectedRevision:b.expectedRevision,action,reason,...(state?{sourceState:state}:{})};
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(canonical(clean))))),
     x=>x.toString(16).padStart(2,'0')).join('');
   const replay=()=>db.prepare('SELECT * FROM qa_review_events WHERE actor=? AND request_key=?').bind(actor,b.idempotencyKey).first();
@@ -156,7 +170,11 @@ async function write(db,actor,b) {
     const oldTarget=action==='relocate'?{...data.target,artifactHash:b.data.target.artifactHash}:data.target;
     if(JSON.stringify(canonical(oldTarget))!==JSON.stringify(canonical(b.data.target))) return invalid();
     if(previous.action==='delete' && action!=='reopen') return invalid();
-    if(previous.action==='resolve' && !['reopen','delete'].includes(action)) return invalid();
+    if(previous.action==='resolve' && !['reopen','delete'].includes(action)){
+      // A source resolved by an older client can be reopened by a newer status.
+      const current=await db.prepare(`SELECT ${sourceDecision} AS status FROM qa_review_events p WHERE p.cursor=?`).bind(previous.cursor).first();
+      if(current?.status==='resolved')return invalid();
+    }
     if(action==='reopen' && !['delete','resolve'].includes(previous.action)) return invalid();
     if(action==='relocate' && (!b.data.anchor || data.body!==b.data.body)) return invalid();
     if(['delete','resolve','reopen'].includes(action) && JSON.stringify(canonical(data))!==JSON.stringify(canonical(b.data))) return invalid();
@@ -166,11 +184,15 @@ async function write(db,actor,b) {
   // Evaluate the parent and revision in the insert so a concurrent delete wins cleanly.
   let parentCondition='',parentArgs=[];
   const isRework=b.kind==='reply'&&b.data.purpose==='rework';
-  if(isRework){
+  const editsComment=b.kind==='comment'&&previous&&['save','relocate'].includes(action);
+  if(editsComment){
+    parentCondition=` AND EXISTS (SELECT 1 FROM qa_review_events p WHERE p.cursor=? AND p.action<>'delete' AND ${sourceDecision}<>'resolved')`;
+    parentArgs=[previous.cursor];
+  }else if(isRework){
     // Rework belongs to the current review of the original comment. Resolve,
     // delete and relocation races are checked in the same INSERT as its save.
     const guard=reworkParent(b);parentCondition=guard.sql;parentArgs=guard.args;
-  }else if((b.kind==='reply' && !previous)||b.kind==='feedback'){
+  }else if(b.kind==='reply'||b.kind==='feedback'){
     const {parent,target}=b.data;
     if(parent.origin==='legacy'){
       parentCondition=` AND EXISTS (SELECT 1 FROM qa_legacy_records r JOIN qa_legacy_sources s ON s.sha256=r.source_sha AND s.complete=1,
@@ -182,18 +204,20 @@ async function write(db,actor,b) {
       parentCondition=` AND EXISTS (SELECT 1 FROM qa_review_events p
         WHERE p.release=? AND p.kind='comment' AND p.id=? AND p.revision=(
           SELECT max(newer.revision) FROM qa_review_events newer WHERE newer.release=p.release AND newer.kind=p.kind AND newer.id=p.id)
-        AND p.action NOT IN (${b.kind==='feedback'?"'delete'":"'delete','resolve'"})
+        AND p.action<>'delete'
         AND json_extract(p.data,'$.target.screen')=? AND json_extract(p.data,'$.target.state')=?
         AND json_extract(p.data,'$.target.variant')=? AND json_extract(p.data,'$.target.viewport')=?
         AND coalesce(json_extract(p.data,'$.target.mode'),'simple')=?
-        ${b.kind==='feedback'?`AND (json_extract(p.data,'$.target.artifactHash')<>? OR
-          (?='resolved' AND p.action='resolve') OR (?<>'resolved' AND p.action<>'resolve'))`
-          :"AND json_extract(p.data,'$.target.artifactHash')=?"})`;
+        ${state?`AND json_extract(p.data,'$.target.artifactHash')=? AND p.revision=?
+          AND coalesce((SELECT max(f.cursor) ${statusOfSourceParent} AND ${sameSourceHash}),0)=?
+          AND ${sourceDecision}=?`:b.kind==='feedback'?`AND (json_extract(p.data,'$.target.artifactHash')<>? OR
+          (?='resolved' AND p.action='resolve') OR (?<>'resolved' AND p.action<>'resolve'))`:
+          `AND json_extract(p.data,'$.target.artifactHash')=? AND ${sourceDecision}<>'resolved'`})`;
       // The same-artifact status follows the latest source action atomically.
       // A late second request must not conceal a concurrent resolve or reopen.
       // Comments from older artifacts keep their independent review status.
       parentArgs=[b.release,parent.id,target.screen,target.state,target.variant,target.viewport,reviewMode(target),target.artifactHash,
-        ...(b.kind==='feedback'?[b.data.status,b.data.status]:[])];
+        ...(state?[state.revision,state.cursor,state.status]:b.kind==='feedback'?[b.data.status,b.data.status]:[])];
     }
   }
   const insertion=await db.prepare(`INSERT OR IGNORE INTO qa_review_events
@@ -204,7 +228,9 @@ async function write(db,actor,b) {
       b.expectedRevision,b.release,b.kind,b.id,...parentArgs).run();
   const saved=await replay();
   if(saved)return result(saved,insertion.meta.changes===0);
-  if(isRework&&(await getCurrent())?.revision===b.expectedRevision)return json({error:'REPLY_PARENT_UNAVAILABLE'},409);
+  if(editsComment&&(await getCurrent())?.revision===b.expectedRevision)return json({error:'COMMENT_SOURCE_RESOLVED'},409);
+  if(state)return json({error:'FEEDBACK_SOURCE_CHANGED'},409);
+  if(b.kind==='reply'&&(await getCurrent())?.revision===b.expectedRevision)return json({error:'REPLY_PARENT_UNAVAILABLE'},409);
   if(parentCondition && !await getCurrent())return json({error:b.kind==='feedback'?'FEEDBACK_SOURCE_UNAVAILABLE':'REPLY_PARENT_UNAVAILABLE'},409);
   return conflict();
 }
