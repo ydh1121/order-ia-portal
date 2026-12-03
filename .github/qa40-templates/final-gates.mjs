@@ -37,7 +37,7 @@ function sourceRun(runId,kind,receipt) {
   assert.equal(run.head_sha,hex(receipt.workflowSha,40));
   assert.equal(api('contents/'+expectedPath+'?ref='+run.head_sha).sha,hex(receipt.workflowBlobSha,40));
   // These exact two reviewed workflows can emit a receipt for this template.
-  assert.equal(receipt.workflowBlobSha,select?'0fcfe5ff536dac3e998106bc6bb75d293cc5b34c':'8a982649b7be4c3ff9688550753e3a9deb966d82');
+  assert.equal(receipt.workflowBlobSha,select?'ce7da3c9d7b0710ed5b450c7031e3dd745161ea0':'68f70e7c9f871e4b9099bea42ebf4a42633c0654');
 }
 const scopePath = () => join(process.env.RUNNER_TEMP,'qa40-scope.json');
 const receipt = () => read(join(process.env.CAPTURE,'qa40-capture-receipt.json'));
