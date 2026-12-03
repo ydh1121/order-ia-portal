@@ -101,7 +101,11 @@ test('explicit run and labRun account bookmarks read the same saved data and ret
   const host=await f.mount('/ia?'+query({view:'qa-lab',screen:'account-settings/normal/email',[key]:f.run.id,persona:'buyer',width:'390'}));
   const frame=host.doc.getElementById('product-frame');await until(()=>frame.src.includes('qaDocument='),'the bookmark selects a canonical product document');
   const target=new URL(frame.src);assert.equal(target.searchParams.get('view'),'product-r3');assert.equal(target.searchParams.get('screen'),'account-settings');assert.equal(target.searchParams.get('state'),'normal');assert.equal(target.searchParams.get('labRun'),f.run.id);assert.equal(target.searchParams.get('persona'),'buyer');
-  const account=await f.mount(frame.src);await until(()=>account.doc.querySelector('[data-account-menu-host] [name=name]')?.value==='실제 실행에 저장한 담당자','the canonical account panel reads persisted data');
+  const account=await f.mount(frame.src);
+  await until(()=>account.doc.querySelector('[data-account-menu-host] [data-action=research-open-personal]'),'the account summary offers its personal details');
+  account.doc.querySelector('[data-account-menu-host] [data-action=research-open-personal]').click();
+  await until(()=>account.doc.querySelector('[data-obm-page="profile.personal"] [name=name]')?.value==='실제 실행에 저장한 담당자','the personal information panel reads the saved run account');
+  assert.equal(account.w.location.href,frame.src,'opening personal details retains the bookmarked document');
   assert.ok(account.calls.some(call=>call.path===`/api/ia/lab/runs/${f.run.id}/as/buyer/product/account`));assert.equal(account.calls.some(call=>call.method==='POST'),false);
   assert.equal(account.doc.querySelector('[data-withdraw-form]'),null);assert.equal(new URL(host.w.location.href).searchParams.get('page'),'account-settings');
   const actual=new URL(frame.src);actual.searchParams.set('screen','profile');actual.searchParams.set('state','menu');
