@@ -75,3 +75,18 @@ export function businessDirectoryPanelMarkup(){
  const fields=[['name','명칭',200,'text'],['road','소재지',4096,'text'],['postal','우편번호',5,'text'],['detail','상세 주소',4096,'text'],['contactName','담당자',100,'text'],['contactPhone','담당자 전화번호',80,'tel'],['storePhone','사업장 전화번호',80,'tel'],['email','이메일',254,'email'],['dropoff','물품 놓는 위치',4096,'text']];
  return `<main class="business-layout"><aside class="ops-panel"><h1>내 사업장 <small id="business-count"></small></h1><div class="business-tools"><button class="btn secondary" id="business-add" type="button">사업장 추가</button><button class="btn text" id="business-refresh" type="button">새로고침</button></div><div id="business-list"></div></aside><form class="ops-panel" id="business-form"><h2 id="business-title">사업장 등록</h2>${fields.map(([key,label,max,type])=>`<label class="field" for="business-${key}"><span>${label}</span><span class="input-shell"><input id="business-${key}" name="${key}" type="${type}" maxlength="${max}" ${key==='name'?'required':''} ${key==='postal'?'inputmode="numeric" pattern="[0-9]{5}"':''}></span></label>`).join('')}<div class="regions"><label class="ops-select-field">시·도<select id="region-root"><option value="">시·도 선택</option></select></label><label class="ops-select-field">시·군·구<select id="region-leaf"><option value="">시·군·구 선택</option></select></label></div><p class="note">저장한 사업장은 간편·상세 견적 Q3에서 불러올 수 있습니다. 상세 견적의 소재지는 주소 검색으로 확인해 주세요.</p><div class="business-tools"><button class="btn primary" type="submit">저장</button><button class="btn secondary" type="button" id="business-delete" hidden>삭제</button></div><p id="business-status" role="status"></p></form></main>`;
 }
+
+// Apply the same list/editor presentation to the regular page and the research host.
+export function prepareBusinessBody(root,onCancel) {
+ const doc=root.ownerDocument || root;
+ const find=id=>root.querySelector('[data-business-ref="'+id+'"]') || root.querySelector('#'+id);
+ const form=find('business-form'),section=root.querySelector('.business-layout aside');
+ const heading=section.querySelector('h1');
+ heading.replaceChildren(doc.createTextNode('사업장 정보 '),find('business-count'));
+ form.hidden=true;form.querySelector('.note')?.remove();
+ const region=doc.createElement('div');region.className='mgmt-business-status';root.append(region);region.append(find('business-status'));
+ const cancel=doc.createElement('button');cancel.type='button';cancel.textContent='취소';cancel.className='btn secondary';cancel.dataset.action='business-body-cancel';cancel.addEventListener('click',onCancel);
+ form.querySelector('[type="submit"]').before(cancel);
+ function showList(){form.hidden=true;section.hidden=false;find('business-add').focus({preventScroll:true});}
+ return {section,onEdit:()=>{section.hidden=true;form.hidden=false;},onCancel:showList,onSaved:showList};
+}
