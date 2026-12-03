@@ -1,10 +1,12 @@
 // Select previously readable pins that would disappear or change before sealing a release.
 import {createHash} from 'node:crypto';
+import {verifyRecordedTransition} from './verify-recorded-transition.mjs';
 import {readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-const [baseline,candidate,feedbackFile,output,partition]=process.argv.slice(2);
+const [baseline,candidate,feedbackFile,output,partition,policy]=process.argv.slice(2);
+if(policy&&policy!=='--require-preserved')throw Error('Unknown verification policy');
 const match=partition&&/^(\d+)\/(\d+)$/.exec(partition);
 const part=match?Number(match[1]):1,total=match?Number(match[2]):1;
 if(partition&&(!match||part<1||total<part||total>256))throw Error('Partition must be N/TOTAL between 1 and 256');
@@ -63,6 +65,7 @@ for(const {target,release} of selection){
        (original.mode??'simple')!==(target.mode??'simple')||(recorded.mode??'simple')!==(target.mode??'simple')){
       throw Error('Sealed research response changed outside the live-to-recorded path: '+JSON.stringify(target));
     }
+    await verifyRecordedTransition({before:original,after:recorded,target,baseline,candidate});
     transitions.push({target,release,sourceResponseSha256:before.sha,recordedResponseSha256:after.sha});
     continue;
   }
@@ -71,4 +74,5 @@ for(const {target,release} of selection){
   targets.push({target,release,baseline:{status:before.status,valid:before.valid},sourceResponseSha256:before.sha});
 }
 await writeFile(output,JSON.stringify({targets,transitions},null,2)+'\n');
-console.log(JSON.stringify({part,total,scope:retain.size,checked:selection.length,unchanged:retained,previouslyUnavailable:missing,transitionsAwaitingVerification:transitions.length,capture:targets.length}));
+console.log(JSON.stringify({part,total,scope:retain.size,checked:selection.length,unchanged:retained,previouslyUnavailable:missing,verifiedArchivedApplications:transitions.length,capture:targets.length}));
+if(policy==='--require-preserved'&&targets.length)throw Error('Unpreserved readable responses: '+targets.length);
