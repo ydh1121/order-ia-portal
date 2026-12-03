@@ -35,6 +35,8 @@ jobs:
       - name: Verify research application sources and immutable release packs
         run: |
           node scripts/r3/build-epoch-binaries.mjs --check
+          node tests/r3-pr39-reference-condition.mjs node
+          node --import ./tests/helpers/review-worker-binaries.mjs --conditions=workerd tests/r3-pr39-reference-condition.mjs worker
           node scripts/r3/build-signature-library.mjs --check
           node scripts/build-research-app.mjs --check
           node scripts/seal-research-release.mjs --check
