@@ -6,7 +6,8 @@ import {createRegularServices} from './regular-services.mjs';
 import {mountResearchQuote} from './quote-workspace.mjs';
 import {mountResearchPriceWorkspace} from './price-workspace.mjs';
 import {researchRoute,researchRouteUrl,AUTH_ROUTES,QUOTE_ROUTES} from './routes.mjs';
-import {mountResearchAccountPanel} from './account-panels.mjs';
+import {accountPanelStates,accountPanelState} from './account-panel-states.mjs';
+import {mountResearchAccountPanel,researchAccountPanelIds} from './account-panels.mjs';
 import {mountResearchBusinessPanel} from './business-panel.mjs';
 import {mountResearchScenePanel} from './scene-panels.mjs';
 import {mountResearchDrawer} from './drawer.mjs';
@@ -127,6 +128,7 @@ export async function mountResearchApplication(config, environment) {
   const originalBrandContext=win.ORDER_BRAND_ACCOUNT_CONTEXT||{};
   const panelTitles={'account-settings':'계정 설정','saved-quote':'내 견적','delivery-schedule':'납품 일정',passes:'오더 패스'};
   function panelRoute(id){
+    const state=accountPanelState(id);if(state)return {screen:'profile',state};
     const match=/^(?:profile|manage)\.research\.([\w-]+)\.([\w-]+)$/.exec(id||'');
     if(match)return {screen:match[1],state:match[2],...(match[1]==='passes'?{panel:id}:{})};
     return ({'profile.personal':{screen:'profile',state:'default'},'profile.account':{screen:'account-settings',state:'normal'},'profile.connections':{screen:'profile',state:'menu'},notifications:{screen:'profile',state:'notification'},'manage.business':{screen:'store-settings',state:'list'},'manage.quotes':{screen:'saved-quote',state:'list'},'manage.delivery':{screen:'delivery-schedule',state:'calendar'}})[id]||null;
@@ -147,7 +149,7 @@ export async function mountResearchApplication(config, environment) {
   }
   const brandContext={...originalBrandContext,navigate:navigatePanelDestination,onStateChange:accountState,
     renderPanel(args){
-      if(['profile.personal','profile.account','profile.connections','notifications'].includes(args.id))return mountResearchAccountPanel({...args,adapter,services,bindToolbarMenu:environment.bindToolbarMenu,beforeSwitch:()=>!doc.querySelector('dialog[open]')&&(!workspace||workspace.canLeave())&&(!priceWorkspace||priceWorkspace.canLeave()&&!priceWorkspace.snapshot().model?.dirty),onNavigate:navigate,setUnread:count=>brandMenu?.setUnread(count)});
+      if(researchAccountPanelIds.includes(args.id))return mountResearchAccountPanel({...args,adapter,services,bindToolbarMenu:environment.bindToolbarMenu,beforeSwitch:()=>!doc.querySelector('dialog[open]')&&(!workspace||workspace.canLeave())&&(!priceWorkspace||priceWorkspace.canLeave()&&!priceWorkspace.snapshot().model?.dirty),onNavigate:navigate,setUnread:count=>brandMenu?.setUnread(count)});
       if(args.id==='manage.business')return mountResearchBusinessPanel({...args,adapter,services,onNavigate:navigate,loadModule:environment.loadBusinessModule,initialState:route.screen==='store-settings'?route.state:'list',businessId:reviewSelecting||config.inspect?adapter.fixture?.inspect().data.businesses.find(item=>item.id==='qa-business-01')?.id:undefined});
       const target=panelRoute(args.id);
       if(target?.screen==='saved-quote')return mountResearchSavedQuotePanel({...args,repository,onOpenDraft:async record=>{if(!await navigate({screen:'q1',mode:record.mode},{restartQuote:true}))return {ok:false,status:'NAVIGATION_CANCELLED'};return record.hasInput?workspace.restoreDraft(record):{ok:true};}});
@@ -369,7 +371,7 @@ export async function mountResearchApplication(config, environment) {
         const workingAccount=config.accountRun&&(next.screen==='profile'&&next.state==='restricted'||next.screen==='account-settings'&&next.state==='normal');
         const panel=workingAccount?'profile.account':input.panel||(next.screen==='profile'?next.panel:next.screen==='account-settings'&&next.state==='edit'?'profile.personal':['account-settings','saved-quote','delivery-schedule'].includes(next.screen)?(next.screen==='account-settings'?'profile':'manage')+'.research.'+next.screen+'.'+next.state:next.panel);
         if(!authenticated())return await navigate({screen:'login',state:'empty',parent});
-        activeAccountPanel=panel||'root';brandMenu?.open?.(panel,{title:panelTitles[next.screen]||null});
+        activeAccountPanel=panel||'root';brandMenu?.open?.(panel,{title:accountPanelStates[next.state]?.[1]||panelTitles[next.screen]||null,parents:true});
       }else{
         authSheet?.close?.({immediate:true});brandMenu?.close?.({immediate:true});
         // Both entry paths open the same working booking controller. Keep the
