@@ -1,0 +1,40 @@
+name: Verify integrated signup and recovery
+on:
+  push:
+    branches: [verify/qa40-auth-integrated]
+permissions:
+  contents: read
+jobs:
+  signup-and-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install verifier and local build dependencies
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --prefix tests/build-tools --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/qa40-chrome" --no-save --no-audit --ignore-scripts playwright-core@1.56.1
+      - name: Build and seal this working copy
+        run: |
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+      - name: Exercise signup, OTP, consent, document review and WebAuthn
+        env:
+          ORDER_RECOVERY_CHROME: /usr/bin/google-chrome
+        run: node --test tests/account-recovery-document.test.mjs tests/recovery-identity.test.mjs tests/recovery-passkey-browser.test.mjs tests/research-auth-polish.test.mjs tests/product-auth-sheet.test.mjs tests/research-application.test.mjs
+      - name: Test the regular password surface in Chrome
+        run: NODE_PATH="$RUNNER_TEMP/qa40-chrome/node_modules" R3_BROWSER_BINARY=/usr/bin/google-chrome node tests/r3-account-lookup-browser.mjs
+      - name: Test both signup surfaces in Chromium
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          python tests/qa40_auth_review.py
