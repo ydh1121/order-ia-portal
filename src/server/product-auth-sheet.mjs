@@ -1,3 +1,4 @@
+import {recoveryBootstrap,accountRecoveryCss} from './account-recovery-bootstrap.mjs';
 import {catalog,frames} from './product-ui/catalog.gen.mjs';
 import {runtimes} from './product-ui/runtime.gen.mjs';
 import {installAccountFeedback,accountFeedbackCss,accountFeedbackRuntime} from './product-ui/auth-feedback.mjs';
@@ -20,7 +21,7 @@ export function getProductAuthSheetBootstrap(){
   if(!css)throw Error('CANONICAL_AUTH_STYLE_MISSING');
   const register='function(){'+providers[0]+accountFeedbackRuntime(runtime.slice(start)+integrated.slice(runtime.length))+'}';
   // Account-only page rules must not resize unrelated current QA documents.
-  return {script:'('+browserFunction(installAccountFeedback)+')(window);\n('+browserFunction(installProductAuthSheet)+')('+register+');',css:css.replaceAll('.ds ','.ds .product-auth-sheet ')+productAuthSheetCss+accountFeedbackCss.replaceAll('.ds ','.ds .product-auth-sheet ')};
+  return {script:recoveryBootstrap+'('+browserFunction(installAccountFeedback)+')(window);\n('+browserFunction(installProductAuthSheet)+')('+register+');',css:css.replaceAll('.ds ','.ds .product-auth-sheet ')+productAuthSheetCss+accountRecoveryCss+accountFeedbackCss.replaceAll('.ds ','.ds .product-auth-sheet ')};
  })().catch(error=>{bundle=undefined;throw error;});
 }
 
@@ -158,6 +159,11 @@ export function installProductAuthSheet(registerAccount){
    if(id==='otp')window.ORDER_ACCOUNT_FEEDBACK?.bindOtp(holder,viewApi);
    disposeShared=window.QAUI?.sharedMount?.(holder,viewApi);
    disposeView=window.ORDER_PRODUCT_UI?.mount(module,holder,next,viewApi)||module.mount(holder,next,viewApi);
+   if(id==='password'){
+    const recoveryLife=new AbortController(),previousDispose=disposeView;
+    window.ORDER_ACCOUNT_LOOKUP?.(holder,viewApi,recoveryLife.signal);
+    disposeView=()=>{recoveryLife.abort();previousDispose?.();};
+   }
    namespace(scene,id);
    const surfaceLife=new AbortController(),oldView=disposeView;
    window.ORDER_ACCOUNT_FEEDBACK?.mount(holder,viewApi,{screen:id,state:next,signal:surfaceLife.signal});
