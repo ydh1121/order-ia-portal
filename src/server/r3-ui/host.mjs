@@ -800,6 +800,16 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const box=$('notes');box.replaceChildren();
     if(!ids)showLocalDrafts(box);
     if(!ensureDetails()&&(reviewAvailable||!reviewReadError)){
+      // The memo can be edited only after its target and saved revision are known.
+      const memo=$('review-note');
+      memo.readOnly=true;
+      memo.value=loadMemoDraft(memoId(target))?.body??'';
+      $('save-review-note').hidden=true;
+      for(const id of ['figma-stage','figma-url','figma-memo','link-figma'])$(id).disabled=true;
+      if(figmaEditTarget!==figmaId(target)){
+        $('figma-url').value='';$('figma-memo').value='';$('figma-open').hidden=true;
+      }
+      $('review-note-state').textContent=detailPending?.error?'화면 의견을 불러오지 못했습니다.':'화면 의견을 불러오는 중입니다.';
       box.append(node('p',detailPending?.error?'의견을 불러오지 못했어요.':'의견을 불러오는 중입니다.'));
       if(detailPending?.error)box.append(btn('다시 시도',()=>{clearDetails();notes(ids);}));
       return detailPending?.promise;
@@ -1660,26 +1670,38 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const id=memoId(target);clearTimeout(memoTimers.get(id));memoTimers.delete(id);saveMemo({...target});
   };
   const figmaId=t=>'figma/'+reviewKey(t,t.viewport)+'/'+t.artifactHash;
+  let figmaEditTarget='',figmaChanges=0;
+  for(const id of ['figma-stage','figma-url','figma-memo'])$(id).addEventListener('input',()=>{
+    if(target&&figmaEditTarget===figmaId(target))figmaChanges++;
+  });
   function syncFigma(past){
     const log=[...records.values()].filter(r=>r.kind==='figma'&&match(r.data.target,target,target.viewport)&&r.data.target.artifactHash===target.artifactHash);
     const saved=records.get(localKey('figma',figmaId(target)))?.data;
     const old=past?.figma||{}, prior=log.filter(r=>r.data.figmaUrl).at(-1)?.data;
     const statusValue=saved?.status||old.status||(log.some(r=>r.data.status==='exported')?'exported':'none');
-    const select=$('figma-stage');select.value=[...select.options].some(o=>o.value===statusValue)?statusValue:'none';
-    $('figma-url').value=saved?.figmaUrl??prior?.figmaUrl??old.url??'';
-    $('figma-memo').value=saved?.note??old.note??'';
+    const id=figmaId(target),select=$('figma-stage');
+    for(const field of ['figma-stage','figma-url','figma-memo','link-figma'])$(field).disabled=!reviewAvailable||['prior-r3','recorded'].includes($('version').value);
+    if(figmaEditTarget!==id||!figmaChanges){
+      figmaEditTarget=id;figmaChanges=0;
+      select.value=[...select.options].some(o=>o.value===statusValue)?statusValue:'none';
+      $('figma-url').value=saved?.figmaUrl??prior?.figmaUrl??old.url??'';
+      $('figma-memo').value=saved?.note??old.note??'';
+    }
     $('figma-status-badge').textContent=select.selectedOptions[0]?.textContent||'';
     const link=$('figma-open');link.hidden=true;link.removeAttribute('href');
     try{const url=new URL($('figma-url').value);if(url.protocol==='https:'&&['www.figma.com','figma.com'].includes(url.hostname)&&!url.username&&!url.password&&!url.port){link.href=url.href;link.rel='noopener noreferrer';link.hidden=false;}}catch{}
     $('export-record').textContent='기존 HTML 내보내기 '+(past?.exports||[]).length+'회 · 이번 판 '+log.filter(r=>r.data.evidenceRef?.startsWith('sha256:')).length+'회';
   }
   $('link-figma').onclick=async()=>{
-    if(!target)return;
-    const id=figmaId(target),prior=records.get(localKey('figma',id));
+    if(!target||$('link-figma').disabled)return;
+    const id=figmaId(target),changes=figmaChanges,prior=records.get(localKey('figma',id));
     const data={target,status:$('figma-stage').value,note:$('figma-memo').value};
     if($('figma-url').value.trim())data.figmaUrl=$('figma-url').value.trim();
     if(data.status==='exported')data.evidenceRef='사용자가 기록한 HTML 내보내기';
-    if(await write('figma',id,data,prior?.revision??0))syncFigma(legacy.get(reviewKey(target,target.viewport)));
+    if(await write('figma',id,data,prior?.revision??0)&&target&&figmaId(target)===id){
+      if(changes===figmaChanges)figmaChanges=0;
+      syncFigma(legacy.get(reviewKey(target,target.viewport)));
+    }
   };
   $('export-editable').onclick=()=>$('export').click();
   $('export-runnable').onclick=async()=>{

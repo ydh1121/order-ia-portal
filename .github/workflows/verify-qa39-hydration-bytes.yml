@@ -1,0 +1,30 @@
+name: Measure reviewed QA shell markup and HTML on the repaired host
+on:
+  push:
+    branches: [verify/qa39-hydrated-shell-bytes-20261203]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/r3/build-qa-review-runtime.mjs
+      - name: Verify rendered HTML against the private pack
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {renderR3Qa} from './src/server/r3-qa-shell.mjs';
+          import {renderPackedQaShell} from './src/server/r3-qa-packed-shell.mjs';
+          import {createPrivateResearchAssets} from './tests/helpers/private-research-assets.mjs';
+          const nonce='a'.repeat(36),html=renderR3Qa(nonce);
+          assert.equal(await renderPackedQaShell(nonce,createPrivateResearchAssets(),'https://qa.example'),html);
+          const markup=html.slice(0,html.indexOf('<script')).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
+          for(const [kind,value] of Object.entries({markup,html})) console.log('MEASURED',kind,createHash('sha256').update(value).digest('hex'));
+          NODE
