@@ -1,0 +1,29 @@
+name: Verify recovered QA shell delivery
+on:
+  push:
+    branches: [verify/qa39-shell-source-20261203]
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Verify shell bytes, routes and Worker bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - run: node scripts/r3/build-qa-review-runtime.mjs --check
+      - run: node --test tests/r3-qa-shell-delivery.test.mjs tests/r3-qa-shell-runtime.test.mjs
+      - name: Compile and measure Pages Worker
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/order-ia-worker.bundle"
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/order-ia-worker.bundle"
+      - name: Run repository tests
+        run: node --test tests/*.test.mjs
