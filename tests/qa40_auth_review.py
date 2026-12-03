@@ -59,6 +59,19 @@ def check():
                     sheet.locator("[data-action=verify-otp]").click()
                     expect(sheet.locator(".otp-action-status")).to_contain_text("확인하지 못했어요")
                 print("Chromium verified",short,flush=True)
+            r=page.goto(local["url"]+"/ia?"+urlencode({"view":"qa-lab","screen":"password/request/email","width":390}))
+            assert r.status==200,r.status
+            frame=page.frame_locator("#frame")
+            frame.get_by_role("button",name="가입한 이메일을 모르겠어요").click(timeout=18000)
+            dialog=frame.get_by_role("dialog",name="가입 이메일 찾기")
+            expect(dialog.get_by_role("button",name="사업자등록증으로 찾기")).to_be_visible()
+            calls=[]
+            page.on("request",lambda request:calls.append(request.url) if "/api/ia/account-recovery/" in request.url else None)
+            dialog.get_by_role("button",name="패스키로 찾기").click()
+            dialog.get_by_role("button",name="패스키 확인").click()
+            expect(dialog.get_by_role("status")).to_contain_text("연습 계정에서는")
+            assert not calls,"Unexpected real identity request in the rehearsal frame"
+            print("Chromium verified QA password lookup with no real identity traffic.",flush=True)
             for screen,state in [("otp","empty"),("terms","required")]:
                 r=page.goto(local["url"]+"/ia?"+urlencode({"view":"product-r3","screen":screen,"state":state}))
                 assert r.status==200, r.status
