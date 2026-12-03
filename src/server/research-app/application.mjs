@@ -85,8 +85,8 @@ export async function mountResearchApplication(config, environment) {
     for(const [input,field] of fields)if(scope.contains(input)&&!input.disabled&&!input.readOnly)validations.push(field.validate());
     const checked=await Promise.all(validations);
     if(checked.some(result=>result?.valid===false||result?.ok===false))return {confirmed:false,error:'INVALID_CONTACT'};
-    if(!environment.auth?.perform){notify('이메일 발송·인증 서버가 아직 연결되지 않았어요. 입력은 그대로 유지됩니다.');return {confirmed:false,error:'AUTH_PROVIDER_UNAVAILABLE'};}
-    const response=await environment.auth.perform(action,{...detail,signal,services,adapter});
+    if(!environment.auth?.perform){if(!['verify-otp','verify-login-code','resend','resend-login-code'].includes(action))notify('이메일 발송·인증 서버가 아직 연결되지 않았어요. 입력은 그대로 유지됩니다.');return {confirmed:false,error:'AUTH_PROVIDER_UNAVAILABLE'};}
+    const response=await environment.auth.perform(action,{...detail,signal:detail.signal||signal,services,adapter});
     if(response?.confirmed!==true)return {...response,confirmed:false};
     await adapter.refreshSession?.();refreshBrand();return response;
   }
