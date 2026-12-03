@@ -21,7 +21,7 @@ export function getProductAuthSheetBootstrap(){
   if(!css)throw Error('CANONICAL_AUTH_STYLE_MISSING');
   const register='function(){'+providers[0]+accountFeedbackRuntime(runtime.slice(start)+integrated.slice(runtime.length))+'}';
   // Account-only page rules must not resize unrelated current QA documents.
-  return {script:recoveryBootstrap+'('+browserFunction(installAccountFeedback)+')(window);\n('+browserFunction(installProductAuthSheet)+')('+register+');',css:css.replaceAll('.ds ','.ds .product-auth-sheet ')+productAuthSheetCss+accountRecoveryCss+accountFeedbackCss.replaceAll('.ds ','.ds .product-auth-sheet ')};
+  return {script:recoveryBootstrap+'('+browserFunction(installAccountFeedback)+')(window);\n('+browserFunction(installProductAuthSheet)+')('+register+');',css:css.replaceAll('.ds ','.ds .product-auth-sheet ')+productAuthSheetCss+accountRecoveryCss.replaceAll('.ds ','.ds .product-auth-sheet ')+accountFeedbackCss.replaceAll('.ds ','.ds .product-auth-sheet ')};
  })().catch(error=>{bundle=undefined;throw error;});
 }
 
