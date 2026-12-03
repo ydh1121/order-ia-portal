@@ -800,6 +800,12 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const box=$('notes');box.replaceChildren();
     if(!ids)showLocalDrafts(box);
     if(!ensureDetails()&&(reviewAvailable||!reviewReadError)){
+      // The memo can be edited only after its target and saved revision are known.
+      const memo=$('review-note');
+      memo.readOnly=true;
+      memo.value=loadMemoDraft(memoId(target))?.body??'';
+      $('save-review-note').hidden=true;
+      $('review-note-state').textContent=detailPending?.error?'화면 의견을 불러오지 못했습니다.':'화면 의견을 불러오는 중입니다.';
       box.append(node('p',detailPending?.error?'의견을 불러오지 못했어요.':'의견을 불러오는 중입니다.'));
       if(detailPending?.error)box.append(btn('다시 시도',()=>{clearDetails();notes(ids);}));
       return detailPending?.promise;

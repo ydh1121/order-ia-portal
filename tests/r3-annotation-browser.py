@@ -181,8 +181,26 @@ def check_draft_recovery(context,page):
 def check_screen_memo(context,page):
  page.reload()
  page.frame_locator('#frame').locator('#r3-veil').wait_for(state='attached')
- page.locator('#points').click()
+ # Hold just the current screen's editable detail. Its saved revision is required
+ # for writes, even if the summary index and the previous screen are already ready.
+ held=[]
+ def detail_request(request):
+  return request.method=='GET' and '/r3-qa/records?' in request.url and 'view=' in request.url and 'projection=' not in request.url
+ def delay_detail(route):
+  if detail_request(route.request):held.append(route)
+  else:route.continue_()
+ pattern='**/api/ia/r3-qa/records*'
+ page.route(pattern,delay_detail)
+ with page.expect_request(detail_request):
+  page.locator('#points').click()
  memo=page.locator('#review-note')
+ expect(memo).to_have_js_property('readOnly',True)
+ expect(page.locator('#save-review-note')).to_be_hidden()
+ assert len(held)==1
+ held[0].continue_()
+ page.unroute(pattern,delay_detail)
+ expect(memo).to_be_editable()
+ expect(memo).to_have_attribute('data-revision','0')
  first='이 화면에 관한 별도 메모'
  with page.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/r3-qa/records') and r.request.post_data_json['kind']=='screen') as saved:
   memo.fill(first)
