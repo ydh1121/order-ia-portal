@@ -8,7 +8,7 @@ import {mountResearchQuote} from './quote-workspace.mjs';
 import {mountResearchPriceWorkspace} from './price-workspace.mjs';
 import {researchRoute,researchRouteUrl,AUTH_ROUTES,QUOTE_ROUTES} from './routes.mjs';
 import {accountPanelStates,accountPanelState} from './account-panel-states.mjs';
-import {mountResearchAccountPanel,researchAccountPanelIds} from './account-panels.mjs';
+import {mountResearchAccountPanel,researchAccountPanelIds,openAccountNotification} from './account-panels.mjs';
 import {mountResearchBusinessPanel} from './business-panel.mjs';
 import {mountResearchScenePanel} from './scene-panels.mjs';
 import {mountResearchDrawer} from './drawer.mjs';
@@ -238,7 +238,9 @@ export async function mountResearchApplication(config, environment) {
     }
     if(next.screen==='notifications'){
       clearPage();page.hidden=false;quote.hidden=true;pricing.hidden=true;
-      pageDispose=mountResearchNotifications({container:page,adapter,signal,mode:'full',bindToolbarMenu:environment.bindToolbarMenu,setUnread:count=>brandMenu?.setUnread(count)});
+      pageDispose=mountResearchNotifications({container:page,adapter,signal,mode:'full',bindToolbarMenu:environment.bindToolbarMenu,
+        onRequestDetail:item=>openAccountNotification(adapter,item.id,(id,title)=>brandMenu?.open(id,{title,parents:true})),
+        setUnread:count=>brandMenu?.setUnread(count)});
       page.dataset.researchSceneConnection='connected';pageRoute=next;return;
     }
     if(next.kind==='pricing'){
