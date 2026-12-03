@@ -339,6 +339,7 @@ def check_zoomed_pin(page, context, origin, width):
     page.locator("[data-mode=dual]").first.click()
     # The mobile preview can place the 1920px desktop frame below the fold.
     # Reveal that original viewport through the stage before checking its pin.
+    expect(page.locator('#focus-unit')).to_have_attribute('data-width', '1920')
     page.locator("#frame").scroll_into_view_if_needed()
     dual = pin_geometry(page, frame, anchor)
     assert dist(dual["relative"], dual["center"]) <= 3
