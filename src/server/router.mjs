@@ -10,6 +10,10 @@ function json(body,status=200) {return new Response(JSON.stringify(body),{status
 export async function handleIaRequest(request,env,dependencies={}) {
   const pathname=new URL(request.url).pathname;
   if(pathname.startsWith('/api/ia/auth/'))return handleOwnerAuthRequest(request,env,dependencies.now);
+  if(pathname.startsWith('/api/ia/account-recovery/identity/')){
+    const {handleRecoveryIdentity}=await import('./recovery-identity.mjs');
+    return handleRecoveryIdentity(request,env,dependencies);
+  }
   const publicPolicy=pathname.match(/^\/api\/ia\/product\/policies\/(required|privacy|optional)$/);
   if(publicPolicy&&request.method==='GET'){try{const {readPublishedPolicy}=await import('./product-experience-operations.mjs');return json(await readPublishedPolicy(env.ORDER_PRODUCT_DB||env.ORDER_QA_DB,publicPolicy[1]));}catch(error){return json({error:error.status?error.message:'POLICY_SERVICE_UNAVAILABLE'},error.status||503);}}
   if(pathname==='/api/ia/r3-price/workspace/chart'&&request.method==='GET'){
