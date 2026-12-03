@@ -1,0 +1,23 @@
+name: Verify candidate export with local-only Git references
+on:
+  push:
+    branches: [verify/qa40-stage-object-contract]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          node --check .github/qa40-templates/export-candidate.mjs
+          node --check .github/qa40-templates/final-gates.mjs
+          node test-local-qa40-candidate-export.mjs
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$(go env GOPATH)/bin/actionlint" -shellcheck= -pyflakes= .github/qa40-templates/export-candidate.yml .github/qa40-templates/final-publish.yml
