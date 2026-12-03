@@ -1,0 +1,35 @@
+name: Verify signed business role menu without changing existing assertions
+on:
+  push:
+    branches: [verify/qa39-body-business-menu]
+permissions:
+  contents: read
+jobs:
+  menu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+          python -m pip install playwright==1.56.0
+          bash scripts/r3/install-qa-fonts.sh
+          node scripts/build-product-manifest.mjs --check
+      - run: python tests/r3-business-menu-browser.py
+        env:
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+          R3_ROLE_EVIDENCE_DIR: ${{ runner.temp }}/signed-role
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: signed-role-menu
+          path: ${{ runner.temp }}/signed-role
+          retention-days: 2
