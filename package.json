@@ -1,1 +1,17 @@
-{"name":"order-ia-portal-connector","private":true,"type":"module","scripts":{"test:ia":"node --test tests/*.test.mjs"}}
+{
+  "name": "order-ia-portal-connector",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:ia": "node --test tests/*.test.mjs"
+  },
+  "imports": {
+    "#reviewed-pr39": {
+      "workerd": "./src/server/reviewed-pr39-worker.mjs",
+      "worker": "./src/server/reviewed-pr39-worker.mjs",
+      "browser": "./src/server/reviewed-pr39-worker.mjs",
+      "node": "./src/server/reviewed-pr39-node.mjs",
+      "default": "./src/server/reviewed-pr39-worker.mjs"
+    }
+  }
+}
