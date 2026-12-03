@@ -8,7 +8,7 @@ import {createRecoveryIdentityClient} from '../src/server/research-app/recovery-
 
 export function fixture() {
   const sql = new DatabaseSync(':memory:');
-  sql.exec('CREATE TABLE order_account(actor_id TEXT PRIMARY KEY,state TEXT); CREATE TABLE r3_membership(actor_id TEXT,active INTEGER)');
+  sql.exec('CREATE TABLE order_account(actor_id TEXT PRIMARY KEY,state TEXT,profile_json TEXT); CREATE TABLE r3_membership(actor_id TEXT,active INTEGER)');
   for (const name of ['0023_recovery_rate','0024_recovery_credentials']) sql.exec(readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8'));
   function statement(q, values = []) {
     return {bind:(...params) => statement(q,params), first:async() => sql.prepare(q).get(...values), all:async() => ({results:sql.prepare(q).all(...values)}), run:async() => ({meta:{changes:sql.prepare(q).run(...values).changes}}), execute:() => ({meta:{changes:sql.prepare(q).run(...values).changes}})};
@@ -84,7 +84,7 @@ test('only registered product subjects can recover through the dedicated social 
   assert.equal((await request('passkey/register/options',{token,body:{}})).status,403);
   assert.equal((await request('social/start',{body:{},source:'https://example.test'})).status,403);
   assert.equal((await request('social/return',{token})).status,403);
-  sql.prepare("INSERT INTO order_account VALUES('fixture-member','ACTIVE')").run();
+  sql.prepare("INSERT INTO order_account(actor_id,state) VALUES('fixture-member','ACTIVE')").run();
   const start = async(ip)=>request('social/start',{body:{},ip});
   const signed = await jwt(env.RECOVERY_SOCIAL_ACCESS_AUD);
   const first=await start(ipA);
