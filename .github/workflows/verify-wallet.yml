@@ -20,7 +20,7 @@ jobs:
       - run: npm install --prefix tests/build-tools --no-fund --no-audit --ignore-scripts
       - name: Verify the released bytes
         run: node scripts/build-product-wallet.mjs --check
-      - name: Run an actual signed-in mobile account
+      - name: Verify signed-in mobile behavior and interrupted module download
         run: |
           npm install --prefix "$RUNNER_TEMP/wallet-test" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
           ORDER_WALLET_PLAYWRIGHT="$RUNNER_TEMP/wallet-test/node_modules/playwright-core/index.mjs" node --test tests/customer-wallet.browser.mjs
