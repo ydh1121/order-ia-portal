@@ -63,7 +63,10 @@ const notificationRow=Object.freeze({id:'notifications/list/email',screen:'notif
 const memberLockRow=catalog.find(row=>row.id==='quote-result/locked/email');
 const guestLockRow=Object.freeze({id:'quote-result/locked-guest/email',screen:'quote-result',state:'locked-guest',variant:'email',group:memberLockRow.group,label:memberLockRow.label,stateLabel:'비회원 잠금',defaultWidth:390,role:memberLockRow.role,phase:'current',runtimeFamily:'researchQuoteLock',supplemental:true});
 const codeLoginRow=Object.freeze({...catalog.find(row=>row.screen==='otp'&&row.state==='empty'),id:'otp/empty/login-code',variant:'login-code',stateLabel:'이메일 로그인 코드 입력',supplemental:true});
-export const researchNativeRows=Object.freeze([notificationRow,guestLockRow,adminIconRow,codeLoginRow]);
+const consentTermsRows=['required','privacy','optional'].map(state=>({...catalog.find(r=>r.screen==='terms'&&r.state===state&&r.variant==='email'),id:'terms/'+state+'/signup-consent',variant:'signup-consent',stateLabel:({required:'가입 · 이용약관',privacy:'가입 · 개인정보',optional:'가입 · 선택 동의'})[state],supplemental:true}));
+const noticesRow={...catalog.find(r=>r.id==='signup/filled/email'),id:'signup/notices/email',state:'notices',stateLabel:'선택 소식 안내',supplemental:true};
+const resentRow={...catalog.find(r=>r.id==='otp/empty/email'),id:'otp/resent/email',state:'resent',stateLabel:'재전송 완료',supplemental:true};
+export const researchNativeRows=Object.freeze([resentRow,noticesRow,...consentTermsRows,notificationRow,guestLockRow,adminIconRow,codeLoginRow]);
 let runtimeSources;
 async function researchRuntime(family){
   if(family==='researchAdminIcons')return '('+browserFunction(installAdminIconUsage)+')();';
@@ -89,6 +92,9 @@ export async function listResearchAssetPaths(){
 }
 
 export async function researchScene(screen,state='default',variant='email'){
+  if(screen==='signup'&&state==='notices'&&variant==='email')return {...await researchScene('signup','filled','email'),row:noticesRow};
+  if(screen==='otp'&&state==='resent'&&variant==='email')return {...await researchScene('otp','empty','email'),row:resentRow};
+  if(screen==='terms'&&variant==='signup-consent'){const row=consentTermsRows.find(r=>r.state===state);if(row)return {...await researchScene('terms',state,'email'),row};}
   if(screen===adminIconRow.screen && ['default','list'].includes(state) && variant==='email')return {row:adminIconRow,html:await adminIconMarkup(row=>!isRetiredResearchRow(row)),family:adminIconRow.runtimeFamily,mount:await researchRuntime(adminIconRow.runtimeFamily),css:adminIconCss};
   if(screen==='notifications'&&['list','default'].includes(state)&&variant==='email')return {row:notificationRow,html:'<section class="research-notifications" aria-label="알림"></section>',family:'researchNotifications',mount:'',css:''};
   if(screen==='quote-result'&&['locked','locked-guest'].includes(state)&&variant==='email'){
