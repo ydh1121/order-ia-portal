@@ -9,6 +9,7 @@ import {onboardingGooeyCss} from './product-ui/onboarding-gooey-style.mjs';
 import {runtimes} from './product-ui/runtime.gen.mjs';
 import {getProductApplicationDocument} from './product-ui/documents.mjs';
 import {getProductUiBootstrap} from './product-ui/bootstrap.gen.mjs';
+import {installAccountFeedback,accountFeedbackCss,accountFeedbackRuntime} from './product-ui/auth-feedback.mjs';
 import {browserFunction} from './browser-source.mjs';
 import {installProductAdapter} from './product-app-adapter.mjs';
 import {brandMotionScript,brandAccountScript,brandAccountCss,sharedCoreScript,commonMotionScript,sharedTemplates} from './product-ui/assets.gen.mjs';
@@ -21,7 +22,7 @@ const js=value=>JSON.stringify(value).replaceAll('<','\\u003c');
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inflate=async value=>new Response(new Blob([Uint8Array.from(atob(value),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 let styles;
-export function productBootstrap(nonce,context,panels,authSheet){return `<script nonce="${nonce}">${sharedCoreScript}\n${commonMotionScript}\n${getProductUiBootstrap().script}\n${notificationSettingsBootstrap()}\n(${browserFunction(installProductAdapter)})(${js(context)});\n${panels?.script||''}\n${authSheet?.script||''}</script>`;}
+export function productBootstrap(nonce,context,panels,authSheet){return `<script nonce="${nonce}">(${browserFunction(installAccountFeedback)})(window);\n${sharedCoreScript}\n${commonMotionScript}\n${getProductUiBootstrap().script}\n${notificationSettingsBootstrap()}\n(${browserFunction(installProductAdapter)})(${js(context)});\n${panels?.script||''}\n${authSheet?.script||''}</script>`;}
 export function injectProductContext(html,nonce,context,panels){
  return html.replace('</head>','<style>'+productFontCss+brandPanelUiCss+getProductUiBootstrap().css+notificationSettingsCss+(panels?.css||'')+'</style>'+productBootstrap(nonce,context,panels)+'</head>');
 }
@@ -62,9 +63,11 @@ function bootProductDocument(screen,state,introArtSource,reviewLibrary=false){
  const module=window.ORDER_DESIGN_MODULES?.find(m=>m.id===screen);
  const fullInbox=screen==='profile'&&state==='notification'&&new URL(location.href).searchParams.get('inbox')==='all';
  const mountState=fullInbox?'default':state;
+ if(screen==='otp')window.ORDER_ACCOUNT_FEEDBACK?.bindOtp(root,api);
  const dispose=window.ORDER_PRODUCT_UI?.mount(module,root,mountState,api)||module?.mount?.(root,mountState,api);
  if(!module)status('이 화면의 동작 연결을 준비하고 있어요.');
  const accountController=new AbortController();
+ if(['signup','otp','terms'].includes(screen))window.ORDER_ACCOUNT_FEEDBACK?.mount(root,api,{screen,state,signal:accountController.signal});
  if(screen==='profile'){
   const container=root.querySelector('[data-account-menu-host]');
   if(container){window.ORDER_BRAND_ACCOUNT_CONTEXT.renderPanel({id:state==='notification'?'notifications':'profile.account',notificationMode:'full',container,signal:accountController.signal});const actions=document.createElement('nav');actions.className='mf-actions';actions.innerHTML=window.QAUI.button('회원탈퇴','open-withdraw','secondary');actions.querySelector('button').onclick=()=>api.select('account-settings','withdraw');container.after(actions);}
@@ -105,6 +108,7 @@ export async function renderProductApplication(nonce,context,screen='store-purch
 // transport and UI lifetime. The product renderer never imports that caller.
 export async function renderProductUiDocument(nonce,context,document,{reviewLibrary=false}={}){
  if(!document?.row||typeof document.body!=='string')return null;
+ if(['signup','otp','terms'].includes(screen))document={...document,mount:accountFeedbackRuntime(document.mount),css:(document.css||'')+accountFeedbackCss};
  const {screen,state}=document.row;
  if(!/^[a-f0-9]{16,128}$/.test(nonce)||!/^[-\w]{1,100}$/.test(screen)||!/^[-\w]{1,100}$/.test(state))throw Error('INVALID_PRODUCT_ROUTE');
  styles??=inflate(cssGzip);const [css,panels,authSheet]=await Promise.all([styles,getProductPanelBootstrap(),screen==='onboarding'?getProductAuthSheetBootstrap():null]);
