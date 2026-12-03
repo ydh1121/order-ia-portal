@@ -1,0 +1,59 @@
+name: Compare official WebAuthn Worker footprints
+on:
+  push:
+    branches: [verify/qa40-webauthn-footprint]
+permissions:
+  contents: read
+jobs:
+  sizes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      CI: true
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned software
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --prefix tests/build-tools --ignore-scripts --no-package-lock --no-audit --no-fund
+      - name: Build joint research payload
+        run: |
+          node scripts/build-research-app.mjs >/dev/null
+          node scripts/seal-research-release.mjs >/dev/null
+          node scripts/build-research-delivery.mjs >/dev/null
+          node scripts/build-qa-research-catalog.mjs >/dev/null
+          node scripts/r3/build-qa-review-runtime.mjs >/dev/null
+      - name: Build actual multipart files and record dependency contributions
+        run: |
+          set -euo pipefail
+          cp src/server/recovery-identity.mjs "$RUNNER_TEMP/identity.orig"
+          build_worker() {
+            npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/$1.bundle" >/dev/null
+            node -e 'const fs=require("node:fs");const z=require("node:zlib");const b=fs.readFileSync(process.argv[1]); console.log("ARTIFACT",process.argv[2],b.length,z.gzipSync(b).length);const s=b.toString("utf8");const re=/^\/\/ (?:\.\.\/)*(node_modules\/[^\n]+|src\/[^\n]+|functions\/[^\n]+)/gm;const a=[...s.matchAll(re)];const g={};for(let i=0;i<a.length;i++){const k=a[i][1].split("/").slice(0,3).join("/");g[k]=(g[k]||0)+Buffer.byteLength(s.slice(a[i].index,a[i+1]?.index??s.length));}console.log("TOP",Object.entries(g).sort((a,b)=>b[1]-a[1]).slice(0,18));' "$RUNNER_TEMP/$1.bundle" "$1"
+          }
+          build_worker before
+          cat > "$RUNNER_TEMP/trial.cjs" <<'JS'
+          const fs = require('node:fs');
+          const esbuild = require(process.cwd()+'/tests/build-tools/node_modules/esbuild');
+          const original = fs.readFileSync(process.env.RUNNER_TEMP+'/identity.orig','utf8');
+          const [stmt] = original.split('\n');
+          const reexport = stmt.replace('import {','export {');
+          const fmt = process.argv[2];
+          const target = 'src/server/verifier-footprint.'+(fmt==='esm'?'mjs':'cjs');
+          const out = esbuild.buildSync({stdin:{contents:reexport,resolveDir:process.cwd()},write:false,
+            bundle:true,format:fmt,platform:'browser',target:'es2022',minify:true,treeShaking:true,charset:'utf8',legalComments:'eof',keepNames:false,metafile:true});
+          fs.writeFileSync(target,out.outputFiles[0].contents);
+          fs.writeFileSync('src/server/recovery-identity.mjs',original.replace("'@simplewebauthn/server'","'./"+target.split('/').pop()+"'"));
+          console.log('VERIFIER',fmt,out.outputFiles[0].contents.length);
+          JS
+          for variant in esm cjs; do
+            node "$RUNNER_TEMP/trial.cjs" "$variant"
+            build_worker "$variant"
+            if [ "$variant" = esm ]; then ORDER_RECOVERY_CHROME=/usr/bin/google-chrome node --test tests/recovery-passkey-browser.test.mjs; fi
+          done
