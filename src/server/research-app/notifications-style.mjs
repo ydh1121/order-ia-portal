@@ -1,4 +1,9 @@
 export const researchNotificationsCss = `
+.account-login-summary{display:grid;gap:4px;margin:0 0 16px}.account-login-summary dt{color:#526176;font-size:12px}.account-login-summary dd{margin:0;font-weight:650;overflow-wrap:anywhere}
+.research-notification-push [role=switch]{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;color:inherit;border:0;background:transparent}
+.research-notification-push [role=switch]::after{content:'';width:36px;height:22px;border-radius:20px;background:radial-gradient(circle at 11px 11px,white 7px,transparent 8px),#a3adb9}
+.research-notification-push [role=switch][aria-checked=true]::after{background:radial-gradient(circle at 25px 11px,white 7px,transparent 8px),#335de6}
+
 .research-notifications{color:var(--obm-text,#191c20);min-width:0}
 .research-notifications[data-notifications-mode="full"]{max-width:720px;margin:0 auto;padding:20px 20px 40px}
 .research-notifications-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 20px}

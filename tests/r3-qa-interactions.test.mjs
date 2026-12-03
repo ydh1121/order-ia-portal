@@ -96,6 +96,13 @@ async function hostHarness({initialRecords=[],legacyItems=[],recordPage=null,leg
     w.sessionStorage.setItem('order.qa.unsent.v1.MSG0585-R3.'+owner,JSON.stringify(initialDrafts));
   }
   const response=(value,status=200)=>Response.json(value,{status});
+  const viewKey=t=>t&&[t.screen,t.state,t.variant,t.viewport].join('/');
+  function projectRecord(record,projection){
+    const {target,parent,status,decision,sourceCommentId,anchor,body}=record.data;
+    if(projection==='pins')return {...record,data:{target,anchor}};
+    if(!['summary','search'].includes(projection))return record;
+    return {...record,data:{target,parent,status,decision,sourceCommentId,hasAnchor:Boolean(anchor),...(projection==='search'?{body}:{})}};
+  }
   w.fetch=async(raw,options={})=>{
     const url=new URL(raw,w.location.href);
     if(url.pathname==='/api/ia/auth/me')return response({csrf:'qa-session-csrf',email:'test@example.invalid'});
@@ -105,7 +112,12 @@ async function hostHarness({initialRecords=[],legacyItems=[],recordPage=null,leg
       if(pinned&&historicalArtifacts)return historicalArtifacts[pinned]?response({...artifact,...historicalArtifacts[pinned],hash:pinned}):response({error:'UNKNOWN_REVIEW_TARGET'},404);
       return response(url.searchParams.has('id')?{...artifact,hash:artifactHash?.(url.searchParams.get('id'))||screens.find(r=>r.id===url.searchParams.get('id')).hashes[390]}:{release:'MSG0585-R3',items:screens});
     }
-    if(url.pathname.endsWith('/legacy'))return response(legacyPage?await legacyPage(url.searchParams.get('scope')):{items:legacyItems,hasMore:false});
+    if(url.pathname.endsWith('/legacy')){
+      const scope=url.searchParams.get('scope'),projection=url.searchParams.get('projection'),view=url.searchParams.get('view');
+      const page=legacyPage?await legacyPage(scope,{projection,view}):{items:legacyItems,hasMore:false};
+      const items=page.items.filter(r=>!view||r.sourceKey===view).map(r=>projection==='summary'?{...r,data:{...r.data,comments:(r.data.comments||[]).map(({id,status,deleted})=>({id,status,deleted}))}}:r);
+      return response({...page,until:page.until??Number(url.searchParams.get('until')??records.length),items});
+    }
     if(url.pathname.endsWith('/cursor'))return response({release:'MSG0585-R3',cursor:cursorPage?await cursorPage():records.length});
     if(url.pathname.endsWith('/events'))return response({items:records.filter(r=>r.kind===url.searchParams.get('kind')&&r.id===url.searchParams.get('id'))});
     if(url.pathname.endsWith('/records')){
@@ -117,8 +129,12 @@ async function hostHarness({initialRecords=[],legacyItems=[],recordPage=null,leg
         const record={...body,revision:(old?.revision||0)+1,cursor:records.length+1,updatedAt:new Date().toISOString(),action:body.action||'save'};
         records.push(record);return response(record);
       }
-      const page=recordPage?await recordPage({since:Number(url.searchParams.get('since')||0),limit:Number(url.searchParams.get('limit')||150),scope:url.searchParams.get('scope'),records}):{items:records,nextCursor:records.length,hasMore:false};
-      return page instanceof Response?page:response(page);
+      const scope=url.searchParams.get('scope'),projection=url.searchParams.get('projection'),view=url.searchParams.get('view');
+      const page=recordPage?await recordPage({since:Number(url.searchParams.get('since')||0),limit:Number(url.searchParams.get('limit')||150),scope,projection,view,records}):{items:records,nextCursor:records.length,hasMore:false};
+      if(page instanceof Response)return page;
+      const items=page.items.filter(r=>!view||viewKey(r.data.target)===view).filter(r=>projection!=='pins'||r.kind==='comment'&&r.data.target.artifactHash===url.searchParams.get('hash')&&r.data.anchor)
+        .map(r=>projectRecord(r,projection));
+      return response({...page,until:page.until??Number(url.searchParams.get('until')??records.length),items});
     }
     throw Error('Unmocked '+url);
   };
@@ -249,6 +265,9 @@ test('the host restores both imported and prior-version pin sources without rewr
   const original=JSON.stringify([old,current,removed,otherWidth,otherState,closed,imported]);
   const h=await hostHarness({initialRecords:[old,current,removed,otherWidth,otherState,closed],legacyItems:[imported]}),{w,messages,emit,writes}=h;
   try{
+    await until(()=>messages.filter(m=>m.type==='pins').at(-1)?.payload.some(p=>p.id==='current-pin'));
+    assert.deepEqual(Array.from(messages.filter(m=>m.type==='pins').at(-1).payload,p=>p.id),['current-pin']);
+    const earlier=w.document.querySelector('#show-previous-pins');earlier.checked=true;earlier.onchange();
     await until(()=>messages.filter(m=>m.type==='pins').at(-1)?.payload.some(p=>p.id==='legacy:imported-pin'));
     const displayed=()=>messages.filter(m=>m.type==='pins').at(-1).payload;
     assert.deepEqual(Array.from(displayed(),p=>p.id),['legacy:imported-pin','prior-pin','current-pin']);
@@ -259,20 +278,20 @@ test('the host restores both imported and prior-version pin sources without rewr
     assert.deepEqual(prior.anchor.scroll,old.data.anchor.scroll);
     assert.equal(displayed().find(p=>p.id==='current-pin').previous,false);
     assert.equal(displayed()[0].sourceArtifactHash,'legacy');assert.deepEqual(displayed()[0].legacyAnchor,legacyComment.anchor);
-    emit('openPins',{ids:['legacy:imported-pin']});
+    emit('openPins',{ids:['legacy:imported-pin']});await until(()=>feedbackCard(w,'imported-pin'));
     assert.equal(w.document.querySelectorAll('#notes article.comment-card').length,1);
     assert.equal(feedbackCard(w,'imported-pin')?.dataset.feedbackOrigin,'legacy');
     assert.ok(w.document.querySelector('#notes').textContent.includes(legacyComment.body));
     const importedLink=[...w.document.querySelectorAll('#notes a')].find(a=>a.textContent==='의견을 남긴 화면 열기');
     assert.equal(new URL(importedLink.href).searchParams.get('version'),'previous');
-    emit('openPins',{ids:['prior-pin']});
+    emit('openPins',{ids:['prior-pin']});await until(()=>feedbackCard(w,'prior-pin'));
     const oldCard=feedbackCard(w,'prior-pin'),link=[...oldCard.querySelectorAll('a')].find(a=>a.textContent==='의견을 남긴 화면 열기');
     assert.equal(new URL(link.href).searchParams.get('artifactHash'),priorTarget.artifactHash);
     [...oldCard.querySelectorAll('button')].find(b=>b.textContent==='위치 보기').click();
     const restored=messages.filter(m=>m.type==='restore').at(-1).payload;
     assert.equal(restored.sourceArtifactHash,priorTarget.artifactHash);assert.equal(restored.id,old.data.anchor.id);
     w.document.querySelector('#show-resolved-pins').checked=true;await w.document.querySelector('#show-resolved-pins').onchange();
-    assert.equal(displayed().find(p=>p.id==='resolved-pin').resolved,true);
+    await until(()=>displayed().some(p=>p.id==='resolved-pin'));assert.equal(displayed().find(p=>p.id==='resolved-pin').resolved,true);
     assert.equal(displayed().some(p=>p.id==='deleted-pin'),false);
     assert.equal(JSON.stringify([old,current,removed,otherWidth,otherState,closed,imported]),original);
     assert.equal(writes.length,0,'restoration is display-only and never writes comments or review decisions');
@@ -289,16 +308,18 @@ test('one three-state control preserves current comment lifecycle reasons, conte
   card.querySelector('[data-feedback-state=recheck]').click();
   await until(()=>feedbackCard(w,original.id)?.dataset.feedbackStatus==='recheck');
   feedbackCard(w,original.id).querySelector('[data-feedback-state=resolved]').click();
-  await until(()=>records.length===4&&feedbackCard(w,original.id)?.dataset.feedbackStatus==='resolved');
+  await until(()=>records.length===3&&feedbackCard(w,original.id)?.dataset.feedbackStatus==='resolved');
   card=feedbackCard(w,original.id);assert.equal([...card.querySelectorAll('button')].some(b=>['수정','답글 작성','다시 열기'].includes(b.textContent)),false);
   assert.equal(messages.filter(m=>m.type==='pins').at(-1).payload.length,0);
   card.querySelector('[data-feedback-state=recheck]').click();
-  await until(()=>records.length===6&&feedbackCard(w,original.id)?.dataset.feedbackStatus==='recheck');
+  await until(()=>records.length===4&&feedbackCard(w,original.id)?.dataset.feedbackStatus==='recheck');
   card=feedbackCard(w,original.id);assert.ok([...card.querySelectorAll('button')].some(b=>b.textContent==='답글 작성'));
   assert.equal(messages.filter(m=>m.type==='pins').at(-1).payload[0].id,original.id);
   card.querySelector('[data-feedback-state=unresolved]').click();
-  await until(()=>records.length===7&&feedbackCard(w,original.id)?.dataset.feedbackStatus==='unresolved');
-  assert.deepEqual(records.filter(r=>r.kind==='comment').map(r=>[r.action,r.reason]),[['save',''],['resolve','수정 결과를 확인함'],['reopen','추가 검토가 필요함']]);
+  await until(()=>records.length===5&&feedbackCard(w,original.id)?.dataset.feedbackStatus==='unresolved');
+  assert.deepEqual(records.filter(r=>r.kind==='comment'),[original]);
+  assert.deepEqual(records.filter(r=>r.kind==='feedback').map(r=>r.reason),['','수정 결과를 확인함','추가 검토가 필요함','']);
+  assert.ok(records.filter(r=>r.kind==='feedback').every(r=>!Object.hasOwn(r.data,'body')&&!Object.hasOwn(r.data,'anchor')));
   assert.ok(records.filter(r=>r.kind==='comment').every(r=>JSON.stringify(r.data)===JSON.stringify(original.data)));
   assert.deepEqual(records.filter(r=>r.kind==='feedback').map(r=>[r.revision,r.data.status]),[[1,'recheck'],[2,'resolved'],[3,'recheck'],[4,'unresolved']]);
   assert.equal(JSON.stringify(original),originalBytes);assert.equal(writes.filter(r=>r.body.kind==='review').length,0);w.close();
@@ -312,11 +333,15 @@ test('a newer source event wins over an older feedback state, including after a 
   w.prompt=()=>null;feedbackCard(w,original.id).querySelector('[data-feedback-state=unresolved]').click();await tick();assert.equal(writes.length,0,'canceling the reason preserves both histories');
   w.prompt=()=>'원문을 다시 검토함';h.setFailure(body=>body.kind==='feedback'?{error:'STORE_UNAVAILABLE',status:503}:null);
   feedbackCard(w,original.id).querySelector('[data-feedback-state=unresolved]').click();
-  await until(()=>writes.length===2&&feedbackCard(w,original.id)?.dataset.feedbackStatus==='unresolved');
-  assert.equal(records.at(-1).action,'reopen');assert.equal(records.at(-1).reason,'원문을 다시 검토함');assert.equal(records.filter(r=>r.kind==='feedback').length,1);
-  h.setFailure(null);feedbackCard(w,original.id).querySelector('[data-feedback-state=recheck]').click();
+  await until(()=>writes.length===1&&feedbackCard(w,original.id)?.dataset.feedbackStatus==='resolved');
+  assert.deepEqual(records,[original,feedback,resolved]);
+  h.setFailure(null);w.prompt=()=>'원문을 다시 검토함';await tick();
+  feedbackCard(w,original.id).querySelector('[data-feedback-state=unresolved]').click();
+  await until(()=>feedbackCard(w,original.id)?.dataset.feedbackStatus==='unresolved');
+  assert.equal(records.at(-1).reason,'원문을 다시 검토함');assert.equal(records.at(-1).kind,'feedback');
+  await tick();feedbackCard(w,original.id).querySelector('[data-feedback-state=recheck]').click();
   await until(()=>feedbackCard(w,original.id)?.dataset.feedbackStatus==='recheck');
-  assert.equal(records.at(-1).revision,2);assert.equal(records.filter(r=>r.kind==='comment').length,3);
+  assert.equal(records.at(-1).revision,3);assert.equal(records.filter(r=>r.kind==='comment').length,2);
   assert.equal(records[2].reason,'기존 해결 사유');assert.equal(writes.filter(r=>r.body.kind==='review').length,0);w.close();
 });
 
@@ -348,7 +373,7 @@ test('a full reload never reintroduces resolved pins while later record pages ar
   const sourceRecords=[...originals,open,...padding],sourceBytes=JSON.stringify(sourceRecords),resolvedIds=originals.map(r=>r.id);
   const first=await hostHarness({initialRecords:sourceRecords});let saved;
   try{
-    first.w.document.getElementById('points').click();await first.w.document.querySelector('[data-comment-filter=all]').onclick();
+    await first.w.document.getElementById('points').onclick();await first.w.document.querySelector('[data-comment-filter=all]').onclick();
     for(const id of resolvedIds){
       feedbackCard(first.w,id).querySelector('[data-feedback-state=resolved]').click();
       await until(()=>feedbackCard(first.w,id)?.dataset.feedbackStatus==='resolved');
@@ -358,7 +383,8 @@ test('a full reload never reintroduces resolved pins while later record pages ar
     saved=[...first.records];
   }finally{first.w.close();}
   let releaseLastPage;const lastPage=new Promise(resolve=>releaseLastPage=resolve),reads=[];
-  const restored=await hostHarness({initialRecords:saved,recordPage:async({since,limit,records})=>{
+  const restored=await hostHarness({initialRecords:saved,recordPage:async({since,limit,records,projection})=>{
+    if(projection!=='summary')return {items:records,nextCursor:153,until:153,hasMore:false};
     reads.push({since,limit});
     if(since===0)return {items:records.slice(0,150),nextCursor:150,hasMore:true};
     assert.equal(since,150);await lastPage;
@@ -370,7 +396,7 @@ test('a full reload never reintroduces resolved pins while later record pages ar
     releaseLastPage();
     await until(()=>restored.messages.filter(m=>m.type==='pins').at(-1)?.payload.length===1&&restored.messages.filter(m=>m.type==='pins').at(-1).payload[0].id===open.id);
     assert.deepEqual(shownDuringReload,[],'saved resolved pins must not flash as unresolved while the remaining 150-row pages load');
-    restored.w.document.getElementById('points').click();await restored.w.document.querySelector('[data-comment-filter=all]').onclick();
+    await restored.w.document.getElementById('points').onclick();await restored.w.document.querySelector('[data-comment-filter=all]').onclick();
     for(const id of resolvedIds)assert.equal(feedbackCard(restored.w,id).dataset.feedbackStatus,'resolved');
     assert.equal(feedbackCard(restored.w,open.id).dataset.feedbackStatus,'unresolved');
     assert.equal(restored.writes.length,0,'reload restores stored decisions without writing new status events');
@@ -396,9 +422,11 @@ test('a new artifact projects prior resolution consistently without writing a ne
     const initialRecords=[...originals,...statuses,verdict,...entry.extra],before=JSON.stringify(initialRecords);
     const h=await hostHarness({...entry,initialRecords,canonicalHost:true}),{w,messages,writes}=h;
     try{
-      w.document.getElementById('points').click();await w.document.querySelector('[data-comment-filter=all]').onclick();
+      await w.document.getElementById('points').onclick();await w.document.querySelector('[data-comment-filter=all]').onclick();
       await until(()=>originals.every(source=>feedbackCard(w,source.id)));
       const displayed=()=>messages.filter(message=>message.type==='pins').at(-1).payload;
+      const earlier=w.document.getElementById('show-previous-pins');earlier.checked=true;earlier.onchange();
+      await until(()=>displayed().length===entry.expected.length);
       assert.deepEqual(Array.from(displayed(),pin=>pin.id),entry.expected,entry.name);
       const card=feedbackCard(w,originals[1].id);
       assert.equal(card.dataset.feedbackStatus,'resolved','the list uses the same inherited resolution as the pins, without writing a current-version decision');
@@ -409,6 +437,7 @@ test('a new artifact projects prior resolution consistently without writing a ne
       }
       if(entry.viewHash)assert.ok([...card.querySelectorAll('[data-feedback-state]')].every(button=>button.disabled));
       w.document.getElementById('show-resolved-pins').checked=true;await w.document.getElementById('show-resolved-pins').onchange();
+      await until(()=>displayed().length===originals.length);
       const shown=Array.from(displayed());assert.deepEqual(shown.map(pin=>pin.id),originals.map(source=>source.id));
       for(const pin of shown){
         const source=originals.find(value=>value.id===pin.id);
@@ -433,7 +462,7 @@ test('resolved history stays out of the default list, counts and next-unresolved
     recordPage:({scope})=>({items:scope==='all'?original:[open],nextCursor:4,until:4,hasMore:false}),
     legacyPage:scope=>({items:[scope==='all'?legacy:{...legacy,data:{...legacy.data,comments:[],inactiveCommentsOmitted:true}}],until:4,hasMore:false})}),{w,writes,messages}=h,$=id=>w.document.getElementById(id);
   try{
-    $('points').click();
+    await $('points').onclick();
     assert.equal(feedbackCard(w,source.id),null);assert.equal(feedbackCard(w,'imported-done'),null);
     assert.equal($('comment-count').textContent,'미해결 0개 · 전체 0개');
     assert.equal($('open-total').textContent,'1');
@@ -460,10 +489,13 @@ test('explicit current reopen restores the same thread in the list, pins and bad
   const historical={...current,id:'later-history',cursor:3,data:{...current.data,target:{...feedbackTarget(),artifactHash:'b'.repeat(64)},status:'resolved'}};
   const input=[source,current,historical],bytes=JSON.stringify(input),h=await hostHarness({initialRecords:input,canonicalHost:true,withShell:true}),{w,messages,writes}=h;
   try{
-    w.document.getElementById('points').click();
+    await w.document.getElementById('points').onclick();
     assert.equal(feedbackCard(w,source.id).dataset.feedbackStatus,'recheck');
     assert.equal(w.document.getElementById('open-total').textContent,'1');
     assert.equal(w.document.querySelector('#state-buttons [data-state=empty] small').textContent,'1');
+    assert.deepEqual(Array.from(messages.filter(m=>m.type==='pins').at(-1).payload,p=>p.id),[]);
+    const earlier=w.document.getElementById('show-previous-pins');earlier.checked=true;earlier.onchange();
+    await until(()=>messages.filter(m=>m.type==='pins').at(-1).payload.some(p=>p.id===source.id));
     assert.deepEqual(Array.from(messages.filter(m=>m.type==='pins').at(-1).payload,p=>p.id),[source.id]);
     assert.equal(writes.length,0);assert.equal(JSON.stringify(input),bytes);
   }finally{w.close();}
@@ -473,7 +505,7 @@ test('drawer location actions preserve the same draft body and return to its com
   const h=await hostHarness({canonicalHost:true,withShell:true}),{w,emit,writes,params}=h,$=id=>w.document.getElementById(id);
   const point={id:'screen',instance:'login',x:.3,y:.5,viewport:{width:390,height:844},scale:1,scroll:[],layers:[],artifactHash:params.artifact};
   try{
-    $('points').click();assert.equal($('drawer').hidden,false);$('drawer-new-location').click();assert.equal($('drawer').hidden,true);
+    await $('points').onclick();assert.equal($('drawer').hidden,false);$('drawer-new-location').click();assert.equal($('drawer').hidden,true);
     emit('point',point);assert.equal($('drawer').hidden,false);assert.equal($('authoring').hidden,false);
     $('body-text').value='위치를 바꿔도 유지할 본문';$('body-text').dispatchEvent(new w.Event('input',{bubbles:true}));
     const drafts=()=>Object.keys(w.sessionStorage).filter(k=>k.startsWith('order.qa.unsent.')).flatMap(k=>JSON.parse(w.sessionStorage.getItem(k)));
@@ -493,7 +525,7 @@ test('rework composers cannot enter location editing or replace the original com
   const original=seedComment('immutable-rework-anchor'),bytes=JSON.stringify(original);
   const h=await hostHarness({initialRecords:[original],canonicalHost:true}),{w,messages,writes}=h,$=id=>w.document.getElementById(id);
   try{
-    $('points').click();feedbackCard(w,original.id).querySelector('.rework-action').click();
+    await $('points').onclick();feedbackCard(w,original.id).querySelector('.rework-action').click();
     $('body-text').value='원래 위치에 대한 재작업';$('body-text').dispatchEvent(new w.Event('input',{bubbles:true}));
     assert.equal($('reposition').hidden,true);const before=messages.filter(m=>m.type==='mode').length;
     $('reposition').click();assert.equal(messages.filter(m=>m.type==='mode').length,before);assert.equal($('drawer').hidden,false);
@@ -525,7 +557,7 @@ test('rework instructions attach to current, historical and imported unresolved 
   const originals=[prior,current,resolved,deleted,recheck,verdict,imported],before=JSON.stringify(originals);
   const h=await hostHarness({initialRecords:originals.slice(0,-1),legacyItems:[imported]}),{w,records,writes,messages}=h,$=id=>w.document.getElementById(id);
   try{
-    $('points').click();await w.document.querySelector('[data-comment-filter=all]').onclick();
+    await $('points').onclick();await w.document.querySelector('[data-comment-filter=all]').onclick();
     const action=id=>[...feedbackCard(w,id).querySelectorAll('button')].find(b=>b.textContent==='재작업 지시');
     assert.ok(action(current.id));assert.ok(action(prior.id));assert.ok(action('legacy-rework'));assert.equal(action(resolved.id),undefined);
     assert.equal([...w.document.querySelectorAll('#notes article')].find(card=>card.textContent.includes('삭제된 의견')).querySelector('.rework-action'),null);
@@ -556,14 +588,14 @@ test('a historical rework draft survives server reload and rejected save with it
   const original=seedComment('draft-rework',{...feedbackTarget(),artifactHash:'b'.repeat(64)}),before=JSON.stringify(original);
   const first=await hostHarness({initialRecords:[original]});let saved;
   try{
-    const w=first.w,$=id=>w.document.getElementById(id);$('points').click();feedbackCard(w,original.id).querySelector('.rework-action').click();
+    const w=first.w,$=id=>w.document.getElementById(id);await $('points').onclick();feedbackCard(w,original.id).querySelector('.rework-action').click();
     $('body-text').value='원래 위치에서 문구를 다시 확인해 주세요.';$('body-text').dispatchEvent(new w.Event('input'));$('draft').click();
     await until(()=>first.records.some(r=>r.kind==='draft')&&$('live').textContent==='저장됨 · r1');
     saved=first.records.at(-1);assert.equal(saved.data.purpose,'rework');assert.equal(saved.data.sourceArtifactHash,original.data.target.artifactHash);
   }finally{first.w.close();}
   const h=await hostHarness({initialRecords:[original,saved]}),{w,records,writes}=h,$=id=>w.document.getElementById(id);
   try{
-    $('points').click();[...$('notes').querySelectorAll('button')].find(b=>b.textContent==='임시 재작업 지시 이어쓰기').click();
+    await $('points').onclick();[...$('notes').querySelectorAll('button')].find(b=>b.textContent==='임시 재작업 지시 이어쓰기').click();
     assert.equal($('body-text').value,saved.data.body);assert.equal($('save').textContent,'재작업 지시 저장');
     h.setFailure({error:'REPLY_PARENT_UNAVAILABLE',status:409});$('save').click();
     await until(()=>$('live').textContent.includes('재작업 지시는 초안으로'));
@@ -587,7 +619,7 @@ test('an unsent rework from an earlier review hash remains discoverable and resu
   const key='login/empty/email/390/'+oldTarget.artifactHash+'|'+draft.id;
   const h=await hostHarness({initialRecords:[original],initialDrafts:[[key,draft]],historicalArtifacts:{[oldTarget.artifactHash]:{archivedSource:{epoch:'exact-reviewed-source'}}},canonicalHost:true}),{w,writes,records}=h,$=id=>w.document.getElementById(id);
   try{
-    $('points').click();
+    await $('points').onclick();
     const resume=[...$('notes').querySelectorAll('button')].find(button=>button.textContent.startsWith('이전 판의 미저장 재작업 지시 이어쓰기'));
     assert.ok(resume,'a new release must not hide the previous hash-keyed draft');resume.click();
     await until(()=>!$('authoring').hidden&&$('body-text').value===data.body);
@@ -604,7 +636,7 @@ test('an unavailable earlier draft source stays preserved without moving its tar
   const hash='d'.repeat(64),draft={id:'missing-source-draft',body:'원래 화면에 남긴 재작업 내용',revision:0,parent:{origin:'current',id:'source'},purpose:'rework',sourceArtifactHash:'a'.repeat(64),dirty:true};
   const key='login/empty/email/390/'+hash+'|'+draft.id,h=await hostHarness({initialDrafts:[[key,draft]],historicalArtifacts:{},canonicalHost:true}),{w,writes}=h,$=id=>w.document.getElementById(id);
   try{
-    $('points').click();const resume=[...$('notes').querySelectorAll('button')].find(button=>button.textContent.startsWith('이전 판의 미저장 재작업 지시 이어쓰기'));
+    await $('points').onclick();const resume=[...$('notes').querySelectorAll('button')].find(button=>button.textContent.startsWith('이전 판의 미저장 재작업 지시 이어쓰기'));
     assert.ok(resume);resume.click();await until(()=>$('live').textContent.includes('작성 당시 화면'));
     const storageKey=Object.keys(w.sessionStorage).find(value=>value.startsWith('order.qa.unsent.v1.'));
     assert.deepEqual(JSON.parse(w.sessionStorage.getItem(storageKey)),[[key,draft]]);assert.equal(writes.length,0);assert.equal($('authoring').hidden,true);
@@ -614,7 +646,7 @@ test('an unavailable earlier draft source stays preserved without moving its tar
 test('rejected saves retain a specific visible failure and exact request until an idempotent retry succeeds',async()=>{
   const original=seedComment('failure-detail-source'),h=await hostHarness({initialRecords:[original],canonicalHost:true}),{w,writes,records}=h,$=id=>w.document.getElementById(id);
   try{
-    $('points').click();feedbackCard(w,original.id).querySelector('.rework-action').click();
+    await $('points').onclick();feedbackCard(w,original.id).querySelector('.rework-action').click();
     $('body-text').value='실패해도 그대로 남아야 하는 지시';$('body-text').dispatchEvent(new w.Event('input'));
     h.setFailure({error:'REVIEW_TARGET_UNAVAILABLE',status:400});$('save').click();
     await until(()=>$('save-error')?.hidden===false);
@@ -623,7 +655,7 @@ test('rejected saves retain a specific visible failure and exact request until a
     const retained=JSON.parse(w.sessionStorage.getItem(storageKey))[0][1];
     assert.equal(retained.body,attempt.data.body);assert.equal(retained.saveFailure.code,'REVIEW_TARGET_UNAVAILABLE');assert.equal(retained.saveFailure.status,400);
     assert.deepEqual(JSON.parse(retained.retry.sig),Object.fromEntries(Object.entries(attempt).filter(([key])=>key!=='idempotencyKey')));
-    $('points').click();[...$('notes').querySelectorAll('button')].find(button=>button.textContent.startsWith('저장하지 않은 재작업 지시 이어쓰기')).click();
+    await $('points').onclick();[...$('notes').querySelectorAll('button')].find(button=>button.textContent.startsWith('저장하지 않은 재작업 지시 이어쓰기')).click();
     assert.equal($('save-error').hidden,false);assert.equal($('body-text').value,attempt.data.body);
     h.setFailure(null);$('save').click();await until(()=>records.length===2&&$('authoring').hidden);
     assert.equal(writes.at(-1).body.idempotencyKey,attempt.idempotencyKey);assert.deepEqual(writes.at(-1).body.data,attempt.data);
@@ -634,7 +666,7 @@ test('rejected saves retain a specific visible failure and exact request until a
 test('blank rework content is explained before any request or failed retry draft is created',async()=>{
   const original=seedComment('blank-rework-source'),h=await hostHarness({initialRecords:[original],canonicalHost:true}),{w,writes}=h,$=id=>w.document.getElementById(id);
   try{
-    $('points').click();feedbackCard(w,original.id).querySelector('.rework-action').click();$('save').click();await tick();
+    await $('points').onclick();feedbackCard(w,original.id).querySelector('.rework-action').click();$('save').click();await tick();
     assert.equal(writes.length,0);assert.match($('live').textContent,/재작업 지시 내용을 입력/);
     assert.equal(w.document.activeElement,$('body-text'));
     const storageKey=Object.keys(w.sessionStorage).find(value=>value.startsWith('order.qa.unsent.v1.'));
@@ -649,7 +681,7 @@ test('unavailable feedback pages allow independent writes and preserve two disti
   try{
     h.setFailure({error:'QA_DAILY_READ_LIMIT',status:503});
     const point={id:'screen',instance:'login',x:.48,y:.5,viewport:{width:390,height:844},scale:1,scroll:[],layers:[],artifactHash:params.artifact};
-    $('points').click();$('drawer-new-location').click();emit('point',point);
+    await $('points').onclick();$('drawer-new-location').click();emit('point',point);
     for(const [index,comment] of ['위치가 있는 의견','화면 전체 의견'].entries()){
       if(index){$('save-error').querySelector('button').click();$('general').click();}
       $('body-text').value=comment;$('body-text').dispatchEvent(new w.Event('input'));$('save').click();
@@ -665,7 +697,7 @@ test('unavailable feedback pages allow independent writes and preserve two disti
   const restored=await hostHarness({...options,initialDrafts:drafts}),field=id=>restored.w.document.getElementById(id);
   try{
     for(const packet of packets){
-      field('points').click();
+      await field('points').onclick();
       const link=[...field('notes').querySelectorAll('button')].find(b=>b.textContent.includes(packet.data.body));
       assert.match(link.textContent,/서버 저장 대기/);link.click();assert.equal(field('body-text').value,packet.data.body);
       field('save').click();await until(()=>field('authoring').hidden);
@@ -680,11 +712,11 @@ test('unavailable feedback pages allow independent writes and preserve two disti
 test('focus bursts probe only the cursor until another tab changes feedback',async()=>{
   const original=seedComment('focus'),reads=[];let head=1;
   const h=await hostHarness({canonicalHost:true,cursorPage:()=>{reads.push('cursor');return head;},
-    recordPage:({scope})=>{reads.push('records:'+scope);return {items:head===1?[original]:[],until:head,nextCursor:head,hasMore:false};},
-    legacyPage:scope=>{reads.push('legacy:'+scope);return {items:[],until:head,hasMore:false};}});
+    recordPage:({scope,projection})=>{if(projection==='summary')reads.push('records:'+scope);return {items:head===1?[original]:[],until:head,nextCursor:head,hasMore:false};},
+    legacyPage:(scope,{projection})=>{if(projection==='summary')reads.push('legacy:'+scope);return {items:[],until:head,hasMore:false};}});
   const {w}=h,$=id=>w.document.getElementById(id);
   try{
-    $('points').click();assert.ok(feedbackCard(w,original.id));
+    await $('points').onclick();assert.ok(feedbackCard(w,original.id));
     for(let i=0;i<8;i++)w.dispatchEvent(new w.Event('focus'));
     await tick();assert.deepEqual(reads,['records:active','legacy:active','cursor']);
     const clock=w.Date.now.bind(w.Date);w.Date.now=()=>clock()+5000;head=2;
@@ -697,7 +729,7 @@ test('focus bursts probe only the cursor until another tab changes feedback',asy
 test('a deployment observed by a warm tab reloads active feedback even when the event cursor is unchanged',async()=>{
   let reads=0;
   const h=await hostHarness({canonicalHost:true,artifactHash:id=>id==='login/closed/email'?'f'.repeat(64):null,
-    recordPage:()=>{reads++;return {items:[],until:3,nextCursor:3,hasMore:false};}});
+    recordPage:({projection})=>{if(projection==='summary')reads++;return {items:[],until:3,nextCursor:3,hasMore:false};}});
   try{
     assert.equal(reads,1);
     await h.hostContext.select(row('closed'));

@@ -15,6 +15,25 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   let screens=[],current=null,artifact=null,target=null,csrf='',filter='all',session='',generation=0,cursor=0,editor=null,pending=null,storing=false,missing=new Set(),subset=null;
   let legacyAvailable=false,reviewAvailable=false,displayPins=true,wantsPoint=false,continuousPoints=false;
   let shell, commentFilter='open';
+  let detailKey='',detailPending=null,searchSnapshot=false,searchTimer=null,requestedPin=null;
+  const overrides=[],visiblePages=new Map();
+  let showPreviousPins=false,pinSelection=null,pendingJump=null;
+  const requestedPages=new Set(),visibleFrames=new WeakSet(),observedFrames=new WeakSet(),boardLoads=new Map();
+  const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(entry.isIntersecting)visibleFrames.add(entry.target);else visibleFrames.delete(entry.target);
+      const ready=boardLoads.get(entry.target);
+      if(entry.isIntersecting&&ready&&!document.hidden){boardLoads.delete(entry.target);ready(true);}
+    }
+    for(const [unit,done] of boardLoads)if(!unit.isConnected){boardLoads.delete(unit);observer.unobserve(unit);done(false);}
+    syncPins();
+  }):null;
+  function observeFrame(unit){if(observer){observedFrames.add(unit);observer.observe(unit);}}
+  function visibleBoard(unit){
+    if(!observer||frameVisible(unit))return Promise.resolve(true);
+    return new Promise(done=>{boardLoads.set(unit,done);observer.observe(unit);});
+  }
+  const viewQuery=view=>'&view='+encodeURIComponent([view.screen,view.state,view.variant,view.viewport].join('/'))+'&mode='+modeOf(view);
   let reviewSnapshotGeneration=0,reviewMutation=0,loadedReviewScope='active',reviewReadError=null;
   let focusRefresh=null,focusRetryAt=0,knownCursor=false,activeReads=0;
   const reviewScope=()=>commentFilter==='all'||commentFilter==='resolved'||$('show-resolved-pins')?.checked?'all':'active';
@@ -180,7 +199,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   const localKey=(kind,id)=>kind+'/'+id;
   function retainLatestRecord(kind,id,record){
     const key=localKey(kind,id),known=records.get(key);
-    if(record?.id===id&&Number.isInteger(record.revision)&&(!known||record.revision>known.revision)){records.set(key,record);reviewMutation++;}
+    if(record?.id===id&&Number.isInteger(record.revision)&&(!known||record.revision>known.revision||record.revision===known.revision&&!Object.hasOwn(known.data,'body')&&Object.hasOwn(record.data,'body'))){records.set(key,record);reviewMutation++;}
     return records.get(key);
   }
   const match=(t,v,width)=>t&&t.screen===v.screen&&t.state===v.state&&t.variant===v.variant&&t.viewport===width&&modeOf(t)===modeOf(v);
@@ -409,13 +428,15 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     try{
       const view={...target},prior=feedbackRecord(parent,view),source=parent.origin==='current'?records.get(localKey('comment',parent.id)):null;
       const same=source&&match(source.data.target,view,view.viewport)&&source.data.target.artifactHash===view.artifactHash;
-      const action=same?(value==='resolved'&&source.action!=='resolve'?'resolve':value!=='resolved'&&source.action==='resolve'?'reopen':null):null;
-      const reason=action?window.prompt('이유를 입력해 주세요.')?.trim():'';
-      if(action&&!reason)return;
+      const shown=same?feedbackState(parent,source.action==='resolve'?'resolved':'unresolved',view):null;
+      if((same?shown:prior?.data.status)===value){await refresh(false,true);return;}
+      const crossing=same&&(value==='resolved'||shown==='resolved');
+      const reason=crossing?window.prompt('이유를 입력해 주세요.')?.trim():'';
+      if(crossing&&!reason)return;
+      const sourceState=same?{revision:source.revision,cursor:prior?.cursor||0,status:shown}:null;
       const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([view,parent])));
       const id=prior?.id||'feedback:'+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
-      if(action&&!await write('comment',source.id,source.data,source.revision,action,reason))return;
-      await write('feedback',id,{target:view,parent,status:value},prior?.revision??0);
+      await write('feedback',id,{target:view,parent,status:value},prior?.revision??0,'save',reason,sourceState);
       await refresh();
       // A failed status write can follow a confirmed source event. Render that
       // event so the reviewer sees the actual state and can safely retry.
@@ -446,9 +467,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const {resolved,resolvedInArtifact}=feedbackProjection(parent,fallback,view);
     return {resolved,...(resolvedInArtifact?{resolvedInArtifact}:{})};
   }
-  function reviewPins(view,document){
+  function reviewPins(view,document,coordinates=[],earlier=null){
     if(!view)return [];
-    const pins=[],past=legacy.get(reviewKey(view,view.viewport));
+    const pins=[],past=earlier||legacy.get(reviewKey(view,view.viewport));
     for(const c of past?.comments||[]){
       if(c.deleted||!c.anchor)continue;
       const a=c.anchor;
@@ -457,7 +478,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
         anchor:{id:'unmapped-legacy',instance:view.screen,artifactHash:view.artifactHash,x:a.x,y:a.y,viewport:{width:view.viewport,height:844},scale:1,scroll:[],layers:[]},
         ...pinFeedback({origin:'legacy',id:c.id},c.status==='resolved'?'resolved':'unresolved',view)});
     }
-    for(const r of records.values()){
+    const merged=new Map(records);
+    for(const row of coordinates){const id=localKey(row.kind,row.id);if(!(merged.get(id)?.revision>row.revision))merged.set(id,row);}
+    for(const r of merged.values()){
       if(r.kind!=='comment'||r.action==='delete'||!match(r.data.target,view,view.viewport)||(!showTest()&&isTest(r))||!r.data.anchor)continue;
       const a=r.data.anchor,sourceHash=r.data.target.artifactHash;
       if(a.instance!==view.screen||a.artifactHash!==sourceHash||modeOf(a)!==modeOf(view))continue;
@@ -521,10 +544,12 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       cachePinSource(request.key,request.source?{artifactHash:request.hash,sourceHash:request.source.hash,html:request.source.html,
         ...(mountedHtml?{mountedHtml}:{mountedUnavailable:true})}:null);
     }
-    if(!cancelled&&!pinSourcePaused){pumpPinSources();syncPins();}
+    if(!cancelled&&!pinSourcePaused){pumpPinSources();syncPins();
+      if(pendingJump?.key===request.key){const {pin}=pendingJump;pendingJump=null;const restore=()=>restorePin(pin);requestAnimationFrame(restore);}
+    }
   }
   function cancelPinSources(){
-    pinSourceEpoch++;
+    pinSourceEpoch++;pendingJump=null;
     for(const request of pinSourceRequests.values())finishPinSource(request,{cancelled:true});
     pinSourceQueue.length=0;pinSourceAttempted.clear();
   }
@@ -603,12 +628,26 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     }
     pumpPinSources();
   }
-  addEventListener('pagehide',()=>{pinSourcePaused=true;cancelPinSources();});
-  addEventListener('pageshow',()=>{pinSourcePaused=false;syncPins();});
+  addEventListener('pagehide',()=>{
+    pinSourcePaused=true;reviewSnapshotGeneration++;clearDetails();clearVisiblePages();cancelPinSources();
+  });
+  addEventListener('pageshow',event=>{
+    pinSourcePaused=false;
+    if(event.persisted){void refresh(false,true);if(!drawer.hidden&&!editor)notes(subset);}
+    syncPins();
+  });
   function pinsForDisplay(view,document,post){
     // Refresh swaps complete maps atomically. While a list is unavailable,
     // only newly acknowledged writes are visible, never partial page results.
-    const pins=reviewPins(view,document).filter(p=>!p.resolved||$('show-resolved-pins')?.checked);
+    const displayed=displayPins&&!globalThis.document.hidden&&!pinSourcePaused;
+    const currentScreen=target&&match(target,view,view.viewport)&&target.artifactHash===view.artifactHash;
+    const legacySource=currentScreen&&document?.version==='previous';
+    const includeEarlier=currentScreen&&(legacySource||showPreviousPins||Boolean(requestedPin));
+    const page=displayed?visiblePinRows(view,currentScreen&&(legacySource||showPreviousPins||$('show-resolved-pins')?.checked)):null;
+    const pins=displayed?reviewPins(view,document,page?.rows,page?.legacy).filter(p=>
+      (!p.resolved||currentScreen&&$('show-resolved-pins')?.checked)&&(!p.previous||p.sourceArtifactHash===view.artifactHash||
+      includeEarlier&&(showPreviousPins||p.id===requestedPin||legacySource&&p.sourceArtifactHash==='legacy'))):[];
+    if(displayed&&currentScreen&&pinSelection&&requestedPin===pinSelection.id&&!pins.some(p=>p.id===requestedPin)&&(!pinSelection.resolved||$('show-resolved-pins')?.checked))pins.push(pinSelection);
     loadPinSources(view,pins);
     const sources=[...new Set(pins.map(p=>p.sourceArtifactHash))].map(hash=>pinSources.get(pinSourceKey(view,hash))).filter(Boolean);
     post('pin-sources',sources);
@@ -618,15 +657,29 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   function syncSecondaryPins(item){
     if(!item.frame.isConnected){secondary.delete(item.source);return;}
     const view={screen:item.row.screen,state:item.row.state,variant:item.row.variant,viewport:item.width,artifactHash:item.hash,...modeFields(modeOf(item.artifact))};
+    if(!frameVisible(item.frame))return;
     pinsForDisplay(view,item.artifact,(type,payload)=>item.source.postMessage({scope:'ORDER_R3_HOST',channel:item.channel,artifact:item.hash,type,payload},'*'));
   }
   function syncPins(){
-    if(target)pinsForDisplay(target,artifact,send);
+    requestedPages.clear();
+    if(target&&frameVisible(frame))pinsForDisplay(target,artifact,send);
+    else if(target)send('pins',[]);
     send('pin-view',{draft:editor?.anchor||null,selected:subset||[]});
     for(const item of secondary.values())syncSecondaryPins(item);
+    if((!displayPins||document.hidden||!frameVisible(frame))&&pinSourceRequests.size)cancelPinSources();
+    for(const [key,page] of visiblePages){
+      if(!requestedPages.has(key)&&page.controller){page.controller.abort();visiblePages.delete(key);}
+    }
   }
   function jumpToPin(pin){
-    hideDrawer();
+    requestedPin=pin.id;pinSelection=pin;hideDrawer();syncPins();
+    if(pin.previous&&!pin.sameContent&&target&&pin.sourceArtifactHash!==target.artifactHash){
+      const key=pinSourceKey(target,pin.sourceArtifactHash);
+      if(!pinSources.has(key)&&pinSourceRequests.has(key)){pendingJump={key,pin};return;}
+    }
+    restorePin(pin);
+  }
+  function restorePin(pin){
     for(const p of pin.anchor.scroll||[]){if(p.id==='host-surface')$('surface').scrollTo(p.x,p.y);else if(p.id==='host-document')document.scrollingElement.scrollTo(p.x,p.y);}
     send('restore',{...pin.anchor,sourceArtifactHash:pin.sourceArtifactHash,sameContent:pin.sameContent,legacyAnchor:pin.legacyAnchor});
   }
@@ -647,7 +700,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     }
     for(const button of document.querySelectorAll('[data-pin-jump]'))button.disabled=missing.has(button.dataset.pinJump);
   }
-  function hideDrawer(){continuousPoints=false;wantsPoint=false;remember();drawer.hidden=true;$('authoring').hidden=true;editor=null;subset=null;syncPins();send('mode',false);$('points').focus();}
+  function hideDrawer(){clearDetails();continuousPoints=false;wantsPoint=false;remember();drawer.hidden=true;$('authoring').hidden=true;editor=null;subset=null;syncPins();send('mode',false);$('points').focus();}
   function edit(r=null,past=null,picking=false,parent=null,saved=null,intent={}){
     if(!target||$('version').value==='prior-r3')return;
     shell?.setTab('review');$('blocks').hidden=true;drawer.hidden=false;$('authoring').hidden=false;
@@ -718,10 +771,49 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   function stopPointMode(){continuousPoints=false;wantsPoint=false;remember();send('mode',false);syncPins();}
   function cancelPoint(){stopPointMode();if(editor)stage();else notes();}
 
+  function showLocalDrafts(box){
+    for(const draft of draftsForScreen()){
+      const label=(draft.purpose==='rework'?'저장하지 않은 재작업 지시 이어쓰기':draft.parent?'저장하지 않은 답글 이어쓰기':'저장하지 않은 의견 이어쓰기')+' · '+(draft.body||(draft.anchor?'위치 지정됨':'내용 없음')).slice(0,40);
+      box.append(btn(label+(draft.saveFailure?.waiting?' · 서버 저장 대기':''),()=>edit(null,null,false,null,draft)));
+    }
+    for(const saved of earlierDraftsForScreen()){
+      const {draft}=saved,label=(draft.purpose==='rework'?'이전 판의 미저장 재작업 지시 이어쓰기':draft.parent?'이전 판의 미저장 답글 이어쓰기':'이전 판의 미저장 의견 이어쓰기')+' · '+(draft.body||(draft.anchor?'위치 지정됨':'내용 없음')).slice(0,40);
+      box.append(btn(label+(draft.saveFailure?.waiting?' · 서버 저장 대기':''),()=>resumeEarlierDraft(saved)));
+    }
+    for(const [key,draft] of edits){
+      const view=draft.waitingTarget;
+      if(!draft.saveFailure?.waiting||!view||match(view,target,target.viewport))continue;
+      const row=screens.find(item=>item.screen===view.screen&&item.state===view.state&&item.variant===view.variant);
+      if(!row||key!==reviewKey(view,view.viewport)+'/'+view.artifactHash+'|'+draft.id)continue;
+      box.append(btn('서버 저장 대기 · '+qaLabel(row)+' · '+row.stateLabel+' · '+(draft.body||'').slice(0,40),async()=>{
+        $('width').value=String(view.viewport);const source=atMode(row,modeOf(view));
+        await select(source);
+        if(!target||!match(target,view,view.viewport))return;
+        if(target.artifactHash===view.artifactHash)edit(null,null,false,null,draft);
+        else await resumeEarlierDraft({hash:view.artifactHash,draft});
+      }));
+    }
+  }
   function notes(ids=null){
     if(!target)return;remember();editor=null;subset=ids;drawer.hidden=false;$('blocks').hidden=false;$('authoring').hidden=true;
     shell?.setTab('review');shell?.historyLinks();syncPins();
     const box=$('notes');box.replaceChildren();
+    if(!ids)showLocalDrafts(box);
+    if(!ensureDetails()&&(reviewAvailable||!reviewReadError)){
+      // The memo can be edited only after its target and saved revision are known.
+      const memo=$('review-note');
+      memo.readOnly=true;
+      memo.value=loadMemoDraft(memoId(target))?.body??'';
+      $('save-review-note').hidden=true;
+      for(const id of ['figma-stage','figma-url','figma-memo','link-figma'])$(id).disabled=true;
+      if(figmaEditTarget!==figmaId(target)){
+        $('figma-url').value='';$('figma-memo').value='';$('figma-open').hidden=true;
+      }
+      $('review-note-state').textContent=detailPending?.error?'화면 의견을 불러오지 못했습니다.':'화면 의견을 불러오는 중입니다.';
+      box.append(node('p',detailPending?.error?'의견을 불러오지 못했어요.':'의견을 불러오는 중입니다.'));
+      if(detailPending?.error)box.append(btn('다시 시도',()=>{clearDetails();notes(ids);}));
+      return detailPending?.promise;
+    }
     const key=reviewKey(target,target.viewport);const past=legacy.get(key),live=comments(),pins=new Map(reviewPins(target,artifact).map(p=>[p.id,p]));
     const indexed=showRecords(),info=stateInfo(current,target.viewport,indexed);
     $('review-heading').textContent=qaLabel(current)+' / '+current.stateLabel;
@@ -742,27 +834,6 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     syncFigma(past);
     box.append(node('p',[info.previous?'이전 수정 요청':null,info.blocked?'구현 보류':info.verified?'구현 검증':info.untouched?'미착수':info.changed?'이번 판 수정':info.unknown?'구현 확인 전':null,info.approved?'사용자 통과':info.requested?'이번 판 수정 요청':info.needs?'재검토 대기':'이번 판 미검토',info.oldApproval?'이전 판 통과':null].filter(Boolean).join(' · ')));
     if(!ids){
-      for(const draft of draftsForScreen()){
-        const label=(draft.purpose==='rework'?'저장하지 않은 재작업 지시 이어쓰기':draft.parent?'저장하지 않은 답글 이어쓰기':'저장하지 않은 의견 이어쓰기')+' · '+(draft.body||(draft.anchor?'위치 지정됨':'내용 없음')).slice(0,40);
-        box.append(btn(label+(draft.saveFailure?.waiting?' · 서버 저장 대기':''),()=>edit(null,null,false,null,draft)));
-      }
-      for(const saved of earlierDraftsForScreen()){
-        const {draft}=saved,label=(draft.purpose==='rework'?'이전 판의 미저장 재작업 지시 이어쓰기':draft.parent?'이전 판의 미저장 답글 이어쓰기':'이전 판의 미저장 의견 이어쓰기')+' · '+(draft.body||(draft.anchor?'위치 지정됨':'내용 없음')).slice(0,40);
-        box.append(btn(label+(draft.saveFailure?.waiting?' · 서버 저장 대기':''),()=>resumeEarlierDraft(saved)));
-      }
-      for(const [key,draft] of edits){
-        const view=draft.waitingTarget;
-        if(!draft.saveFailure?.waiting||!view||match(view,target,target.viewport))continue;
-        const row=screens.find(item=>item.screen===view.screen&&item.state===view.state&&item.variant===view.variant);
-        if(!row||key!==reviewKey(view,view.viewport)+'/'+view.artifactHash+'|'+draft.id)continue;
-        box.append(btn('서버 저장 대기 · '+qaLabel(row)+' · '+row.stateLabel+' · '+(draft.body||'').slice(0,40),async()=>{
-          $('width').value=String(view.viewport);const source=atMode(row,modeOf(view));
-          await select(source);
-          if(!target||!match(target,view,view.viewport))return;
-          if(target.artifactHash===view.artifactHash)edit(null,null,false,null,draft);
-          else await resumeEarlierDraft({hash:view.artifactHash,draft});
-        }));
-      }
       for(const d of [...records.values()].filter(r=>r.kind==='draft'&&match(r.data.target,target,target.viewport)&&r.data.target.artifactHash===target.artifactHash&&r.data.body&&records.get(localKey(r.data.parent?'reply':'comment',r.id))?.data.body!==r.data.body)){box.append(btn(d.data.purpose==='rework'?'임시 재작업 지시 이어쓰기':'임시 의견 이어쓰기',()=>{edit();editor={id:d.id,revision:records.get(localKey(d.data.parent?'reply':'comment',d.id))?.revision??0,body:d.data.body,anchor:d.data.anchor,parent:d.data.parent,purpose:d.data.purpose,sourceArtifactHash:d.data.sourceArtifactHash,draftRevision:d.revision};setEditorFields();}));}
       if(past?.note)box.append(node('small','이전 화면 의견'),node('p',past.note));
     }
@@ -830,7 +901,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
         old.href=url.href;old.textContent='의견을 남긴 화면 열기';card.append(old);
       }
       if(!same&&$('version').value==='current')card.append(btn('새 판에 위치 연결',()=>edit(null,{id:r.id,body:r.data.body},true)));
-      const editable=same&&r.action!=='resolve'&&feedback!=='resolved'&&$('version').value!=='prior-r3';
+      const editable=same&&feedback!=='resolved'&&$('version').value!=='prior-r3';
       if(editable)card.append(btn('수정',()=>edit(r)),btn('위치 다시 연결',()=>{edit(r);editor.action='relocate';body.readOnly=true;pick();}));
       if(same&&$('version').value!=='prior-r3')card.append(btn('삭제',()=>eventReason(r,'delete')));
       thread(card,{origin:'current',id:r.id},editable,{allowRework:$('version').value==='current'&&feedback!=='resolved',sourceArtifactHash:r.data.target.artifactHash});
@@ -841,9 +912,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     else if(reviewAvailable&&!box.querySelector('article')&&!past)box.append(node('p','등록된 의견이 없습니다.'));
     updatePinLocations();
   }
-  async function write(kind,id,data,rev,action='save',reason=''){
+  async function write(kind,id,data,rev,action='save',reason='',sourceState=null){
     if($('version').value==='prior-r3'){status('보관한 검토판입니다. 이번 판에서 새 의견을 작성해 주세요.');return false;}
-    const packet={release,id,kind,expectedRevision:rev,data,action,reason};const sig=JSON.stringify(packet);
+    const packet={release,id,kind,expectedRevision:rev,data,action,reason,...(sourceState?{sourceState}:{})};const sig=JSON.stringify(packet);
     if(storing)return false;
     const draftEditor=editor&&['comment','reply','draft'].includes(kind)&&editor.id===id?editor:null;
     if(draftEditor)showEditorSaveError('');
@@ -866,7 +937,14 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       if(latest?.revision>r.revision){
         // An idempotency replay acknowledges its original revision; it must
         // not replace a newer record or discard the reviewer's pending text.
-        const conflict=Error('NEWER_REVIEW_AVAILABLE');conflict.status=409;conflict.current=latest;throw conflict;
+        const conflict=Object.assign(Error('NEWER_REVIEW_AVAILABLE'),{status:409});
+        if(['comment','reply','draft'].includes(kind)){
+          try{
+            const page=await api(base+'/records?release='+release+'&scope=active&kind='+encodeURIComponent(kind)+'&id='+encodeURIComponent(id));
+            conflict.current=page.items.find(row=>row.kind===kind&&row.id===id&&row.revision>=latest.revision&&typeof row.data?.body==='string');
+          }catch(error){if(error.status===401||error.status===403)throw error;}
+        }else conflict.current=latest;
+        throw conflict;
       }
       if(draftEditor){delete draftEditor.retry;delete draftEditor.saveFailure;delete draftEditor.waitingTarget;}pending=null;list();syncPins();status('저장됨 · r'+r.revision);return true;
     }catch(e){
@@ -893,6 +971,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
           draftEditor.saveFailure.message=message;
         }
         if(editor===draftEditor)showEditorSaveError(message);
+      }
+      if(e.message==='NEWER_REVIEW_AVAILABLE'&&!e.current&&draftEditor&&editor===draftEditor){
+        const box=$('conflict');box.replaceChildren(node('span','최신 내용을 확인하지 못했습니다. 잠시 후 다시 저장해 주세요.'));box.hidden=false;
       }
       if(e.current&&draftEditor&&editor===draftEditor&&target&&match(target,data.target,data.target.viewport)&&target.artifactHash===data.target.artifactHash){
         const current=e.current,box=$('conflict');
@@ -939,7 +1020,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       const again=continuousPoints&&Boolean(submitted.anchor)&&!submitted.parent&&submitted.action!=='relocate';
       editor=null;
       if(again){edit(null,null,true);status('저장됨 · 다음 위치를 선택하세요.');}
-      else notes();
+      else await notes();
     }
   }
   // Actual snapshot values stay in the trusted host and never enter comments, HTML exports or the frame.
@@ -1076,7 +1157,8 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const requestedMode=row.application?(researchNavigation?.mode??row.mode??reviewMode):'simple';
     if(!validMode(requestedMode)){status('검토 모드를 확인할 수 없습니다.');return;}
     remember();reviewMode=requestedMode;row=atMode(row,requestedMode);
-    cancelPinSources();
+    cancelPinSources();clearDetails();clearVisiblePages();requestedPin=null;pinSelection=null;showPreviousPins=false;
+    if($('show-previous-pins'))$('show-previous-pins').checked=false;
     clearTimeout(transitionTimeout);exitAnimation?.cancel();
     const previous=displayed||researchLive;displayed=null;researchPending=null;
     if(row && row.id !== current?.id) authOriginStep = originStep;
@@ -1146,7 +1228,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const snapshot=++reviewSnapshotGeneration,mutation=reviewMutation,scope=reviewScope();
     activeReads++;
     try{
-      if(passive&&knownCursor&&reviewAvailable&&legacyAvailable&&loadedReviewScope===scope){
+      if(passive&&searchSnapshot===Boolean($('search').value.trim())&&knownCursor&&reviewAvailable&&legacyAvailable&&loadedReviewScope===scope){
         const head=await api(base+'/cursor?release='+release);
         if(snapshot!==reviewSnapshotGeneration)return false;
         if(head.release===release&&head.cursor===cursor){
@@ -1154,17 +1236,11 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
           return true;
         }
       }
-      const nextRecords=new Map();let after=0,until=null;
-      for(;;){
-        const page=await api(base+'/records?release='+release+'&scope='+scope+'&since='+after+'&limit=150'+(until===null?'':'&until='+until));
-        if(snapshot!==reviewSnapshotGeneration)return;
-        if(Number.isSafeInteger(page.until)){if(until!==null&&page.until!==until)throw Error('REVIEW_SNAPSHOT_CHANGED');until=page.until;}
-        for(const row of page.items)nextRecords.set(localKey(row.kind,row.id),row);
-        if(page.hasMore&&(!Number.isSafeInteger(page.nextCursor)||page.nextCursor<=after))throw Error('INVALID_REVIEW_CURSOR');
-        after=Math.max(after,page.nextCursor||0);
-        if(!page.hasMore)break;
-      }
-      const nextLegacy=await readLegacy(scope,until);
+      const wantedSearch=Boolean($('search').value.trim());
+      const extra='&projection='+(wantedSearch?'search':'summary');
+      const {map:nextRecords,until,after}=await readRecords('active',null,extra);
+      if(snapshot!==reviewSnapshotGeneration)return;
+      const nextLegacy=await readLegacy('active',until,extra);
       if(snapshot!==reviewSnapshotGeneration)return;
       // A completed write or a changed history selection wins over an older
       // in-flight snapshot. Never roll it back while replacing the active set.
@@ -1174,13 +1250,14 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
         [...nextLegacy].some(([key,row])=>JSON.stringify(legacy.get(key))!==JSON.stringify(row));
       const removed=[...records].some(([key,row])=>row.kind==='comment'&&!nextRecords.has(key))||
         [...legacy].some(([key,row])=>(row.comments||[]).some(comment=>!(nextLegacy.get(key)?.comments||[]).some(next=>next.id===comment.id)));
-      if(removed)cancelPinSources();
+      if(removed){requestedPin=null;pinSelection=null;cancelPinSources();}clearDetails();clearVisiblePages();searchSnapshot=wantedSearch;
       records.clear();for(const [key,row]of nextRecords)records.set(key,row);
       legacy.clear();for(const [key,row]of nextLegacy)legacy.set(key,row);
       focusRetryAt=0;cursor=until??after;knownCursor=until!==null;reviewReadError=null;loadedReviewScope=scope;reviewAvailable=true;legacyAvailable=true;
       // Focusing a drawer control from the iframe must not replace the button
       // between pointerdown and click when its records already match the server.
-      if(changed){list();syncPins();if(!drawer.hidden&&!editor&&shell?.activeTab()==='review')notes(subset);}
+      if(changed){list();syncPins();}
+      if((changed||!passive)&&!drawer.hidden&&!editor&&shell?.activeTab()==='review')await notes(subset);
       return true;
     }catch(e){
       if(snapshot!==reviewSnapshotGeneration)return false;
@@ -1190,10 +1267,83 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       announceError(e);return false;
     }finally{activeReads--;}
   }
-  async function readLegacy(scope,until){
+  function frameVisible(unit){
+    if(!unit?.isConnected||document.hidden)return false;
+    if(!observer)return true;
+    if(observedFrames.has(unit))return visibleFrames.has(unit);
+    const rect=unit.getBoundingClientRect();
+    return rect.width>0&&rect.height>0&&rect.bottom>0&&rect.right>0&&rect.top<innerHeight&&rect.left<innerWidth;
+  }
+  function clearDetails(){
+    detailPending?.controller.abort();detailPending=null;detailKey='';
+    for(const [map,key,row,previous] of overrides){
+      if(map.get(key)!==row)continue;
+      if(previous===undefined)map.delete(key);else map.set(key,previous);
+    }
+    overrides.length=0;
+  }
+  function ensureDetails(){
+    if(!knownCursor||!reviewAvailable||!target||document.hidden)return false;
+    const view=target,scope=reviewScope(),extra=viewQuery(view),key=extra+'|'+scope+'|'+view.artifactHash+'|'+cursor+'|'+reviewMutation;
+    if(detailKey===key)return true;
+    if(detailPending?.key===key)return false;
+    clearDetails();
+    const work={key,controller:new AbortController()},signal=work.controller.signal;
+    detailPending=work;
+    work.promise=Promise.all([readRecords(scope,cursor,extra,signal),readLegacy(scope,cursor,extra,signal)]).then(([rows,old])=>{
+      if(detailPending!==work||drawer.hidden||editor||!target||!match(target,view,view.viewport))return;
+      const put=(map,k,v)=>{overrides.push([map,k,v,map.get(k)]);map.set(k,v);};
+      for(const [k,r] of rows.map){if(match(r.data.target,view,view.viewport)&&!(records.get(k)?.revision>r.revision))put(records,k,r);}
+      const id=reviewKey(view,view.viewport);
+      if(old.has(id))put(legacy,id,old.get(id));
+      detailKey=key;detailPending=null;notes(subset);
+    }).catch(error=>{
+      if(detailPending!==work)return;
+      if(error.message==='REVIEW_SNAPSHOT_CHANGED'){clearDetails();return refresh();}
+      work.error=error;announceError(error);if(!drawer.hidden&&!editor)notes(subset);
+    });
+    return false;
+  }
+  function clearVisiblePages(){
+    for(const page of visiblePages.values())page.controller?.abort();
+    visiblePages.clear();
+  }
+  function visiblePinRows(view,history){
+    if(!knownCursor||!reviewAvailable)return null;
+    const scope=history&&$('show-resolved-pins')?.checked?'all':'active',extra=viewQuery(view);
+    const key=extra+'|'+scope+'|'+view.artifactHash+'|'+(history?'history':'pins')+'|'+cursor+'|'+reviewMutation;
+    requestedPages.add(key);
+    if(visiblePages.has(key))return visiblePages.get(key);
+    if(!history&&![...records.values()].some(r=>r.kind==='comment'&&match(r.data.target,view,view.viewport)&&r.data.target.artifactHash===view.artifactHash&&(r.data.hasAnchor||r.data.anchor)))return null;
+    const page={controller:new AbortController(),rows:[],legacy:null},signal=page.controller.signal;
+    visiblePages.set(key,page);
+    for(const [other,item] of visiblePages){if(visiblePages.size>32&&!requestedPages.has(other)&&!item.controller)visiblePages.delete(other);}
+    const query=extra+(history?'':'&projection=pins&hash='+encodeURIComponent(view.artifactHash));
+    Promise.all([readRecords(scope,cursor,query,signal),history?readLegacy(scope,cursor,extra,signal):null]).then(([rows,past])=>{
+      if(visiblePages.get(key)!==page)return;
+      page.rows=[...rows.map.values()].filter(r=>r.kind==='comment');page.legacy=past?.get(reviewKey(view,view.viewport));page.controller=null;syncPins();
+    }).catch(error=>{
+      if(visiblePages.get(key)!==page)return;
+      page.controller=null;
+      if(error.message==='REVIEW_SNAPSHOT_CHANGED')void refresh(false,true);else announceError(error);
+    });
+    return page;
+  }
+  async function readRecords(scope,until,extra='',signal){
+    const map=new Map();let after=0;
+    for(;;){
+      const page=await api(base+'/records?release='+release+'&scope='+scope+'&since='+after+'&limit=150'+extra+(until===null?'':'&until='+until),{signal});
+      if(Number.isSafeInteger(page.until)){if(until!==null&&page.until!==until)throw Error('REVIEW_SNAPSHOT_CHANGED');until=page.until;}
+      for(const row of page.items)map.set(localKey(row.kind,row.id),row);
+      if(!page.hasMore)return {map,until,after:page.nextCursor??after};
+      if(!Number.isSafeInteger(page.nextCursor)||page.nextCursor<=after)throw Error('INVALID_REVIEW_CURSOR');
+      after=page.nextCursor;
+    }
+  }
+  async function readLegacy(scope,until,extra='',signal){
     const next=new Map();let after=0;
     for(;;){
-      const page=await api(base+'/legacy?release='+release+'&scope='+scope+'&after='+after+'&limit=50'+(until===null?'':'&until='+until));
+      const page=await api(base+'/legacy?release='+release+'&scope='+scope+'&after='+after+'&limit=50'+extra+(until===null?'':'&until='+until),{signal});
       if(until!==null&&Number.isSafeInteger(page.until)&&page.until!==until)throw Error('REVIEW_SNAPSHOT_CHANGED');
       for(const row of page.items)next.set(row.sourceKey,row.data);
       if(!page.hasMore)return next;
@@ -1427,9 +1577,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     }
   });
   $('open').onclick=()=>{$('choose').show();$('search').focus();};$('close-choose').onclick=()=>$('choose').close();
-  $('search').oninput=list;$('width').onchange=()=>select(current);$('version').onchange=()=>select(current);
+  $('search').oninput=()=>{list();clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if(searchSnapshot!==Boolean($('search').value.trim()))void refresh();},180);};$('width').onchange=()=>select(current);$('version').onchange=()=>select(current);
   $('next').onclick=()=>{const rows=screens.filter(row=>actionableWidth(row));if(rows.length){const row=rows[(rows.findIndex(r=>r.id===current?.id)+1)%rows.length];$('width').value=String(actionableWidth(row));return select(row);}else status('해당하는 미해결 화면이 없습니다.');};
-  $('points').onclick=()=>{stopPointMode();notes();};$('new').onclick=()=>{if(continuousPoints||wantsPoint)cancelPoint();else beginPointComment(true);};$('general').onclick=()=>{stopPointMode();remember();edit();};$('reposition').onclick=pick;
+  $('points').onclick=()=>{stopPointMode();return notes();};$('new').onclick=()=>{if(continuousPoints||wantsPoint)cancelPoint();else beginPointComment(true);};$('general').onclick=()=>{stopPointMode();remember();edit();};$('reposition').onclick=pick;
   if($('drawer-new-location'))$('drawer-new-location').onclick=()=>beginPointComment(false);
   $('pick-cancel').onclick=cancelPoint;$('close-drawer').onclick=hideDrawer;$('hide-pins').onclick=()=>{displayPins=!displayPins;syncPins();$('hide-pins').setAttribute('aria-pressed',String(!displayPins));};
   addEventListener('keydown',event=>{if(event.key==='Escape'&&(continuousPoints||wantsPoint)){event.preventDefault();cancelPoint();}});
@@ -1520,26 +1670,38 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const id=memoId(target);clearTimeout(memoTimers.get(id));memoTimers.delete(id);saveMemo({...target});
   };
   const figmaId=t=>'figma/'+reviewKey(t,t.viewport)+'/'+t.artifactHash;
+  let figmaEditTarget='',figmaChanges=0;
+  for(const id of ['figma-stage','figma-url','figma-memo'])$(id).addEventListener('input',()=>{
+    if(target&&figmaEditTarget===figmaId(target))figmaChanges++;
+  });
   function syncFigma(past){
     const log=[...records.values()].filter(r=>r.kind==='figma'&&match(r.data.target,target,target.viewport)&&r.data.target.artifactHash===target.artifactHash);
     const saved=records.get(localKey('figma',figmaId(target)))?.data;
     const old=past?.figma||{}, prior=log.filter(r=>r.data.figmaUrl).at(-1)?.data;
     const statusValue=saved?.status||old.status||(log.some(r=>r.data.status==='exported')?'exported':'none');
-    const select=$('figma-stage');select.value=[...select.options].some(o=>o.value===statusValue)?statusValue:'none';
-    $('figma-url').value=saved?.figmaUrl??prior?.figmaUrl??old.url??'';
-    $('figma-memo').value=saved?.note??old.note??'';
+    const id=figmaId(target),select=$('figma-stage');
+    for(const field of ['figma-stage','figma-url','figma-memo','link-figma'])$(field).disabled=!reviewAvailable||['prior-r3','recorded'].includes($('version').value);
+    if(figmaEditTarget!==id||!figmaChanges){
+      figmaEditTarget=id;figmaChanges=0;
+      select.value=[...select.options].some(o=>o.value===statusValue)?statusValue:'none';
+      $('figma-url').value=saved?.figmaUrl??prior?.figmaUrl??old.url??'';
+      $('figma-memo').value=saved?.note??old.note??'';
+    }
     $('figma-status-badge').textContent=select.selectedOptions[0]?.textContent||'';
     const link=$('figma-open');link.hidden=true;link.removeAttribute('href');
     try{const url=new URL($('figma-url').value);if(url.protocol==='https:'&&['www.figma.com','figma.com'].includes(url.hostname)&&!url.username&&!url.password&&!url.port){link.href=url.href;link.rel='noopener noreferrer';link.hidden=false;}}catch{}
     $('export-record').textContent='기존 HTML 내보내기 '+(past?.exports||[]).length+'회 · 이번 판 '+log.filter(r=>r.data.evidenceRef?.startsWith('sha256:')).length+'회';
   }
   $('link-figma').onclick=async()=>{
-    if(!target)return;
-    const id=figmaId(target),prior=records.get(localKey('figma',id));
+    if(!target||$('link-figma').disabled)return;
+    const id=figmaId(target),changes=figmaChanges,prior=records.get(localKey('figma',id));
     const data={target,status:$('figma-stage').value,note:$('figma-memo').value};
     if($('figma-url').value.trim())data.figmaUrl=$('figma-url').value.trim();
     if(data.status==='exported')data.evidenceRef='사용자가 기록한 HTML 내보내기';
-    if(await write('figma',id,data,prior?.revision??0))syncFigma(legacy.get(reviewKey(target,target.viewport)));
+    if(await write('figma',id,data,prior?.revision??0)&&target&&figmaId(target)===id){
+      if(changes===figmaChanges)figmaChanges=0;
+      syncFigma(legacy.get(reviewKey(target,target.viewport)));
+    }
   };
   $('export-editable').onclick=()=>$('export').click();
   $('export-runnable').onclick=async()=>{
@@ -1554,14 +1716,31 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const hash=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
     await write('figma',crypto.randomUUID(),{target:snapshotTarget,status:'exported',evidenceRef:'sha256:'+hash},0);
   };
-  if($('show-resolved-pins'))$('show-resolved-pins').onchange=async()=>{syncPins();await refresh();};
+  observeFrame(frame);
+  const historySetting=$('show-resolved-pins');
+  if(historySetting){
+    const toggle=$('show-previous-pins');
+    toggle.onchange=()=>{showPreviousPins=toggle.checked;requestedPin=null;pinSelection=null;if(!toggle.checked)cancelPinSources();syncPins();};
+    historySetting.onchange=()=>{clearDetails();clearVisiblePages();if(!historySetting.checked)cancelPinSources();syncPins();if(!drawer.hidden&&!editor)notes(subset);};
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){clearDetails();clearVisiblePages();cancelPinSources();return;}
+    for(const [unit,done] of boardLoads)if(unit.isConnected&&frameVisible(unit)){boardLoads.delete(unit);done(true);}
+    syncPins();if(!drawer.hidden&&!editor)notes(subset);
+  });
   $('audit-demo').onchange=()=>{list();syncPins();};
-  for(const b of document.querySelectorAll('[data-comment-filter]')) b.onclick=async()=>{const before=reviewScope();commentFilter=b.dataset.commentFilter;await refresh(false,before===reviewScope());notes();};
+  for(const b of document.querySelectorAll('[data-comment-filter]')) b.onclick=()=>{
+    commentFilter=b.dataset.commentFilter;
+    if(!reviewAvailable)void refresh();return notes();
+  };
   shell=bootShell({
     snapshot:()=>({screens,current,records,legacy,navigation,navigationPending,navigationReady}),saveNavigation,select,notes,close:hideDrawer,width:widthFor,isTest,label:qaLabel,feedbackFor,feedbackCounts,
     leaveEditor:()=>{remember();editor=null;},info:(r,w)=>stateInfo(r,w,showRecords()),
     liveFor:(r,w)=>showRecords().get(reviewKey(rowView(r,w),w))||[],
     loadPreview:async(row,width,unit,board)=>{
+      observeFrame(unit);
+      if(board&&!(await visibleBoard(unit)))return;
+      if(!unit.isConnected)return;
       const mode=rowMode(row),version=$('version').value;
       if(mode==='detailed')await loadDetailedCatalog();
       const j=await api(base+'/artifact?id='+encodeURIComponent(row.id)+'&width='+width+'&version='+version+(mode==='detailed'?'&mode=detailed':''));

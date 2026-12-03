@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from time import monotonic
+from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -103,8 +104,10 @@ def configure(page, url, candidate, preview_width, mode, panel):
     else:
         expect(page.locator(".preview-unit:not([hidden])").nth(1)).to_be_visible()
     if candidate and mode != "focus":
+        # The board loads a preview when it enters the visible stage.
         for frame in page.locator(".preview-unit:not([hidden]) iframe").all():
-            frame.content_frame.locator("#order-single").wait_for(state="attached")
+            if frame.evaluate("(f) => {const r=f.getBoundingClientRect(), stage=f.closest('.lab-stage').getBoundingClientRect();return r.bottom>stage.top && r.top<stage.bottom && r.right>stage.left && r.left<stage.right;}"):
+                frame.content_frame.locator("#order-single").wait_for(state="attached")
     # CSS drawer transforms must finish before recording bounding rectangles.
     page.evaluate("async()=>{await document.fonts.ready;await Promise.all(document.getAnimations().filter(a=>a.effect?.target?.matches?.('.lab-drawer,.lab-sidebar')).map(a=>a.finished.catch(()=>{})));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));}")
 
@@ -125,14 +128,14 @@ def compare(name, original, candidate, drawer, mode):
     # The admin icon library adds one module; only q1–q4 have a second menu entry.
     calculator_modules = {"q1", "q2", "q3", "q4"}
     module_counts = {module:candidate["navModules"].count(module) for module in set(candidate["navModules"])}
-    require(candidate["navCount"]==107 and len(module_counts)==103 and {"price-workspace","notifications","admin-icon-library"}.issubset(module_counts),"expected 103 modules and 107 menu entries, including price, notifications and admin icon usage")
+    require(candidate["navCount"]==108 and len(module_counts)==104 and {"price-workspace","notifications","admin-icon-library","payment-settlements"}.issubset(module_counts),"expected the original 107 menu entries and one payment settlements entry")
     require({module for module,count in module_counts.items() if count!=1}==calculator_modules and all(module_counts.get(module)==2 for module in calculator_modules),"only q1–q4 may have the authorized pair of calculator entries")
     for module in calculator_modules:
         entries = [entry for entry in candidate["navEntries"] if entry["module"]==module]
         require(sorted(entry["mode"] or "" for entry in entries)==["detailed","simple"],f"{module} must expose simple and detailed exactly once")
         require(len(entries)==2 and entries[0]["states"]==entries[1]["states"]==candidate["navStateCounts"].get(module),f"{module} mode entries must preserve the original state inventory")
     state_counts = candidate["navStateCounts"]
-    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and sum(state_counts.values())==543,"expected the 541 retained states plus the guest quote lock and admin icon usage list")
+    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and sum(state_counts.values())==553,"expected 543 retained states, nine additional profile panel states, and one payment settlements state")
     require(candidate["navGroups"]==["mvp","future"],"MVP and future accordions missing")
     require(candidate["bodyOverflow"] <= 1, f"document horizontal overflow {candidate['bodyOverflow']}px")
     def compare_box(what, a, b, axes=range(4), tol=2):
@@ -218,9 +221,12 @@ def verify_review_controls(browser, auth, origin):
     page.reload();page.frame_locator("#frame").locator("#r3-veil").wait_for(state="attached")
     page.locator("#points").click()
     expect(page.locator("#figma-memo")).to_have_value("검토 셸 브라우저 검사")
+    expect(page.locator("#figma-stage")).to_have_value("editing")
+    expect(page.locator("#figma-status-badge")).to_have_text("수정 중")
     page.locator("#close-drawer").click();page.locator("button[data-mode=board]").click()
     other=page.locator(".preview-unit:not([hidden])").nth(1)
     state=other.get_attribute("data-state");assert state and state!="empty"
+    other.scroll_into_view_if_needed()
     veil=other.locator("iframe").content_frame.locator("#r3-veil");veil.wait_for(state="attached")
     page.locator("#new").click();expect(veil).to_be_visible()
     veil.click(position={"x":22,"y":35})
@@ -236,8 +242,19 @@ def verify_review_controls(browser, auth, origin):
     legacy_text="합성 시험용 390px 이전 의견"
     legacy_row={"sourceKey":source_key,"data":{"status":"fix","comments":[
         {"id":"qa-width-fixture","body":legacy_text,"status":"open"}]}}
-    page.route("**/api/ia/r3-qa/legacy?**",lambda route:route.fulfill(
-        json={"items":[legacy_row],"hasMore":False,"nextCursor":1}))
+    detail_reads=[]
+    def legacy_page(route):
+        query=parse_qs(urlsplit(route.request.url).query)
+        if query.get("projection")==["summary"]:
+            items=[{"sourceKey":source_key,"data":{"status":"fix","comments":[
+                {"id":"qa-width-fixture","status":"open"}]}}]
+        elif query.get("view")==[source_key]:
+            detail_reads.append(source_key)
+            items=[legacy_row]
+        else:
+            items=[]
+        route.fulfill(json={"items":items,"hasMore":False,"nextCursor":1})
+    page.route("**/api/ia/r3-qa/legacy?**",legacy_page)
     page.goto(origin+"/ia?view=qa-lab&screen=login%2Fempty%2Femail&width=320")
     page.frame_locator("#frame").locator("#r3-veil").wait_for(state="attached")
     previous=page.locator('#review-summary [data-metric="previous"] strong')
@@ -245,9 +262,11 @@ def verify_review_controls(browser, auth, origin):
     page.locator("#points").click()
     expect(page.locator("#notes article").filter(has_text=legacy_text)).to_have_count(0)
     expect(page.locator('[data-review="unreviewed"]')).to_have_class(re.compile(r"\bactive\b"))
+    assert not detail_reads, "Other-width opinions were fetched before opening their original view"
     page.locator("#other-width-history").get_by_role("button",name=re.compile("390px 이전 검토 보기")).click()
     expect(page).to_have_url(re.compile(r"[?&]width=390(?:&|$)"))
     expect(page.locator("#notes article").filter(has_text=legacy_text)).to_be_visible()
+    assert detail_reads and set(detail_reads)=={source_key}
     ctx.close()
     return {"rails":rail,"figmaStage":"editing","figmaNoteAfterReload":True,"secondaryBoardTarget":saved,
             "legacyWidth":{"fixture":"one invented prior fix","sourceWidth":390,"startWidth":320,

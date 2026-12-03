@@ -12,7 +12,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 async function until(predicate, label) {const end = Date.now() + 2000; while (!predicate() && Date.now() < end) await tick(); assert.ok(predicate(), label);}
 const copy = value => JSON.parse(JSON.stringify(value));
 
-async function fixture(t, {mode = 'product', permission = 'default', failFirst = false} = {}) {
+async function fixture(t, {mode = 'product', permission = 'default', failFirst = false, standalone = false} = {}) {
   const dom = new JSDOM('<main></main>', {url: 'https://product.invalid/ia?view=product-r3', pretendToBeVisual: true, runScripts: 'outside-only'}), w = dom.window;
   Object.defineProperty(w, 'isSecureContext', {value: true}); Object.defineProperty(w, 'crypto', {value: webcrypto}); w.TextEncoder = TextEncoder;
   const publicKey = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 7)]).toString('base64url');
@@ -34,7 +34,7 @@ async function fixture(t, {mode = 'product', permission = 'default', failFirst =
     const result = {id, revision: body.expectedRevision + 1, active: body.action === 'subscribe', updatedAt: new Date().toISOString(), expiresAt: null, keyCurrent: true};
     config.registrations = [...config.registrations.filter(item => item.id !== id), result]; return copy(result);
   }};
-  const container = w.document.querySelector('main'), dispose = mountNotificationPush({container, adapter});
+  const container = w.document.querySelector('main'), dispose = mountNotificationPush({container, adapter,standalone});
   t.after(() => {dispose(); w.close();}); await dispose.ready;
   const button = () => container.querySelector('[data-notification-push-toggle]'), state = () => container.querySelector('[data-notification-push]').dataset.pushState;
   return {w, container, adapter, calls, browser, config, button, state, dispose};
@@ -133,4 +133,40 @@ test('the product push destination uses the same inbox, scoped filter and single
   assert.equal(rows.length, 1); assert.equal(rows[0].dataset.notificationId, 'quote');
   assert.deepEqual(writes, []); rows[0].click(); await new Promise(resolve => setImmediate(resolve));
   assert.equal(writes.length, 1); assert.equal(writes[0].id, 'quote'); assert.equal(writes[0].expectedRevision, 1);
+});
+
+test('failed device removal keeps the confirmed switch on and leaves the browser subscription intact',async t=>{
+  const f=await fixture(t,{standalone:true});
+  const button=f.button();assert.equal(button.getAttribute('role'),'switch');assert.equal(button.getAttribute('aria-checked'),'false');
+  button.click();await until(()=>f.state()==='registered','confirmed signup');assert.equal(button.getAttribute('aria-checked'),'true');
+  const real=f.adapter.request.bind(f.adapter),tried=[];let first=true;
+  f.adapter.request=async(path,body,signal)=>{if(body?.action==='unsubscribe'){tried.push({...body});if(first){first=false;throw Error('NETWORK_FAILED');}}return real(path,body,signal);};
+  button.click();await until(()=>tried.length===1&&!button.disabled,'failed removal');
+  assert.equal(button.getAttribute('aria-checked'),'true');assert.equal(f.browser.unsubscribe,0);
+  button.click();await until(()=>button.getAttribute('aria-checked')==='false'&&!button.disabled,'confirmed removal');
+  assert.deepEqual(tried[0],tried[1]);assert.equal(f.browser.unsubscribe,1);
+});
+
+test('the preview opens the complete board and only the complete board paginates', async t => {
+  const f = await fixture(t, {mode: 'qa-fixture'}); f.dispose();
+  f.w.matchMedia = () => ({matches: true});
+  f.w.eval(notificationSettingsBootstrap());
+  const items = Array.from({length: 35}, (_, i) => ({
+    id: String(i), revision: 1, category: 'order', title: String(i), body: '계란', readAt: null,
+    createdAt: new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString(),
+  }));
+  const adapter = {context: {mode: 'qa-fixture'}, request: async () => ({items})};
+  let opened = 0;
+  const preview = f.w.ORDER_NOTIFICATION_SETTINGS.inbox({container: f.container, adapter, mode: 'preview', onOpenAll: () => {opened++;}});
+  await preview.ready;
+  assert.equal(f.container.querySelectorAll('[data-notification-id]').length, 3);
+  const all = f.container.querySelector('[data-action=research-all-notifications]');
+  assert.equal(all.textContent, '알림 전체 보기'); all.click(); assert.equal(opened, 1);
+  preview();
+  const board = f.w.ORDER_NOTIFICATION_SETTINGS.inbox({container: f.container, adapter, mode: 'full'});
+  t.after(board); await board.ready;
+  const count = () => f.container.querySelectorAll('[data-notification-id]').length;
+  const total = count(), next = f.container.querySelector('[data-action=research-more-notifications]');
+  assert.equal(next.textContent, '더 보기'); next.click(); assert.ok(count() > total);
+  assert.equal(f.container.querySelector('[data-action=research-all-notifications]'), null);
 });

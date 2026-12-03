@@ -1,14 +1,24 @@
-import {qaShellGzip} from './r3-ui/qa-shell-pack.gen.mjs';
+import {readVerifiedPart} from './private-review-part.mjs';
+import {qaShellDigest} from './r3-ui/qa-shell-pack.gen.mjs';
 
-let parts;
-async function readShellParts(){
-  const bytes=Uint8Array.from(atob(qaShellGzip),character=>character.charCodeAt(0));
-  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Response(stream).json();
+const shellByBinding = new WeakMap();
+
+async function readParts(binding, origin) {
+  const parts = await readVerifiedPart(binding, origin, 'qa-shell', qaShellDigest);
+  if (!Array.isArray(parts) || parts.length !== 3 || !parts.every(part => typeof part === 'string')) {
+    throw Error('Invalid QA shell parts');
+  }
+  return parts;
 }
 
-export async function renderPackedQaShell(nonce){
-  if(!/^[0-9a-f]{36}$/.test(nonce))throw Error('Invalid QA shell nonce');
-  parts??=readShellParts();
-  return (await parts).join(nonce);
+export async function renderPackedQaShell(nonce, binding, origin) {
+  if (!/^[0-9a-f]{36}$/.test(nonce)) throw Error('Invalid QA shell nonce');
+  if (typeof binding?.fetch !== 'function') throw Error('QA shell assets unavailable');
+  let parts = shellByBinding.get(binding);
+  if (!parts) {
+    // A binding response and its stream belong to the request that opened it.
+    parts = await readParts(binding, origin);
+    shellByBinding.set(binding, parts);
+  }
+  return parts.join(nonce);
 }

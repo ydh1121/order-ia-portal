@@ -740,13 +740,61 @@ def main():
         page.emulate_media(reduced_motion='reduce')
         receipt['memberAppearance']=appearance
         receipt['checks'].append('native 390px layout has circular centered unread badges, one borderless white account surface with an unclipped resting shadow, aligned plain Back and measured real-pointer left/right hover motion')
+        phase = 'qa-notification-panel-preferences-and-device'
+        preferences = preview.locator('[data-notification-preferences]')
+        expect(preferences.locator('details,summary')).to_have_count(0)
+        expect(preferences.locator('input[role="switch"]')).to_have_count(3)
+        expect(preferences.locator('fieldset')).to_be_visible()
+        expect(preferences.locator('fieldset')).to_be_enabled()
+        before_preferences = frame.locator('#order-single').evaluate('() => ORDER_RESEARCH_APP.adapter.request("/notification-preferences")')
+        price_preference = preferences.locator('[data-notification-preference="price"]')
+        frame_click(page, price_preference)
+        expect(preferences.locator(':scope > [role="status"]')).to_have_text('수신 설정을 저장했어요.')
+        after_preferences = frame.locator('#order-single').evaluate('() => ORDER_RESEARCH_APP.adapter.request("/notification-preferences")')
+        assert after_preferences['revision'] == before_preferences['revision'] + 1
+        assert after_preferences['preferences'] == {**before_preferences['preferences'], 'price': not before_preferences['preferences']['price']}
+        assert after_preferences['updatedAt']
+        expect(preferences).to_contain_text('선택한 항목의 알림만 받아요. 기기 알림은 아래에서 별도로 허용할 수 있어요.')
+        news_preference = preferences.locator('[data-notification-preference="news"]')
+        frame_click(page, news_preference)
+        expected_news = {**after_preferences['preferences'], 'news': not after_preferences['preferences']['news']}
+        expect(news_preference).to_have_js_property('checked', expected_news['news'])
+        expect(preferences.locator(':scope > [role="status"]')).to_have_text('수신 설정을 저장했어요.')
+        saved_news = frame.locator('#order-single').evaluate('() => ORDER_RESEARCH_APP.adapter.request("/notification-preferences")')
+        assert saved_news['revision'] == after_preferences['revision'] + 1
+        assert saved_news['preferences'] == expected_news
+        frame_click(page, preferences.locator('[data-notification-device]'))
+        ready_review_route(page, frame, 'profile', 'device')
+        device_page = frame.locator('.obm-panel [data-obm-page="notifications.device"]')
+        device_push = device_page.locator('[data-notification-push]')
+        expect(device_push).to_have_attribute('data-push-state', 'review')
+        expect(device_push.locator('[data-notification-push-toggle]')).to_be_disabled()
+        expect(device_push.get_by_role('switch',name='알림 받기')).to_have_attribute('aria-checked', 'false')
+        expect(device_push).to_contain_text('검토 화면에서는 실제 기기 알림을 등록하지 않아요.')
+        frame_click(page, device_page.locator('.obm-back'))
+        ready_review_route(page, frame, 'profile', 'notification')
+        expect(preferences.locator('input[role="switch"]')).to_have_count(3)
+        expect(preferences.locator('[data-notification-preference="news"]')).to_have_js_property('checked',expected_news['news'])
+        same_review_application(page, frame)
+        assert_no_hidden_modal(frame)
+        page.screenshot(path=str(OUT / 'notification-preferences-1440.png'), full_page=True)
+        preview_filter = preview.get_by_role('combobox',name='알림 종류: 전체')
+        preview_filter.press('ArrowDown')
+        preview_kinds = frame.get_by_role('listbox',name='알림 종류')
+        expect(preview_kinds.get_by_role('option')).to_have_text(['전체','주문','견적','배송','시세','소식','혜택','기타'])
+        frame_click(page,preview_kinds.get_by_role('option',name='견적',exact=True))
+        quote_ids=[item['id'] for item in messages if item['category']=='quote']
+        assert preview.locator('[data-notification-id]').evaluate_all('rows=>rows.map(row=>row.dataset.notificationId)')==quote_ids[:3]
+        preview.get_by_role('combobox',name='알림 종류: 견적').press('Home')
+        preview.get_by_role('combobox',name='알림 종류: 견적').press('Enter')
+        expect(preview_filter).to_be_visible()
         frame_click(page, preview.locator('[data-action="research-all-notifications"]'))
         ready_review_route(page, frame, 'notifications', 'list')
         full = frame.locator('#order-app-page .research-notifications[data-notifications-mode="full"]')
         expect(full.locator('h1')).to_have_text('알림')
         expect(full.locator('[data-notification-id]')).to_have_count(min(20, len(messages)))
         expect(frame.locator('.obm-panel')).to_be_hidden()
-        expect(full.locator('[data-notification-preferences]')).to_be_visible()
+        expect(full.locator('[data-notification-preferences], [data-notification-push]')).to_have_count(0)
         notification_layout = full.evaluate('''root => {
             const rect=element=>element.getBoundingClientRect().toJSON(),header=root.ownerDocument.querySelector('#order-app-header');
             const heading=root.querySelector('h1'),filter=root.querySelector('.research-notification-filter .order-toolbar-trigger')||root.querySelector('[data-notification-filter]');
@@ -783,71 +831,53 @@ def main():
         notification_id = unread.get_attribute('data-notification-id')
         message = next(item for item in messages if item['id'] == notification_id)
         frame_click(page, unread)
-        detail = full.locator('[data-notification-detail]')
+        ready_review_route(page,frame,'profile','notification-detail')
+        detail_panel = frame.locator('.obm-panel [data-obm-page="notifications.detail"]')
+        detail = detail_panel.locator('[data-notification-detail]')
         expect(detail).to_have_attribute('data-notification-detail', notification_id)
         expect(detail.locator('.research-notification-body')).to_have_text(message['body'])
         expect(detail.locator('time')).to_have_attribute('title', re.compile(r'^발송 '))
         expect(detail).not_to_have_attribute('aria-busy', 'true')
-        readback = frame.locator('#order-single').evaluate('''async (root, id) => {
-            const response=await root.ownerDocument.defaultView.ORDER_RESEARCH_APP.adapter.request('/notifications');
-            return response.items.find(item=>item.id===id) || null;
-        }''', notification_id)
+        after_read = frame.locator('#order-single').evaluate("async () => (await ORDER_RESEARCH_APP.adapter.request('/notifications')).items")
+        assert {item['id']: item['readAt'] for item in after_read if item['id'] != notification_id} == {
+            item['id']: item['readAt'] for item in messages if item['id'] != notification_id
+        }
+        readback = next((item for item in after_read if item['id'] == notification_id),None)
         assert readback and readback['id'] == notification_id, notification_id
         assert readback['readAt'] and readback['createdAt'] == message['createdAt'], readback
         page.screenshot(path=str(OUT / 'notification-detail-1440.png'), full_page=True)
-        frame_click(page, full.locator('[data-action="research-notification-back"]'))
-        expect(full.locator('[data-notification-detail]')).to_have_count(0)
+        frame_click(page,detail_panel.locator('.obm-back'))
+        ready_review_route(page,frame,'profile','notification')
+        expect(preview.locator('[data-notification-id="'+notification_id+'"]')).to_have_attribute('data-read','true')
+        frame.locator('.obm-panel [data-obm-page="notifications"] .obm-back').press('Escape')
+        ready_review_route(page,frame,'notifications','list')
+        expect(frame.locator('.obm-panel')).to_be_hidden()
         expect(full.locator('[data-notification-id="' + notification_id + '"]')).to_have_attribute('data-read', 'true')
         read_color = full.locator('[data-notification-id="' + notification_id + '"] .research-notification-title').evaluate('element => getComputedStyle(element).color')
         channels = [int(value) for value in re.findall(r'\d+', read_color)[:3]]
         assert len(channels) == 3 and max(channels) - min(channels) <= 24 and read_color != notification_layout['unreadColor'], read_color
 
-        preferences = full.locator('[data-notification-preferences]')
-        expect(preferences.locator('details,summary')).to_have_count(0)
-        expect(preferences.locator('input[role="switch"]')).to_have_count(3)
-        expect(preferences.locator('fieldset')).to_be_visible()
-        expect(preferences.locator('fieldset')).to_be_enabled()
-        before_preferences = frame.locator('#order-single').evaluate('() => ORDER_RESEARCH_APP.adapter.request("/notification-preferences")')
-        price_preference = preferences.locator('[data-notification-preference="price"]')
-        frame_click(page, price_preference)
-        expect(preferences.locator(':scope > [role="status"]')).to_have_text('수신 설정을 저장했어요.')
-        after_preferences = frame.locator('#order-single').evaluate('() => ORDER_RESEARCH_APP.adapter.request("/notification-preferences")')
-        assert after_preferences['revision'] == before_preferences['revision'] + 1
-        assert after_preferences['preferences'] == {**before_preferences['preferences'], 'price': not before_preferences['preferences']['price']}
-        assert after_preferences['updatedAt']
-        expect(preferences).to_contain_text('선택한 항목의 알림만 받아요. 기기 알림은 아래에서 별도로 허용할 수 있어요.')
-        device_push = preferences.locator('[data-notification-push]')
-        expect(device_push).to_have_attribute('data-push-state', 'review')
-        expect(device_push.locator('[data-notification-push-toggle]')).to_be_disabled()
-        expect(device_push.locator('[data-notification-push-toggle]')).to_have_attribute('aria-pressed', 'false')
-        expect(device_push).to_contain_text('검토 화면에서는 실제 기기 알림을 등록하지 않아요.')
-        expect(preferences.locator('input[role="switch"]')).to_have_count(3)
-        same_review_application(page, frame)
-        assert_no_hidden_modal(frame)
-        page.screenshot(path=str(OUT / 'notification-preferences-1440.png'), full_page=True)
         # The transaction buyer has a delivery and a quote. News remains a
         # supported filter and opt-in even when this inbox has no news posts.
         assert {item['category'] for item in messages} == {'delivery', 'quote'}
         kind.press('ArrowDown')
         frame_click(page, kinds.get_by_role('option', name='소식', exact=True))
         expect(full.locator('.research-notifications-empty')).to_have_text('소식 알림이 없어요.')
-        news_preference = preferences.locator('[data-notification-preference="news"]')
-        frame_click(page, news_preference)
-        expected_news = {**after_preferences['preferences'], 'news': not after_preferences['preferences']['news']}
-        expect(news_preference).to_have_js_property('checked', expected_news['news'])
-        expect(preferences.locator(':scope > [role="status"]')).to_have_text('수신 설정을 저장했어요.')
-        saved_news = frame.locator('#order-single').evaluate('() => ORDER_RESEARCH_APP.adapter.request("/notification-preferences")')
-        assert saved_news['revision'] == after_preferences['revision'] + 1
-        assert saved_news['preferences'] == expected_news
         full.get_by_role('combobox', name='알림 종류: 소식').press('ArrowDown')
         frame_click(page, kinds.get_by_role('option', name='견적', exact=True))
         quote_message = next(item for item in messages if item['category'] == 'quote')
         frame_click(page, full.locator('[data-notification-id="' + quote_message['id'] + '"]'))
-        expect(full.locator('[data-notification-detail]')).to_have_attribute('data-notification-detail', quote_message['id'])
-        expect(full.locator('.research-notification-body')).to_have_text(quote_message['body'])
+        ready_review_route(page,frame,'profile','notification-detail')
+        expect(detail).to_have_attribute('data-notification-detail',quote_message['id'])
+        expect(detail.locator('.research-notification-body')).to_have_text(quote_message['body'])
         page.screenshot(path=str(OUT / 'notification-quote-1440.png'), full_page=True)
-        frame_click(page, full.locator('[data-action="research-notification-back"]'))
+        detail_panel.locator('.obm-back').press('Escape')
+        ready_review_route(page,frame,'notifications','list')
+        expect(frame.locator('.obm-panel')).to_be_hidden()
         expect(full.locator('h1')).to_have_text('알림')
+        expect(full.get_by_role('combobox',name='알림 종류: 견적')).to_be_visible()
+        expect(full.locator('[data-notification-id]')).to_have_count(len(quote_ids))
+        expect(full.locator('[data-notification-id="'+quote_message['id']+'"]')).to_have_attribute('data-read','true')
         receipt['checks'].append('the buyer opens delivery and quote details, sees an empty news filter, and saves independent price and news preferences')
         receipt['nativeMemberInteractions'] = {
             'viewport': {'host': 1440, 'researchFrame': 390},

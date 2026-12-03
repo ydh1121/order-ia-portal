@@ -54,10 +54,23 @@ async function harness(t,{recorded=false,mode='simple',initialScreen='onboarding
       if(errors.has(id))return Response.json({error:errors.get(id)},{status:503});
       return Response.json({...artifact(row,selectedMode),version:url.searchParams.get('version')==='recorded'?'recorded':'current'});
     }
-    if(url.pathname.endsWith('/legacy'))return Response.json({items:[],hasMore:false});
+    const q=url.searchParams,head=stored.length,until=Number(q.get('until')??head);
+    if(url.pathname.endsWith('/cursor'))return Response.json({release,cursor:head});
+    if(url.pathname.endsWith('/legacy'))return Response.json({items:[],until,hasMore:false});
     if(url.pathname.endsWith('/records')){
-      if(options.method==='POST'){const packet=JSON.parse(options.body),record={...packet,revision:packet.expectedRevision+1,sequence:stored.length+1};stored.push(record);return Response.json(record);}
-      return Response.json({items:stored,nextCursor:stored.length,hasMore:false});
+      if(options.method==='POST'){const packet=JSON.parse(options.body),record={...packet,revision:packet.expectedRevision+1,cursor:head+1};stored.push(record);return Response.json(record);}
+      const view=q.get('view'),projection=q.get('projection');
+      if(view&&until!==head)return Response.json({error:'REVIEW_SNAPSHOT_CHANGED'},{status:409});
+      const items=stored.filter(row=>{
+        const target=row.data.target;
+        return row.cursor<=until&&(!view||view===[target.screen,target.state,target.variant,target.viewport].join('/')&&(target.mode??'simple')===q.get('mode'))&&(!q.has('hash')||q.get('hash')===target.artifactHash);
+      }).map(row=>{
+        const {target,anchor,body}=row.data;
+        if(projection==='pins')return {...row,data:{target,anchor}};
+        if(projection==='summary'||projection==='search')return {...row,data:{target,hasAnchor:Boolean(anchor),...(projection==='search'?{body}:{})}};
+        return row;
+      });
+      return Response.json({items,until,nextCursor:items.at(-1)?.cursor??0,hasMore:false});
     }
     throw Error('Unexpected integration read '+url);
   };
@@ -290,11 +303,15 @@ test('app-owned detailed navigation, location comment storage and simple return 
   const original=JSON.stringify(detailed);await h.select('q2','simple');await until(()=>h.settled('q2'));
   assert.equal(Object.hasOwn(child.inspector().inspect().session,'mode'),false);assert.equal(Object.hasOwn(h.latestReady().payload,'mode'),false);
   assert.equal(new URL(h.w.location.href).searchParams.has('mode'),false);
-  h.w.document.getElementById('points').click();assert.equal(h.w.document.getElementById('notes').textContent.includes('상세 견적만의 위치 의견'),false);
+  h.w.document.getElementById('points').click();
+  await until(()=>!h.w.document.getElementById('notes').textContent.includes('의견을 불러오는 중입니다.'));
+  assert.equal(h.w.document.getElementById('notes').textContent.includes('상세 견적만의 위치 의견'),false);
   const simple=await writePoint('간편 견적 위치 의견');assert.equal(Object.hasOwn(simple.data.target,'mode'),false);assert.equal(Object.hasOwn(simple.data.anchor,'mode'),false);
   assert.equal(simple.data.target.artifactHash,h.rows[2].hashes[390]);assert.equal(JSON.stringify(detailed),original,'switching modes never rewrites the detailed record');
   await h.select('q2','detailed');await until(()=>h.settled('q2','detailed'));h.w.document.getElementById('points').click();
-  assert.equal(h.w.document.getElementById('notes').textContent.includes('상세 견적만의 위치 의견'),true);assert.equal(h.w.document.getElementById('notes').textContent.includes('간편 견적 위치 의견'),false);
+  await until(()=>h.w.document.getElementById('notes').textContent.includes('상세 견적만의 위치 의견'),'detailed review loads its scoped comment body');
+  assert.equal(h.w.document.getElementById('notes').textContent.includes('간편 견적 위치 의견'),false);
+  assert.ok(h.requests.some(({url})=>{const u=new URL(url);return u.pathname.endsWith('/records')&&u.searchParams.get('view')==='q2/empty/email/390'&&u.searchParams.get('mode')==='detailed'&&!u.searchParams.has('projection');}));
   assert.equal(h.requests.filter(request=>{const u=new URL(request.url);return u.pathname.endsWith('/artifact')&&!u.searchParams.has('id')&&u.searchParams.get('mode')==='detailed';}).length,1,'the separate detailed hash catalogue is loaded once');
 });
 

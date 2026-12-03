@@ -1,3 +1,4 @@
+import {createPrivateResearchAssets} from './helpers/private-research-assets.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
@@ -14,7 +15,7 @@ const origin='https://qa-test.order-ia-portal.pages.dev';
 const team='https://qa-test.cloudflareaccess.com';
 const owner='owner@example.invalid', reviewer='reviewer@example.invalid';
 const audience='preview_test_1234567890';
-const env={ORDER_QA_DB:authDb,IA_PREVIEW_OWNER_ORIGIN:origin,IA_OWNER_EMAIL:owner,IA_OWNER_SESSION_KEY:randomBytes(32).toString('base64url'),
+const env={ASSETS:createPrivateResearchAssets(),ORDER_QA_DB:authDb,IA_PREVIEW_OWNER_ORIGIN:origin,IA_OWNER_EMAIL:owner,IA_OWNER_SESSION_KEY:randomBytes(32).toString('base64url'),
   IA_ACCESS_TEAM_DOMAIN:team,IA_ACCESS_AUD:audience,IA_ROLE_BINDINGS_JSON:JSON.stringify({[owner]:'OWNER',[reviewer]:'REVIEWER'})};
 const keys=generateKeyPairSync('rsa',{modulusLength:2048});
 const jwk={...keys.publicKey.export({format:'jwk'}),kid:'preview-key',alg:'RS256'};
@@ -43,6 +44,8 @@ test('preview document verifies assigned owner, creates host session, serves the
   const cookie=page.headers.get('Set-Cookie').split(';')[0];
   const desk=await visit(new Request(origin+'/ia?view=qa-lab',{headers:{Cookie:cookie}}));
   assert.equal(desk.status,200);assert.equal(desk.headers.get('Set-Cookie'),null);
+  const unavailable=await visit(new Request(origin+'/ia?view=qa-lab',{headers:{Cookie:cookie}}),{...env,ASSETS:{fetch:async()=>new Response('corrupt')}});
+  assert.equal(unavailable.status,503);assert.match(unavailable.headers.get('Cache-Control'),/no-store/);
   const reviewHtml=await desk.text();
   assert.match(reviewHtml,/<div class="lab-app" id="lab">/);
   assert.match(reviewHtml,/<iframe id="frame" sandbox="allow-scripts"/);

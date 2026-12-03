@@ -11,6 +11,7 @@ import {fileURLToPath} from 'node:url';
 import {researchReleases} from '../src/server/research-app/releases.gen.mjs';
 import {gunzipSync} from 'node:zlib';
 import {deliveryBuild,deliveryManifest} from '../src/server/research-delivery-identity.gen.mjs';
+import {qaShellDigest} from '../src/server/r3-ui/qa-shell-pack.gen.mjs';
 import {qaCatalogIdentity} from '../src/server/r3-qa-catalog-identity.gen.mjs';
 import {qaFixtureForRow,qaReviewRuntimeDigest} from '../src/server/r3-qa-review-runtime.mjs';
 import {reviewedDelivery,retainedReviewedParts} from '../src/server/reviewed-delivery-index.gen.mjs';
@@ -67,8 +68,14 @@ test('public entry remains nonconfidential and private releases are confined to 
  const baselineBuild='66cd084a9ab54c49a7921310b32a73c7d53a3d3d4ce3bb94d5fc656c97cabc30';
  assert.ok(deliveryBuilds.includes(deliveryBuild),'the current indexed delivery is required');
  assert.ok(deliveryBuilds.includes(baselineBuild),'the previously published baseline delivery URLs must be retained');
- assert.deepEqual(releaseEntries.map(entry=>entry.name).sort(),[...packs,...deliveryBuilds,'qa-catalog','r1-recorded','reviewed-recorded'].sort());
+ assert.deepEqual(releaseEntries.map(entry=>entry.name).sort(),[...packs,...deliveryBuilds,'qa-catalog','qa-shell','r1-recorded','reviewed-recorded'].sort());
  const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),sealedRowsByBuild=new Map(),sealedBootstrapByBuild=new Map(),sealedSourcesByBuild=new Map();
+ const shellRoot=join(releasesRoot,'qa-shell'),shellPacks=readdirSync(shellRoot);
+ assert.ok(shellPacks.includes(qaShellDigest+'.json.gz'));
+ for(const file of shellPacks){
+  assert.match(file,/^[0-9a-f]{64}\.json\.gz$/);
+  assert.equal(sha(readFileSync(join(shellRoot,file))),file.slice(0,64));
+ }
  for(const build of deliveryBuilds){
   const sealed=researchReleases[build],packBytes=readFileSync(join(releasesRoot,build+'.json.gz'));
   assert.equal(packBytes.length,sealed.bytes);assert.equal(sha(packBytes),sealed.packSha256);
@@ -136,11 +143,20 @@ test('public entry remains nonconfidential and private releases are confined to 
  const {getQaSupplemental}=await import('../src/server/r3-qa-assets.mjs');
  const {reviewHashes}=await import('../src/server/r3-ui/approved-width.mjs');
  const supplementalRows=(await getQaSupplemental()).rows;
- const refreshedAuthoredRows=[
-  authoredCatalog.find(row=>row.id==='common/default/email'),
-  ...supplementalRows.filter(row=>['component-library/components/email','component-library/svg/email'].includes(row.id))
- ];
- assert.equal(refreshedAuthoredRows.length,3);
+ // The regenerated usage boards include their source component and all use sites.
+ // The shared product bootstrap also changes these 22 existing document sources.
+ const productIds=new Set(Object.entries({
+  'delivery-request':['ready','documents','missing','expired','submitting','submitted'],
+  'account-settings':['withdraw'],'supplier-shipments':['packing'],'admin-shipments':['packing'],
+  'admin-analytics':['business-sales','campaign-sales'],'admin-revenue-rules':['settings'],
+  'member-email-templates':['welcome','verification','withdrawal'],
+  'store-purchase':['select','cash','card','qa-loading','qa-error','qa-empty','qa-guest']
+ }).flatMap(([screen,states])=>states.map(state=>screen+'/'+state+'/email')));
+ const boards=supplementalRows.filter(row=>row.screen==='component-library');
+ const productRows=supplementalRows.filter(row=>productIds.has(row.id));
+ assert.equal(boards.length,30);
+ assert.deepEqual(new Set(productRows.map(row=>row.id)),productIds);
+ const refreshedAuthoredRows=[authoredCatalog.find(row=>row.id==='common/default/email'),...boards,...productRows];
  const refreshedHashes=new Map(await Promise.all(refreshedAuthoredRows.map(async row=>[row.id,await reviewHashes(row)])));
  const priceSourceHashes=new Map(await Promise.all(supplementalRows.filter(row=>row.screen==='price-workspace').map(async row=>[row.id,await reviewHashes(row)])));
  assert.equal(priceSourceHashes.size,9);
@@ -151,6 +167,7 @@ test('public entry remains nonconfidential and private releases are confined to 
   assert.equal(previous.items.length,mode==='simple'?543:430);
   const expected=structuredClone(previous);
   expected.navigationDefaults.assignments['admin-icon-library']='future';
+  expected.navigationDefaults.assignments['payment-settlements']='mvp';
   const member=previous.items.find(row=>row.id==='quote-result/locked/email');
   const guest={...member,id:'quote-result/locked-guest/email',state:'locked-guest',stateLabel:'비회원 잠금',authoredChange:false,supplemental:true};
   const iconLibrary={...guest,id:'admin-icon-library/list/email',screen:'admin-icon-library',state:'list',group:'관리자 · 공통 자산',label:'아이콘 라이브러리',stateLabel:'사용처',role:'admin',description:'',routeIds:[]};
@@ -165,7 +182,20 @@ test('public entry remains nonconfidential and private releases are confined to 
   // route-specific review identity must come from the sealed application build.
   const signupOtp=previous.items.find(row=>row.id==='otp/empty/email');
   const loginCode={...signupOtp,id:'otp/empty/login-code',variant:'login-code',variantLabel:'login-code',stateLabel:'이메일 로그인 코드 입력',supplemental:true};
-  expected.items.push(guest,iconLibrary,loginCode);
+  const notificationIndex=expected.items.findIndex(row=>row.id==='notifications/list/email');
+  assert.equal(notificationIndex,expected.items.length-1);
+  const notifications=expected.items[notificationIndex];
+  const profile=previous.items.find(row=>row.id==='profile/notification/email');
+  const panelStates=[
+   ['profile-menu','프로필'],['account','계정'],['personal','개인정보'],['connections','연결된 계정'],
+   ['notification-detail','알림 상세'],['device','이 기기 알림'],['manage','관리'],
+   ['delivery-summary','납품일정'],['payment-summary','결제 및 정산']
+  ];
+  const accountRows=panelStates.map(([state,stateLabel])=>({...notifications,id:'profile/'+state+'/email',
+   screen:'profile',state,label:'프로필·알림·관리',stateLabel,description:profile.description,routeIds:profile.routeIds}));
+  const settlements={...notifications,id:'payment-settlements/list/email',screen:'payment-settlements',label:'결제 및 정산',stateLabel:'결제 내역'};
+  expected.items.splice(notificationIndex,0,...accountRows);
+  expected.items.push(settlements,guest,iconLibrary,loginCode);
   for(const row of expected.items){
    const widths=Object.keys(row.hashes);
    if(row.application){
@@ -174,6 +204,7 @@ test('public entry remains nonconfidential and private releases are confined to 
     row.hashes=Object.fromEntries(widths.map(width=>[width,reviewHash(deliveryBuild,row.id,width,mode)]));
     if(native)row.contentHashes=row.hashes;
     else if(row.screen==='price-workspace')row.contentHashes=priceSourceHashes.get(row.id);
+    else if(refreshedHashes.has(row.id))row.contentHashes=refreshedHashes.get(row.id);
    }else{
     if(refreshedHashes.has(row.id))row.contentHashes=refreshedHashes.get(row.id);
     row.hashes=Object.fromEntries(widths.map(width=>[width,sha(JSON.stringify(['order-r1-review-runtime/v1',row.contentHashes[width],qaReviewRuntimeDigest,qaFixtureForRow(row)]))]));
@@ -251,6 +282,11 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['4c644efb57ac8902e6281772d65e1bcace6e3ec0f0ba0de93503587f79d34118',{
    pack:'56bbf486dccc3a2b1399ccd521a17946050d90d0d6fa20cd2fefa9672063945c',
    simple:'2b479b55c0888e5c42ae0f1aa9d9b113eb29aa83601fd05168694ae26224cd79',detailed:'97263edaaf55cf6fb0b5138b0d85249e20cfb6ff079c83a2c8d0b3a9680f7f97'
+  }],
+  // The deployed PR38 pack and both catalog modes retain the exact notification release.
+  ['ff6bcb2d2ec0ab5562746c3773e0ada211006c0e4ca294de44d56c6a82a2abc5',{
+   pack:'417fefde31fc6b2b9cf1165ca2ca7b0d40ddf397366454e9028c27874672cf72',
+   simple:'a3185ca625f799044b87a32019b3e51042db92cd6f892e69a101899407956d68',detailed:'f1b73a28ff7ccebc2a7a3232fd577cfc85ae493eed07b8f3c25786a07fa0d084'
   }],
   // PR35 on the canonical research host, including the corrected Q1 error paint.
   ['4d112a6f1ad41e031c50a90d5272197e08b12dad57dc803c22efe777aad12bc5',{

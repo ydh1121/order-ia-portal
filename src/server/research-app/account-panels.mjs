@@ -1,15 +1,37 @@
 import {mountResearchNotifications} from './notifications.mjs';
+import {mountNotificationPush} from './notification-push-ui.mjs';
+import {mountManagementSummary} from './management.mjs';
 
-export const researchAccountPanelIds = Object.freeze(['profile.personal', 'profile.account', 'profile.connections', 'notifications']);
+export const researchAccountPanelIds = Object.freeze(['profile.personal', 'profile.account', 'profile.connections', 'notifications','notifications.detail','notifications.device','manage.delivery','manage.payments']);
+const selectedNotifications=new WeakMap();
+export function openAccountNotification(adapter,id,openPanel){
+  if(typeof id!=='string'||!id||typeof openPanel!=='function')return false;
+  selectedNotifications.set(adapter,id);
+  return openPanel('notifications.detail','알림 상세');
+}
 let panelSequence = 0;
 
 /** A product panel, shared by the research app and its QA frame. The adapter
  * selects real or fixture transport; this module never manufactures success. */
 export function mountResearchAccountPanel({id, container, signal, push, adapter, services, onNavigate, setUnread, bindToolbarMenu, beforeSwitch} = {}) {
   if (!researchAccountPanelIds.includes(id)) throw TypeError('RESEARCH_ACCOUNT_PANEL_UNSUPPORTED');
-  if (!container?.ownerDocument || typeof adapter?.request !== 'function' || !services) throw TypeError('RESEARCH_ACCOUNT_PANEL_CONTEXT');
-  if (id === 'notifications') return mountResearchNotifications({container, adapter, signal, setUnread, bindToolbarMenu, showPreferences: true,
-    onOpenAll: typeof onNavigate === 'function' ? () => onNavigate({screen: 'notifications', state: 'list'}) : undefined});
+  if (!container?.ownerDocument || typeof adapter?.request !== 'function' || (!services && id.startsWith('profile.'))) throw TypeError('RESEARCH_ACCOUNT_PANEL_CONTEXT');
+  if(id==='notifications.device')return mountNotificationPush({container,adapter,signal,standalone:true});
+  if(id==='notifications'||id==='notifications.detail'){
+    return mountResearchNotifications({container,adapter,signal,setUnread,bindToolbarMenu,showPreferences:id==='notifications',
+      detailOnly:id==='notifications.detail',selectedId:selectedNotifications.get(adapter),sampleDetail:id==='notifications.detail'&&Boolean(adapter.fixture),
+      onDevice:push?()=>push('notifications.device','이 기기 알림'):undefined,
+      onRequestDetail:push?item=>openAccountNotification(adapter,item.id,push):undefined,
+      onOpenAll:typeof onNavigate==='function'?()=>onNavigate({screen:'notifications',state:'list'}):undefined});
+  }
+  if(id==='manage.delivery'||id==='manage.payments'){
+    const doc=container.ownerDocument,summary=doc.createElement('section'),cta=doc.createElement('button');
+    const delivery=id==='manage.delivery',screen=delivery?'delivery-schedule':'payment-settlements';
+    cta.type='button';cta.className='btn secondary';cta.textContent=delivery?'납품일정 상세 보기':'결제 및 정산 상세 보기';
+    cta.onclick=()=>onNavigate?.({screen,state:delivery?'detail':'list'});container.replaceChildren(summary,cta);
+    const dispose=mountManagementSummary({container:summary,adapter,screen,signal});
+    return ()=>{dispose?.();cta.onclick=null;cta.remove();summary.remove();};
+  }
   const document = container.ownerDocument, window = document.defaultView, U = window.QAUI;
   if (!U?.field || !U?.button) throw Error('COMMON_UI_UNAVAILABLE');
   const controller = new AbortController(), cleanups = [], fields = new Set(), sequence = ++panelSequence;
@@ -59,7 +81,7 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
     const email = field('이메일', 'email', profile.email, {type: 'email', autocomplete: 'email'});
     email.input.readOnly = true; root.append(email.element);
     const control = services.mountEmail(email.input, {readOnly: true, autoValidate: false}); fields.add(control);
-    const note = node('p', '이메일 변경 기능은 아직 연결되지 않았어요.', 'field-help');
+    const note = node('p', '로그인에 사용하는 이메일이에요.', 'field-help');
     note.id = `research-account-${sequence}-email-note`;
     const describedBy = email.input.getAttribute('aria-describedby');
     email.input.setAttribute('aria-describedby', [describedBy, note.id].filter(Boolean).join(' ')); root.append(note);
@@ -80,16 +102,17 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
         if (typeof connection?.email === 'string') card.append(node('p', connection.email, 'muted'));
         root.append(card);
       }
-      root.append(node('p', '계정 연결·해제 기능은 아직 연결되지 않았어요.', 'field-help')); return true;
+      return true;
     }
-    mountReadonlyEmail(current.profile);
     if (id === 'profile.account') {
+      const identity=node('dl',undefined,'account-login-summary');identity.append(node('dt','로그인 이메일'),node('dd',current.profile.email||'—'));root.append(identity);
       adapter.mountAccountSwitcher?.(root,current,controller.signal,beforeSwitch);
       const actions = node('div', undefined, 'mf-actions');
-      actions.append(button('개인 정보', 'research-open-personal', () => navigate('profile.personal', '개인 정보')),
+      actions.append(button('개인정보', 'research-open-personal', () => navigate('profile.personal', '개인정보')),
         button('연결된 계정', 'research-open-connections', () => navigate('profile.connections', '연결된 계정')));
       root.append(actions); return true;
     }
+    mountReadonlyEmail(current.profile);
     const form = node('form'), name = field('이름', 'name', current.profile.name, {max: 80, required: true, autocomplete: 'name'});
     const phone = field('전화번호', 'phone', current.profile.phone, {type: 'tel', autocomplete: 'tel'});
     form.noValidate = true; form.append(name.element, phone.element); root.append(form);

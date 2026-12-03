@@ -102,7 +102,11 @@ export async function onRequest({request,env}){
    const savedRun=['run','labRun'].some(key=>/^[a-f0-9]{32}$/.test(url.searchParams.get(key)||''));
    const productLab=savedRun?await import('../../src/server/product-lab-page.mjs'):null;
    if(productLab&&!productLab.isArchivedQaRequest(url.searchParams))html=productLab.renderProductLab(nonce,url.searchParams);
-   else{const {renderPackedQaShell}=await import('../../src/server/r3-qa-packed-shell.mjs');html=await renderPackedQaShell(nonce);}
+   else{
+     const {renderPackedQaShell}=await import('../../src/server/r3-qa-packed-shell.mjs');
+     try{html=await renderPackedQaShell(nonce,env.ASSETS,url.origin);}
+     catch{return new Response(request.method==='HEAD'?null:'QA 화면을 불러올 수 없습니다.',{status:503,headers:{...base,'Content-Type':'text/plain; charset=utf-8'}});}
+   }
  }else if(r3View==='research-r3'){
    headers['X-Frame-Options']='SAMEORIGIN';
    headers['Content-Security-Policy']=`default-src 'none'; script-src 'nonce-${nonce}' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://dns.google https://cloudflare-dns.com; img-src 'self' data:; font-src 'self' data:; form-action 'self'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'`;
@@ -111,7 +115,14 @@ export async function onRequest({request,env}){
  }else if(r3View==='product-r3'){
    headers['Content-Security-Policy']+="; worker-src 'self'";
    const screen=url.searchParams.get('screen')||'store-purchase',state=url.searchParams.get('state')||'default',componentVariant=url.searchParams.get('componentVariant')||null;
+   // The wallet imports the canonical signed-in modules and stylesheet.
+   if(screen==='passes'&&productContext.actor?.authenticated===true){
+    headers['Content-Security-Policy']=headers['Content-Security-Policy']
+      .replace("script-src 'nonce-"+nonce+"'","script-src 'nonce-"+nonce+"' 'strict-dynamic'")
+      .replace("style-src 'unsafe-inline'","style-src 'self' 'unsafe-inline'")+"; font-src 'self' data:";
+   }
    if(screen==='component-library'){
+    if(actor.role!=='OWNER')return new Response(null,{status:403,headers:base});
     const {renderProductLibraryApplication}=await import('../../src/server/r3-qa-product-page.mjs');
     html=await renderProductLibraryApplication(nonce,productContext,screen,state,'email',componentVariant);
    }else{

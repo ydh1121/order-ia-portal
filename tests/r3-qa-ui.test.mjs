@@ -19,8 +19,15 @@ test('the QA menu covers the complete pinned state inventory without copying rev
   assert.ok(original.filter(row=>['q1','q2'].includes(row.screen)).every(row=>row.reviewHold==='hi-fi-simple-and-detailed'));
   const {getQaSupplemental}=await import('../src/server/r3-qa-assets.mjs');
   const pinnedSupplemental=(await getQaSupplemental()).rows.filter(row=>row.supplemental).map(row=>row.id);
-  assert.deepEqual(list.items.filter(row=>row.supplemental).map(row=>row.id).sort(),
-    [...pinnedSupplemental,'notifications/list/email','admin-icon-library/list/email','quote-result/locked-guest/email','otp/empty/login-code'].sort());
+  const panelIds=['profile-menu','account','personal','connections','notification-detail','device','manage','delivery-summary','payment-summary'].map(state=>'profile/'+state+'/email');
+  const nativeIds=[...panelIds,'notifications/list/email','payment-settlements/list/email',
+    'quote-result/locked-guest/email','admin-icon-library/list/email','otp/empty/login-code'];
+  assert.equal(new Set(list.items.map(row=>row.id)).size,list.items.length,'each destination appears only once');
+  assert.deepEqual(list.items.slice(-nativeIds.length).map(row=>row.id),nativeIds);
+  assert.deepEqual(list.items.filter(row=>row.supplemental).map(row=>row.id).sort(),[...pinnedSupplemental,...nativeIds].sort());
+  for(const id of ['profile/notification/email','delivery-schedule/detail/email','store-settings/list/email']){
+    assert.ok(original.some(row=>row.id===id),'retain the authored catalog entry for '+id);
+  }
   for(const entry of list.items){assert.equal('approved' in entry,false);assert.equal(typeof entry.hashes['390'],'string');}
 });
 test('stable target is bound to width, variant, release and generated artifact',async()=>{

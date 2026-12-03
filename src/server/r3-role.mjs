@@ -183,10 +183,15 @@ export async function handleR3Role({request,env,actor,path}) {
         }
         return json({case:publicCase(row,grants,actor.id),events});
       }
+      if(url.searchParams.get('settlements')==='summary'){
+        const row=await db.prepare(`SELECT count(*) AS pending FROM r3_case c WHERE c.kind='delivery' AND c.state='SETTLEMENT_REVIEW' AND ${visibleCase}`).bind(actor.id).first();
+        return json({pending:row.pending});
+      }
       const cursor=url.searchParams.get('after')||'';if(cursor&&!id(cursor))return json({error:'INVALID_CURSOR'},400);
       const withContext=url.searchParams.get('context')==='1';
       const extra=withContext?", (SELECT json_extract(n.context_json,'$.businessName') FROM r3_case_note n WHERE n.case_id=c.id AND n.revision=1) businessName, (SELECT json_extract(n.context_json,'$.desiredDate') FROM r3_case_note n WHERE n.case_id=c.id AND json_extract(n.context_json,'$.desiredDate') IS NOT NULL ORDER BY revision DESC LIMIT 1) desiredDate":'';
-      const {results}=await db.prepare(`SELECT c.*${extra} FROM r3_case c WHERE c.id>? AND ${visibleCase} ORDER BY c.id LIMIT 51`).bind(cursor,actor.id).all();
+      const settlementScope=url.searchParams.get('settlements')==='1'?" AND c.kind='delivery' AND c.state IN ('SETTLEMENT_REVIEW','SETTLEMENT_REVIEWED')":'';
+      const {results}=await db.prepare(`SELECT c.*${extra} FROM r3_case c WHERE c.id>? AND ${visibleCase}${settlementScope} ORDER BY c.id LIMIT 51`).bind(cursor,actor.id).all();
       return json({grants,contextRevision:await readContextRevision(db,actor.id),cases:results.slice(0,50).map(c=>publicCase(c,grants,actor.id)),next:results.length===51?results[49].id:null});
     }
     if(request.method!=='POST')return json({error:'METHOD_NOT_ALLOWED'},405);

@@ -350,10 +350,15 @@ test('account and connections panels reuse account reads without inventing email
   try {
     const p = panelFixture(f, {connections: [{provider: 'kakao', email: 'kept@example.com'}, '<img src=x onerror=alert(1)>']}), pushed = [];
     const account = mountResearchAccountPanel({id: 'profile.account', container: p.container, adapter: p.adapter, services: f.services, push: (...args) => pushed.push(args)}); cleanups.push(account); await account.ready;
-    p.container.querySelector('[data-action="research-open-personal"]').click(); assert.deepEqual(pushed[0], ['profile.personal', '개인 정보']);
-    assert.match(p.container.textContent, /이메일 변경 기능은 아직 연결/); account();
+    p.container.querySelector('[data-action="research-open-personal"]').click(); assert.deepEqual(pushed[0], ['profile.personal', '개인정보']);
+    assert.equal(p.container.querySelector('dt').textContent, '로그인 이메일');
+    assert.equal(p.container.querySelector('dd').textContent, 'member@example.com');
+    assert.equal(p.container.querySelector('input[type=email]'), null);
+    p.container.querySelector('[data-action="research-open-connections"]').click();
+    assert.deepEqual(pushed[1], ['profile.connections', '연결된 계정']); account();
     const connections = mountResearchAccountPanel({id: 'profile.connections', container: p.container, adapter: p.adapter, services: f.services}); cleanups.push(connections); await connections.ready;
-    assert.match(p.container.textContent, /카카오/); assert.match(p.container.textContent, /계정 연결·해제 기능은 아직 연결/);
+    assert.match(p.container.textContent, /카카오/); assert.match(p.container.textContent, /kept@example\.com/);
+    assert.equal(p.container.querySelector('button, form'),null);
     assert.equal(p.container.querySelector('img'), null); assert.equal(p.calls.some(call => call.body), false); assert.equal(f.calls.length, 0);
   } finally {for (const dispose of cleanups) dispose(); f.close();}
 });

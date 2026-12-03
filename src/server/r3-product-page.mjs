@@ -21,6 +21,10 @@ export async function renderR3ProductPage(nonce,mode,actorId){
 
 export function r3ProductAsset(pathname){
  const path=pathname.startsWith(prefix)?pathname.slice(prefix.length):'';
+ if(path==='wallet/collection.mjs')return import('./product-wallet.gen.mjs').then(({walletModuleGzip})=>{
+   const packed=Uint8Array.from(atob(walletModuleGzip),c=>c.charCodeAt(0));
+   return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip')),{headers:{...base,'Content-Type':'text/javascript; charset=utf-8'}});
+ });
  if(path==='extension/brand-account-menu.mjs')return new Response('export const mountBrandAccountMenu='+browserFunction(mountBrandAccountMenu)+';\nexport const brandAccountMenuCss='+JSON.stringify(brandAccountMenuCss)+';',{headers:{...base,'Content-Type':'text/javascript; charset=utf-8'}});
  if(!Object.hasOwn(quoteFiles,path))return new Response(null,{status:404,headers:base});
  const bytes=Uint8Array.from(atob(quoteFiles[path]),char=>char.charCodeAt(0));

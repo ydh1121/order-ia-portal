@@ -18,7 +18,7 @@ function identity(frame){
   const dom=new JSDOM(frame.srcdoc),text=dom.window.document.querySelector('script').textContent;dom.window.close();
   return JSON.parse(text.slice(text.lastIndexOf(')(')+2,-1));
 }
-async function harness(t,{hashes=[oldHash],unknown=false,applicationSource=false,resolved=false}={}){
+async function harness(t,{hashes=[oldHash],unknown=false,applicationSource=false,resolved=false,previousPins=true}={}){
   const dom=new JSDOM(approvedShellBody(),{url:'https://order-ia-portal.pages.dev/ia?view=qa-lab&screen=onboarding%2Fguest-1%2Femail&width=390',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window;
   t.after(()=>w.close());
   w.matchMedia=()=>({matches:true,addEventListener(){},removeEventListener(){}});
@@ -49,8 +49,19 @@ async function harness(t,{hashes=[oldHash],unknown=false,applicationSource=false
       }
       return Response.json({release,hash:row.hashes[390],version:'current',html:html(row.state),editable:'',file:'current.html'});
     }
+    if(url.pathname.endsWith('/cursor'))return Response.json({release,cursor:snapshotCursor});
     if(url.pathname.endsWith('/legacy'))return Response.json({items:[],until:Number(url.searchParams.get('until')??snapshotCursor),hasMore:false});
-    if(url.pathname.endsWith('/records'))return Response.json({items:url.searchParams.get('scope')==='all'?events:activeEvents??events,scope:url.searchParams.get('scope')??'active',until:snapshotCursor,nextCursor:snapshotCursor,hasMore:false});
+    if(url.pathname.endsWith('/records')){
+      const q=url.searchParams,scope=q.get('scope')??'active',projection=q.get('projection');
+      const candidates=scope==='all'?events:activeEvents??events;
+      const items=candidates.filter(r=>{
+        const x=r.data.target;
+        return (!q.has('view')||q.get('view')===[x.screen,x.state,x.variant,x.viewport].join('/'))&&
+          (projection!=='pins'||x.artifactHash===q.get('hash'));
+      }).map(r=>projection==='summary'?{...r,data:{target:r.data.target,hasAnchor:1}}:
+        projection==='pins'?{...r,data:{target:r.data.target,anchor:r.data.anchor}}:r);
+      return Response.json({items,scope,projection,until:snapshotCursor,nextCursor:snapshotCursor,hasMore:false});
+    }
     throw Error('Unexpected read '+url);
   };
   let context;
@@ -64,6 +75,7 @@ async function harness(t,{hashes=[oldHash],unknown=false,applicationSource=false
   }
   const mainReady=()=>{const id=main();emit(frame,{scope:'ORDER_R3_FRAME',type:'ready',channel:id.channel,artifact:id.artifact});};
   mainReady();await tick();
+  if(previousPins){const toggle=w.document.getElementById('show-previous-pins');toggle.checked=true;toggle.onchange();await tick();}
   const refs=()=>[...w.document.querySelectorAll('iframe[data-pin-source-reference]')];
   function ready(reference,overrides={}){
     const id=identity(reference),sent=[];reference.contentWindow.postMessage=message=>sent.push(message);
@@ -76,16 +88,27 @@ async function harness(t,{hashes=[oldHash],unknown=false,applicationSource=false
   return {w,dom,rows,events,original,requests,messages,signals,timers,refs,ready,snapshot,emit,reads,mainReady,select:(...args)=>context.select(...args),setActiveRecords(items){activeEvents=items;snapshotCursor++;}};
 }
 
+test('the default host leaves historical pins unhydrated until the owner requests them',async t=>{
+  const h=await harness(t,{previousPins:false});
+  const queries=h.requests.map(r=>new URL(r.url));
+  assert.ok(queries.some(u=>u.pathname.endsWith('/records')&&u.searchParams.get('projection')==='summary'));
+  assert.equal(h.reads().length,0);
+  assert.equal(h.refs().length,0);
+  const toggle=h.w.document.getElementById('show-previous-pins');
+  toggle.checked=true;toggle.onchange();await until(()=>h.refs().length===1);
+  assert.equal(h.reads().length,1);
+});
+
 test('an open host replaces its active snapshot and cancels removed pins without discarding an unsent editor or original history',async t=>{
   const h=await harness(t),$=id=>h.w.document.getElementById(id);await until(()=>h.refs().length===1);
-  $('points').click();assert.match($('comment-count').textContent,/미해결 1개/);
+  $('points').click();await until(()=>/미해결 1개/.test($('comment-count').textContent));
   $('general').click();$('body-text').value='아직 저장하지 않은 별도 의견';$('body-text').dispatchEvent(new h.w.Event('input'));
   h.setActiveRecords([]);await $('sync').onclick();
   assert.equal(h.refs().length,0);assert.equal(h.timers.size,0);assert.equal(h.signals.every(signal=>signal.aborted),true);
   assert.equal(h.messages.filter(message=>message.type==='pins').at(-1).payload.length,0,'a source removed from the snapshot disappears from an already open frame');
   assert.equal($('authoring').hidden,false);assert.equal($('body-text').value,'아직 저장하지 않은 별도 의견');
   assert.equal(JSON.stringify(h.events),h.original,'projection replacement does not mutate the archived source');
-  $('points').click();assert.equal($('notes').querySelector('[data-feedback-id="source-pin-0"]'),null);assert.match($('comment-count').textContent,/미해결 0개 · 전체 0개/);
+  $('points').click();await until(()=>/미해결 0개 · 전체 0개/.test($('comment-count').textContent));assert.equal($('notes').querySelector('[data-feedback-id="source-pin-0"]'),null);
   assert.equal(h.requests.some(request=>request.method!=='GET'),false);
   const reads=h.requests.filter(request=>new URL(request.url).pathname.endsWith('/records'));
   assert.ok(reads.every(request=>new URL(request.url).searchParams.get('since')==='0'),'each refresh starts a complete bounded active snapshot');
@@ -93,15 +116,15 @@ test('an open host replaces its active snapshot and cancels removed pins without
 
 test('resolved pin sources load only after explicit history and resolved-pin display are requested',async t=>{
   const h=await harness(t,{resolved:true}),$=id=>h.w.document.getElementById(id);
-  $('points').click();assert.match($('comment-count').textContent,/미해결 0개 · 전체 0개/);assert.equal(h.reads().length,0);
+  $('points').click();await until(()=>/미해결 0개 · 전체 0개/.test($('comment-count').textContent));assert.equal(h.reads().length,0);
   await h.w.document.querySelector('[data-comment-filter="all"]').onclick();
-  assert.ok($('notes').querySelector('[data-feedback-id="source-pin-0"]'));assert.match($('comment-count').textContent,/전체 1개/);
+  await until(()=>$('notes').querySelector('[data-feedback-id="source-pin-0"]'));assert.match($('comment-count').textContent,/전체 1개/);
   assert.equal(h.reads().length,0,'history text does not eagerly restore hidden resolved pin sources');
   $('show-resolved-pins').checked=true;await $('show-resolved-pins').onchange();await until(()=>h.refs().length===1);
   assert.equal(h.reads().length,1);assert.equal(h.messages.filter(message=>message.type==='pins').at(-1).payload[0].resolved,true);
   $('show-resolved-pins').checked=false;await $('show-resolved-pins').onchange();
   await h.w.document.querySelector('[data-comment-filter="open"]').onclick();
-  assert.equal(h.refs().length,0);assert.match($('comment-count').textContent,/미해결 0개 · 전체 0개/);
+  await until(()=>h.refs().length===0&&/미해결 0개 · 전체 0개/.test($('comment-count').textContent));
   assert.equal(JSON.stringify(h.events),h.original);assert.equal(h.requests.some(request=>request.method!=='GET'),false);
 });
 
@@ -161,7 +184,7 @@ test('reference concurrency is bounded and changing page cancels active and queu
   assert.equal(h.signals.every(signal=>signal.aborted),true);assert.equal(h.reads().length,2,'queued sources never begin after navigation');
   h.emit(refs[0],{scope:'ORDER_R3_PIN_SOURCE_FRAME',type:'snapshot',channel:oldIdentity.channel,artifact:oldIdentity.artifact,target:oldIdentity.target,html:'<main id="order-single">late</main>'},oldWindow);
   assert.equal(h.messages.some(message=>message.type==='pin-sources'&&message.payload.some(source=>source.mountedHtml?.includes('late'))),false);
-  await h.select(h.rows[0]);h.mainReady();await until(()=>h.refs().length===2);assert.equal(h.reads().length,4,'cancelled entries are retriable, not failure-cached');
+  await h.select(h.rows[0]);h.mainReady();const prior=h.w.document.getElementById('show-previous-pins');prior.checked=true;prior.onchange();await until(()=>h.refs().length===2);assert.equal(h.reads().length,4,'cancelled entries are retriable, not failure-cached');
   h.w.dispatchEvent(new h.w.Event('pagehide'));assert.equal(h.refs().length,0);assert.equal(h.timers.size,0);
   assert.equal(h.signals.every(signal=>signal.aborted),true);
 });

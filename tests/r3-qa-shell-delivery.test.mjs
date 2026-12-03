@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {registerHooks} from 'node:module';
+import {createPrivateResearchAssets} from './helpers/private-research-assets.mjs';
 
 test('the approved QA shell renders its original HTML without loading the catalog or historical artifacts',async()=>{
   const loaded=[];
@@ -20,8 +21,8 @@ test('the approved QA shell renders its original HTML without loading the catalo
   // The host embeds the shared server-backed quote silhouette and lock controller.
   // Its navigation, feedback controls and rendered shell markup stay byte-pinned.
   const markup=html.slice(0,html.indexOf('<script')).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
-  assert.equal(createHash('sha256').update(markup).digest('hex'),'bf9c766942613c855231dd7d14016a033fc13b28aec0c8759faaae06677e0515');
-  assert.equal(createHash('sha256').update(html).digest('hex'),'47ce5cc467e9d7584dd961a1e5738119ce7b9093ef3e89b6b7305c37607e5740');
+  assert.equal(createHash('sha256').update(markup).digest('hex'),'5da77037752eb4988dcba6ad34c9f5763aabb440548e227b85cdaa0eb2855ecd');
+  assert.equal(createHash('sha256').update(html).digest('hex'),'1d9e279891ed99469612f71a27df4ad9d5c2d143dcbf8d398291a78dd0eae3d6');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);
 });
@@ -29,6 +30,34 @@ test('the approved QA shell renders its original HTML without loading the catalo
 test('the compressed production shell preserves every reviewed byte and binds the request nonce',async()=>{
   const {renderPackedQaShell}=await import('../src/server/r3-qa-packed-shell.mjs');
   const {renderR3Qa}=await import('../src/server/r3-qa-shell.mjs');
-  for(const nonce of ['a'.repeat(36),'9e'.repeat(18)])assert.equal(await renderPackedQaShell(nonce),renderR3Qa(nonce));
+  const binding=createPrivateResearchAssets(),origin='https://qa.example';
+  for(const nonce of ['a'.repeat(36),'9e'.repeat(18)])assert.equal(await renderPackedQaShell(nonce,binding,origin),renderR3Qa(nonce));
   await assert.rejects(renderPackedQaShell('bad"nonce'),/Invalid QA shell nonce/);
+});
+
+test('unavailable and invalid shell deliveries fail closed and can be retried',async()=>{
+  const {renderPackedQaShell}=await import('../src/server/r3-qa-packed-shell.mjs');
+  const {qaShellDigest}=await import('../src/server/r3-ui/qa-shell-pack.gen.mjs');
+  const {onRequest}=await import('../functions/ia/[[path]].js');
+  const origin='https://qa.example',nonce='a'.repeat(36);
+  const path='/ia/research-releases/qa-shell/'+qaShellDigest+'.json.gz';
+  const response=await onRequest({request:new Request(origin+path),env:{}});
+  assert.equal(response.status,404);
+  await assert.rejects(renderPackedQaShell(nonce,null,origin),/unavailable/);
+  let calls=0;
+  const assets=createPrivateResearchAssets();
+  const binding={fetch(request){
+    assert.equal(new URL(request.url).pathname,path);
+    if(++calls===1)return new Response(null,{status:404});
+    if(calls===2)return new Response('broken bytes');
+    return assets.fetch(request);
+  }};
+  await assert.rejects(renderPackedQaShell(nonce,binding,origin),/Missing immutable/);
+  await assert.rejects(renderPackedQaShell(nonce,binding,origin),/integrity mismatch/);
+  const [first,second]=await Promise.all([renderPackedQaShell(nonce,binding,origin),renderPackedQaShell('b'.repeat(36),binding,origin)]);
+  assert.equal(first.split(nonce).length,3);
+  assert.equal(second.split('b'.repeat(36)).length,3);
+  assert.equal(calls,4);
+  assert.equal(await renderPackedQaShell(nonce,binding,origin),first);
+  assert.equal(calls,4);
 });

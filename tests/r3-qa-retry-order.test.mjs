@@ -60,7 +60,7 @@ async function retryHarness(){
   w.document.documentElement.scrollTo=()=>{};w.HTMLElement.prototype.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
   w.TextEncoder=TextEncoder;Object.defineProperty(w,'crypto',{value:webcrypto});
   w.sessionStorage.setItem(storageKey,JSON.stringify([[draftKey,draft]]));
-  const posts=[],reads=[];
+  const posts=[],reads=[],fault={view:false,recordId:null};
   w.fetch=async(raw,options={})=>{
     const url=new URL(raw,w.location.href);
     if(url.pathname==='/api/ia/auth/me')return Response.json({csrf:'retry-order-csrf',email:actor.id});
@@ -74,12 +74,18 @@ async function retryHarness(){
         ...(hash===reviewTarget.artifactHash?{archivedSource:{epoch:'retry-order-original'}}:{})});
     }
     if(url.pathname.endsWith('/legacy'))return Response.json({items:[],nextCursor:0,hasMore:false});
-    if(['/records','/events'].some(path=>url.pathname===new URL(base).pathname+path)){
+    if(!options.method&&url.pathname.endsWith('/records')&&
+      (fault.view&&url.searchParams.has('view')||fault.recordId&&url.searchParams.get('id')===fault.recordId))return Response.json({error:'STORE_UNAVAILABLE'},{status:503});
+    if(['/records','/events','/cursor'].some(path=>url.pathname===new URL(base).pathname+path)){
       if(options.method==='POST')assert.equal(options.headers['X-IA-CSRF'],'retry-order-csrf');
-      const response=await store(new Request(url,options));
+      // jsdom and Node fetch use different AbortSignal implementations.
+      const controller=new AbortController();
+      if(options.signal?.aborted)controller.abort();
+      else options.signal?.addEventListener('abort',()=>controller.abort(),{once:true});
+      const response=await store(new Request(url,{...options,signal:controller.signal}));
       const result=await response.clone().json();
       if(options.method==='POST')posts.push({packet:JSON.parse(options.body),status:response.status,result});
-      else reads.push({path:url.pathname,since:Number(url.searchParams.get('since')||0),result});
+      else reads.push({path:url.pathname,since:Number(url.searchParams.get('since')||0),view:url.searchParams.get('view'),projection:url.searchParams.get('projection'),result});
       return response;
     }
     throw Error('Unexpected fixture request: '+url.pathname);
@@ -94,16 +100,17 @@ async function retryHarness(){
   };
   await until(()=>frame.srcdoc.includes('"channel"')&&reads.some(read=>read.result.items?.some(item=>item.id===newer.id&&item.revision===2)));
   ready();await tick();
-  return {w,$,db,posts,reads,ready,parent,first,newer,packet,originalKey,draftKey,storageKey,beforeRows,
+  return {w,$,db,posts,reads,fault,ready,parent,first,newer,packet,originalKey,draftKey,storageKey,beforeRows,
     localDrafts:()=>JSON.parse(w.sessionStorage.getItem(storageKey)||'[]'),
     rows:()=>db.prepare('SELECT * FROM qa_review_events ORDER BY cursor').all(),
-    close(){w.close();db.close();}};
+    close(){w.dispatchEvent(new w.Event('pagehide'));w.close();db.close();}};
 }
 
 test('an old idempotency replay preserves newer state and the original draft until explicit continuation creates r3',async()=>{
   const h=await retryHarness(),{w,$,posts,reads,packet,originalKey}=h;
   try{
     $('points').click();
+    await until(()=>$('notes').querySelector('[data-reply-id="'+packet.id+'"]'));
     assert.match($('notes').querySelector('[data-reply-id="'+packet.id+'"]').textContent,/r2/,'initial records contain the newer server revision');
     const resume=[...$('notes').querySelectorAll('button')].find(button=>button.textContent.startsWith('이전 판의 미저장 재작업 지시 이어쓰기'));
     assert.ok(resume);resume.click();
@@ -126,9 +133,12 @@ test('an old idempotency replay preserves newer state and the original draft unt
     assert.deepEqual(JSON.parse(retained[0][1].retry.sig),packet);
 
     $('points').click();
+    await until(()=>$('notes').querySelector('[data-reply-id="'+packet.id+'"]'));
     assert.match($('notes').querySelector('[data-reply-id="'+packet.id+'"]').textContent,/r2/,'replay cannot downgrade the already loaded record');
     const readCount=reads.length;await $('sync').onclick();
-    const snapshot=reads.slice(readCount).find(read=>read.path.endsWith('/records'));
+    await until(()=>$('notes').querySelector('[data-reply-id="'+packet.id+'"]'));
+    const snapshot=reads.slice(readCount).find(read=>read.path.endsWith('/records')&&read.view&&!read.projection);
+    assert.ok(snapshot,'the open detail loads the bounded revisions for this screen');
     assert.equal(snapshot.since,0);assert.equal(snapshot.result.until,h.newer.cursor);
     assert.equal(snapshot.result.scope,'active');assert.equal(snapshot.result.items.find(row=>row.id===packet.id).revision,2);
     assert.match($('notes').querySelector('[data-reply-id="'+packet.id+'"]').textContent,/r2/,'the bounded active snapshot retains r2 without adopting the old replay');
@@ -154,5 +164,31 @@ test('an old idempotency replay preserves newer state and the original draft unt
     assert.match($('notes').querySelector('[data-reply-id="'+packet.id+'"]').textContent,/r3/);
     const after=h.rows();assert.equal(after.length,h.beforeRows.length+1);assert.deepEqual(after.slice(0,h.beforeRows.length),h.beforeRows);
     assert.equal(after.filter(row=>row.kind==='feedback'||row.kind==='review').length,0,'saving instructions never creates a user verdict');
+  }finally{h.close();}
+});
+
+
+test('failed detail reads preserve drafts and require the latest body before retrying a conflicting edit',async()=>{
+  const h=await retryHarness(),{$,packet,fault}=h;
+  try{
+    fault.view=true;
+    $('points').click();
+    await until(()=>$('notes').textContent.includes('의견을 불러오지 못했어요'));
+    fault.view=false;
+    await $('sync').onclick();
+    await until(()=>$('notes').querySelector('[data-reply-id="'+packet.id+'"]'));
+    [...$('notes').querySelectorAll('button')].find(button=>button.textContent.startsWith('이전 판의 미저장 재작업 지시 이어쓰기')).click();
+    await until(()=>!$('authoring').hidden&&$('body-text').value===packet.data.body);
+    h.ready();fault.recordId=packet.id;
+    await $('save').onclick();
+    assert.match($('conflict').textContent,/최신 내용을 확인하지 못했습니다/);
+    assert.equal($('conflict').querySelector('button'),null);
+    assert.equal(h.localDrafts()[0][1].revision,0);
+    assert.equal(h.localDrafts()[0][1].retry.key,h.originalKey);
+    fault.recordId=null;
+    await $('save').onclick();
+    assert.match($('conflict').textContent,/다른 탭에서 확인한 더 최신의 지시/);
+    assert.equal(h.localDrafts()[0][1].revision,0);
+    assert.deepEqual(h.rows(),h.beforeRows);
   }finally{h.close();}
 });

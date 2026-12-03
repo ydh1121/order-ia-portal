@@ -405,7 +405,12 @@ def main():
                 assert loaded.value.ok, loaded.value.status
                 menu_settled(product, item)
                 expect(panel.locator(f'[data-obm-page="{item}"] .obm-panel-content')).not_to_have_attribute("aria-busy", "true")
-                if item != "profile.connections":
+                if item == "profile.account":
+                    account = loaded.value.json()
+                    expect(panel.locator('.account-login-summary dd')).to_have_text(account["profile"]["email"])
+                    expect(panel.locator('[data-action="research-open-personal"]')).to_be_visible()
+                    expect(panel.locator('[data-obm-page="profile.account"] [name="name"]')).to_have_count(0)
+                elif item == "profile.personal":
                     account = loaded.value.json()
                     expect(panel.locator('[name="name"]')).to_have_value(account["profile"]["name"])
                     expect(panel.locator('[name="phone"]')).to_have_value(account["profile"]["phone"])
@@ -432,11 +437,32 @@ def main():
             menu_settled(product, "root")
             panel.locator('[data-obm-item="manage"]').click()
             menu_settled(product, "manage")
-            expect(panel.locator('[data-obm-page="manage"] [data-obm-item]:visible .obm-label')).to_have_text(["납품일정", "결제 및 정산", "내 견적", "사업장 정보", "대시보드"])
+            expect(panel.locator('[data-obm-page="manage"] [data-obm-item]:visible .obm-label')).to_have_text(["납품일정", "결제 및 정산", "오더 패스", "사업장 정보", "대시보드"])
             assert panel.bounding_box()["height"] > root_height + 80
             manage_node = state(product)["pageNode"]
             product.screenshot(path=EVIDENCE / "menu-manage-375.png")
-            for item in ("manage.delivery", "manage.payments", "manage.quotes", "manage.business", "manage.dashboard"):
+            # Body destinations leave the document. A second genuine tab retains
+            # the original document's motion timeline and node identities.
+            for item, view, screen in (("manage.quotes", "product-r3", "passes"), ("manage.business", "businesses-r3", None)):
+                chapter = context.new_page()
+                try:
+                    chapter.goto(stable_url)
+                    product_ready(chapter, "operator")
+                    chapter.locator(".obm-trigger").click()
+                    chapter.locator('[data-obm-item="manage"]').click()
+                    with chapter.expect_navigation():
+                        chapter.locator(f'[data-obm-item="{item}"]').click()
+                    target = parse_qs(urlsplit(chapter.url).query)
+                    assert target["view"] == [view] and target["labRun"] == [run] and target["persona"] == ["operator"], target
+                    if screen:
+                        assert target["screen"] == [screen] and target["state"] == ["grid"], target
+                    else:
+                        expect(chapter.locator('[data-business-body]')).to_be_visible()
+                    leaves.append(item)
+                finally:
+                    chapter.close()
+            product.bring_to_front()
+            for item in ("manage.delivery", "manage.payments", "manage.dashboard"):
                 panel.locator(f'[data-obm-item="{item}"]').click()
                 menu_settled(product, item)
                 expect(panel.locator(f'[data-obm-page="{item}"] .obm-panel-content')).not_to_have_attribute("aria-busy", "true")

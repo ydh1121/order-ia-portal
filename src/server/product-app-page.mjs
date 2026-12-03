@@ -1,3 +1,5 @@
+import {accountPanelStates} from './research-app/account-panel-states.mjs';
+import {mountBrandAccountMenu} from './order-engine/browser/brand-account-menu.mjs';
 import {openPassOrder,passOrderCss} from './product-ui/pass-order.mjs';
 import {openEggMarketChart} from './product-ui/egg-market-chart.mjs';
 import {eggMarketChartCss} from './product-ui/egg-market-chart-style.mjs';
@@ -11,7 +13,7 @@ import {getProductApplicationDocument} from './product-ui/documents.mjs';
 import {getProductUiBootstrap} from './product-ui/bootstrap.gen.mjs';
 import {browserFunction} from './browser-source.mjs';
 import {installProductAdapter} from './product-app-adapter.mjs';
-import {brandMotionScript,brandAccountScript,brandAccountCss,sharedCoreScript,commonMotionScript,sharedTemplates} from './product-ui/assets.gen.mjs';
+import {brandMotionScript,brandAccountCss,sharedCoreScript,commonMotionScript,sharedTemplates} from './product-ui/assets.gen.mjs';
 import {brandPanelUiCss} from './order-engine/browser/brand-panel-ui.gen.mjs';
 import {getProductPanelBootstrap} from './product-account-panels.mjs';
 import {getProductAuthSheetBootstrap} from './product-auth-sheet.mjs';
@@ -23,9 +25,9 @@ const inflate=async value=>new Response(new Blob([Uint8Array.from(atob(value),c=
 let styles;
 export function productBootstrap(nonce,context,panels,authSheet){return `<script nonce="${nonce}">${sharedCoreScript}\n${commonMotionScript}\n${getProductUiBootstrap().script}\n${notificationSettingsBootstrap()}\n(${browserFunction(installProductAdapter)})(${js(context)});\n${panels?.script||''}\n${authSheet?.script||''}</script>`;}
 export function injectProductContext(html,nonce,context,panels){
- return html.replace('</head>','<style>'+productFontCss+brandPanelUiCss+getProductUiBootstrap().css+notificationSettingsCss+(panels?.css||'')+'</style>'+productBootstrap(nonce,context,panels)+'</head>');
+ return html.replace('</head>',()=>'<style>'+productFontCss+brandPanelUiCss+getProductUiBootstrap().css+notificationSettingsCss+(panels?.css||'')+'</style>'+productBootstrap(nonce,context,panels)+'</head>');
 }
-function bootProductDocument(screen,state,introArtSource,reviewLibrary=false){
+function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,panelState=null){
  const root=document.getElementById('order-single'),adapter=window.ORDER_APP_ADAPTER;
  let currentState=state,authSheet=null;
  const announce=()=>window.parent?.postMessage({scope:'ORDER_PRODUCT_RUNTIME',type:'ready',runId:adapter?.context.runId,persona:adapter?.context.persona,documentId:adapter?.context.documentId,screen,state:currentState,payload:{path:location.pathname+location.search},componentVariant:document.documentElement.dataset.productComponentVariant||null,source:adapter?.context.source},location.origin);
@@ -49,7 +51,7 @@ function bootProductDocument(screen,state,introArtSource,reviewLibrary=false){
     if(event.defaultPrevented){currentState=nextState;api.localState(nextState);const url=new URL(location.href);url.searchParams.set('state',nextState);history.replaceState(null,'',url);announce();return;}
    }
    if(['admin-orders','admin-payments','customer-orders','order-detail','trade-documents'].includes(next)){next='store-purchase';nextState='select';}
-   if(!(reviewLibrary&&next==='component-library')&&!['onboarding','login','signup','otp','password','terms','profile','account-settings','store-purchase','delivery-request','admin-shipments','supplier-shipments','admin-analytics','admin-revenue-rules','member-email-templates','business','proof','signature','receipt','admin-billing','admin-overview','drawer'].includes(next)){status('이 화면은 아직 제품 기능에 연결되지 않았어요. 기존 기록에서 설계를 검토할 수 있습니다.');return;}
+   if(!(reviewLibrary&&next==='component-library')&&!['onboarding','login','signup','otp','password','terms','profile','account-settings','store-purchase','delivery-request','admin-shipments','supplier-shipments','admin-analytics','admin-revenue-rules','member-email-templates','business','proof','signature','receipt','admin-billing','admin-overview','drawer','passes','delivery-schedule','payment-settlements'].includes(next)){status('이 화면은 아직 제품 기능에 연결되지 않았어요. 기존 기록에서 설계를 검토할 수 있습니다.');return;}
    const url=new URL(location.href);url.searchParams.set('screen',next);url.searchParams.set('state',nextState||'default');if(next==='component-library'&&typeof nextOptions?.componentVariant==='string'&&/^[-\w]{1,100}$/.test(nextOptions.componentVariant))url.searchParams.set('componentVariant',nextOptions.componentVariant);else url.searchParams.delete('componentVariant');location.assign(url);
   },
   localState(next){document.documentElement.dataset.productState=next;},toast:status,
@@ -59,15 +61,23 @@ function bootProductDocument(screen,state,introArtSource,reviewLibrary=false){
  };
  if(screen==='onboarding')authSheet=window.ORDER_AUTH_SHEET?.attach(root,api,{getState:()=>currentState});
  const disposeShared=window.QAUI?.sharedMount?.(root,api);
- const module=window.ORDER_DESIGN_MODULES?.find(m=>m.id===screen);
+ const management=['delivery-schedule','payment-settlements'].includes(screen);
+ const module=window.ORDER_DESIGN_MODULES?.find(m=>m.id===(management?'profile':screen));
  const fullInbox=screen==='profile'&&state==='notification'&&new URL(location.href).searchParams.get('inbox')==='all';
- const mountState=fullInbox?'default':state;
+ const mountState=fullInbox||panelState||management?'default':state;
  const dispose=window.ORDER_PRODUCT_UI?.mount(module,root,mountState,api)||module?.mount?.(root,mountState,api);
  if(!module)status('이 화면의 동작 연결을 준비하고 있어요.');
  const accountController=new AbortController();
- if(screen==='profile'){
+ if(panelState&&!fullInbox)root.querySelector('.obm-brand')?.__orderAccountMenu?.open(panelState[0],{title:panelState[1],parents:true});
+ else if(management){
+   const container=root.querySelector('[data-account-menu-host]');root.querySelector('.page-head h1')?.remove();
+   if(container)window.ORDER_ACCOUNT_WORKFLOWS.management({container,screen,adapter,signal:accountController.signal,navigate:({screen,state})=>api.select(screen,state)});
+ }else if(screen==='profile'){
   const container=root.querySelector('[data-account-menu-host]');
-  if(container){window.ORDER_BRAND_ACCOUNT_CONTEXT.renderPanel({id:state==='notification'?'notifications':'profile.account',notificationMode:'full',container,signal:accountController.signal});const actions=document.createElement('nav');actions.className='mf-actions';actions.innerHTML=window.QAUI.button('회원탈퇴','open-withdraw','secondary');actions.querySelector('button').onclick=()=>api.select('account-settings','withdraw');container.after(actions);}
+  if(container&&fullInbox){window.ORDER_BRAND_ACCOUNT_CONTEXT.renderPanel({id:'notifications',notificationMode:'full',container,signal:accountController.signal,
+    openDetail:(id,title)=>root.querySelector('.obm-brand')?.__orderAccountMenu?.open(id,{title,parents:true})});}
+  else if(container){window.ORDER_BRAND_ACCOUNT_CONTEXT.renderPanel({id:state==='notification'?'notifications':'profile.account',notificationMode:'full',container,signal:accountController.signal,
+    push:(id,title)=>root.querySelector('.obm-brand')?.__orderAccountMenu?.open(id,{title,parents:true})});const actions=document.createElement('nav');actions.className='mf-actions';actions.innerHTML=window.QAUI.button('회원탈퇴','open-withdraw','secondary');actions.querySelector('button').onclick=()=>api.select('account-settings','withdraw');container.after(actions);}
  }
  window.addEventListener('pagehide',()=>{accountController.abort();authSheet?.dispose();dispose?.();disposeShared?.();},{once:true});
  announce();
@@ -82,21 +92,30 @@ export async function renderProductApplication(nonce,context,screen='store-purch
  if(screen==='account-settings'&&['default','normal'].includes(state)){screen='profile';state='default';}
  // Asset indexes and review-only component variants are served by the review adapter.
  if(componentVariant||screen==='component-library')return null;
+ if(screen==='passes'){
+  const {renderProductPassesPage}=await import('./product-passes-page.mjs');
+  return renderProductPassesPage(nonce,context,state);
+ }
+ const requestedPanel=screen==='profile'&&Object.hasOwn(accountPanelStates,state);
+ const management=screen==='delivery-schedule'&&state==='detail'||screen==='payment-settlements'&&state==='list';
+ const requestedState=state;
  const workflowDefaults={business:'empty',proof:'empty',signature:'empty',receipt:'before','admin-billing':'draft','admin-overview':'normal',drawer:'info'};
  if(state==='default'&&workflowDefaults[screen])state=workflowDefaults[screen];
- let document=await getProductApplicationDocument(screen,state,variant);
+ let document=await getProductApplicationDocument(management?'profile':screen,requestedPanel||management?'default':state,variant);
  if(document)state=document.row.state;
  if(!document){
   // Authored entry surfaces below connect to the real workflow adapter at mount.
   // Orders, approvals, completed signatures and analytics require their own
   // product adapter; an authored example is never a fallback for a real URL.
   const pureStates={onboarding:/^(guest|member)-[1-4]$/,login:/^(empty|error|closed)$/,signup:/^(empty|error|closed)$/,otp:/^(empty|error|closed)$/,password:/^(request|empty|error|strong|weak|mismatch)$/,profile:/^(default|notification|empty|menu|restricted)$/,terms:/^(required|privacy|optional|missing|withdraw|default)$/,business:/^empty$/,proof:/^(empty|error|format|oversize|blocked)$/,signature:/^(empty|missing)$/,receipt:/^(before|error)$/,'admin-billing':/^(draft|error)$/,'admin-overview':/^(normal|empty|error)$/,drawer:/^(closed|info|booking)$/};
-  if(!pureStates[screen]?.test(state))return null;
-  const row=catalog.find(r=>r.screen===screen&&r.state===state&&r.variant===variant)||catalog.find(r=>r.screen===screen&&r.variant===variant)||catalog.find(r=>r.screen===screen);
+  if(!requestedPanel&&!management&&!pureStates[screen]?.test(state))return null;
+  const alias=management?'profile':screen;
+  const row=catalog.find(r=>r.screen===alias&&r.state===(requestedPanel||management?'default':state)&&r.variant===variant)||catalog.find(r=>r.screen===screen&&r.variant===variant)||catalog.find(r=>r.screen===screen);
   if(!row)return null;
   const fallback={login:'account',signup:'account',otp:'account',password:'account',terms:'account',business:'business',proof:'business',signature:'business',onboarding:'member','quote-wait':'member'};
   document={body:await inflate(frames[row.current]),mount:runtimes[row.runtimeFamily||fallback[row.screen]]||'',css:'',row};state=row.state;
  }
+ if(requestedPanel||management)document={...document,row:{...document.row,screen,state:requestedState,label:requestedPanel?accountPanelStates[requestedState][1]:screen==='delivery-schedule'?'납품일정':'결제 및 정산'}};
  if(screen==='onboarding')document={...document,mount:onboardingMarketChartSource(onboardingCardResizeSource(document.mount))};
  return renderProductUiDocument(nonce,context,document);
 }
@@ -111,5 +130,5 @@ export async function renderProductUiDocument(nonce,context,document,{reviewLibr
  // Authored families register their retained modules and may carry an earlier
  // global menu factory. Install the current common owner after registration,
  // before any consumer mounts, without rewriting those historical runtimes.
- return '<!doctype html><html lang="ko" data-product-runtime="canonical" data-product-screen="'+esc(screen)+'"'+(document.componentVariantId?' data-product-component-variant="'+esc(document.componentVariantId)+'"':'')+'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'+esc(document.row.label)+' · Order</title><style>'+productFontCss+css+(document.css||'')+brandPanelUiCss+brandAccountCss+getProductUiBootstrap().css+notificationSettingsCss+panels.css+(authSheet?.css||'')+(screen==='onboarding'?onboardingGooeyCss+eggMarketChartCss+passOrderCss:'')+'\nbody{margin:0;min-height:100dvh}#order-single{min-height:100dvh;max-width:100%;overflow-x:clip}</style>'+productBootstrap(nonce,context,panels,authSheet)+'</head><body>'+document.body+'<script nonce="'+nonce+'">'+brandMotionScript+'\n'+(screen==='onboarding'?'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n':'')+document.mount+'\n'+brandAccountScript+'\n'+sharedCoreScript+'\n('+browserFunction(bootProductDocument)+')('+js(screen)+','+js(state)+','+js(screen==='onboarding'?sharedTemplates.introArtSource||null:null)+','+js(reviewLibrary)+');</script></body></html>';
+ return '<!doctype html><html lang="ko" data-product-runtime="canonical" data-product-screen="'+esc(screen)+'"'+(document.componentVariantId?' data-product-component-variant="'+esc(document.componentVariantId)+'"':'')+'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'+esc(document.row.label)+' · Order</title><style>'+productFontCss+css+(document.css||'')+brandPanelUiCss+brandAccountCss+getProductUiBootstrap().css+notificationSettingsCss+panels.css+(authSheet?.css||'')+(screen==='onboarding'?onboardingGooeyCss+eggMarketChartCss+passOrderCss:'')+'\nbody{margin:0;min-height:100dvh}#order-single{min-height:100dvh;max-width:100%;overflow-x:clip}</style>'+productBootstrap(nonce,context,panels,authSheet)+'</head><body>'+document.body+'<script nonce="'+nonce+'">'+brandMotionScript+'\n'+(screen==='onboarding'?'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n':'')+document.mount+'\n'+ 'window.mountBrandAccountMenu=('+browserFunction(mountBrandAccountMenu)+');'+'\n'+sharedCoreScript+'\n('+browserFunction(bootProductDocument)+')('+js(screen)+','+js(state)+','+js(screen==='onboarding'?sharedTemplates.introArtSource||null:null)+','+js(reviewLibrary)+','+js(screen==='profile'&&Object.hasOwn(accountPanelStates,state)?accountPanelStates[state]:null)+');</script></body></html>';
 }
