@@ -1,0 +1,56 @@
+name: Verify archived QA packing
+on:
+  push:
+    branches: [verify/qa39-private-epoch-packing]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  packed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7470340cd943472d901de8cd4ac92ee52813c0aa
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 749823a926616ac06c091bc99ea2ccb99aba61f4
+          path: change
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa39-generated-inputs
+          run-id: 47083809886
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/generated
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: candidate
+        run: |
+          git -C ../change diff HEAD^ HEAD --binary > "$RUNNER_TEMP/reference.patch"
+          git apply --binary "$RUNNER_TEMP/generated/generated.patch"
+          git apply --binary "$RUNNER_TEMP/reference.patch"
+          node scripts/r3/prepare-reviewed-delivery.mjs
+          node scripts/r3/prepare-reviewed-delivery.mjs --check
+      - working-directory: candidate
+        run: |
+          node tests/r3-pr39-reference-condition.mjs node
+          node --conditions=workerd tests/r3-pr39-reference-condition.mjs worker
+          node --test tests/reviewed-delivery.test.mjs
+      - working-directory: candidate
+        run: |
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/order-ia-worker.bundle"
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/order-ia-worker.bundle"
+          node --input-type=module - "$RUNNER_TEMP/order-ia-worker.bundle" <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile} from 'node:fs/promises';
+          import {epochIndexGzip,epochFragmentsGzip} from './src/server/r3-ui/r3-reviewed-pr39-history.gen.mjs';
+          const bytes=await readFile(process.argv[2]);
+          for(const text of [epochIndexGzip,epochFragmentsGzip])assert.ok(!bytes.includes(Buffer.from(text.slice(1000,1200))));
+          console.log('New reference-only index and fragments omitted from the actual Wrangler multipart.');
+          JS
