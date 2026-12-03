@@ -107,10 +107,12 @@ jobs:
           if test -f src/server/vendor/recovery-passkeys.mjs; then node scripts/build-recovery-verifier.mjs --check; fi
           node scripts/r3/build-signature-library.mjs --check
           node scripts/r3/collect-qa-assets.mjs
-          git diff --exit-code -- src/server/r3-ui/supplemental-assets.gen.mjs
+          sha256sum src/server/product-ui/assets.gen.mjs src/server/r3-ui/qa-assets.gen.mjs > "$RUNNER_TEMP/qa40-ui.sha"
           scripts=(scripts/r3/build-product-ui-bootstrap.mjs scripts/build-product-wallet.mjs scripts/build-notification-reader.mjs scripts/r3/build-qa-review-runtime.mjs scripts/build-research-app.mjs scripts/seal-research-release.mjs scripts/build-research-delivery.mjs scripts/build-qa-research-catalog.mjs scripts/r3/prepare-reviewed-delivery.mjs scripts/build-product-manifest.mjs)
           for script in "${scripts[@]}"; do node "$script"; done
           for script in "${scripts[@]}"; do node "$script" --check; done
+          node scripts/r3/collect-qa-assets.mjs
+          sha256sum --check "$RUNNER_TEMP/qa40-ui.sha"
           git add -- public/ia/research-releases src/server
           node ../guide/.github/qa40-templates/final-gates.mjs generated
           git diff --cached --binary --full-index > "$RUNNER_TEMP/qa40-final.patch"
