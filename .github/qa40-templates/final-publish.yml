@@ -106,7 +106,9 @@ jobs:
           node scripts/r3/build-epoch-binaries.mjs --check
           if test -f src/server/vendor/recovery-passkeys.mjs; then node scripts/build-recovery-verifier.mjs --check; fi
           node scripts/r3/build-signature-library.mjs --check
-          scripts=(scripts/build-product-wallet.mjs scripts/build-notification-reader.mjs scripts/r3/build-qa-review-runtime.mjs scripts/build-research-app.mjs scripts/seal-research-release.mjs scripts/build-research-delivery.mjs scripts/build-qa-research-catalog.mjs scripts/r3/prepare-reviewed-delivery.mjs scripts/build-product-manifest.mjs)
+          node scripts/r3/collect-qa-assets.mjs
+          git diff --exit-code -- src/server/r3-ui/supplemental-assets.gen.mjs
+          scripts=(scripts/r3/build-product-ui-bootstrap.mjs scripts/build-product-wallet.mjs scripts/build-notification-reader.mjs scripts/r3/build-qa-review-runtime.mjs scripts/build-research-app.mjs scripts/seal-research-release.mjs scripts/build-research-delivery.mjs scripts/build-qa-research-catalog.mjs scripts/r3/prepare-reviewed-delivery.mjs scripts/build-product-manifest.mjs)
           for script in "${scripts[@]}"; do node "$script"; done
           for script in "${scripts[@]}"; do node "$script" --check; done
           git add -- public/ia/research-releases src/server
@@ -166,6 +168,7 @@ jobs:
           npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
           npm install --prefix "$RUNNER_TEMP/qa40-chrome" --no-package-lock --no-audit --no-fund playwright-core@1.56.0
           python -m pip install playwright==1.56.0
+          node scripts/build-notification-dispatcher.mjs
           npm run test:ia
           node --test tests/customer-wallet.browser.mjs tests/management-mobile.browser.mjs tests/recovery-passkey-browser.test.mjs
           python tests/r3-notification-board-browser.py
