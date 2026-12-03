@@ -74,7 +74,8 @@ function installWithAccountContext(installBase, context, options={}) {
       else{url.searchParams.set('screen',screen);url.searchParams.set('state',state||'default');}
       location.assign(url);
     };
-    if(args.notificationMode==='full')return window.ORDER_NOTIFICATION_SETTINGS.inbox({...args,adapter,mode:'full'});
+    if(args.id==='notifications'&&args.notificationMode==='full')return window.ORDER_NOTIFICATION_SETTINGS.inbox({...args,adapter,mode:'full',
+      onRequestDetail:item=>window.ORDER_ACCOUNT_WORKFLOWS.openAccountNotification(adapter,item.id,args.openDetail)});
     if(window.ORDER_ACCOUNT_WORKFLOWS?.panel&&['profile.account','profile.connections','notifications','notifications.detail','notifications.device','manage.delivery','manage.payments'].includes(args.id)){
       return window.ORDER_ACCOUNT_WORKFLOWS.panel({...args,adapter,services:{},onNavigate:panelNavigate,setUnread:count=>{
         brand.unread=count;args.setUnread?.(count);for(const node of document.querySelectorAll('.obm-brand'))node.__orderAccountMenu?.setUnread(count);
