@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       source: ${{ steps.bind.outputs.source }}
+      selection: ${{ steps.bind.outputs.selection }}
       base: ${{ steps.bind.outputs.base }}
       sealed: ${{ steps.bind.outputs.sealed }}
       mode: ${{ steps.bind.outputs.mode }}
@@ -83,6 +84,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa40-catalog
+          run-id: ${{ needs.bind.outputs.selection }}
+          github-token: ${{ github.token }}
+          path: catalog
       - name: Reproduce the frozen source inputs and immutable contents
         working-directory: candidate
         run: |
@@ -93,7 +100,8 @@ jobs:
           npm ci --no-fund --no-audit
           npm install --prefix tests/build-tools --no-package-lock --no-fund --no-audit
           node ../guide/.github/qa40-templates/final-gates.mjs immutable
-          node scripts/r3/collect-review-targets.mjs ../baseline "$RUNNER_TEMP/qa40-scope.json"
+          node scripts/r3/collect-review-targets.mjs ../baseline "$RUNNER_TEMP/qa40-base-scope.json"
+          cp ../catalog/catalogue.json "$RUNNER_TEMP/qa40-scope.json"
           node ../guide/.github/qa40-templates/final-gates.mjs scope-and-capture
           node scripts/r3/build-epoch-binaries.mjs --check
           if test -f src/server/vendor/recovery-passkeys.mjs; then node scripts/build-recovery-verifier.mjs --check; fi
