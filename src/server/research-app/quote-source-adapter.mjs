@@ -328,7 +328,7 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
     source=once(source,"$('add-line').innerHTML='<span class=\"ui-text-plus\" aria-hidden=\"true\">+</span><span>계란 추가</span>';","$('add-line').textContent='계란 추가';");
     source=once(source,"bindSavedRowActions($('page-form'));","bindSavedRowActions($('page-form'));const releaseResearchClosedQuoteRows=("+browserFunction(mountResearchClosedQuoteRows)+")($('page-form'));");
     source=once(source,"savedRowActions(itemIdentity(line),'edit','remove',line.id,'수정','삭제','sku-entry-actions')",
-      "simpleMode ? CODE1_UI.textAction('수정','edit',esc(line.id),false,esc(itemIdentity(line)+' 수정')) : savedRowActions(itemIdentity(line),'edit','remove',line.id,'수정','삭제','sku-entry-actions')");
+      "simpleMode ? '<span class=\"code1-text-actions\">' + CODE1_UI.textAction('수정','edit',esc(line.id),false,esc(itemIdentity(line)+' 수정')) + '</span>' : savedRowActions(itemIdentity(line),'edit','remove',line.id,'수정','삭제','sku-entry-actions')");
     source=once(source,"label:esc(siteName(site)),content:","label:'<span class=\"research-site-name\">'+esc(siteName(site))+'</span>'+(!q3Expanded.get(site.id)&&itemCount?' <span class=\"research-q3-tags\">'+itemCount+'개 품목</span>':''),content:");
     source=once(source,"savedRowActions(name,'edit-allocation','delete-allocation',a.id,'수정','삭제','q4-allocation-item-actions')","savedRowActions(name,'edit-allocation','delete-allocation',a.id,'수정','해제','q4-allocation-item-actions')");
     source=once(source,"CODE1_UI.textAction('삭제','delete-allocation',esc(a.id),false)","CODE1_UI.textAction('해제','delete-allocation',esc(a.id),false)");
