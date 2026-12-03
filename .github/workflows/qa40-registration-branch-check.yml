@@ -13,5 +13,5 @@ jobs:
         with:
           node-version: 22
       - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --ignore-scripts
-      - run: npm ci --ignore-scripts --no-audit
+      - run: npm install --ignore-scripts --no-audit --no-package-lock
       - run: node --test tests/account-recovery-document.test.mjs tests/research-auth-polish.test.mjs
