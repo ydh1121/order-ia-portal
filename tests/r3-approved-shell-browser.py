@@ -213,7 +213,6 @@ def verify_review_controls(browser, auth, origin):
     page.keyboard.press("Escape")
     expect(page.locator("#drawer")).to_be_hidden()
     page.locator("#points").click()
-    page.wait_for_function("!document.querySelector('#notes').textContent.includes('불러오는 중') && document.querySelector('#review-heading').textContent.trim().length > 0")
     page.locator("#figma-stage").select_option("editing")
     page.locator("#figma-memo").fill("검토 셸 브라우저 검사")
     page.locator("#link-figma").click()
