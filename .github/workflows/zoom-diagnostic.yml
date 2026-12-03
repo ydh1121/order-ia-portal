@@ -1,0 +1,63 @@
+name: Reproduce width-bound zoom and dual mode on isolated QA host
+on:
+  push:
+    branches: [verify/qa39-zoomed-pin-diagnostics]
+permissions:
+  contents: read
+jobs:
+  zoom:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - run: python -m pip install playwright==1.56.0
+      - name: Check actual isolated SQLite feedback pin before and after selecting the same PC width
+        run: |
+          python <<'PY'
+          import json,os,pathlib,sys,subprocess
+          from playwright.sync_api import sync_playwright,expect
+          test=pathlib.Path('tests/r3-annotation-browser.py').resolve()
+          sys.path.insert(0,str(test.parent))
+          source=test.read_text()
+          switch='    dual = pin_geometry(page, frame, anchor)'
+          preamble="""    page.wait_for_timeout(450)
+              print('DUAL',width,page.url,page.locator('#focus-unit').get_attribute('data-width'),page.locator('#desktop-width').input_value(),page.locator('.preview-unit:not([hidden])').evaluate_all('units=>units.map(e=>({width:e.dataset.width,x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y}))'),flush=True)
+          """
+          assert source.count(switch)==1
+          for adjusted,widths in [(False,[320]),(True,[320,390,1440])]:
+              script=source.replace(switch,preamble+switch)
+              if adjusted:
+                  needle='    assert fit(False) == 1'
+                  replacement="""    page.locator("#points").click()
+              page.locator("[data-drawer-tab=settings]").click()
+              page.locator("#desktop-width").select_option("1920")
+              page.locator("#close-drawer").click()
+              expect(page.locator('#focus-unit')).to_have_attribute('data-width','1920')
+          """
+                  script=script.replace(needle,replacement+needle,1)
+                  script=script.replace(switch,"    expect(page.locator('#focus-unit')).to_have_attribute('data-width','1920')\n    page.locator('#frame').scroll_into_view_if_needed()\n"+switch)
+              g={'__name__':'zoom_diagnostics','__file__':str(test)}
+              exec(compile(script,str(test),'exec'),g)
+              host=subprocess.Popen(['node','tests/r3-browser-host.mjs'],stdout=subprocess.PIPE,text=True)
+              try:
+                  fixture=json.loads(host.stdout.readline())
+                  with sync_playwright() as driver:
+                      browser=driver.chromium.launch(executable_path='/usr/bin/google-chrome')
+                      for width in widths:
+                          ctx=browser.new_context(viewport={'width':width,'height':870},has_touch=width<600)
+                          page=ctx.new_page();g['prepare_frame_pointer'](page);page.set_default_timeout(5500 if not adjusted else 12000)
+                          page.goto(fixture['url']+'/ia?view=qa-lab')
+                          page.locator('[name=email]').fill(fixture['email']);page.locator('[name=password]').fill(fixture['pass']);page.locator('#submit').click();page.wait_for_url('**/ia?view=qa-lab**')
+                          try:g['check_zoomed_pin'](page,ctx,fixture['url'],width)
+                          except Exception as exc:
+                              if adjusted:raise
+                              print('original failed at',page.url,str(exc).splitlines()[-1]);assert page.locator('#focus-unit').get_attribute('data-width')!='1920'
+                          finally:ctx.close()
+                      browser.close()
+              finally:host.terminate();host.wait(timeout=5)
+          
+          PY
