@@ -15,3 +15,5 @@ jobs:
       - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --ignore-scripts
       - run: npm install --ignore-scripts --no-audit --no-package-lock
       - run: node --test tests/account-recovery-document.test.mjs tests/research-auth-polish.test.mjs
+      - run: npm install --prefix "$RUNNER_TEMP/qa40-chrome" --no-save --no-audit --ignore-scripts playwright-core@1.56.1
+      - run: NODE_PATH="$RUNNER_TEMP/qa40-chrome/node_modules" R3_BROWSER_BINARY="$(command -v google-chrome)" node tests/r3-account-lookup-browser.mjs
