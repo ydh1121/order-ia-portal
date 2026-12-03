@@ -1,0 +1,32 @@
+name: QA40 stage-source template grammar
+on:
+  push:
+    branches: [verify/qa40-stage-source-template-syntax]
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+      - run: '"$(go env GOPATH)/bin/actionlint" -shellcheck="" .github/qa40-templates/stage-source.yml'
+      - run: python -m pip install pyyaml==6.0.2
+      - name: Check every shell and Node program without executing the release
+        run: |
+          python - <<'PY'
+          import pathlib,re,subprocess,yaml
+          value=yaml.load(pathlib.Path('.github/qa40-templates/stage-source.yml').read_text(),Loader=yaml.BaseLoader)
+          n=0
+          for job in value['jobs'].values():
+            for step in job['steps']:
+              shell=step.get('run','')
+              subprocess.run(['bash','-n'],input=shell,text=True,check=True)
+              for code in re.findall("<<'NODE'\\n(.*?)^NODE$",shell,re.S|re.M):
+                subprocess.run(['node','--input-type=module','--check'],input=code,text=True,check=True)
+                n+=1
+          assert n==2,n
+          PY
