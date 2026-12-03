@@ -52,7 +52,7 @@ function mount({container,screen,adapter,navigate,signal},compact) {
   }
   function failure(target,retry,error) {
     const text=error.status===403||error.status===401 ? (error.userMessage||'이 계정으로 확인할 수 없어요.') : '내역을 불러오지 못했어요.';
-    target.append(status(text));if(error.status!==403&&error.status!==401)target.append(button('다시 시도',retry));
+    const group=el('div');group.append(status(text));if(error.status!==403&&error.status!==401)group.append(button('다시 시도',()=>{group.remove();retry();}));target.append(group);
   }
   async function loadPurchases() {
     payments.replaceChildren();if(!compact)payments.append(el('h2',isDelivery?'주문별 납품일':'결제 내역'));
@@ -90,29 +90,28 @@ function mount({container,screen,adapter,navigate,signal},compact) {
       }
     }catch(error){if(alive()){loading.remove();failure(payments,loadPurchases,error);}}
   }
-  async function loadCases() {
-    cases.replaceChildren();if(!compact)cases.append(el('h2','정산 검토'));
+  async function loadCases(cursor='',seen=new Set()) {
+    if(!cursor){cases.replaceChildren();if(!compact)cases.append(el('h2','정산 검토'));}
     const loading=status('불러오는 중이에요.');cases.append(loading);
     try{
-      let cursor='',count=0;const seen=new Set();
-      do{
-        const data=await adapter.roleRequest('?settlements=1&context=1'+(cursor?'&after='+encodeURIComponent(cursor):''),null,life.signal);
-        if(!alive())return;
-        for(const item of data.cases || []){
-          if(item.kind!=='delivery' || !settlementStates[item.state] || seen.has(item.id))continue;
-          seen.add(item.id);
-          if(item.state==='SETTLEMENT_REVIEW')count++;
-          if(compact)continue;
-          const row=record(item.businessName || item.site_id || '정산 내역',settlementStates[item.state],false);
-          row.append(facts([['검토 번호',item.settlement_id || item.id],['주문 번호',item.order_id],['신청일',dayOf(item.created_at)],['갱신일',dayOf(item.updated_at)]]));cases.append(row);
-        }
-        if(!data.next || data.next===cursor)break;
-        cursor=data.next;
-      }while(alive());
+      if(compact){
+        const data=await adapter.roleRequest('?settlements=summary',null,life.signal);
+        if(!alive())return;loading.remove();
+        const count=Number.isSafeInteger(data.pending)?data.pending:(data.cases || []).filter(item=>item.kind==='delivery' && item.state==='SETTLEMENT_REVIEW').length;
+        cases.append(facts([['정산 검토 대기',count+'건'+(!Number.isSafeInteger(data.pending)&&data.next?' 이상':'')]]));return;
+      }
+      const data=await adapter.roleRequest('?settlements=1&context=1'+(cursor?'&after='+encodeURIComponent(cursor):''),null,life.signal);
       if(!alive())return;loading.remove();
-      if(compact)cases.append(facts([['정산 검토 대기',count+'건']]));
-      else if(!seen.size)cases.append(status('정산 검토 내역이 없어요.'));
-    }catch(error){if(alive()){loading.remove();failure(cases,loadCases,error);}}
+      for(const item of data.cases || []){
+        if(item.kind!=='delivery' || !settlementStates[item.state] || seen.has(item.id))continue;
+        seen.add(item.id);
+        const row=record(item.businessName || item.site_id || '정산 내역',settlementStates[item.state],false);
+        row.append(facts([['검토 번호',item.settlement_id || item.id],['주문 번호',item.order_id],['갱신일',dayOf(item.updated_at)]]));cases.append(row);
+      }
+      if(data.next && data.next>cursor){
+        const more=button('정산 내역 더 보기',()=>{more.remove();void loadCases(data.next,seen);});cases.append(more);
+      }else if(!seen.size)cases.append(status('정산 검토 내역이 없어요.'));
+    }catch(error){if(alive()){loading.remove();failure(cases,()=>loadCases(cursor,seen),error);}}
   }
   dispose.ready=Promise.all([loadPurchases(),...(isDelivery?[]:[loadCases()])]);
   return dispose;
@@ -134,4 +133,11 @@ export const managementCss = `
 .mgmt-facts>div{display:flex;gap:12px;align-items:baseline;justify-content:space-between}.mgmt-facts dt{color:#526579}.mgmt-facts dd{margin:0;font-weight:650;text-align:right;overflow-wrap:anywhere;min-width:0}
 .mgmt-actions{display:flex;justify-content:flex-end;padding:8px 0 12px}.mgmt-actions button{min-height:44px}.mgmt-status{font-size:14px;color:#526579;margin:12px 0}
 .mgmt-summary{display:grid;gap:6px}.mgmt-summary p{margin:4px 0}.mgmt-summary .mgmt-facts{background:none;padding:5px 0}
+.mgmt-business.product-panel-body{display:block;width:min(100%,680px);box-sizing:border-box;margin-inline:auto;padding:20px 20px 48px;overflow:visible;color:var(--text,#172433)}
+.mgmt-business .business-layout{display:block;padding:0;margin:0}.mgmt-business [hidden]{display:none!important}
+.mgmt-business .business-layout>.ops-panel{margin:0;padding:0;border:0;box-shadow:none;background:transparent}
+.mgmt-business h1,.mgmt-business h2{margin:0 0 18px;color:inherit;font-size:24px;line-height:1.3}.mgmt-business h1 small{font-size:13px;vertical-align:middle;color:#526579;font-weight:600}
+.mgmt-business .business-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:12px 0}
+.mgmt-business .business-tools .btn{min-height:42px;font-size:14px;max-width:100%}.mgmt-business .business-card.btn{display:flex;flex-flow:column;align-items:flex-start;justify-content:center;gap:4px;text-align:left;white-space:normal;overflow-wrap:anywhere;width:100%;min-height:62px;margin-top:7px;padding:12px 15px;background:#f5f7fa;border:none;border-radius:12px}.mgmt-business .business-card strong{font-size:15px}.mgmt-business .business-card span,.mgmt-business-status{font-size:13px;color:#526579}
+.mgmt-business .field{max-width:100%}.mgmt-business form .business-tools:last-of-type{justify-content:flex-end}
 `;
