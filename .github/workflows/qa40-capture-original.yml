@@ -110,6 +110,8 @@ jobs:
           cd "$RUNNER_TEMP/candidate"
           test ! -e "$MODULE_PATH"; test ! -e "$MANIFEST_PATH"
           if (( CAPTURE_COUNT > 0 )); then
+            npm ci --no-audit --no-fund
+            if [[ -f "$RUNNER_TEMP/baseline/package-lock.json" ]]; then (cd "$RUNNER_TEMP/baseline" && npm ci --no-audit --no-fund); fi
             # Only the capture driver gains the private asset binding used by the selection. All original renderer modules are loaded from the clean merged checkout.
             node --input-type=module - scripts/r3/capture-review-epoch.mjs "$RUNNER_TEMP/bound-driver.mjs" <<'NODE'
             import {readFileSync,writeFileSync} from 'node:fs';
