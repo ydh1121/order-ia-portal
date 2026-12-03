@@ -14,15 +14,11 @@ async function readParts(binding, origin) {
 export async function renderPackedQaShell(nonce, binding, origin) {
   if (!/^[0-9a-f]{36}$/.test(nonce)) throw Error('Invalid QA shell nonce');
   if (typeof binding?.fetch !== 'function') throw Error('QA shell assets unavailable');
-  let pending = shellByBinding.get(binding);
-  if (!pending) {
-    pending = readParts(binding, origin);
-    shellByBinding.set(binding, pending);
+  let parts = shellByBinding.get(binding);
+  if (!parts) {
+    // A binding response and its stream belong to the request that opened it.
+    parts = await readParts(binding, origin);
+    shellByBinding.set(binding, parts);
   }
-  try {
-    return (await pending).join(nonce);
-  } catch (error) {
-    if (shellByBinding.get(binding) === pending) shellByBinding.delete(binding);
-    throw error;
-  }
+  return parts.join(nonce);
 }

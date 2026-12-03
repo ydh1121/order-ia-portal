@@ -57,5 +57,7 @@ test('unavailable and invalid shell deliveries fail closed and can be retried',a
   const [first,second]=await Promise.all([renderPackedQaShell(nonce,binding,origin),renderPackedQaShell('b'.repeat(36),binding,origin)]);
   assert.equal(first.split(nonce).length,3);
   assert.equal(second.split('b'.repeat(36)).length,3);
-  assert.equal(calls,3);
+  assert.equal(calls,4);
+  assert.equal(await renderPackedQaShell(nonce,binding,origin),first);
+  assert.equal(calls,4);
 });
