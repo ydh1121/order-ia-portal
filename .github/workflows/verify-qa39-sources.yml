@@ -1,0 +1,38 @@
+name: QA39 source and delivery preflight
+on:
+  push:
+    branches: [verify/qa39-complete-source-20261203]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Generate verified private delivery and current assets
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          node scripts/build-product-wallet.mjs
+          node scripts/build-notification-reader.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/r3/prepare-reviewed-delivery.mjs
+          node scripts/build-product-manifest.mjs
+      - name: Actual deployment footprint
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/order-ia-worker.bundle"
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/order-ia-worker.bundle"
+      - name: Verify complete product and IA suite
+        if: ${{ !cancelled() }}
+        run: npm run test:ia
