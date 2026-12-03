@@ -23,6 +23,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Install DOM and bundler test dependencies
         run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Verify locked passkey source and license notices
+        run: node scripts/build-recovery-verifier.mjs --check
       - name: Verify canonical product source manifest
         run: node scripts/build-product-manifest.mjs --check
       - name: Build the isolated notification dispatcher
