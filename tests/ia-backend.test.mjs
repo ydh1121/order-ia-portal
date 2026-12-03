@@ -11,6 +11,7 @@ import {fileURLToPath} from 'node:url';
 import {researchReleases} from '../src/server/research-app/releases.gen.mjs';
 import {gunzipSync} from 'node:zlib';
 import {deliveryBuild,deliveryManifest} from '../src/server/research-delivery-identity.gen.mjs';
+import {qaShellDigest} from '../src/server/r3-ui/qa-shell-pack.gen.mjs';
 import {qaCatalogIdentity} from '../src/server/r3-qa-catalog-identity.gen.mjs';
 import {qaFixtureForRow,qaReviewRuntimeDigest} from '../src/server/r3-qa-review-runtime.mjs';
 import {reviewedDelivery,retainedReviewedParts} from '../src/server/reviewed-delivery-index.gen.mjs';
@@ -67,8 +68,14 @@ test('public entry remains nonconfidential and private releases are confined to 
  const baselineBuild='66cd084a9ab54c49a7921310b32a73c7d53a3d3d4ce3bb94d5fc656c97cabc30';
  assert.ok(deliveryBuilds.includes(deliveryBuild),'the current indexed delivery is required');
  assert.ok(deliveryBuilds.includes(baselineBuild),'the previously published baseline delivery URLs must be retained');
- assert.deepEqual(releaseEntries.map(entry=>entry.name).sort(),[...packs,...deliveryBuilds,'qa-catalog','r1-recorded','reviewed-recorded'].sort());
+ assert.deepEqual(releaseEntries.map(entry=>entry.name).sort(),[...packs,...deliveryBuilds,'qa-catalog','qa-shell','r1-recorded','reviewed-recorded'].sort());
  const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),sealedRowsByBuild=new Map(),sealedBootstrapByBuild=new Map(),sealedSourcesByBuild=new Map();
+ const shellRoot=join(releasesRoot,'qa-shell'),shellPacks=readdirSync(shellRoot);
+ assert.ok(shellPacks.includes(qaShellDigest+'.json.gz'));
+ for(const file of shellPacks){
+  assert.match(file,/^[0-9a-f]{64}\.json\.gz$/);
+  assert.equal(sha(readFileSync(join(shellRoot,file))),file.slice(0,64));
+ }
  for(const build of deliveryBuilds){
   const sealed=researchReleases[build],packBytes=readFileSync(join(releasesRoot,build+'.json.gz'));
   assert.equal(packBytes.length,sealed.bytes);assert.equal(sha(packBytes),sealed.packSha256);
