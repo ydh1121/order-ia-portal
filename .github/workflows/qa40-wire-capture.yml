@@ -1,0 +1,88 @@
+name: Connect the verified QA40 capture
+on:
+  push:
+    branches: ['verify/qa40-wire-capture']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      archive: ${{ steps.bind.outputs.archive }}
+      run: ${{ steps.bind.outputs.run }}
+      receipt: ${{ steps.bind.outputs.receipt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: bind
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync,appendFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const {archiveSha,captureRunId,captureWorkflowSha,captureReceiptSha256}=JSON.parse(readFileSync('.github/qa40-wire-inputs.json'));
+          if(![archiveSha,captureWorkflowSha].every(x=>/^[a-f0-9]{40}$/.test(x))||!Number.isSafeInteger(captureRunId)||captureRunId<1||!/^[a-f0-9]{64}$/.test(captureReceiptSha256))throw Error('Invalid capture input');
+          const api=p=>JSON.parse(execFileSync('gh',['api','repos/'+process.env.GITHUB_REPOSITORY+'/'+p]));
+          const r=api('actions/runs/'+captureRunId);
+          if(r.head_repository?.full_name!==process.env.GITHUB_REPOSITORY||r.head_branch!=='verify/qa40-original-capture'||r.path!=='.github/workflows/qa40-capture-original.yml'||r.head_sha!==captureWorkflowSha||r.conclusion!=='success'||r.event!=='push')throw Error('Capture run differs');
+          if(api('git/ref/heads/work/qa40').object.sha!==archiveSha)throw Error('Captured work head moved');
+          appendFileSync(process.env.GITHUB_OUTPUT,'archive='+archiveSha+'\nrun='+captureRunId+'\nreceipt='+captureReceiptSha256+'\n');
+          NODE
+  wire:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    env:
+      ARCHIVE: ${{ needs.verify.outputs.archive }}
+      RECEIPT: ${{ needs.verify.outputs.receipt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.archive }}
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          ref: 81c92604347b95e735295d6e208401118d12f481
+          path: qa40-wiring-recipe
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa40-capture
+          run-id: ${{ needs.verify.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/capture
+      - run: npm ci --no-audit --no-fund
+      - name: Apply the positive receipt, project immutable data and check the two legacy readers
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$ARCHIVE"
+          node qa40-wiring-recipe/scripts/r3/prepare-qa40-captured-reader.mjs . "$RUNNER_TEMP/capture/qa40-capture-receipt.json" "$RECEIPT" --apply
+          node scripts/r3/prepare-reviewed-delivery.mjs
+          node scripts/r3/prepare-reviewed-delivery.mjs --check
+          node tests/r3-pr39-reference-condition.mjs node
+          node --import ./tests/helpers/review-worker-binaries.mjs --conditions=workerd tests/r3-pr39-reference-condition.mjs worker
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/wired.bundle"
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/wired.bundle"
+          git add -- scripts/r3/prepare-reviewed-delivery.mjs src/server/r3-qa-epoch-history.mjs src/server/reviewed-pr39-node.mjs src/server/reviewed-pr39-worker.mjs
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          const staged=execFileSync('git',['diff','--cached','--name-status'],{encoding:'utf8'}).trim().split('\n');
+          assert.deepEqual(staged,['scripts/r3/prepare-reviewed-delivery.mjs','src/server/r3-qa-epoch-history.mjs','src/server/reviewed-pr39-node.mjs','src/server/reviewed-pr39-worker.mjs'].map(p=>'M\t'+p));
+          NODE
+          branch=refs/heads/work/qa40
+          test "$(git ls-remote --refs origin "$branch" | cut -f1)" = "$ARCHIVE"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Connect the verified QA40 original-response archive without changing prior lookup order'
+          test "$(git rev-parse HEAD^)" = "$ARCHIVE"
+          git push origin "HEAD:$branch"
