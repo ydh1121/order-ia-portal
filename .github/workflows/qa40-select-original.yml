@@ -1,0 +1,299 @@
+name: Select QA40 original responses
+on:
+  push:
+    branches: [verify/qa40-original-scope, verify/qa40-original-selection]
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  scope:
+    env:
+      SCOPE_ONLY: ${{ github.ref == 'refs/heads/verify/qa40-original-scope' && '1' || '0' }}
+    runs-on: ubuntu-24.04
+    outputs:
+      baseline: ${{ steps.config.outputs.BASELINE }}
+      base_tree: ${{ steps.config.outputs.BASE_TREE }}
+      candidate: ${{ steps.config.outputs.CANDIDATE }}
+      count: ${{ steps.config.outputs.SCOPE_COUNT }}
+      digest: ${{ steps.config.outputs.SCOPE_SHA }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Bind merged QA39 and canonical candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const {execFileSync}=require('node:child_process');
+          const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
+          const cfg=JSON.parse(fs.readFileSync('.github/qa40-original-inputs.json'));
+          const allow=(v,re,name)=>{if(typeof v!=='string'||!re.test(v))throw Error('Invalid '+name);return v;};
+          const commit=v=>allow(v,/^[a-f0-9]{40}$/,'git SHA');
+          const sha=v=>allow(v,/^[a-f0-9]{64}$/,'SHA256');
+          const scopeOnly=process.env.SCOPE_ONLY==='1';
+          if(!scopeOnly&&(!Number.isSafeInteger(cfg.scopeCount)||cfg.scopeCount<1))throw Error('Positive integer scopeCount required');
+          const api='https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY;
+          const {baselineSha,baselineTree,candidateSha}=cfg;
+          commit(baselineSha);commit(baselineTree);
+          if(!scopeOnly){commit(candidateSha);sha(cfg.scopeSha256);}
+          const exact=(value,expected,label)=>{if(value!==expected)throw Error(label+' does not match');};
+          const get=async path=>{const r=await fetch(api+path,{headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json'}});if(!r.ok)throw Error('GitHub API '+r.status+' '+path);return r.json();};
+          (async()=>{
+            const merged=await get('/pulls/39');exact(merged.merged,true,'Merged QA39');exact(merged.merge_commit_sha,baselineSha,'Merged QA39 SHA');
+            exact(git('rev-parse',baselineSha+'^{tree}'),baselineTree,'Baseline tree');
+            const entries={BASELINE:baselineSha,BASE_TREE:baselineTree};
+            if(!scopeOnly){
+              git('merge-base','--is-ancestor',baselineSha,candidateSha);
+              exact((await get('/git/ref/heads/work/qa40')).object.sha,candidateSha,'work/qa40 SHA');
+              Object.assign(entries,{CANDIDATE:candidateSha,SCOPE_COUNT:cfg.scopeCount,SCOPE_SHA:cfg.scopeSha256});
+            }
+            if(process.env.CAPTURE==='1'){
+              if(!Number.isSafeInteger(cfg.selectionRunId)||cfg.selectionRunId<1)throw Error('Invalid selection run');
+              commit(cfg.selectionWorkflowSha);sha(cfg.selectionReceiptSha256);
+              Object.assign(entries,{SELECT_RUN:cfg.selectionRunId,SELECT_WORKFLOW:cfg.selectionWorkflowSha,SELECT_RECEIPT:cfg.selectionReceiptSha256});
+              const run=await get('/actions/runs/'+cfg.selectionRunId);
+              exact(run.head_sha,cfg.selectionWorkflowSha,'Selection workflow revision');exact(run.status,'completed','Selection status');exact(run.conclusion,'success','Selection conclusion');exact(run.head_repository.full_name,process.env.GITHUB_REPOSITORY,'Selection repository');exact(run.event,'push','Selection trigger');exact(run.head_branch,'verify/qa40-original-selection','Selection branch');exact(run.path,'.github/workflows/qa40-select-original.yml','Selection workflow');
+            }
+            for(const [k,v] of Object.entries(entries))fs.appendFileSync(process.env.GITHUB_ENV,k+'='+v+'\n');
+          })().catch(err=>{console.error(err.message);process.exitCode=1;});
+          NODE
+      - name: Enumerate exported, recorded and authored source cohorts
+        id: config
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/baseline" "$BASELINE"
+          if [[ -f "$RUNNER_TEMP/baseline/package-lock.json" ]]; then (cd "$RUNNER_TEMP/baseline" && npm ci --no-audit --no-fund); fi
+          if [[ "$SCOPE_ONLY" == 0 ]]; then
+            for key in BASELINE BASE_TREE CANDIDATE SCOPE_COUNT SCOPE_SHA; do echo "$key=${!key}" >> "$GITHUB_OUTPUT"; done
+            git worktree add --detach "$RUNNER_TEMP/candidate" "$CANDIDATE"
+            cd "$RUNNER_TEMP/candidate"
+            npm ci --no-audit --no-fund
+            npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+            node scripts/r3/collect-qa-assets.mjs
+            git diff --exit-code -- src functions public
+          fi
+          node "$RUNNER_TEMP/baseline/scripts/r3/collect-review-targets.mjs" "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/original.json"
+          node --input-type=module - "$RUNNER_TEMP/original.json" "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/catalogue.json" <<'NODE'
+          import {readFileSync,writeFileSync,readdirSync} from 'node:fs';
+          import {resolve,join} from 'node:path';
+          import {createHash} from 'node:crypto';
+          import {gunzipSync} from 'node:zlib';
+          import {pathToFileURL} from 'node:url';
+          const [raw,baseline,output]=process.argv.slice(2);
+          const source=path=>import(pathToFileURL(resolve(baseline,path)));
+          const sha=s=>createHash('sha256').update(s).digest('hex');
+          const scope=JSON.parse(readFileSync(raw));
+          const key=({release,target:t})=>JSON.stringify([release,t.screen,t.state,t.variant,t.viewport,t.mode??'simple',t.artifactHash]);
+          const targets=new Map(scope.targets.map(item=>[key(item),item]));
+          if(targets.size!==scope.targets.length||sha([...targets.keys()].sort().join('\n'))!==scope.coverage.keySetSha256)throw Error('Baseline collector returned duplicate or incomplete keys');
+          const baselineReceipts={};
+          const fixtures=join(baseline,'tests/fixtures'), filenames=readdirSync(fixtures).filter(name=>name.endsWith('.capture.json.gz'));
+          for(const name of filenames){
+            if(!Object.hasOwn(scope.coverage.sources,name))throw Error('Missing historical cohort: '+name);
+          }
+          for(const prefix of ['reviewed-pr39-','reviewed-pr39-authored-']){
+            const re=prefix.includes('authored')?/^reviewed-pr39-authored-[a-f0-9]{8}\.capture\.json\.gz$/:/^reviewed-pr39-[a-f0-9]{8}\.capture\.json\.gz$/;
+            const files=filenames.filter(name=>re.test(name));
+            if(files.length!==1)throw Error('Missing or ambiguous QA39 cohort: '+prefix);
+            const file=JSON.parse(gunzipSync(readFileSync(join(fixtures,files[0]))));
+            const captures=Object.entries(file.captures);
+            if(!captures.length||captures.length!==file.recordCount)throw Error('Incomplete '+files[0]);
+            for(const [index,digest] of captures){
+              const [id,width,artifactHash]=index.split('|'),[screen,state,variant]=id.split('/');
+              const item={release:file.release,target:{screen,state,variant,viewport:Number(width),artifactHash}};
+              const identity=key(item);
+              if(!targets.has(identity)||!/^[a-f0-9]{64}$/.test(digest))throw Error('Issued record omitted: '+index);
+              if(baselineReceipts[identity]&&baselineReceipts[identity]!==digest)throw Error('Conflicting QA39 source receipt');
+              baselineReceipts[identity]=digest;
+            }
+          }
+          const [{catalog,release},{getQaSupplemental},{approvedHash},{approvedWidths},{qaReviewHash}]=await Promise.all([
+            source('src/server/r3-ui/catalog.gen.mjs'),source('src/server/r3-qa-assets.mjs'),
+            source('src/server/r3-ui/approved-width.mjs'),source('src/server/r3-ui/approved-width-list.mjs'),source('src/server/r3-qa-review-runtime.mjs')
+          ]);
+          const supplement=await getQaSupplemental(),authored=new Set();
+          for(const [rows,additional] of [[catalog,false],[supplement.rows,true]])for(const row of rows)for(const viewport of approvedWidths){
+            const raw=additional?supplement.documents.get(row.id)?.hashes?.[viewport]:await approvedHash(row,viewport,'current');
+            if(!raw)continue;
+            for(const artifactHash of [raw,await qaReviewHash(row,raw)]){
+              if(!/^[a-f0-9]{64}$/.test(artifactHash))throw Error('Invalid authored identity '+row.id);
+              const item={release,target:{screen:row.screen,state:row.state,variant:row.variant,viewport,artifactHash}};
+              const id=key(item);authored.add(id);targets.set(id,item);
+            }
+          }
+          const keys=[...targets.keys()].sort(),digest=sha(keys.join('\n'));
+          if(!authored.size)throw Error('Authored sources are absent');
+          if(process.env.SCOPE_ONLY!=='1'&&(keys.length!==Number(process.env.SCOPE_COUNT)||digest!==process.env.SCOPE_SHA))throw Error('Scope count or digest differs from merged QA39');
+          if(process.env.SCOPE_ONLY==='1'){
+            const receipt={format:'order-qa40-scope/v1',baselineSha:process.env.BASELINE,baselineTree:process.env.BASE_TREE,scopeCount:keys.length,scopeSha256:digest,scopeRunId:process.env.GITHUB_RUN_ID,workflowSha:process.env.GITHUB_SHA};
+            writeFileSync(join(process.env.RUNNER_TEMP,'qa40-scope-receipt.json'),JSON.stringify(receipt)+'\n');
+            console.log('Merged scope identity',JSON.stringify(receipt));
+            writeFileSync(process.env.GITHUB_STEP_SUMMARY,'Merged QA39 scope: '+keys.length+' identities, SHA-256 `'+digest+'`\n',{flag:'a'});
+          }
+          scope.coverage={...scope.coverage,unique:keys.length,keySetSha256:digest,sources:{...scope.coverage.sources,'authored/regular-and-supplemental':authored.size}};
+          scope.targets=keys.map(key=>targets.get(key));scope.baselineReceipts=baselineReceipts;
+          writeFileSync(output,JSON.stringify(scope)+'\n');
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa40-catalog
+          path: ${{ runner.temp }}/catalogue.json
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: env.SCOPE_ONLY == '1'
+        with:
+          name: qa40-scope-receipt
+          path: ${{ runner.temp }}/qa40-scope-receipt.json
+          retention-days: 30
+          if-no-files-found: error
+  compare:
+    if: github.ref == 'refs/heads/verify/qa40-original-selection'
+    needs: scope
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1,2,3,4,5,6,7,8,9,10,11,12]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      BASELINE: ${{ needs.scope.outputs.baseline }}
+      BASE_TREE: ${{ needs.scope.outputs.base_tree }}
+      CANDIDATE: ${{ needs.scope.outputs.candidate }}
+      SCOPE_SHA: ${{ needs.scope.outputs.digest }}
+      PART: ${{ matrix.part }}
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.scope.outputs.candidate }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa40-catalog
+          path: ${{ runner.temp }}/catalog
+      - name: Compare real original and candidate responses
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          npm ci --no-audit --no-fund
+          git worktree add --detach "$RUNNER_TEMP/baseline" "$BASELINE"
+          test "$(git -C "$RUNNER_TEMP/baseline" rev-parse HEAD^{tree})" = "$BASE_TREE"
+          if [[ -f "$RUNNER_TEMP/baseline/package-lock.json" ]]; then (cd "$RUNNER_TEMP/baseline" && npm ci --no-audit --no-fund); fi
+          mkdir "$RUNNER_TEMP/shard"
+          node --input-type=module - "$RUNNER_TEMP/catalog/catalogue.json" "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/shard" <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {join,resolve} from 'node:path';
+          import {pathToFileURL} from 'node:url';
+          import {createHash} from 'node:crypto';
+          const [file,base]=process.argv.slice(2),catalog=JSON.parse(readFileSync(file)),part=Number(process.env.PART);
+          const load=p=>import(pathToFileURL(resolve(base,p)));
+          const [{serveR3Artifact,isR3ReviewTarget},{createPrivateResearchAssets}]=await Promise.all([load('src/server/r3-qa-page.mjs'),load('tests/helpers/private-research-assets.mjs')]);
+          const env={ASSETS:createPrivateResearchAssets()},targets=catalog.targets.slice(Math.floor(catalog.targets.length*(part-1)/12),Math.floor(catalog.targets.length*part/12));
+          for(const {release,target} of targets){
+            const {screen,state,variant,viewport,artifactHash}=target;
+            const id=JSON.stringify([release,screen,state,variant,viewport,target.mode??'simple',artifactHash]);
+            if(!Object.hasOwn(catalog.baselineReceipts,id))continue;
+            const q=new URLSearchParams({id:[screen,state,variant].join('/'),width:viewport,version:'recorded',artifactHash});
+            const r=await serveR3Artifact(new Request('https://order-ia-portal.pages.dev/api/ia/r3-qa/artifact?'+q),env);
+            if(r.status!==200||!await isR3ReviewTarget(target,release)||createHash('sha256').update(await r.text()).digest('hex')!==catalog.baselineReceipts[id])throw Error('QA39 receipt unavailable or changed: '+id);
+          }
+          NODE
+          node scripts/r3/select-reviewed-changes.mjs "$RUNNER_TEMP/baseline" . "$RUNNER_TEMP/catalog/catalogue.json" "$RUNNER_TEMP/shard/changes.json" "$PART/12" | tee "$RUNNER_TEMP/shard/summary.json"
+          node --input-type=module - "$RUNNER_TEMP/catalog/catalogue.json" "$RUNNER_TEMP/shard" <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {join} from 'node:path';
+          const [file,dir]=process.argv.slice(2),data=JSON.parse(readFileSync(file)),n=Number(process.env.PART);
+          const sha=b=>createHash('sha256').update(b).digest('hex');
+          const ids=data.targets.slice(Math.floor(data.targets.length*(n-1)/12),Math.floor(data.targets.length*n/12)).map(({release,target:t})=>JSON.stringify([release,t.screen,t.state,t.variant,t.viewport,t.mode??'simple',t.artifactHash]));
+          writeFileSync(join(dir,'shard.json'),JSON.stringify({part:n,baselineSha:process.env.BASELINE,baselineTree:process.env.BASE_TREE,candidateSha:process.env.CANDIDATE,scopeSha256:process.env.SCOPE_SHA,sliceSha256:sha(ids.join('\n')),changesSha256:sha(readFileSync(join(dir,'changes.json'))),summarySha256:sha(readFileSync(join(dir,'summary.json')))}));
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa40-shard-${{ matrix.part }}
+          path: ${{ runner.temp }}/shard/
+          if-no-files-found: error
+          retention-days: 30
+  receipt:
+    needs: [scope,compare]
+    runs-on: ubuntu-24.04
+    env:
+      BASELINE: ${{ needs.scope.outputs.baseline }}
+      BASE_TREE: ${{ needs.scope.outputs.base_tree }}
+      CANDIDATE: ${{ needs.scope.outputs.candidate }}
+      SCOPE_SHA: ${{ needs.scope.outputs.digest }}
+      SCOPE_COUNT: ${{ needs.scope.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: qa40-*
+          path: ${{ runner.temp }}/receipts
+      - name: Reconcile every selected identity and seal the selection receipt
+        run: |
+          set -euo pipefail
+          export WORKFLOW_BLOB=$(git rev-parse HEAD:.github/workflows/qa40-select-original.yml)
+          node --input-type=module - "$RUNNER_TEMP/receipts" "$RUNNER_TEMP/selection" <<'NODE'
+          import {readFileSync,writeFileSync,readdirSync,mkdirSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {join} from 'node:path';
+          const [dir,out]=process.argv.slice(2),parse=file=>JSON.parse(readFileSync(file));
+          const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+          const catalog=parse(join(dir,'qa40-catalog','catalogue.json'));
+          const identity=({release,target:t})=>JSON.stringify([release,t.screen,t.state,t.variant,t.viewport,t.mode??'simple',t.artifactHash]);
+          const all=catalog.targets.map(identity), parts=[], seen=new Set(), selected=new Set(),targets=[];
+          let unchanged=0,unavailable=0,transitions=0;
+          const directories=readdirSync(dir).filter(n=>n.startsWith('qa40-shard-'));
+          if(directories.length!==12||catalog.coverage.unique!==all.length||all.length!==Number(process.env.SCOPE_COUNT)||sha(all.join('\n'))!==process.env.SCOPE_SHA)throw Error('Catalogue identity does not match pinned inputs');
+          for(let part=1;part<=12;part++){
+            const root=join(dir,'qa40-shard-'+part),changes=parse(join(root,'changes.json')),sum=parse(join(root,'summary.json')),receipt=parse(join(root,'shard.json'));
+            const expected=all.slice(Math.floor(all.length*(part-1)/12),Math.floor(all.length*part/12));
+            for(const id of expected){if(seen.has(id))throw Error('Duplicated identity across shard');seen.add(id);}
+            if(receipt.baselineSha!==process.env.BASELINE||receipt.baselineTree!==process.env.BASE_TREE||receipt.candidateSha!==process.env.CANDIDATE||receipt.scopeSha256!==process.env.SCOPE_SHA||receipt.part!==part||receipt.sliceSha256!==sha(expected.join('\n'))||receipt.changesSha256!==sha(readFileSync(join(root,'changes.json')))||receipt.summarySha256!==sha(readFileSync(join(root,'summary.json'))))throw Error('Changed shard '+part);
+            if(sum.part!==part||sum.total!==12||sum.scope!==all.length||sum.checked!==expected.length||sum.capture!==changes.targets.length||sum.verifiedArchivedApplications!==changes.transitions.length)throw Error('Incomplete shard '+part);
+            for(const n of [sum.unchanged,sum.previouslyUnavailable,sum.verifiedArchivedApplications,sum.capture])if(!Number.isSafeInteger(n)||n<0)throw Error('Invalid shard counters');
+            if(sum.unchanged+sum.previouslyUnavailable+sum.capture+sum.verifiedArchivedApplications!==sum.checked)throw Error('Miscounted shard');
+            const eligible=new Set(expected);
+            for(const [changeset,transition] of [[changes.targets,false],[changes.transitions,true]])for(const item of changeset){
+              const id=identity(item);
+              if(!eligible.has(id)||selected.has(id)||!/^[a-f0-9]{64}$/.test(item.sourceResponseSha256))throw Error('Invalid or duplicate changed identity');
+              if(transition?!/^[a-f0-9]{64}$/.test(item.recordedResponseSha256):item.baseline?.status!==200||item.baseline?.valid!==true||item.target.mode==='detailed')throw Error('Missing source proof');
+              selected.add(id);if(!transition)targets.push(item);
+            }
+            unchanged+=sum.unchanged;unavailable+=sum.previouslyUnavailable;transitions+=changes.transitions.length;
+            parts.push({part,count:expected.length,sliceSha256:receipt.sliceSha256,changesSha256:receipt.changesSha256,summarySha256:receipt.summarySha256});
+          }
+          if(seen.size!==all.length)throw Error('Partial scope');
+          mkdirSync(out,{recursive:true});
+          const bytes=JSON.stringify({targets})+'\n';
+          writeFileSync(join(out,'qa40-targets.json'),bytes);
+          const receipt={format:'order-qa40-selection/v1',baselineSha:process.env.BASELINE,baselineTree:process.env.BASE_TREE,candidateSha:process.env.CANDIDATE,scopeCount:all.length,scopeSha256:process.env.SCOPE_SHA,captureCount:targets.length,targetsSha256:sha(bytes),shards:parts,unchanged,previouslyUnavailable:unavailable,verifiedArchivedApplications:transitions,sources:catalog.coverage.sources,selectionRunId:process.env.GITHUB_RUN_ID,workflowSha:process.env.GITHUB_SHA,workflowBlobSha:process.env.WORKFLOW_BLOB};
+          writeFileSync(join(out,'qa40-selection-receipt.json'),JSON.stringify(receipt)+'\n');
+          console.log('selection receipt SHA-256',sha(readFileSync(join(out,'qa40-selection-receipt.json'))));
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa40-selection
+          path: ${{ runner.temp }}/selection/
+          if-no-files-found: error
+          retention-days: 30
