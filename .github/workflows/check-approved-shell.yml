@@ -1,0 +1,47 @@
+name: Compare approved QA shell and exercise review controls
+on:
+  push:
+    branches: [verify/qa39-approved-shell-20261203]
+permissions:
+  contents: read
+jobs:
+  shell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the product DOM harness, font and browser driver
+        run: |
+          npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+          bash scripts/r3/install-qa-fonts.sh
+          python -m pip install playwright==1.56.0
+      - name: Compare the unchanged approved HTML and the authenticated QA product
+        env:
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+          PYTHONUNBUFFERED: '1'
+        run: python tests/r3-approved-shell-browser.py
+      - name: Show only failed comparisons
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("artifacts/approved-shell/geometry.json")
+          if p.exists():
+              j=json.loads(p.read_text())
+              print("pairs",len(j["pairs"]),"issues",j["errors"])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: approved-shell-browsers
+          path: artifacts/approved-shell
+          retention-days: 7
