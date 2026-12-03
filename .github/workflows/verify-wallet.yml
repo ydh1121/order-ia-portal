@@ -1,0 +1,25 @@
+name: Isolated customer wallet
+on:
+  push:
+    branches: [verify/qa39-product-wallet]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: recovery/qa39-product-wallet-20261203
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: git rev-parse HEAD
+      - run: npm install --prefix tests/build-tools --no-fund --no-audit --ignore-scripts
+      - name: Rebuild regular customer module
+        run: node scripts/build-product-wallet.mjs
+      - name: Return deterministic product module
+        run: |
+          node -e 'const f=require("node:fs");const v=f.readFileSync("src/server/product-wallet.gen.mjs","utf8");for(let i=0;i<v.length;i+=900)console.log("WALLET_TEXT="+JSON.stringify(v.slice(i,i+900)));'
