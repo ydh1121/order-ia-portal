@@ -55,9 +55,11 @@ test('390px real browser reads signed ledgers and saves multi-site changes on lo
  await page.getByRole('button',{name:'사업장 추가'}).click();await page.locator('#business-name').fill('마포 매장');
  await page.getByRole('button',{name:'저장',exact:true}).click();await page.getByRole('button',{name:/마포 매장/}).waitFor();
  await page.getByRole('button',{name:/마포 매장/}).click();await page.locator('#business-name').fill('저장 전 이름');
- page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('button',{name:'취소',exact:true}).click();
+ await page.locator('#business-form [data-action="business-body-cancel"]').click();
+ await page.getByRole('dialog').getByRole('button',{name:'취소',exact:true}).click();
  assert.equal(await page.locator('#business-name').inputValue(),'저장 전 이름');
- page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'취소',exact:true}).click();await page.getByRole('button',{name:/마포 매장/}).waitFor();
+ await page.locator('#business-form [data-action="business-body-cancel"]').click();
+ await page.getByRole('dialog').getByRole('button',{name:'확인',exact:true}).click();await page.getByRole('button',{name:/마포 매장/}).waitFor();
  const actual=await (await f.request('buyer','/api/ia/r3-role/businesses')).json();assert.deepEqual(actual.businesses.map(b=>b.profile.name),['마포 매장']);
  assert.equal((await (await f.request('buyer2','/api/ia/r3-role/businesses')).json()).businesses.length,0);
  assert.deepEqual(writes,['/api/ia/r3-role/businesses']);assert.deepEqual(errors,[]);
