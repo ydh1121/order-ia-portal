@@ -10,7 +10,7 @@ env:
   BASE: e98ff006f8567dc4da9a965d62b2a142205e625a
 jobs:
   browsers:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
