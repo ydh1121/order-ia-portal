@@ -90,3 +90,27 @@ export const accountRecoveryCss=[
 '.order-recovery :is([data-check],[data-submit],[data-social]){background:#315de6!important;color:white!important;text-align:center!important}.order-recovery [data-close]{background:transparent;font-size:22px}.order-recovery p,.order-recovery label{font-size:14px;line-height:1.5;margin:0}.order-recovery [role=status]:not(:empty){margin-top:12px}.order-recovery [data-back]{background:transparent;color:#526475;margin-top:12px;padding-inline:0}.order-recovery button:disabled{opacity:.5;cursor:default}',
 '.order-recovery input[type=file]{display:block;width:100%;margin-top:8px}.order-recovery canvas{width:auto;height:auto;max-width:100%;max-height:220px;touch-action:none}.order-recovery .recovery-consent{display:flex;align-items:flex-start;gap:8px}.order-recovery [type=checkbox]{width:20px;height:20px;flex:none;accent-color:#315de6}'
 ].join('');
+
+export async function mountRecoveryRegistration(container,{adapter,signal}={}){
+  const doc=container.ownerDocument,win=doc.defaultView;
+  if(signal?.aborted||adapter?.fixture||adapter?.context?.mode==='lab'||container.querySelector('[data-action=register-recovery-passkey]')||typeof win.ORDER_RECOVERY_IDENTITY!=='function')return;
+  const alive=()=>container.isConnected&&!signal?.aborted;
+  const identity=win.ORDER_RECOVERY_IDENTITY();
+  let available;
+  try{available=await identity.getStatus();}catch{return;}
+  if(!alive()||available?.canRegister!==true||container.querySelector('[data-action=register-recovery-passkey]'))return;
+  const holder=doc.createElement('div');
+  holder.innerHTML=win.QAUI?.button('패스키 등록','register-recovery-passkey','secondary')||'<button type="button" data-action="register-recovery-passkey">패스키 등록</button>';
+  const register=holder.firstElementChild,notice=doc.createElement('p');
+  register.type='button';notice.setAttribute('role','status');notice.hidden=true;
+  container.append(register,notice);
+  register.addEventListener('click',async()=>{
+    if(register.disabled||!alive())return;
+    register.disabled=true;notice.hidden=true;
+    try{
+      const result=await identity.registerPasskey();
+      if(alive())notice.textContent=result?.registered===true?'패스키를 등록했어요.':'패스키 등록을 확인하지 못했어요.';
+    }catch{if(alive())notice.textContent='패스키 등록을 마치지 못했어요. 다시 시도해 주세요.';}
+    finally{if(alive()){notice.hidden=false;register.disabled=false;}}
+  },signal?{signal}:undefined);
+}
