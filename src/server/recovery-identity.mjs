@@ -1,4 +1,4 @@
-import {generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse} from '@simplewebauthn/server';
+import {generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse} from './vendor/recovery-passkeys.mjs';
 import {verifyAccessIdentity} from './auth.mjs';
 import {businessActor} from './r3-business-session.mjs';
 import {sameOrigin, hasSessionCookie} from './owner-session.mjs';
