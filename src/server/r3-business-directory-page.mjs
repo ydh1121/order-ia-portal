@@ -11,7 +11,8 @@ function mountRegularBusinessBody(boot,prepare,installSession,regions){
  const presentation=prepare(root,()=>runtime?.cancelEdit());
  runtime=boot(installSession,regions,{root,...presentation});
  const life=new AbortController();
- fetch('/api/ia/r3-role/account',{credentials:'same-origin',cache:'no-store',signal:life.signal}).then(async response=>{
+ const role=window.ORDER_APP_CONTEXT?.endpoints?.role||'/api/ia/r3-role';
+ fetch(role+'/account',{credentials:'same-origin',cache:'no-store',signal:life.signal}).then(async response=>{
    if(!response.ok)return;
    const data=await response.json();
    if(life.signal.aborted||!data.members?.length)return;
