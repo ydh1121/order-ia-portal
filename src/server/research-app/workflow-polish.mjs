@@ -82,9 +82,17 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
         const bytes=await response.arrayBuffer();if(bytes.byteLength>131072)throw Error('BUSINESS_CLASSIFICATION_INVALID');const hash=Array.from(new Uint8Array(await win.crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');if(hash!=='edfa839b2a2d90fc279aea102b447beccf1623dd04a440aaa3fa5381303fc1b4')throw Error('BUSINESS_CLASSIFICATION_INVALID');data=JSON.parse(new win.TextDecoder().decode(bytes));
       }
       if(data.format!=='order-business-classification/v1'||data.rows?.length!==1542||data.rows.some(row=>row.length!==3||!/^\d{6}$/.test(row[0])||row.slice(1).some(value=>typeof value!=='string'||!value)))throw Error('BUSINESS_CLASSIFICATION_INVALID');
-      const sectors=['숙박 및 음식점업','도매 및 소매업','제조업','농업, 임업 및 어업'];
+      // These are exact NTS sector names. Meals served in schools and care facilities
+      // belong to education and health, even when those sites do not sell food.
+      const mealSectors=['숙박 및 음식점업','제조업','도매 및 소매업','농업, 임업 및 어업','교육서비스업','보건업 및 사회복지 서비스업'];
+      const sectorRank=value=>{const index=mealSectors.indexOf(value);return index<0?mealSectors.length:index;};
       const industryRank=value=>/제과점업/.test(value)?0:/한식 일반 음식점업/.test(value)?1:/빵류 제조업/.test(value)?2:/달걀|계란|조란|기타 비가공 식품 도매/.test(value)?3:/음식점|식료품|급식|빵류/.test(value)?4:5;
-      businessClasses.rows=data.rows;businessClasses.sectors.splice(0,businessClasses.sectors.length,...[...new Set(data.rows.map(row=>row[1]))].sort((a,b)=>(sectors.indexOf(a)<0?sectors.length:sectors.indexOf(a))-(sectors.indexOf(b)<0?sectors.length:sectors.indexOf(b))));businessClasses.industries.splice(0,businessClasses.industries.length,...[...new Set(data.rows.map(row=>row[2]))].sort((a,b)=>industryRank(a)-industryRank(b)));return businessClasses;
+      businessClasses.rows=data.rows;
+      const sectors=[...new Set(data.rows.map(row=>row[1]))].sort((a,b)=>sectorRank(a)-sectorRank(b));
+      const industries=[...new Set(data.rows.map(row=>row[2]))].sort((a,b)=>industryRank(a)-industryRank(b));
+      businessClasses.sectors.splice(0,businessClasses.sectors.length,...sectors);
+      businessClasses.industries.splice(0,businessClasses.industries.length,...industries);
+      return businessClasses;
     })().catch(error=>{classesPromise=null;throw error;});return classesPromise;
   }
   const style=doc.createElement('style');style.dataset.researchWorkflowPolish='';style.textContent=researchWorkflowPolishCss;doc.head.append(style);
