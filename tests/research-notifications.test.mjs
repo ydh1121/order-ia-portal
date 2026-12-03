@@ -148,7 +148,9 @@ test('announcements open their board post and linked board list while ordinary m
     assert.deepEqual([...f.container.querySelectorAll('[data-notice-board] [data-notice-id]')].map(item=>item.dataset.noticeId),['notice-1','notice-2']);
     assert.deepEqual(f.calls.filter(call=>call.body).map(call=>call.body.id),['notice-1'],'visiting the board list never marks other posts read');
     f.container.querySelector('[data-notice-id="notice-2"]').click();await tick();assert.ok(f.container.querySelector('[data-notice-post="notice-2"]'));
-    f.container.querySelector('[data-action="research-notification-back"]').click();assert.equal(f.container.querySelector('[data-notification-preferences]').hidden,false);
+    f.container.querySelector('[data-action="research-notification-back"]').click();
+    assert.equal(f.container.querySelector('[data-notification-preferences], [data-notification-push]'),null);
+    assert.equal(f.container.querySelector('[data-notifications-mode="full"]').dataset.notificationView,'list');
     assert.equal(f.dom.window.document.activeElement.dataset.notificationId,'notice-2');
     f.container.querySelector('[data-notification-id="notice-3"]').click();await tick();assert.equal(f.container.querySelector('[data-notice-post]'),null,'message prose never invents a bulletin destination');
     assert.deepEqual(f.calls.filter(call=>call.body).map(call=>call.body.id),['notice-1','notice-2','notice-3']);

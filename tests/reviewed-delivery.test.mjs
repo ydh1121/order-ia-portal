@@ -165,8 +165,9 @@ test('unresolved compact login pin opens through the private delivery path with 
   assert.equal(await response.text(), JSON.stringify({...source.artifact, replayFrame: source.replayFrame, archivedSource: source.archivedSource}));
 });
 
-test('issued QA38 wrappers retain their original endpoint bytes in the private delivery', async () => {
-  const captured = await unpack(new URL('./fixtures/reviewed-pr39-e98ff006.capture.json.gz', import.meta.url));
+for (const archive of ['reviewed-pr39-e98ff006', 'reviewed-pr39-authored-e98ff006']) {
+ test(archive+' retains its issued endpoint bytes in the private delivery', async () => {
+  const captured = await unpack(new URL('./fixtures/'+archive+'.capture.json.gz', import.meta.url));
   assert.equal(captured.commit, 'e98ff006f8567dc4da9a965d62b2a142205e625a');
   assert.equal(captured.tree, '62945ab0a0152b65f340df110467242cc85dd777');
   assert.equal(captured.targetChecks.length, captured.recordCount);
@@ -192,3 +193,4 @@ test('issued QA38 wrappers retain their original endpoint bytes in the private d
     }
   }
 });
+}

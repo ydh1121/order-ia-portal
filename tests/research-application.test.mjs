@@ -196,7 +196,7 @@ test('company sheet restores its retained header and lets signup open over the s
  }finally{await f.close();}
 });
 
-test('member account has one opener and notification preview opens a full reader with actual sent times and settings',async()=>{
+test('member account keeps settings in its panel and opens the selected full-board notification in its right panel',async()=>{
  const f=await setup();try{
   await f.app.inspectRoute({screen:'onboarding',state:'member-1'});await settle();
   const header=f.doc.getElementById('order-app-header');assert.equal(header.querySelector('[data-app-auth]').hidden,true);
@@ -205,11 +205,22 @@ test('member account has one opener and notification preview opens a full reader
   const preview=f.doc.querySelector('.research-notifications');assert.ok(preview);assert.equal(preview.dataset.notificationsMode,'preview');
   const messages=await f.app.adapter.request('/notifications');assert.equal(preview.querySelectorAll('[data-notification-id]').length,Math.min(3,messages.items.length));
   assert.ok([...preview.querySelectorAll('time')].every(time=>time.dateTime));
+  assert.ok(preview.querySelector('[data-notification-preferences]'));
+  assert.ok(preview.querySelector('[data-notification-device]'));
   f.doc.querySelector('[data-action=research-all-notifications]').click();await waitFor(()=>f.app.snapshot().route.screen==='notifications');await settle();
   const full=f.doc.querySelector('#order-app-page .research-notifications');assert.equal(full.dataset.notificationsMode,'full');assert.equal(full.querySelector('h1').textContent,'알림');
-  assert.ok(f.doc.querySelector('[data-notification-preferences]'));assert.equal(f.doc.getElementById('order-app-header'),header);
-  const item=full.querySelector('[data-notification-id]');item.click();await waitFor(()=>full.querySelector('[data-notification-detail]'));
-  assert.equal(full.querySelector('[data-notification-detail]').textContent.includes(messages.items.find(value=>value.id===item.dataset.notificationId).body),true);
+  assert.equal(full.querySelector('[data-notification-preferences], [data-notification-push], [data-notification-device]'),null);
+  assert.equal(f.doc.getElementById('order-app-header'),header);
+  const entries=full.querySelectorAll('[data-notification-id]'), item=entries[1];
+  assert.ok(item,'the fixture includes a separate second message');
+  const selected=messages.items.find(value=>value.id===item.dataset.notificationId);
+  const firstRead=entries[0].dataset.read;
+  item.click();
+  const detail=()=>f.doc.querySelector('[data-obm-page="notifications.detail"] [data-notification-detail]');
+  await waitFor(()=>detail()?.dataset.notificationDetail===selected.id && item.dataset.read==='true');
+  assert.equal(detail().querySelector('.research-notification-body').textContent,selected.body);
+  assert.equal(full.dataset.notificationView,'list');assert.equal(full.querySelector('[data-notification-detail]'),null);
+  assert.equal(entries[0].dataset.read,firstRead);
   assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
