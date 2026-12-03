@@ -55,7 +55,9 @@ html,body{overflow:hidden}
 #buyer{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 #buyer select{max-width:100%}
 #choose{background:#fff;color:#333d4b;width:min(620px,calc(100% - 24px));max-height:85dvh;padding:18px;border:0;border-radius:16px}
-#choose::backdrop{background:#191f2844}
+#choose{position:fixed;inset:var(--qa-panels-top,110px) 12px auto auto;z-index:205;box-shadow:0 8px 36px #191f2833;max-height:calc(100dvh - var(--qa-panels-top,110px) - 50px);overflow:auto;margin:8px 0}
+.lab-app .lab-drawer{top:var(--qa-panels-top,110px);bottom:38px}
+@media(max-width:680px){.lab-app.nav-open .lab-sidebar{z-index:210}}
 #choose .controls{display:flex;gap:8px;align-items:center}
 #choose input{margin:0;flex:1}
 #tiles{margin-top:12px}#tiles .tile{display:flex;gap:6px;align-items:center;border-bottom:1px solid #f2f4f6}#tiles button{background:transparent;border:0;color:#4e5968;font-size:11px;padding:10px 6px;text-align:left}#tiles button:first-child{display:grid;flex:1}#tiles button span{font-size:10px;color:#8b95a1}

@@ -80,7 +80,7 @@ export async function serveDeliveredQaArtifact(request,env){
       }
     }
   }
-  const {serveR3Artifact}=await import('./r3-qa-page.mjs');
+  const {serveR3Artifact}=await import('./r3-qa-artifact-api.mjs');
   return serveR3Artifact(request,env);
 }
 
@@ -99,6 +99,6 @@ export async function isDeliveredReviewTarget(target,revision,env,origin){
       }
     }
   }
-  const {isR3ReviewTarget}=await import('./r3-qa-page.mjs');
+  const {isR3ReviewTarget}=await import('./r3-qa-artifact-api.mjs');
   return isR3ReviewTarget(target,revision);
 }

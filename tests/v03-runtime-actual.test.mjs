@@ -32,10 +32,10 @@ test('current Google source exclusively controls decisions and provider status; 
  assert.match(actualCode,/alias=aliases\[query\.get\('view'\)\]/);
  assert.doesNotMatch(html,/전체 22개 · 미결정 21개/);
 });
-// Only the shared expired-session control changed: reload preserves the current lab return URL.
+// The shared session client scopes recoverable QA drafts to their authenticated owner.
 test('QA fixture and full template have verifiable sha256 and nonce bound script',()=>{
- assert.equal(sha256(html),'17b81b4cf7fa34c3ce66daef3ef21930ad2c97c79a07909b69824edc4ca89497');
- assert.equal(sha256(actualCode),'224cc8d0cdf75658f365408151c6ed79c8ad0785cd49c2c934678a6e14b07001');
+ assert.equal(sha256(html),'dbb30a3a93baebc95b453ba1f7ac4315ce60fed5fb6521998b56ba72093ce3a7');
+ assert.equal(sha256(actualCode),'2d1b63087bc82830e64afff13359da0a5acf72a9071c4727b8abc6b0dc36fafa');
  assert.equal((html.match(/<script nonce="qa_20261017">/g)||[]).length,1);
 });
 

@@ -101,7 +101,7 @@ export async function onRequest({request,env}){
    const savedRun=['run','labRun'].some(key=>/^[a-f0-9]{32}$/.test(url.searchParams.get(key)||''));
    const productLab=savedRun?await import('../../src/server/product-lab-page.mjs'):null;
    if(productLab&&!productLab.isArchivedQaRequest(url.searchParams))html=productLab.renderProductLab(nonce,url.searchParams);
-   else{const {renderR3Qa}=await import('../../src/server/r3-qa-shell.mjs');html=renderR3Qa(nonce);}
+   else{const {renderPackedQaShell}=await import('../../src/server/r3-qa-packed-shell.mjs');html=await renderPackedQaShell(nonce);}
  }else if(r3View==='research-r3'){
    headers['X-Frame-Options']='SAMEORIGIN';
    headers['Content-Security-Policy']=`default-src 'none'; script-src 'nonce-${nonce}' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://dns.google https://cloudflare-dns.com; img-src 'self' data:; font-src 'self' data:; form-action 'self'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'`;

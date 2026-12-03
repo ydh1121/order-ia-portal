@@ -255,10 +255,10 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const metrics=$('review-summary');metrics?.replaceChildren();
     for(const [id,icon,name] of filters){const count=id==='all'?screens.length:id==='previous'?screens.filter(row=>historyWidth(row)).length:screens.filter(r=>stateInfo(r,widthFor(r),index)[id]).length;
       if(metrics && ['previous','changed','approved','unreviewed'].includes(id)){
-        const m=btn('',()=>{filter=id;list();$('choose').showModal();});m.dataset.metric=id;
+        const m=btn('',()=>{filter=id;list();$('choose').show();});m.dataset.metric=id;
         m.append(node('strong',id==='previous'&&!legacyAvailable?'—':count), node('span',name+(id==='previous'?' · 전체 폭':'')));metrics.append(m);
       }
-      const b=btn(icon+' '+name+' '+((id==='previous'&&!legacyAvailable||['approved','unreviewed','unknown','needs'].includes(id)&&!reviewAvailable)?'—':count),()=>{filter=id;list();$('choose').showModal();});
+      const b=btn(icon+' '+name+' '+((id==='previous'&&!legacyAvailable||['approved','unreviewed','unknown','needs'].includes(id)&&!reviewAvailable)?'—':count),()=>{filter=id;list();$('choose').show();});
       b.setAttribute('aria-pressed',String(filter===id));$('filters').append(b);}
     const tiles=$('tiles');tiles.replaceChildren();
     for(const row of rows){const tile=node('article');tile.className='tile';const b=btn('',()=>{$('choose').close();selectFiltered(row);});
@@ -275,7 +275,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
           $('width').value=String(width);await select(row);if(target)notes();
         });b.className='overview-record';overview.append(b);
       }
-      if(first.length<requests.length)overview.append(btn('이전 수정 요청 전체 '+requests.length+'건',()=>{filter='previous';list();$('choose').showModal();}));
+      if(first.length<requests.length)overview.append(btn('이전 수정 요청 전체 '+requests.length+'건',()=>{filter='previous';list();$('choose').show();}));
     }
     shell?.render();
   }
@@ -1017,8 +1017,49 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   }
   // The source step is short-lived and belongs to this QA tab's guest authentication flow.
   let authOriginStep = null, arrivalScreen = null;
+  // Cancel preview dialogs through their original controller. A dirty quote
+  // opens its normal discard decision; the selected QA destination waits for it.
+  let selectionIntent=0,pendingDialogExit=null;
+  const editedPriceDialogs=new WeakSet();
+  frame.addEventListener('load',()=>{
+    const doc=frame.contentDocument;
+    if(!doc)return;
+    const changed=event=>{const owner=event.target.closest?.('#pw-workspace-dialog');if(owner)editedPriceDialogs.add(owner);};
+    doc.addEventListener('input',changed,true);doc.addEventListener('change',changed,true);
+  });
+  async function leavePreviewDialogs(doc){
+    const closed=dialog=>dialog.open?new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true})):Promise.resolve();
+    while(doc===frame.contentDocument){
+      const open=[...doc.querySelectorAll('dialog[open]')];
+      if(!open.length)return true;
+      const dialog=doc.activeElement?.closest('dialog[open]')||open.at(-1);
+      const decision=doc.querySelector('#order-discard-dialog[open]');
+      if(decision)return false;
+      if(dialog.classList.contains('is-closing')){await closed(dialog);continue;}
+      if(editedPriceDialogs.has(dialog)&&!window.confirm('저장하지 않은 단가표 입력을 버리고 선택한 화면으로 이동할까요?'))return false;
+      // Use the same cancel event as Escape. A controller may refuse during a
+      // write or open a discard dialog. Never force-close an owned editor.
+      if(dialog.dispatchEvent(new doc.defaultView.Event('cancel',{cancelable:true})))dialog.close();
+      const discard=doc.querySelector('#order-discard-dialog[open]');
+      if(discard)await closed(discard);
+      if(dialog.open&&!dialog.classList.contains('is-closing'))return false;
+      await closed(dialog);
+    }
+    return false;
+  }
   async function select(row,version=$('version').value,originStep=null,pinnedHash=null,appliedState=false,purchaseFixture=null,researchNavigation=null){
     if(!row)return;
+    const intent=++selectionIntent;
+    const previewDoc=!researchNavigation&&researchLive&&frame.contentDocument;
+    if(previewDoc&&previewDoc.querySelector('dialog[open]')){
+      if(pendingDialogExit?.doc!==previewDoc){
+        const exit={doc:previewDoc,done:leavePreviewDialogs(previewDoc)};
+        pendingDialogExit=exit;
+        exit.done.finally(()=>{if(pendingDialogExit===exit)pendingDialogExit=null;});
+      }
+      if(!await pendingDialogExit.done||intent!==selectionIntent)return;
+    }
+    if($('choose').open)$('choose').close();
     // A second selection may arrive while the first lookup has cleared the
     // transient fields. Roll back to the last acknowledged live inspection.
     const rollback=researchConfirmed;
@@ -1045,7 +1086,17 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       if(!validMode(a.mode)||modeOf(a)!==requestedMode)throw Error('RESEARCH_MODE_MISMATCH');
       if(a.fixture&&purchaseFixture)a.fixture={...a.fixture,data:{purchases:purchaseFixture.purchases},selectedPurchaseId:purchaseFixture.selectedPurchaseId};
       if(version==='recorded'||version!==a.version){version=a.version;$('version').value=version;url.searchParams.set('version',version);history.replaceState(null,'',url);for(const id of ['new','general','figma-stage','figma-url','figma-memo','link-figma'])$(id).disabled=version==='prior-r3';}
-      artifact=a;presentExports();session=crypto.randomUUID();if(version==='current'&&!a.archivedSource){const hashRow=requestedMode==='detailed'?detailedCatalog?.get(row.id):screens.find(item=>item.id===row.id)||row;if(hashRow){hashRow.hashes??={};hashRow.hashes[width]=a.hash;}}
+      artifact=a;presentExports();session=crypto.randomUUID();
+      if(version==='current'&&!a.archivedSource){
+        const hashRow=requestedMode==='detailed'?detailedCatalog?.get(row.id):screens.find(item=>item.id===row.id)||row;
+        if(hashRow){
+          hashRow.hashes??={};
+          // Deployments can change active feedback without appending a review
+          // event. A newly observed build invalidates the cursor-only shortcut.
+          const previousHash=hashRow.hashes[width];hashRow.hashes[width]=a.hash;
+          if(knownCursor&&previousHash&&previousHash!==a.hash){knownCursor=false;void refresh();}
+        }
+      }
       target={screen:row.screen,state:row.state,variant:row.variant,viewport:width,artifactHash:a.hash,...modeFields(requestedMode)};
       const identity={channel:session,hash:a.hash,width,version:a.version,screen:row.screen,state:row.state,variant:row.variant,motion:$('motion-enabled').checked,runtimeDigest:a.source?.runtimeDigest||null,epoch:a.archivedSource?.epoch||null,application:a.application?.build||null,generation:n,...modeFields(requestedMode)};
       const documentSwap=()=>{if(n!==generation)return;resetResearch();if(a.application){researchDocumentBuild=a.application.build;rememberResearch(identity);}loadReviewDocument(frame,a,row,session,width);};
@@ -1361,7 +1412,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       }
     }
   });
-  $('open').onclick=()=>{$('choose').showModal();$('search').focus();};$('close-choose').onclick=()=>$('choose').close();
+  $('open').onclick=()=>{$('choose').show();$('search').focus();};$('close-choose').onclick=()=>$('choose').close();
   $('search').oninput=list;$('width').onchange=()=>select(current);$('version').onchange=()=>select(current);
   $('next').onclick=()=>{const rows=screens.filter(row=>actionableWidth(row));if(rows.length){const row=rows[(rows.findIndex(r=>r.id===current?.id)+1)%rows.length];$('width').value=String(actionableWidth(row));return select(row);}else status('해당하는 미해결 화면이 없습니다.');};
   $('points').onclick=()=>{stopPointMode();notes();};$('new').onclick=()=>{if(continuousPoints||wantsPoint)cancelPoint();else beginPointComment(true);};$('general').onclick=()=>{stopPointMode();remember();edit();};$('reposition').onclick=pick;

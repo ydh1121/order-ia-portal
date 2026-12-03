@@ -91,11 +91,13 @@ jobs:
         env:
           R3_BROWSER_BINARY: /usr/bin/google-chrome
         run: python tests/r3-browser.py
-      - name: Check annotations, pin restoration and editable download
+      - name: Check annotations, recoverable drafts and editable download
         if: ${{ !cancelled() && steps.browser-deps.outcome == 'success' }}
         env:
           R3_BROWSER_BINARY: /usr/bin/google-chrome
-        run: python tests/r3-annotation-browser.py
+        run: |
+          python tests/r3-annotation-browser.py
+          python tests/r3-comment-recovery-browser.py
       - name: Restore previous feedback pins and distinguish their provenance
         if: ${{ !cancelled() && steps.browser-deps.outcome == 'success' }}
         env:

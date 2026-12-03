@@ -85,7 +85,7 @@ test('the immediately preceding artifact hashes keep their exact body and execut
   }
 });
 
-async function hostHarness({initialRecords=[],legacyItems=[],recordPage=null,legacyPage=null,cursorPage=null,viewHash=null,viewVersion='current',initialDrafts=[],historicalArtifacts=null,canonicalHost=false,withShell=false,screenRows=null}={}){
+async function hostHarness({initialRecords=[],legacyItems=[],recordPage=null,legacyPage=null,cursorPage=null,viewHash=null,artifactHash=null,viewVersion='current',initialDrafts=[],historicalArtifacts=null,canonicalHost=false,withShell=false,screenRows=null}={}){
   const {w}=setup(approvedShellBody(),'https://order-ia-portal.pages.dev/ia?view=qa-lab&archive=1&screen=login%2Fempty%2Femail&width=390'+(viewVersion==='current'?'':'&version=recorded&artifactHash='+viewHash));
   const screens=(screenRows||['empty','closed'].map(state=>row(state))).map(entry=>({...entry,hashes:{390:entry.state==='empty'&&viewHash||entry.hashes[390]}})),screen=screens[0];
   const artifact={hash:screen.hashes[390],version:viewVersion,html:'<!doctype html><html><head><!--R3-POLICY--></head><body><main id="order-single"></main><!--R3-FRAME--></body></html>',editable:'',file:'test.html'};
@@ -103,7 +103,7 @@ async function hostHarness({initialRecords=[],legacyItems=[],recordPage=null,leg
     if(url.pathname.endsWith('/artifact')){
       const pinned=url.searchParams.get('artifactHash');
       if(pinned&&historicalArtifacts)return historicalArtifacts[pinned]?response({...artifact,...historicalArtifacts[pinned],hash:pinned}):response({error:'UNKNOWN_REVIEW_TARGET'},404);
-      return response(url.searchParams.has('id')?{...artifact,hash:screens.find(r=>r.id===url.searchParams.get('id')).hashes[390]}:{release:'MSG0585-R3',items:screens});
+      return response(url.searchParams.has('id')?{...artifact,hash:artifactHash?.(url.searchParams.get('id'))||screens.find(r=>r.id===url.searchParams.get('id')).hashes[390]}:{release:'MSG0585-R3',items:screens});
     }
     if(url.pathname.endsWith('/legacy'))return response(legacyPage?await legacyPage(url.searchParams.get('scope')):{items:legacyItems,hasMore:false});
     if(url.pathname.endsWith('/cursor'))return response({release:'MSG0585-R3',cursor:cursorPage?await cursorPage():records.length});
@@ -511,8 +511,8 @@ test('Q2 keeps its explicit review hold and original-product links without creat
     const comparisons=w.document.getElementById('quote-candidates');assert.equal(comparisons.tagName,'DETAILS');assert.equal(comparisons.open,false);assert.match(comparisons.querySelector('summary').textContent,/정규 원본 비교/);
     assert.ok([...comparisons.querySelectorAll('a')].every(a=>a.target==='_blank'&&a.textContent.includes('원본')&&a.textContent.includes('새 창')));
     assert.equal(w.document.getElementById('version').closest('details').open,false);
-    w.document.querySelector('.lab-topbar').getBoundingClientRect=()=>({bottom:83});approvedShell.render();
-    assert.equal(w.document.getElementById('drawer').style.top,'83px','drawer stays below the toolbar that contains the location action');
+    w.document.getElementById('state-buttons').getBoundingClientRect=()=>({bottom:132});approvedShell.render();
+    assert.equal(w.document.getElementById('lab').style.getPropertyValue('--qa-panels-top'),'132px','review panels leave the toolbar and state navigation exposed');
   }finally{w.close();}
 });
 
@@ -691,4 +691,16 @@ test('focus bursts probe only the cursor until another tab changes feedback',asy
     w.dispatchEvent(new w.Event('focus'));await until(()=>!feedbackCard(w,original.id));
     assert.deepEqual(reads,['records:active','legacy:active','cursor','cursor','records:active','legacy:active']);
   }finally{w.close();}
+});
+
+
+test('a deployment observed by a warm tab reloads active feedback even when the event cursor is unchanged',async()=>{
+  let reads=0;
+  const h=await hostHarness({canonicalHost:true,artifactHash:id=>id==='login/closed/email'?'f'.repeat(64):null,
+    recordPage:()=>{reads++;return {items:[],until:3,nextCursor:3,hasMore:false};}});
+  try{
+    assert.equal(reads,1);
+    await h.hostContext.select(row('closed'));
+    await until(()=>reads===2);await tick();
+  }finally{h.w.close();}
 });

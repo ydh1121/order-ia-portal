@@ -213,8 +213,8 @@ export function bootApprovedShell(h) {
     strip.replaceChildren(...nodes);
   }
   function positionDrawer() {
-    const toolbarBottom=document.querySelector('.lab-topbar')?.getBoundingClientRect().bottom;
-    if(toolbarBottom>0)byId('drawer').style.top=toolbarBottom+'px';
+    const navBottom=byId('state-buttons').getBoundingClientRect().bottom;
+    if(navBottom>0)byId('lab').style.setProperty('--qa-panels-top',navBottom+'px');
   }
   function layout() {
     positionDrawer();
@@ -306,16 +306,17 @@ export function bootApprovedShell(h) {
   for (const b of all('[data-drawer-tab]')) b.onclick=()=>openTab(b.dataset.drawerTab);
   for (const b of all('.lab-bottomline [data-lab-action]')) b.onclick=()=>{const a=b.dataset.labAction;if(a==='replay')openRow(h.snapshot().current);else go(a==='prev'?-1:1);};
   document.addEventListener('keydown',e=>{
-    if(e.defaultPrevented||e.isComposing||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||document.querySelector('dialog[open]'))return;
+    if(e.defaultPrevented||e.isComposing||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||document.querySelector('dialog:modal'))return;
     if(e.key==='Escape'){
-      if(!byId('pick-cancel').hidden)byId('pick-cancel').click();
+      if(byId('choose').open)byId('choose').close();
+      else if(!byId('pick-cancel').hidden)byId('pick-cancel').click();
       else if(!byId('drawer').hidden)h.close();
       else byId('lab').classList.remove('nav-open');
       return;
     }
-    if(e.target.closest?.('input,select,textarea,[contenteditable=true]'))return;
-    if (!byId('drawer').hidden)return;
-    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();go(e.key==='ArrowLeft'?-1:1);}
+    if(e.target.isContentEditable||e.target.closest?.('input,select,textarea'))return;
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();go(e.key==='ArrowLeft'?-1:1);return;}
+    if (!byId('drawer').hidden||byId('choose').open)return;
     if(e.key.toLowerCase()==='g')setMode(mode==='board'?'focus':'board');
     if(e.key.toLowerCase()==='c')byId('new').click();
   });
