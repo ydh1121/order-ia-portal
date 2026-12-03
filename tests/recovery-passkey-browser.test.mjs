@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -10,14 +10,19 @@ import {identityFixture} from './recovery-identity.test.mjs';
 
 async function virtualPasskey(browser, t) {
   const dir=await mkdtemp(join(tmpdir(),'order-passkey-'));
-  const child=spawn(browser,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--disable-sync','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND','--remote-debugging-port=0','--user-data-dir='+dir,'about:blank'],{stdio:['ignore','ignore','pipe']});
+  const child=spawn(browser,['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-address=127.0.0.1','--disable-background-networking','--disable-sync','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND','--remote-debugging-port=0','--user-data-dir='+dir,'about:blank'],{stdio:['ignore','ignore','pipe']});
   t.after(async()=>{child.kill();await Promise.race([once(child,'exit').catch(()=>{}),delay(1500)]);await rm(dir,{recursive:true,force:true});});
-  const port=await new Promise((resolve,reject)=>{
-    let log='';const timer=setTimeout(()=>reject(Error('Chrome did not open local DevTools')),10000);
-    child.stderr.on('data',d=>{log=(log+d).slice(-10000);const m=/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/.exec(log);if(m){clearTimeout(timer);resolve(m[1]);}});
-    child.once('error',e=>{clearTimeout(timer);reject(e);});
-    child.once('exit',()=>{clearTimeout(timer);reject(Error('Chrome exited before DevTools'));});
-  });
+  let log='';
+  child.stderr.on('data',chunk=>{log=(log+chunk).slice(-3500);});
+  const marker=join(dir,'DevToolsActivePort');
+  let port;
+  for(let remaining=200;remaining>0 && !port;remaining--) {
+    if(child.exitCode!==null)break;
+    const first=await readFile(marker,'utf8').then(s=>s.split('\n')[0]).catch(()=>'');
+    if(/^\d+$/.test(first))port=first;
+    else await delay(100);
+  }
+  if(!port)throw Error('Chrome debug port unavailable '+child.exitCode+' '+log);
   const info=await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'}).then(r=>r.json());
   const ws=new WebSocket(info.webSocketDebuggerUrl);
   await new Promise((ok,err)=>{ws.onopen=ok;ws.onerror=err;});
