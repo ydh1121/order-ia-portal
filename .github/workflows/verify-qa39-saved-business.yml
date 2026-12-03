@@ -1,0 +1,26 @@
+name: Check both signed saved-business quote forms
+on:
+  push:
+    branches: [verify/qa39-saved-business-flow-20261203]
+permissions:
+  contents: read
+jobs:
+  saved:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - run: python -m pip install playwright==1.56.0
+      - name: Guard both signed role forms, responsive layout and persistence
+        env:
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+        run: python tests/r3-saved-business-browser.py
