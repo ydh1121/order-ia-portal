@@ -1,0 +1,44 @@
+name: Verify official onboarding and signed personal profile
+on:
+  push:
+    branches: [verify/qa39-onboarding-signed-profile]
+permissions:
+  contents: read
+jobs:
+  onboarding:
+    name: Onboarding, auth returns and source art
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fd568f043797fbc74a7fb1d0fd323b06c485169a
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install DOM and bundler test dependencies
+        run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install and verify Korean fonts for rendered QA
+        run: bash scripts/r3/install-qa-fonts.sh
+      - run: python -m pip install playwright==1.56.0
+        id: browser-deps
+      - name: Check onboarding source art, member menus, auth returns and footer
+        if: ${{ !cancelled() && steps.browser-deps.outcome == 'success' }}
+        env:
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+        run: python tests/r3-onboarding-browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: onboarding-browser-receipts
+          path: |
+            artifacts/r3-auth-motion/
+            artifacts/motion21/gooey-product/
+            artifacts/qa-mvp/
+            artifacts/frame-pointer/
+          if-no-files-found: warn
+          retention-days: 7
