@@ -20,6 +20,14 @@ jobs:
         run: |
           set -o pipefail
           git worktree add --detach "$RUNNER_TEMP/qa-baseline" e98ff006f8567dc4da9a965d62b2a142205e625a
+          node --input-type=module <<'NODE'
+          import {readdirSync,readFileSync} from 'node:fs';
+          import {gunzipSync} from 'node:zlib';
+          for(const name of readdirSync('tests/fixtures').filter(f=>f.endsWith('.capture.json.gz'))){
+            const file=JSON.parse(gunzipSync(readFileSync('tests/fixtures/'+name)));
+            console.log('fixture-metadata',name,JSON.stringify({keys:Object.keys(file),release:file.release,meta:file.metadata&&Object.keys(file.metadata),epoch:file.epoch,commit:file.commit??file.metadata?.commit,firstCheck:Object.keys(file.targetChecks?.[0]??{}),sample:Array.isArray(file.inventory)?Object.keys(file.inventory[0]??{}):null}));
+          }
+          NODE
           node scripts/r3/collect-review-targets.mjs "$RUNNER_TEMP/qa-baseline" "$RUNNER_TEMP/catalogue.json" | tee "$RUNNER_TEMP/coverage.json"
           node --input-type=module - "$RUNNER_TEMP" <<'NODE'
           import {readFileSync,writeFileSync} from 'node:fs';
