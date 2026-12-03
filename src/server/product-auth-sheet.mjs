@@ -1,5 +1,6 @@
 import {catalog,frames} from './product-ui/catalog.gen.mjs';
 import {runtimes} from './product-ui/runtime.gen.mjs';
+import {installAccountFeedback,accountFeedbackCss,accountFeedbackRuntime} from './product-ui/auth-feedback.mjs';
 import {browserFunction} from './browser-source.mjs';
 
 let bundle;
@@ -17,9 +18,9 @@ export function getProductAuthSheetBootstrap(){
   const html=await inflate(frames[row.current]);
   const css=html.match(/<style id="r3-qa-interaction-auth">([\s\S]*?)<\/style>/)?.[1];
   if(!css)throw Error('CANONICAL_AUTH_STYLE_MISSING');
-  const register='function(){'+providers[0]+runtime.slice(start)+integrated.slice(runtime.length)+'}';
+  const register='function(){'+providers[0]+accountFeedbackRuntime(runtime.slice(start)+integrated.slice(runtime.length))+'}';
   // Account-only page rules must not resize unrelated current QA documents.
-  return {script:'('+browserFunction(installProductAuthSheet)+')('+register+');',css:css.replaceAll('.ds ','.ds .product-auth-sheet ')+productAuthSheetCss};
+  return {script:'('+browserFunction(installAccountFeedback)+')(window);\n('+browserFunction(installProductAuthSheet)+')('+register+');',css:css.replaceAll('.ds ','.ds .product-auth-sheet ')+productAuthSheetCss+accountFeedbackCss.replaceAll('.ds ','.ds .product-auth-sheet ')};
  })().catch(error=>{bundle=undefined;throw error;});
 }
 
@@ -114,11 +115,12 @@ export function installProductAuthSheet(registerAccount){
   function render(id,state,initial=false,options={}){
    if(disposed||closing||!holder||!known(id))return false;
    const module=registry.get(id),next=state|| (id==='password'?'request':id==='terms'?'required':'empty');
-   if(!module.states.some(value=>(value.id||value)===next))return false;
+   const sample=api.reviewScenario===true&&(id==='otp'&&next==='resent'?'empty':id==='signup'&&next==='notices'?'filled':null);
+   if(!sample&&!module.states.some(value=>(value.id||value)===next))return false;
    const oldScreen=holder.dataset.authScreen,oldState=holder.dataset.authState;
    const priorHeight=holder.querySelector('.auth-sheet')?.getBoundingClientRect().height||footerOrigin?.height||0;
    clearView();const epoch=viewEpoch;
-   const template=document.createElement('template');template.innerHTML=module.render(next,{variant:'compact'});
+   const template=document.createElement('template');template.innerHTML=module.render(sample||next,{variant:'compact'});
    let scene=template.content.querySelector('.auth-scene');
    if(!scene){
     scene=document.createElement('div');scene.className='auth-scene';
@@ -139,7 +141,7 @@ export function installProductAuthSheet(registerAccount){
    if(!holder.querySelector(':scope>.sheet-dim')){holder.append(nextDim);shade=window.ORDER_COMMON_MOTION?.backdrop(nextDim);shade?.set(true,{immediate:reduced(),duration:300,from:0});}
    const previousScene=holder.querySelector(':scope>.auth-scene');if(previousScene)previousScene.replaceWith(scene);else holder.append(scene);
    holder.dataset.authScreen=id;holder.dataset.authState=next;holder.dataset.authVariant='compact';
-   const viewApi={...api,screen:id,variant:'compact',authPurpose:id==='otp'&&options.variant==='login-code'?'login-code':null,authOriginStep:null,toast,sheetBackdrop:shade,
+   const viewApi={...api,screen:id,variant:'compact',authPurpose:id==='otp'&&options.variant==='login-code'?'login-code':null,authOriginStep:null,consentReview:api.reviewScenario===true&&options.variant==='signup-consent',toast,sheetBackdrop:shade,
     cancelSheetMotion(){flight?.cancel();flight=null;},
     localState(value){if(epoch!==viewEpoch||closing)return;if(value==='closed')close({immediate:true});else if(holder)holder.dataset.authState=value;},
     select(target,value,...rest){
@@ -153,9 +155,13 @@ export function installProductAuthSheet(registerAccount){
     },
     demoSuccess(button,done,...options){return api.demoSuccess?.(button,result=>{if(epoch===viewEpoch&&holder&&!closing)done?.(result);},...options);}
    };
+   if(id==='otp')window.ORDER_ACCOUNT_FEEDBACK?.bindOtp(holder,viewApi);
    disposeShared=window.QAUI?.sharedMount?.(holder,viewApi);
    disposeView=window.ORDER_PRODUCT_UI?.mount(module,holder,next,viewApi)||module.mount(holder,next,viewApi);
    namespace(scene,id);
+   const surfaceLife=new AbortController(),oldView=disposeView;
+   window.ORDER_ACCOUNT_FEEDBACK?.mount(holder,viewApi,{screen:id,state:next,signal:surfaceLife.signal});
+   disposeView=()=>{surfaceLife.abort();oldView?.();};
    if(id==='terms'){
     const signal=new AbortController(),oldDispose=disposeView;
     window.ORDER_QA_SHEET?.(scene.querySelector('.auth-sheet'),[scene.querySelector('.sheet-handle')],{signal:signal.signal,reduced,close});
