@@ -221,6 +221,8 @@ def verify_review_controls(browser, auth, origin):
     page.reload();page.frame_locator("#frame").locator("#r3-veil").wait_for(state="attached")
     page.locator("#points").click()
     expect(page.locator("#figma-memo")).to_have_value("검토 셸 브라우저 검사")
+    expect(page.locator("#figma-stage")).to_have_value("editing")
+    expect(page.locator("#figma-status-badge")).to_have_text("수정 중")
     page.locator("#close-drawer").click();page.locator("button[data-mode=board]").click()
     other=page.locator(".preview-unit:not([hidden])").nth(1)
     state=other.get_attribute("data-state");assert state and state!="empty"
