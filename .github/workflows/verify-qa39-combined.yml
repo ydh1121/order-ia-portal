@@ -1,0 +1,57 @@
+name: Verify combined QA39 source
+on:
+  push:
+    branches: [verify/qa39-combined-20261203]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Generate sealed and runtime assets
+        run: |
+          node scripts/build-notification-reader.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+          node scripts/build-research-app.mjs
+          node scripts/build-product-manifest.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+      - name: Archive generated source and binary Git objects for recovery
+        run: |
+          git add -- public/ia/research-releases src/server
+          git diff --cached --name-status > "$RUNNER_TEMP/generated-files.txt"
+          git diff --cached --binary > "$RUNNER_TEMP/generated.patch"
+          sha256sum "$RUNNER_TEMP/generated.patch"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa39-generated-inputs
+          path: |
+            ${{ runner.temp }}/generated-files.txt
+            ${{ runner.temp }}/generated.patch
+          retention-days: 30
+      - name: Verify generated identities
+        run: |
+          node scripts/build-notification-reader.mjs --check
+          node scripts/r3/build-qa-review-runtime.mjs --check
+          node scripts/build-product-manifest.mjs --check
+          node scripts/build-research-app.mjs --check
+          node scripts/seal-research-release.mjs --check
+          node scripts/build-research-delivery.mjs --check
+          node scripts/build-qa-research-catalog.mjs --check
+      - name: Exercise restored routes and literal script delivery
+        run: node --test tests/management-bodies.test.mjs tests/product-context-literal.test.mjs tests/r3-pin-source-host.test.mjs tests/r3-active-feedback.test.mjs tests/r3-qa-retry-order.test.mjs
+      - name: Compile and measure Pages Worker
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/order-ia-worker.bundle"
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/order-ia-worker.bundle"
