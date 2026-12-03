@@ -1,0 +1,110 @@
+name: Stage QA40 canonical inputs on the dedicated work branch
+on:
+  push:
+    branches: [verify/qa40-stage-source]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    outputs:
+      source: ${{ steps.lock.outputs.source }}
+      baseline: ${{ steps.lock.outputs.baseline }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync,appendFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const {baselineSha,baselineTree,candidateSha}=JSON.parse(readFileSync('.github/qa40-stage-inputs.json'));
+          for(const value of [baselineSha,baselineTree,candidateSha])if(!/^[0-9a-f]{40}$/.test(value))throw Error('Expected full Git object');
+          const api=p=>JSON.parse(execFileSync('gh',['api','repos/'+process.env.GITHUB_REPOSITORY+'/'+p]));
+          const pr=api('pulls/39');
+          if(!pr.merged||pr.base.ref!=='main'||pr.merge_commit_sha!==baselineSha||api('git/commits/'+baselineSha).tree.sha!==baselineTree)throw Error('QA39 baseline identity');
+          if(api('git/ref/heads/work/qa40').object.sha!==candidateSha)throw Error('QA40 source moved');
+          execFileSync('git',['merge-base','--is-ancestor',baselineSha,candidateSha]);
+          appendFileSync(process.env.GITHUB_OUTPUT,'baseline='+baselineSha+'\nsource='+candidateSha+'\n');
+          NODE
+  prepare:
+    needs: lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      SOURCE: ${{ needs.lock.outputs.source }}
+      BASELINE: ${{ needs.lock.outputs.baseline }}
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.lock.outputs.source }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Rebuild canonical research and QA assets and verify every permitted path
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          node scripts/r3/collect-qa-assets.mjs > "$RUNNER_TEMP/qa39-asset-usage.json"
+          node scripts/r3/build-product-ui-bootstrap.mjs
+          node scripts/build-product-wallet.mjs
+          node scripts/build-notification-reader.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/r3/prepare-reviewed-delivery.mjs
+          node scripts/build-product-manifest.mjs
+          node scripts/r3/build-epoch-binaries.mjs --check
+          node scripts/r3/build-product-ui-bootstrap.mjs --check
+          node scripts/build-product-wallet.mjs --check
+          node scripts/build-notification-reader.mjs --check
+          node scripts/r3/build-qa-review-runtime.mjs --check
+          node scripts/build-research-app.mjs --check
+          node scripts/seal-research-release.mjs --check
+          node scripts/build-research-delivery.mjs --check
+          node scripts/build-qa-research-catalog.mjs --check
+          node scripts/r3/prepare-reviewed-delivery.mjs --check
+          node scripts/build-product-manifest.mjs --check
+          git add -- public/ia/research-releases src/server
+          node --input-type=module <<'NODE'
+          import {execFileSync} from 'node:child_process';
+          const files=execFileSync('git',['diff','--cached','--name-status','-z','--no-renames'],{encoding:'utf8'}).split('\0');
+          files.pop();
+          if(!files.length)throw Error('No generated files');
+          for(let i=0;i<files.length;i+=2){
+            const status=files[i],path=files[i+1];
+            const source=/^src\/server\/(?:[\w-]+\/)*[\w-]+\.gen\.mjs$/.test(path);
+            const staticFile=/^public\/ia\/research-releases\/(?:[a-f0-9]{64}\.json\.gz|[a-f0-9]{64}\/(?:index|shell|\d+)\.bin|qa-catalog\/[a-f0-9]{64}\.json|(?:qa-shell|r1-recorded|reviewed-recorded)\/[a-f0-9]{64}\.json\.gz)$/.test(path);
+            if(!(source&&['A','M'].includes(status)||staticFile&&status==='A'))throw Error('Unexpected generated change '+status+' '+path);
+          }
+          console.log('Verified generated paths:',files.length/2);
+          NODE
+          git diff --exit-code --
+          node --test --test-name-pattern='public entry remains|complete pinned state inventory|approved QA shell' tests/ia-backend.test.mjs tests/r3-qa-ui.test.mjs tests/r3-qa-shell-delivery.test.mjs
+          node tests/r3-pr39-reference-condition.mjs node
+          node --import ./tests/helpers/review-worker-binaries.mjs --conditions=workerd tests/r3-pr39-reference-condition.mjs worker
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/qa40-worker.bundle"
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/qa40-worker.bundle"
+      - name: Attach the verified asset bytes only to the unchanged QA40 source branch
+        run: |
+          set -euo pipefail
+          target=refs/heads/work/qa40
+          test "$(git ls-remote --refs origin "$target" | cut -f1)" = "$SOURCE"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Build canonical QA40 source assets for original-response selection'
+          test "$(git rev-parse HEAD^)" = "$SOURCE"
+          git push origin "HEAD:$target"
+          echo "QA40 generated candidate $(git rev-parse HEAD), tree $(git rev-parse HEAD^{tree}), QA39 baseline $BASELINE" >> "$GITHUB_STEP_SUMMARY"
