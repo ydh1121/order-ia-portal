@@ -1,0 +1,51 @@
+name: QA40 complete contracts on the retained official QA39 release
+on:
+  push:
+    branches: ['verify/qa40-sealed39-contracts-20261203']
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Rebuild exact QA release inputs
+        run: |
+          node scripts/r3/collect-qa-assets.mjs > "$RUNNER_TEMP/qa39-asset-usage.json"
+          node scripts/r3/build-product-ui-bootstrap.mjs
+          node scripts/build-product-wallet.mjs
+          node scripts/build-notification-reader.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/r3/prepare-reviewed-delivery.mjs
+          node scripts/build-product-manifest.mjs
+      - name: Verify original and revised shell identity and complete product contracts
+        timeout-minutes: 20
+        run: |
+          node --input-type=module <<'NODE'
+          import {createHash} from 'node:crypto';
+          import {renderR3Qa} from './src/server/r3-qa-shell.mjs';
+          const html=renderR3Qa('a'.repeat(36)),markup=html.slice(0,html.indexOf('<script')).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
+          console.log('Current QA shell',createHash('sha256').update(html).digest('hex'),createHash('sha256').update(markup).digest('hex'));
+          NODE
+          npm run test:ia > "$RUNNER_TEMP/qa40-all.log" 2>&1 || {
+            python - "$RUNNER_TEMP/qa40-all.log" <<'PY'
+          import re,sys
+          lines=open(sys.argv[1]).read().splitlines()
+          for i,s in enumerate(lines):
+              if s.startswith('✖') or s.startswith('not ok') or s.startswith('test at '):
+                  print(s[:300]); print('\n'.join(x[:270] for x in lines[i+1:i+8]))
+          print('\n'.join(x[:180] for x in lines if re.search(r'^ℹ (tests|pass|fail|skipped)',x)))
+          PY
+            exit 1
+          }
+          tail -12 "$RUNNER_TEMP/qa40-all.log"
