@@ -43,8 +43,7 @@ function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,pan
    // Moving between the four introduction steps must keep the same header,
    // original CODE1 paths and account panel. Only the authored main/tray change.
    if(screen==='onboarding'&&next===screen&&/^(guest|member)-[1-4]$/.test(nextState||'')&&nextState.split('-')[0]===currentState.split('-')[0]){
-    const management=['delivery-schedule','payment-settlements'].includes(screen);
- const module=window.ORDER_DESIGN_MODULES?.find(m=>m.id===(management?'profile':screen));
+    const module=window.ORDER_DESIGN_MODULES?.find(m=>m.id===screen);
     const next=document.createElement('template');next.innerHTML=module.render(nextState);
     const art=next.content.querySelector('[data-intro-art]');
     if(art&&typeof introArtSource==='string'&&introArtSource.startsWith('data:image/webp;base64,'))art.src=introArtSource;
@@ -63,7 +62,8 @@ function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,pan
  };
  if(screen==='onboarding')authSheet=window.ORDER_AUTH_SHEET?.attach(root,api,{getState:()=>currentState});
  const disposeShared=window.QAUI?.sharedMount?.(root,api);
- const module=window.ORDER_DESIGN_MODULES?.find(m=>m.id===screen);
+ const management=['delivery-schedule','payment-settlements'].includes(screen);
+ const module=window.ORDER_DESIGN_MODULES?.find(m=>m.id===(management?'profile':screen));
  const fullInbox=screen==='profile'&&state==='notification'&&new URL(location.href).searchParams.get('inbox')==='all';
  const mountState=fullInbox||panelState||management?'default':state;
  const dispose=window.ORDER_PRODUCT_UI?.mount(module,root,mountState,api)||module?.mount?.(root,mountState,api);
