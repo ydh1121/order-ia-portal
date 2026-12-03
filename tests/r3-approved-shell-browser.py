@@ -130,9 +130,13 @@ def compare(name, original, candidate, drawer, mode):
     for module in calculator_modules:
         entries = [entry for entry in candidate["navEntries"] if entry["module"]==module]
         require(sorted(entry["mode"] or "" for entry in entries)==["detailed","simple"],f"{module} must expose simple and detailed exactly once")
-        require(len(entries)==2 and entries[0]["states"]==entries[1]["states"]==candidate["navStateCounts"].get(module),f"{module} mode entries must preserve the original state inventory")
+        if module == "q2":
+            require({entry["mode"]:entry["states"] for entry in entries} == {"simple":4,"detailed":5},
+                    "Q2 must omit single/mixed in simple and unknown in detailed")
+        else:
+            require(len(entries)==2 and entries[0]["states"]==entries[1]["states"]==candidate["navStateCounts"].get(module),f"{module} mode entries must preserve the original state inventory")
     state_counts = candidate["navStateCounts"]
-    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and sum(state_counts.values())==543,"expected the 541 retained states plus the guest quote lock and admin icon usage list")
+    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and sum(state_counts.values())==542,"expected the retained states and one fewer detailed Q2 example")
     require(candidate["navGroups"]==["mvp","future"],"MVP and future accordions missing")
     require(candidate["bodyOverflow"] <= 1, f"document horizontal overflow {candidate['bodyOverflow']}px")
     def compare_box(what, a, b, axes=range(4), tol=2):

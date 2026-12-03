@@ -12,6 +12,13 @@
       "browser": "./src/server/reviewed-pr39-worker.mjs",
       "node": "./src/server/reviewed-pr39-node.mjs",
       "default": "./src/server/reviewed-pr39-worker.mjs"
+    },
+    "#order/review-epoch-inputs": {
+      "workerd": "./src/server/r3-ui/review-epoch-worker.gen.mjs",
+      "default": "./src/server/r3-ui/review-epoch-node.mjs"
     }
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "14.1.0"
   }
 }
