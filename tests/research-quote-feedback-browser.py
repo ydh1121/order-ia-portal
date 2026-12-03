@@ -468,6 +468,9 @@ def core_checks(open_source, receipt):
             assert page.locator('#picks-housing [aria-invalid=true]').count() == 0
             housing = page.locator('[data-pick=housing][aria-pressed=true]')
             expect(housing).to_have_css('border-top-width', '0px')
+            if page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
+                expect(housing).to_have_css('background-color', 'rgb(40, 79, 189)')
+                page.mouse.move(0, 0)
             expect(housing).to_have_css('background-color', 'rgb(49, 93, 222)')
             expect(housing).to_have_css('color', 'rgb(255, 255, 255)')
             for group in ('size', 'pack'):
