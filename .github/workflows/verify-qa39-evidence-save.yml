@@ -47,7 +47,7 @@ jobs:
         with:
           run-id: 47091635974
           github-token: ${{ github.token }}
-          artifact-ids: 15710814676
+          name: qa39-final-generated
           path: ${{ runner.temp }}/qa39
       - name: Fast-forward the dedicated work branch to its verified generated tree
         run: |
