@@ -4,6 +4,11 @@ import {mountManagementSummary} from './management.mjs';
 
 export const researchAccountPanelIds = Object.freeze(['profile.personal', 'profile.account', 'profile.connections', 'notifications','notifications.detail','notifications.device','manage.delivery','manage.payments']);
 const selectedNotifications=new WeakMap();
+export function openAccountNotification(adapter,id,openPanel){
+  if(typeof id!=='string'||!id||typeof openPanel!=='function')return false;
+  selectedNotifications.set(adapter,id);
+  return openPanel('notifications.detail','알림 상세');
+}
 let panelSequence = 0;
 
 /** A product panel, shared by the research app and its QA frame. The adapter
@@ -16,7 +21,7 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
     return mountResearchNotifications({container,adapter,signal,setUnread,bindToolbarMenu,showPreferences:id==='notifications',
       detailOnly:id==='notifications.detail',selectedId:selectedNotifications.get(adapter),sampleDetail:id==='notifications.detail'&&Boolean(adapter.fixture),
       onDevice:push?()=>push('notifications.device','이 기기 알림'):undefined,
-      onRequestDetail:push?item=>{selectedNotifications.set(adapter,item.id);push('notifications.detail','알림 상세');}:undefined,
+      onRequestDetail:push?item=>openAccountNotification(adapter,item.id,push):undefined,
       onOpenAll:typeof onNavigate==='function'?()=>onNavigate({screen:'notifications',state:'list'}):undefined});
   }
   if(id==='manage.delivery'||id==='manage.payments'){
