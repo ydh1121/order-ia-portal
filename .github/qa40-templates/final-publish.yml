@@ -114,9 +114,9 @@ jobs:
           node scripts/r3/collect-qa-assets.mjs
           sha256sum --check "$RUNNER_TEMP/qa40-ui.sha"
           git add -- public/ia/research-releases src/server
-          node ../guide/.github/qa40-templates/final-gates.mjs generated
           git diff --cached --binary --full-index > "$RUNNER_TEMP/qa40-final.patch"
-          sha256sum "$RUNNER_TEMP/qa40-final.patch"
+          node ../guide/.github/qa40-templates/final-gates.mjs generated
+          sha256sum "$RUNNER_TEMP/qa40-final.patch" "$RUNNER_TEMP/qa40-tree.json"
       - name: Verify raw Worker upload and scope both historical reference implementations
         working-directory: candidate
         env:
