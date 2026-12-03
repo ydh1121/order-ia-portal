@@ -1,0 +1,37 @@
+name: Materialize verified standard passkey source
+on:
+  push:
+    branches: [verify/qa40-webauthn-footprint]
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b7cf1a9d68ec87ce3963ab918e1e340227cda6a
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --prefix tests/build-tools --ignore-scripts --no-audit --no-fund --no-package-lock
+          node scripts/build-recovery-verifier.mjs
+          node scripts/build-recovery-verifier.mjs --check
+      - name: Export reproducible public third-party source
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {gzipSync} from 'node:zlib';
+          for (const f of ['recovery-passkeys.mjs','recovery-passkeys.LICENSE.txt']) {
+            const b=readFileSync('src/server/vendor/'+f);
+            const v=gzipSync(b,{level:9}).toString('base64');
+            const sha=createHash('sha256').update(b).digest('hex');
+            console.log('RECOVERY_META',f,b.length,v.length,sha);
+            for(let i=0;i<v.length;i+=800) console.log('RECOVERY_PART',f,i,v.slice(i,i+800));
+          }
+          JS
