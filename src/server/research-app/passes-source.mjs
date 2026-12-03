@@ -130,6 +130,9 @@ let sites=siteChoices();`);
   source=once(source,"p.site===site","keyForSite(p)===site");
   source=once(source,'const dictionary=[...new Set(passes.flatMap','let dictionary=[...new Set(passes.flatMap');
   source=once(source,'const received=new Set();','const received=new Set(passes.filter(p=>p.received).map(p=>p.id));');
+  source=once(source,'<span class="pass-date">${p.date}</span>${badge(p)}','${badge(p)}<time class="pass-date">${p.date}</time>');
+  source=once(source,'<span>오더 패스</span><button class="icon-btn" data-action="pass-detail"', '<button class="pass-open" data-action="pass-detail"');
+  source=once(source,'${p.date} 견적 보기">${icon(\'next\',18)}</button>', '${p.date} 견적 보기"><span>상세 보기</span>${icon(\'next\',18)}</button>');
   // The old sample literals never contained markup. Service fields do, so
   // encode every interpolated display value before using the same renderer.
   for(const value of ['p.id','p.date','p.site','summary(p)','p.lines[0][1]','sku','qty','mode'])source=source.replaceAll('${'+value+'}','${esc('+value+')}');
