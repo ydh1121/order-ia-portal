@@ -1,0 +1,27 @@
+name: Reproduce canonical product manifest for the business directory
+on:
+  push:
+    branches: [verify/qa39-directory-manifest]
+permissions:
+  contents: read
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          node scripts/build-product-manifest.mjs
+          node scripts/build-product-manifest.mjs --check
+          git hash-object src/server/product-build.gen.mjs
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {productBuild} from './src/server/product-build.gen.mjs';
+          console.log('DIRECTORY',productBuild.files.find(f=>f.path==='src/server/r3-business-directory-page.mjs').sha256);
+          const s=readFileSync('src/server/product-build.gen.mjs','utf8');
+          for(let i=0;i<s.length;i+=750)console.log('MANIFEST',i,JSON.stringify(s.slice(i,i+750)));
+          JS
