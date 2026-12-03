@@ -57,7 +57,7 @@ export function installResearchPasses(win=window,bindToolbarMenu){
         style.textContent=`
           .ds .passes-page .pass-stage{isolation:isolate}
           .ds .passes-page .pass-stage:not(.is-deck):not(.pass-loading):not([hidden]){
-            display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px;height:auto
+            display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;height:auto
           }
           .ds .passes-page .pass-stage:not(.is-deck):not(.pass-loading)>.order-pass{
             position:relative;inset:auto;width:100%
@@ -69,16 +69,44 @@ export function installResearchPasses(win=window,bindToolbarMenu){
           .ds .passes-page .pass-toolbar>.order-pass-sort{display:flex;align-items:center;gap:8px;min-width:0}
           .ds .passes-page .order-toolbar-field{width:132px;max-width:100%}
           .ds .passes-page .pass-view{display:inline-flex;flex:none;width:auto;align-items:center}
-          .ds .passes-page .pass-view button{width:40px;min-height:40px;padding:0}
+          .ds .passes-page .pass-view button{width:44px;min-height:44px;padding:0}
           .ds .passes-page .pass-view button[aria-pressed=true]{background:var(--order-control-active,#315de6);color:#fff}
           .ds .passes-page .site-chips{
             flex-wrap:nowrap;align-items:center;gap:8px;max-width:100%;overflow-x:auto;
             margin:0 0 16px;padding:2px 0 4px;scrollbar-width:thin
           }
           .ds .passes-page .site-chips button{
-            flex:0 0 auto;align-items:center;max-width:min(100%,240px);min-height:40px;
+            flex:0 0 auto;align-items:center;max-width:min(100%,240px);min-height:44px;
             padding:8px 14px;border-radius:999px;white-space:nowrap
           }
+          #order-single .passes-page{padding:24px;box-sizing:border-box}
+          #order-single .passes-page .page-title{margin:0 0 20px}
+          #order-single .passes-page h1{margin:0;font-family:inherit;font-size:20px;font-weight:700;line-height:1.4;letter-spacing:-.035em}
+          .ds .passes-page .collection-search{background:#f2f4f6;border-radius:12px;padding-inline:14px}
+          .ds .passes-page .collection-search>summary{min-height:48px;font-size:14px;font-weight:600;gap:8px;color:#455362}
+          .ds .passes-page .pass-toolbar{margin:12px 0;gap:8px}
+          .ds .passes-page .order-pass-sort{font-size:13px;color:#52616f}
+          .ds .passes-page .pass-view{border:0;border-radius:12px;padding:3px;background:#f2f4f6}
+          .ds .passes-page .pass-view button{border:0;border-radius:9px;background:transparent;color:#576675}
+          .ds .passes-page .site-chips button{border:0;background:#f2f4f6;color:#455362;font-size:13px;font-weight:600}
+          .ds .passes-page .site-chips button[aria-pressed=true]{background:var(--order-control-active,#315de6);color:#fff}
+          .ds .passes-page .order-pass{display:flex;flex-direction:column;align-items:stretch;box-sizing:border-box;min-width:0;mask-image:radial-gradient(circle 5px at 0 calc(100% - 44px),transparent 94%,black 100%),radial-gradient(circle 5px at 100% calc(100% - 44px),transparent 94%,black 100%);mask-composite:intersect;border:0;border-radius:16px;background:#f5f7fa;padding:14px 14px 0;color:#191f28}
+          .ds .passes-page .pass-stage:not(.is-deck)>.order-pass{height:auto;min-height:208px}
+          .ds .passes-page .order-pass>.row:first-child{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:5px 8px;align-items:center}
+          .ds .passes-page .order-pass .pass-state{font-size:11px;line-height:17px;font-weight:600;padding:2px 7px;border-radius:6px}
+          .ds .passes-page .order-pass .pass-date{font-size:11px;line-height:17px;color:#52616f;white-space:nowrap}
+          .ds .passes-page .order-pass h2{margin:14px 0 3px;font-size:16px;line-height:1.4;letter-spacing:-.035em}
+          .ds .passes-page .order-pass>p{font-size:13px;line-height:1.45;margin:0;color:#52616f;overflow-wrap:anywhere}
+          .ds .passes-page .order-pass .pass-quantity{margin:5px 0 14px;font-size:21px;line-height:1.3;letter-spacing:-.035em}
+          .ds .passes-page .order-pass .pass-perforation{position:static;inset:auto;margin:auto 0 0;border:0;border-top:1px dashed #ccd4de}
+          .ds .passes-page .order-pass>.row:last-child{position:static;inset:auto}
+          .ds .passes-page .pass-open{display:flex;justify-content:space-between;align-items:center;gap:4px;width:100%;min-height:44px;padding:0;border:0;background:transparent;color:#3159c8;font:inherit;font-size:13px;font-weight:700;text-align:start}
+          .ds .passes-page .pass-stage.is-deck .order-pass{background:#f5f7fa;padding:22px 22px 0;box-shadow:0 5px 20px #191f2818}
+          .ds .passes-page .pass-stage.is-deck .order-pass h2{margin-top:26px;font-size:23px}
+          .ds .passes-page .pass-stage.is-deck .pass-quantity{font-size:30px}
+          .ds .passes-page .expanded-pass .ticket-detail,.ds .passes-page .empty-ticket{background:#f5f7fa;border-radius:16px}
+          .ds .passes-page .expanded-pass .ticket-item{padding:5px 0;gap:4px 10px}
+          .ds .passes-page .empty-ticket .btn{background:var(--order-control-active,#315de6);color:white;border:0}
         `;
         root.prepend(style);
         const sort=root.querySelector('[data-sort]');
