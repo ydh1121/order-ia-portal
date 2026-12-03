@@ -541,22 +541,28 @@ def check_unread_number_changes(page, origin, reduced):
     # The first read is 101→100 (still 99+); its text node and motion must survive.
     dot.evaluate('el=>el.initialLabel=el.firstChild')
     for remaining, label in [(100, '99+'), (99, '99'), (98, '98')]:
-        row = frame.locator('[data-notification-id][data-read=false]').first
+        inbox = frame.locator('.obm-panel [data-obm-page="notifications"]')
+        row = inbox.locator('[data-notification-id][data-read=false]').first
+        opened_id = row.get_attribute('data-notification-id')
         if remaining == 98:
             row.press('Enter')
         else:
             frame_click(page, row)
-        expect(frame.locator('[data-notification-detail]')).not_to_have_attribute('aria-busy', 'true')
+        detail = frame.locator('.obm-panel [data-obm-page="notifications.detail"]')
+        record = detail.locator('[data-notification-detail]')
+        expect(record).to_have_attribute('data-notification-detail', opened_id)
+        expect(record).not_to_have_attribute('aria-busy', 'true')
         expect(dot).to_have_text(label)
         if remaining == 100:
             assert dot.evaluate('el=>el.firstChild===el.initialLabel')
-        back = frame.locator('[data-action=research-notification-back]')
+        back = detail.locator('.obm-back')
         if remaining == 99:
             # Interrupt with native keyboard input while the preceding number still pops.
             dot.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
             back.press('Enter')
         else:
             frame_click(page, back)
+        expect(inbox.locator(f'[data-notification-id="{opened_id}"]')).to_have_attribute('data-read', 'true')
     dot.evaluate('''async el=>{
         await Promise.allSettled(el.parentElement.getAnimations({subtree:true}).map(a=>a.finished));
         await new Promise(requestAnimationFrame);
