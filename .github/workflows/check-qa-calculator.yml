@@ -1,4 +1,4 @@
-name: Calculator feedback candidate
+name: Calculator comparison baseline
 on:
   push:
     branches: [work/qa40-calculator-ci]
@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d35197b296c5d0f5cb9e0d0366263224785f351c
+          ref: e98ff006f8567dc4da9a965d62b2a142205e625a
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -81,12 +81,12 @@ jobs:
               inputs=[[v['owner'],v['value'],v['placeholder']] for v in d['controls'] if v['type']!='password']
               spec={'label':d['label'],'viewport':[d['viewport']['width'],d['viewport']['height']],'elements':elements,'texts':text,'inputs':inputs}
               raw=json.dumps(spec,ensure_ascii=False,separators=(',',':')).encode()
-              print('FIGSCENE', d['label'], base64.b64encode(gzip.compress(raw,mtime=0)).decode())
+              print('FIGBASE', d['label'], base64.b64encode(gzip.compress(raw,mtime=0)).decode())
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: calculator-feedback-receipt
+          name: calculator-baseline-receipt
           path: |
             artifacts/research-quote-feedback/receipt.json
             artifacts/research-quote-feedback/q[1-4]-*-390.viewport.png
