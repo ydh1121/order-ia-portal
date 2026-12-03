@@ -80,7 +80,7 @@ for (const epoch of epochs) {
     seen.add(key);
     const [id, width, hash] = key.split('|');
     const raw = await epoch.rawRecordKey(key);
-    if (!source.exactResponse && source.replay === undefined && !raw.fields.replayFrame && !raw.metadata.replayFrame) {
+    if ((!source.exactResponse || epoch === pr39Archive) && source.replay === undefined && !raw.fields.replayFrame && !raw.metadata.replayFrame) {
       const saved = await epoch.artifact(id, Number(width), hash);
       source.replay = intern(saved.replayFrame);
     }
