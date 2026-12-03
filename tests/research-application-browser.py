@@ -1413,6 +1413,29 @@ def main():
         expect(page.locator('#choose')).not_to_be_visible()
         receipt['checks'].append('QA catalog selections preserve or explicitly discard a site draft, the last rapid selection wins, and the drawer and status picker allow navigation while review drafts remain on their original screen')
 
+        phase = 'qa-mobile-popup-and-price-history'
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.locator('#points').click()
+        page.locator('[data-lab-action=next]').click()
+        ready_review_route(page, frame, 'onboarding', 'guest-2')
+        page.locator('#points').click()
+        page.locator('[data-drawer-tab=overview]').click()
+        page.locator('[data-metric=unreviewed]').click()
+        page.locator('#open').click()
+        choose_review_route(page, frame, 'price-workspace', 'costs')
+        expect(page.locator('#choose')).to_be_hidden()
+        page.set_viewport_size({'width': 1440, 'height': 900})
+        frame_click(page, frame.locator('#pw-main [data-action="add-shell"]'))
+        price_input = frame.locator('#pw-workspace-dialog input[name=number]')
+        price_input.fill('7')
+        page.once('dialog', lambda dialog: dialog.dismiss())
+        request_screen('onboarding', 'guest-2')
+        ready_review_route(page, frame, 'price-workspace', 'costs')
+        expect(price_input).to_have_value('7')
+        page.once('dialog', lambda dialog: dialog.accept())
+        choose_review_route(page, frame, 'onboarding', 'guest-2')
+        receipt['checks'].append('mobile drawer and selector allow footer and sidebar navigation; discarding an edited price popup navigates without its history return overriding the selected row')
+
         critical = [item for item in failed if item['phase'] != 'owner-login' and (
             item['resource'] in ('document', 'script', 'stylesheet') or item['path'].startswith('/ia/research-assets/'))]
         assert not errors, errors

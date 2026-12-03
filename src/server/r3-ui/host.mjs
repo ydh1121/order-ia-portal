@@ -65,7 +65,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     researchCandidates.set(value.channel,value);
     while(researchCandidates.size>32){const key=researchCandidates.keys().next().value;if(key===researchLive?.channel){const live=researchCandidates.get(key);researchCandidates.delete(key);researchCandidates.set(key,live);}else researchCandidates.delete(key);}
   }
-  function resetResearch(){researchLive=null;researchPending=null;researchConfirmed=null;researchDocumentBuild=null;researchRouteRevision=0;researchCandidates.clear();}
+  function resetResearch(){finishPopupReturn(false);researchLive=null;researchPending=null;researchConfirmed=null;researchDocumentBuild=null;researchRouteRevision=0;researchCandidates.clear();}
   function sendResearchSelection(){
     const next=researchPending,live=researchLive;
     if(!next||next.generation!==generation||!live||live.application!==next.identity.application||next.from===live.channel)return;
@@ -74,7 +74,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   }
   function researchFailed(message='검토 화면 정보를 불러오지 못했습니다. 앱의 입력은 유지됩니다. 화면을 다시 선택해 주세요.'){
     clearTimeout(transitionTimeout);researchPending=null;displayed=null;target=null;artifact=null;session='';frame.inert=false;
-    status(message);
+    status(message);finishPopupReturn(true);
   }
   function researchCancelled(){
     const pending=researchPending,prior=pending?.rollback;
@@ -87,6 +87,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     document.querySelectorAll('[data-review]').forEach(button=>button.disabled=false);
     for(const id of ['new','general','figma-stage','figma-url','figma-memo','link-figma'])$(id).disabled=false;
     history.replaceState(null,'',prior.url);presentExports();shell?.render();list();syncPins();
+    finishPopupReturn(true);
     status('선택한 상태로 전환하지 않았습니다. 현재 화면과 입력은 유지됩니다. 미저장 변경과 열려 있는 편집 창을 먼저 확인해 주세요.');
   }
   function historyResearchNotice(row,width,hash,mode='simple'){
@@ -1019,7 +1020,11 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   let authOriginStep = null, arrivalScreen = null;
   // Cancel preview dialogs through their original controller. A dirty quote
   // opens its normal discard decision; the selected QA destination waits for it.
-  let selectionIntent=0,pendingDialogExit=null;
+  let selectionIntent=0,pendingDialogExit=null,popupReturn=null;
+  function finishPopupReturn(resume){
+    const echo=popupReturn?.echo;popupReturn=null;
+    if(resume&&echo)select(echo.row,'current',null,null,false,null,echo.route);
+  }
   const editedPriceDialogs=new WeakSet();
   frame.addEventListener('load',()=>{
     const doc=frame.contentDocument;
@@ -1039,6 +1044,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       if(editedPriceDialogs.has(dialog)&&!window.confirm('저장하지 않은 단가표 입력을 버리고 선택한 화면으로 이동할까요?'))return false;
       // Use the same cancel event as Escape. A controller may refuse during a
       // write or open a discard dialog. Never force-close an owned editor.
+      // The price editor uses native history. Its Back on close can echo the
+      // just-dismissed route while the operator's next artifact is loading.
+      if(dialog.id==='pw-workspace-dialog')popupReturn={channel:researchLive?.channel};
       if(dialog.dispatchEvent(new doc.defaultView.Event('cancel',{cancelable:true})))dialog.close();
       const discard=doc.querySelector('#order-discard-dialog[open]');
       if(discard)await closed(discard);
@@ -1057,7 +1065,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
         pendingDialogExit=exit;
         exit.done.finally(()=>{if(pendingDialogExit===exit)pendingDialogExit=null;});
       }
-      if(!await pendingDialogExit.done||intent!==selectionIntent)return;
+      const allowed=await pendingDialogExit.done;
+      if(intent!==selectionIntent)return;
+      if(!allowed){finishPopupReturn(true);return;}
     }
     if($('choose').open)$('choose').close();
     // A second selection may arrive while the first lookup has cleared the
@@ -1124,7 +1134,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       }
       $('version-mark').textContent=version==='previous'?'이전 화면':version==='prior-r3'?'이전 R3 검토판':'이번 판';
       list();
-    }catch(e){if(n===generation){if(!researchDocumentBuild)frame.srcdoc='';researchPending=null;target=null;artifact=null;session='';frame.inert=false;announceError(e);}}
+    }catch(e){if(n===generation){if(!researchDocumentBuild)frame.srcdoc='';researchPending=null;target=null;artifact=null;session='';frame.inert=false;announceError(e);finishPopupReturn(true);}}
   }
   function onReviewFocus(){
     if(document.hidden||focusRefresh||activeReads||Date.now()<focusRetryAt)return;
@@ -1278,9 +1288,13 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
           const row=screens.find(row=>row.application&&row.screen===route.screen&&row.state===route.state&&row.variant===route.variant);
           if(!row){researchFailed();return;}
           researchRouteRevision=routeRevision;
+          if(popupReturn?.channel===known.channel&&route.screen===known.screen&&route.state===known.state&&route.variant===known.variant&&sameMode(route,known)){
+            popupReturn.echo={row,route:{...route,routeRevision}};return;
+          }
           select(row,'current',null,null,false,null,{...route,routeRevision});return;
         }
         if(m.type==='ready'){
+          if(popupReturn&&popupReturn.channel!==m.channel)finishPopupReturn(false);
           if(researchPending?.identity.channel===m.channel)researchPending=null;
           else sendResearchSelection();
         }

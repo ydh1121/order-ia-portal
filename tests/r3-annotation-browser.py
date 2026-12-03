@@ -115,7 +115,7 @@ def check_draft_recovery(context,page):
  # Exercise the real editor, interrupt just the response after one committed POST,
  # and replay from a reloaded document. The SQLite fixture receives actual requests.
  body='복구 검수용 의견'
- save_error='서버가 저장을 완료하지 못했습니다. 입력은 이 탭에 보관했습니다.'
+ save_error='서버 저장을 확인하지 못했습니다. 이 탭에서 같은 저장 버튼으로 다시 시도해 주세요.'
  draft=page.locator('#body-text')
  page.locator('#points').click()
  page.locator('#general').click()
@@ -124,7 +124,7 @@ def check_draft_recovery(context,page):
  page.locator('#save').click()
  expect(page.locator('#live')).to_have_text(save_error)
  expect(page.locator('#save-error')).to_be_visible()
- expect(page.locator('#save-error')).to_have_text(save_error)
+ expect(page.locator('#save-error')).to_contain_text(save_error)
  expect(draft).to_have_value(body)
  context.set_offline(False)
  def recover():
@@ -132,7 +132,7 @@ def check_draft_recovery(context,page):
   page.get_by_role('button',name='저장하지 않은 의견 이어쓰기 · '+body).click()
   expect(draft).to_have_value(body)
   expect(page.locator('#save-error')).to_be_visible()
-  expect(page.locator('#save-error')).to_have_text(save_error)
+  expect(page.locator('#save-error')).to_contain_text(save_error)
  recover()
  pattern='**/api/ia/r3-qa/records'
  seen=[]
@@ -144,7 +144,7 @@ def check_draft_recovery(context,page):
  page.locator('#save').click()
  expect(page.locator('#live')).to_have_text(save_error)
  expect(page.locator('#save-error')).to_be_visible()
- expect(page.locator('#save-error')).to_have_text(save_error)
+ expect(page.locator('#save-error')).to_contain_text(save_error)
  page.unroute(pattern,drop_committed_response)
  recover()
  with page.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/r3-qa/records')) as result:

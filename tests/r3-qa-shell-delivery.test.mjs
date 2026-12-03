@@ -21,7 +21,7 @@ test('the approved QA shell renders its original HTML without loading the catalo
   // Its navigation, feedback controls and rendered shell markup stay byte-pinned.
   const markup=html.slice(0,html.indexOf('<script')).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
   assert.equal(createHash('sha256').update(markup).digest('hex'),'bf9c766942613c855231dd7d14016a033fc13b28aec0c8759faaae06677e0515');
-  assert.equal(createHash('sha256').update(html).digest('hex'),'c5e8da3f919af1a117032c5c6f0b0d110287385d7bee632da6de176a38df118c');
+  assert.equal(createHash('sha256').update(html).digest('hex'),'47ce5cc467e9d7584dd961a1e5738119ce7b9093ef3e89b6b7305c37607e5740');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);
 });
