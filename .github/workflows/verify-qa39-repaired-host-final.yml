@@ -1,0 +1,117 @@
+name: Verify final QA39 browser corrections on the immutable tested host
+on:
+  push:
+    branches: [verify/qa39-repaired-host-final-20261203]
+permissions:
+  actions: read
+  contents: read
+env:
+  SOURCE: 4d19a4bf42069fdff11b6282d05c6efd2d97f21e
+  BASE: e98ff006f8567dc4da9a965d62b2a142205e625a
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const repo=context.repo,run_id=47097516503;
+            const run=(await github.rest.actions.getWorkflowRun({...repo,run_id})).data;
+            if(run.head_sha!=='e0adc4aaf19b7edd85dc2d677283afe6e6694549'||run.conclusion!=='success')throw Error('Unexpected baseline verification');
+            const jobs=await github.paginate(github.rest.actions.listJobsForWorkflowRun,{...repo,run_id,per_page:100});
+            const expect=['build','server',...Array.from({length:12},(_,i)=>'historical ('+(i+1)+')')];
+            if(jobs.length!==expect.length||expect.some(key=>jobs.filter(j=>j.name===key&&j.conclusion==='success').length!==1))throw Error('Missing checked gate');
+            const artifact=(await github.rest.actions.getArtifact({...repo,artifact_id:15714765393})).data;
+            if(artifact.expired||artifact.name!=='qa39-final-generated'||artifact.workflow_run?.id!==run_id||artifact.digest!=='sha256:9c7fcfe1258207fafeafcc158474d1c62a290d460479874ccfbdd3c63e4b584d')throw Error('Generated artifact mismatch');
+            const basehead='9aa3a0e08842e54c1da9d2e63c9d145f2e6e5cb7...'+process.env.SOURCE;
+            const d=(await github.rest.repos.compareCommitsWithBasehead({...repo,basehead})).data;
+            const allowed=new Set(['tests/r3-annotation-browser.py','tests/r3-approved-shell-browser.py','tests/r3-onboarding-browser.py','tests/r3_brand_browser_support.py','tests/research-application-browser.py','tests/notification-push-browser.py','tests/helpers/notification-push-browser-entry.mjs']);
+            if(!['ahead','identical'].includes(d.status)||d.behind_by!==0||!Array.isArray(d.files)||d.files.length>allowed.size||d.files.some(f=>!allowed.has(f.filename)||f.status!=='modified'))throw Error('Additional inputs require regeneration and comprehensive review');
+            core.notice('Verified immutable assets and '+d.files.length+' browser-only coverage changes.');
+  browsers:
+    needs: evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [review, research, onboarding]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47097516503
+          github-token: ${{ github.token }}
+          name: qa39-final-generated
+          path: ${{ runner.temp }}/qa39
+      - run: |
+          test "$(sha256sum "$RUNNER_TEMP/qa39/qa39-final.patch" | cut -d" " -f1)" = "003034dc2d2840187cb4b23e61b1e08aa5f9a8f3f94a68c314f63141afc66f25"
+          git apply --binary "$RUNNER_TEMP/qa39/qa39-final.patch"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium --only-shell
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Exercise actual signed and research browser flows
+        env:
+          SUITE: ${{ matrix.suite }}
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+        run: |
+          case "$SUITE" in
+            review) python tests/r3-annotation-browser.py && python tests/r3-comment-recovery-browser.py && python tests/r3-approved-shell-browser.py ;;
+            research) python tests/research-application-browser.py && python tests/notification-push-browser.py ;;
+            onboarding) python tests/r3-onboarding-browser.py && python tests/r3-navigation-browser.py ;;
+            *) exit 2 ;;
+          esac
+  save:
+    needs: [evidence,browsers]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47097516503
+          github-token: ${{ github.token }}
+          name: qa39-final-generated
+          path: ${{ runner.temp }}/qa39
+      - name: Fast-forward the dedicated work branch to its verified generated tree
+        run: |
+          set -euo pipefail
+          target=refs/heads/integration/qa39-release-browser-fixes-20261203
+          actual=$(git ls-remote --refs origin "$target" | cut -f1)
+          test "$actual" = "$SOURCE"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(sha256sum "$RUNNER_TEMP/qa39/qa39-final.patch" | cut -d" " -f1)" = "003034dc2d2840187cb4b23e61b1e08aa5f9a8f3f94a68c314f63141afc66f25"
+          git apply --index --binary "$RUNNER_TEMP/qa39/qa39-final.patch"
+          node --input-type=module <<'NODE'
+          import {execFileSync} from 'node:child_process';
+          const files=execFileSync('git',['diff','--cached','--name-status','-z','--no-renames'],{encoding:'utf8'}).split('\0');
+          files.pop();
+          if(!files.length)throw Error('No generated files');
+          for(let i=0;i<files.length;i+=2){
+            const status=files[i],path=files[i+1];
+            const source=/^src\/server\/(?:[\w-]+\/)*[\w-]+\.gen\.mjs$/.test(path);
+            const staticFile=/^public\/ia\/research-releases\/(?:[a-f0-9]{64}\.json\.gz|[a-f0-9]{64}\/(?:index|shell|\d+)\.bin|qa-catalog\/[a-f0-9]{64}\.json|(?:qa-shell|r1-recorded|reviewed-recorded)\/[a-f0-9]{64}\.json\.gz)$/.test(path);
+            if(!(source&&['A','M'].includes(status)||staticFile&&status==='A'))throw Error('Unexpected generated change '+status+' '+path);
+          }
+          console.log('Verified generated paths:',files.length/2);
+          NODE
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Seal verified QA39 assets and private review delivery'
+          test "$(git rev-parse HEAD^)" = "$SOURCE"
+          git push origin "HEAD:$target"
