@@ -18,7 +18,7 @@ jobs:
       - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - name: Generate sealed and runtime assets
         run: |
-          node scripts/build-product-wallet.mjs --check
+          node scripts/build-product-wallet.mjs
           node scripts/build-notification-reader.mjs
           node scripts/r3/build-qa-review-runtime.mjs
           node scripts/build-research-app.mjs
@@ -49,6 +49,7 @@ jobs:
           retention-days: 30
       - name: Verify generated identities
         run: |
+          node scripts/build-product-wallet.mjs --check
           node scripts/build-notification-reader.mjs --check
           node scripts/r3/build-qa-review-runtime.mjs --check
           node scripts/build-product-manifest.mjs --check
