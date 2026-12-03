@@ -10,7 +10,7 @@ export function installQaSession() {
   const valid=value=>value&&typeof value.csrf==='string'&&value.csrf.length>=20&&Number.isFinite(value.expiresAt);
   function use(value,restored=false){
     if(!valid(value))return false;
-    session={csrf:value.csrf,expiresAt:value.expiresAt,absoluteExpiresAt:value.absoluteExpiresAt,serverNow:value.serverNow};
+    session={email:value.email||session?.email,csrf:value.csrf,expiresAt:value.expiresAt,absoluteExpiresAt:value.absoluteExpiresAt,serverNow:value.serverNow};
     const wasExpired=expired;expired=false;
     emit('ia-session-updated',{...session});
     if(restored||wasExpired)emit('ia-session-restored',{...session});

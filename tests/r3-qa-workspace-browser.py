@@ -216,15 +216,21 @@ def main():
             dialog = settled_dialog(frame)
             dialog.locator("[name=name]").fill("QA 편집 중인 운송사")
             before_editor = frame.locator("#order-app-pricing").evaluate("() => ORDER_RESEARCH_APP.priceWorkspace.snapshot()")
-            assert before_editor["model"]["dirty"] is False, "open editor alone must block QA replacement even when the saved document is clean"
+            assert before_editor["model"]["dirty"] is False, "the unsaved carrier name belongs to the editor, while the saved pricing document is clean"
             dialog.evaluate("""dialog => {
               const control=window.ORDER_RESEARCH_APP.priceWorkspace;
               window.__qaOpenPriceEditor={dialog,control,workspace:control.workspace};
             }""")
             before_target = review_identity(page)
-            # The dialog lives in the app; outside R1 controls must not destroy
-            # it or bind the inspector to a target that the app rejected.
-            for destination in ("state", "campaign"):
+            # Cancel each explicit discard prompt. Both QA navigation controls
+            # must leave the same editable modal and inspection target in place.
+            prompts = []
+            def keep_editing(prompt):
+                prompts.append((prompt.type, prompt.message))
+                prompt.dismiss()
+
+            for index, destination in enumerate(("state", "campaign"), start=1):
+                page.once("dialog", keep_editing)
                 if destination == "state":
                     page.locator('#state-buttons [data-state="empty"]').click()
                 else:
@@ -232,7 +238,8 @@ def main():
                     page.locator('#catalog-search').fill('admin-campaigns')
                     page.locator('#catalog button[data-module="admin-campaigns"]').click()
                 frame = ready_frame(page, "delivery")
-                expect(page.locator('#live')).to_contain_text('현재 화면과 입력은 유지됩니다')
+                assert len(prompts) == index and prompts[-1][0] == 'confirm'
+                assert '저장하지 않은 단가표 입력' in prompts[-1][1]
                 expect(page.locator('#state-buttons [data-state="delivery"]')).to_have_attribute('aria-pressed', 'true')
                 expect(page.locator('#points')).to_be_enabled()
                 assert review_identity(page) == before_target
@@ -247,7 +254,7 @@ def main():
                 assert current_editor['model'] == before_editor['model']
             page.locator('#catalog-search').fill('price-workspace')
             result["checks"]["openEditorQaBoundary"] = {"cleanDocument": True, "sameModalAndOwner": True,
-                "stateChangeRefused": True, "campaignChangeRefused": True, "captionUrlTargetAndInspectorRestored": True}
+                "discardPromptsCancelled": len(prompts), "stateChangeRefused": True, "campaignChangeRefused": True, "captionUrlTargetAndInspectorRestored": True}
             dialog.locator('[name=name]').fill('')
             frame.locator(".pw-dialog button[type=submit]").click()
             expect(frame.locator(".pw-dialog")).to_be_visible()

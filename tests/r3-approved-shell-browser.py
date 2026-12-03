@@ -145,9 +145,14 @@ def compare(name, original, candidate, drawer, mode):
         a,b=original["geometry"]["drawer"],candidate["geometry"]["drawer"]
         compare_box("drawer",a,b,axes=(0,2))
         if a and b:
-            require(abs((a[1]+a[3])-(b[1]+b[3]))<=2,"drawer bottom changed")
-            bar=candidate["geometry"]["bar"]
-            require(bool(bar) and b[1]>=bar[1]+bar[3]-1,"drawer obscures the position-comment toolbar")
+            # All QA navigation remains usable with an open review drawer.
+            # The screenshot reference covers the footer with the drawer.
+            footer=candidate["geometry"]["footer"]
+            require(bool(footer) and -1<=footer[1]-(b[1]+b[3])<=8,
+                    "drawer must end immediately above previous/next navigation")
+            chips=candidate["geometry"]["chips"]
+            require(bool(chips) and abs(b[1]-(chips[1]+chips[3]))<=2,
+                    "drawer must begin below the state and variant controls")
     require(len(original["cards"])==len(candidate["cards"]),f"preview count {len(original['cards'])}/{len(candidate['cards'])}")
     for i,(a,b) in enumerate(zip(original["cards"],candidate["cards"])):
         for key in ("screen","state","width","height"):require(a[key]==b[key],f"preview[{i}] {key}: {a[key]} / {b[key]}")

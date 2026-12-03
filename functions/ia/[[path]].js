@@ -1,3 +1,4 @@
+import {isD1DailyReadLimit,qaDailyLimitResponse} from '../../src/server/d1-daily-limit.mjs';
 /** OWNER-only Pages UI. Original v0.3 layout is server-private and current data comes from the Google dashboard API. */
 import {businessActor,isBusinessSurface} from '../../src/server/r3-business-session.mjs';
 import {requireActor} from '../../src/server/auth.mjs';
@@ -18,7 +19,8 @@ export async function onRequest({request,env}){
  const productAsset=url.pathname.startsWith('/ia/r3-product/'),researchAsset=url.pathname.startsWith('/ia/research-assets/');
  const r3View=['qa-lab','research-r3','pricing-r3','roles-r3','workflow-r3','simple-r3','detailed-r3','businesses-r3','product-r3'].includes(view) ? view : null;
  let actor;try{actor=await (isBusinessSurface(url)?businessActor:requireActor)(request,env)}catch(error){
-   if(error?.message==='SESSION_STORE_UNAVAILABLE')return new Response(null,{status:503,headers:base});
+   if(url.searchParams.get('view')==='qa-lab'&&['/ia','/ia/'].includes(url.pathname)&&isD1DailyReadLimit(error))return qaDailyLimitResponse(base,'document',request.method==='HEAD');
+    if(error?.message==='SESSION_STORE_UNAVAILABLE')return new Response(null,{status:503,headers:base});
    if(productAsset||researchAsset)return new Response(null,{status:403,headers:base});
    const next=new URLSearchParams();
    if(r3View)next.set('returnView',r3View);
@@ -99,7 +101,7 @@ export async function onRequest({request,env}){
    const savedRun=['run','labRun'].some(key=>/^[a-f0-9]{32}$/.test(url.searchParams.get(key)||''));
    const productLab=savedRun?await import('../../src/server/product-lab-page.mjs'):null;
    if(productLab&&!productLab.isArchivedQaRequest(url.searchParams))html=productLab.renderProductLab(nonce,url.searchParams);
-   else{const {renderR3Qa}=await import('../../src/server/r3-qa-shell.mjs');html=renderR3Qa(nonce);}
+   else{const {renderPackedQaShell}=await import('../../src/server/r3-qa-packed-shell.mjs');html=await renderPackedQaShell(nonce);}
  }else if(r3View==='research-r3'){
    headers['X-Frame-Options']='SAMEORIGIN';
    headers['Content-Security-Policy']=`default-src 'none'; script-src 'nonce-${nonce}' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://dns.google https://cloudflare-dns.com; img-src 'self' data:; font-src 'self' data:; form-action 'self'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'`;

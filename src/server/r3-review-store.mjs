@@ -1,3 +1,4 @@
+import {isD1DailyReadLimit,qaDailyLimitHeaders} from './d1-daily-limit.mjs';
 import {readFeedbackAudit} from './r3-feedback-audit.mjs';
 const sourceSha = 'e27b3a1ea210fbdad4e1a7a8cf7537619820bad5db7e6ccac7cd1d5aaa09d144';
 const kinds = new Set(['comment','reply','draft','review','change','figma','artifact','screen','feedback']);
@@ -14,9 +15,9 @@ const keys = (x,allowed) => obj(x) && Object.keys(x).every(k=>allowed.has(k));
 const allowed = (...fields) => new Set(fields);
 const canonical = x => Array.isArray(x) ? x.map(canonical) : obj(x)
   ? Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])) : x;
-const json = (body,status=200) => Response.json(body,{status,headers:{
+const json = (body,status=200,headers={}) => Response.json(body,{status,headers:{
   'Cache-Control':'private, no-store, max-age=0','Vary':'Cookie, Cf-Access-Jwt-Assertion',
-  'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"}});
+  'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'",...headers}});
 const invalid = () => json({error:'INVALID_REVIEW_REQUEST'},400);
 const validMode = x => !Object.hasOwn(x,'mode') || ['simple','detailed'].includes(x.mode);
 const reviewMode = x => x.mode ?? 'simple';
@@ -214,18 +215,30 @@ function pageNumber(s,fallback,min,max) {
 }
 const feedbackViewKey=target=>JSON.stringify([target.screen,target.state,target.variant,target.viewport,reviewMode(target)]);
 const feedbackParentKey=(parent,target)=>JSON.stringify([parent.origin,parent.id,feedbackViewKey(target)]);
-async function activeFeedbackAt(db,release,until,currentArtifactHash,includeActiveTarget,parents){
-  // Only state and source identity are needed to decide which original bodies
-  // belong in the active queue. The append-only event and legacy bytes stay put.
-  const currentIds=parents?.filter(p=>p.origin==='current').map(p=>p.id),legacyIds=parents?.filter(p=>p.origin==='legacy').map(p=>p.id);
-  const parentIds=parents?.map(p=>JSON.stringify([p.origin,p.id]));
-  const metadataFilter=parents?`AND ((e.kind='comment' AND e.id IN (SELECT value FROM json_each(?))) OR
-    (e.kind='feedback' AND json_array(json_extract(e.data,'$.parent.origin'),json_extract(e.data,'$.parent.id')) IN (SELECT value FROM json_each(?))))`:'';
-  const rows=(await db.prepare(`SELECT e.kind,e.id,e.action,e.cursor,
-    json_extract(e.data,'$.target') AS target,json_extract(e.data,'$.parent') AS parent,json_extract(e.data,'$.status') AS status
-    FROM qa_review_events e WHERE e.release=? AND e.cursor<=? AND e.kind IN ('comment','feedback') ${metadataFilter}
-    AND NOT EXISTS (SELECT 1 FROM qa_review_events n WHERE n.release=e.release AND n.kind=e.kind AND n.id=e.id AND n.revision>e.revision AND n.cursor<=?)
-    ORDER BY e.cursor`).bind(release,until,...(parents?[JSON.stringify(currentIds),JSON.stringify(parentIds)]:[]),until).all()).results;
+const feedbackParentSql="json_array(json_extract(e.data,'$.parent.origin'),json_extract(e.data,'$.parent.id'))";
+const viewSourceKey=t=>[t.screen,t.state,t.variant,t.viewport].join('/');
+const sourceTarget=key=>{const [screen,state,variant,width]=key.split('/');return {screen,state,variant,viewport:Number(width)};};
+const jsonSet=values=>JSON.stringify([...new Set(values)]);
+async function activeFeedbackAt(db,release,until,currentArtifactHash,includeActiveTarget,parents,{sourceKeys,legacyRows}={}){
+  // Each page supplies its parent identities. Read the latest state of those
+  // identities at the same frozen cursor, without reading any opinion bodies.
+  const currentIds=parents.filter(p=>p.origin==='current').map(p=>p.id);
+  const legacyIds=parents.filter(p=>p.origin==='legacy').map(p=>p.id);
+  const lookups=[],args=[];
+  function lookup(kind,field,ids){
+    if(!ids.length)return;
+    // The unique (release,kind,id,revision) key makes the maximum revision
+    // unambiguous. SQLite takes all bare columns from that same row. The unary
+    // plus keeps the cursor and grouping indexes from displacing the identity lookup.
+    lookups.push(`SELECT e.kind,e.id,e.action,e.cursor,max(e.revision) AS revision,
+      json_extract(e.data,'$.target') AS target,json_extract(e.data,'$.parent') AS parent,json_extract(e.data,'$.status') AS status
+      FROM qa_review_events e WHERE e.release=? AND e.kind='${kind}' AND ${field} IN (SELECT value FROM json_each(?))
+      AND +e.cursor<=? GROUP BY +e.id`);
+    args.push(release,jsonSet(ids),until);
+  }
+  lookup('comment','e.id',currentIds);
+  lookup('feedback',feedbackParentSql,parents.map(p=>JSON.stringify([p.origin,p.id])));
+  const rows=lookups.length?(await db.prepare(lookups.join(' UNION ALL ')+' ORDER BY cursor').bind(...args).all()).results:[];
   const sources=new Map(),feedback=new Map(),hashes=new Map(),states=new Map();
   for(const row of rows){
     const target=JSON.parse(row.target),parent=row.kind==='comment'?{origin:'current',id:row.id}:JSON.parse(row.parent);
@@ -233,12 +246,14 @@ async function activeFeedbackAt(db,release,until,currentArtifactHash,includeActi
     if(row.kind==='comment')sources.set(key,{...row,target});
     else{if(!feedback.has(key))feedback.set(key,[]);feedback.get(key).push({...row,target});}
   }
-  const legacy=legacyIds?.length===0?[]:(await db.prepare(`SELECT r.source_key,json_extract(c.value,'$.id') AS id,
+  const legacy=legacyRows??(!legacyIds.length?[]:(await db.prepare(`SELECT r.source_key,json_extract(c.value,'$.id') AS id,
     json_extract(c.value,'$.status') AS status,coalesce(json_extract(c.value,'$.deleted'),0) AS deleted
     FROM qa_legacy_records r JOIN qa_legacy_sources s ON s.sha256=r.source_sha AND s.complete=1,
-    json_each(r.payload,'$.comments') c WHERE r.source_sha=? ${parents?"AND json_extract(c.value,'$.id') IN (SELECT value FROM json_each(?))":''}`).bind(sourceSha,...(parents?[JSON.stringify(legacyIds)]:[])).all()).results;
+    json_each(r.payload,'$.comments') c WHERE r.source_sha=? ${sourceKeys?'AND r.source_key IN (SELECT value FROM json_each(?))':''}
+    AND json_extract(c.value,'$.id') IN (SELECT value FROM json_each(?))`)
+    .bind(sourceSha,...(sourceKeys?[jsonSet(sourceKeys)]:[]),jsonSet(legacyIds)).all()).results);
   for(const row of legacy){
-    const [screen,state,variant,width]=row.source_key.split('/'),target={screen,state,variant,viewport:Number(width)};
+    const target=sourceTarget(row.source_key);
     sources.set(feedbackParentKey({origin:'legacy',id:row.id},target),{...row,target,cursor:0});
   }
   const stateFor=(parent,target)=>{
@@ -247,14 +262,15 @@ async function activeFeedbackAt(db,release,until,currentArtifactHash,includeActi
       if(includeActiveTarget?.(target,release)===false)return 'inactive';
       const source=sources.get(key);
       if(source?.action==='delete'||source?.deleted)return 'archived';
+      const fallback=(parent.origin==='current'?source?.action==='resolve':source?.status==='resolved')?'resolved':'unresolved';
+      const history=feedback.get(key);
+      if(!history?.length)return fallback;
       const viewKey=feedbackViewKey(target);
       if(!hashes.has(viewKey))hashes.set(viewKey,Promise.resolve(currentArtifactHash?.(target,release)??null));
-      const hash=await hashes.get(viewKey),history=feedback.get(key)||[];
+      const hash=await hashes.get(viewKey);
       const entry=hash?history.findLast(row=>row.target.artifactHash===hash):null,previous=history.at(-1),decision=entry||previous;
-      const newerSource=parent.origin==='current'&&source&&(!decision||source.cursor>decision.cursor)&&(!entry||source.target.artifactHash===hash);
-      const fallback=(parent.origin==='current'?source?.action==='resolve':source?.status==='resolved')?'resolved':'unresolved';
-      return newerSource?(source.action==='resolve'?'resolved':'unresolved'):
-        decision?.status||fallback;
+      const newerSource=parent.origin==='current'&&source&&source.cursor>decision.cursor&&(!entry||source.target.artifactHash===hash);
+      return newerSource?fallback:decision.status||fallback;
     })());
     return states.get(key);
   };
@@ -263,17 +279,17 @@ async function activeFeedbackAt(db,release,until,currentArtifactHash,includeActi
     stateFor,
     sourceFor(parent){for(const row of sources.values())if(row.id===parent.id&&(row.kind==='comment'?'current':'legacy')===parent.origin)return row;return null;},
     async record(row){
-      const data=JSON.parse(row.data),parent=row.kind==='comment'?{origin:'current',id:row.id}:data.parent;
-      if(includeActiveTarget?.(data.target,release)===false)return false;
-      if(parent)return isActive(parent,data.target);
-      const id=data.sourceCommentId||(row.kind==='draft'?row.id:null);
+      const parent=row.kind==='comment'?{origin:'current',id:row.id}:row.parent;
+      if(includeActiveTarget?.(row.target,release)===false)return false;
+      if(parent)return isActive(parent,row.target);
+      const id=row.sourceCommentId||(row.kind==='draft'?row.id:null);
       if(id)for(const origin of ['current','legacy']){
-        const candidate={origin,id};if(sources.has(feedbackParentKey(candidate,data.target))&&!await isActive(candidate,data.target))return false;
+        const candidate={origin,id};if(sources.has(feedbackParentKey(candidate,row.target))&&!await isActive(candidate,row.target))return false;
       }
       return true;
     },
     async legacy(data,sourceKey){
-      const [screen,state,variant,width]=sourceKey.split('/'),target={screen,state,variant,viewport:Number(width)};
+      const target=sourceTarget(sourceKey);
       if(includeActiveTarget?.(target,release)===false)return null;
       const comments=data.comments||[],keep=await Promise.all(comments.map(comment=>isActive({origin:'legacy',id:comment.id},target)));
       return {...data,comments:comments.filter((_,i)=>keep[i]),...(keep.some(value=>!value)?{inactiveCommentsOmitted:true}:{})};
@@ -284,6 +300,11 @@ async function read(db,url,path,currentArtifactHash,includeActiveTarget) {
   const q=url.searchParams,limit=pageNumber(q.get('limit'),50,1,150);
   if(path==='/feedback-audit')return readFeedbackAudit({db,query:q,sourceSha,activeFeedbackAt,currentArtifactHash,includeActiveTarget,json,invalid});
   if(limit===null) return invalid();
+  if(path==='/cursor'){
+    const release=q.get('release');if(!pointId(release))return invalid();
+    const {cursor}=await db.prepare('SELECT coalesce(max(cursor),0) AS cursor FROM qa_review_events WHERE release=?').bind(release).first();
+    return json({release,cursor});
+  }
   if(path==='/legacy-source'){
     const source=await db.prepare('SELECT original_bytes,chunk_count,complete FROM qa_legacy_sources WHERE sha256=?').bind(sourceSha).first();
     if(!source?.complete)return json({error:'SOURCE_IMPORT_PENDING'},503);
@@ -306,10 +327,33 @@ async function read(db,url,path,currentArtifactHash,includeActiveTarget) {
     const until=pageNumber(q.get('until'),bound.n,0,bound.n);if(until===null)return invalid();
     const source=await db.prepare('SELECT complete FROM qa_legacy_sources WHERE sha256=?').bind(sourceSha).first();
     if(!source?.complete)return json({error:'SOURCE_IMPORT_PENDING'},503);
-    const rows=(await db.prepare('SELECT source_key,source_pointer,ordinal,payload FROM qa_legacy_records WHERE source_sha=? AND ordinal>? ORDER BY ordinal LIMIT ?')
-      .bind(sourceSha,after,limit).all()).results;
-    const queue=scope==='active'?await activeFeedbackAt(db,release,until,currentArtifactHash,includeActiveTarget):null;
-    const projected=await Promise.all(rows.map(async r=>({sourceKey:r.source_key,sourcePointer:r.source_pointer,sourceSha256:sourceSha,reviewedReleaseId:null,artifactHash:null,data:queue?await queue.legacy(JSON.parse(r.payload),r.source_key):JSON.parse(r.payload)}))),items=projected.filter(row=>row.data!==null);
+    const pageFields=scope==='all'?'payload':`json_remove(r.payload,'$.comments') AS payload,
+      (SELECT json_group_array(json_object('id',json_extract(c.value,'$.id'),'status',json_extract(c.value,'$.status'),
+        'deleted',coalesce(json_extract(c.value,'$.deleted'),0))) FROM json_each(r.payload,'$.comments') c) AS roots`;
+    const {results:rows}=await db.prepare(`SELECT source_key,source_pointer,ordinal,${pageFields} FROM qa_legacy_records r
+      WHERE source_sha=? AND ordinal>? ORDER BY ordinal LIMIT ?`).bind(sourceSha,after,limit).all();
+    const page=rows.map(r=>({sourceKey:r.source_key,sourcePointer:r.source_pointer,sourceSha256:sourceSha,reviewedReleaseId:null,artifactHash:null,data:JSON.parse(r.payload)}));
+    let items=page;
+    if(scope==='active'&&page.length){
+      const roots=rows.flatMap((r,i)=>{
+        page[i].data.comments=JSON.parse(r.roots);
+        return page[i].data.comments.map(c=>({...c,source_key:r.source_key}));
+      });
+      const queue=await activeFeedbackAt(db,release,until,currentArtifactHash,includeActiveTarget,
+        roots.map(c=>({origin:'legacy',id:c.id})),{legacyRows:roots});
+      const visible=await Promise.all(page.map(row=>queue.legacy(row.data,row.sourceKey)));
+      items=page.flatMap((row,i)=>visible[i]?[{...row,data:visible[i]}]:[]);
+      const open=new Map(items.filter(row=>row.data.comments.length).map(row=>[row.sourceKey,row.data]));
+      const allowed=items.flatMap(row=>row.data.comments.map(c=>JSON.stringify([row.sourceKey,c.id])));
+      for(const row of items)row.data.comments=[];
+      if(allowed.length){
+        const {results}=await db.prepare(`SELECT r.source_key,c.value AS comment FROM qa_legacy_records r,json_each(r.payload,'$.comments') c
+          WHERE r.source_sha=? AND r.source_key IN (SELECT value FROM json_each(?))
+          AND json_array(r.source_key,json_extract(c.value,'$.id')) IN (SELECT value FROM json_each(?))
+          ORDER BY c.key`).bind(sourceSha,jsonSet(open.keys()),jsonSet(allowed)).all();
+        for(const entry of results)open.get(entry.source_key).comments.push(JSON.parse(entry.comment));
+      }
+    }
     return json({items,scope,until,nextCursor:rows.at(-1)?.ordinal??after,hasMore:rows.length===limit});
   }
   const release=q.get('release'),since=pageNumber(q.get('since'),0,0,Number.MAX_SAFE_INTEGER),kind=q.get('kind'),id=q.get('id');
@@ -325,24 +369,44 @@ async function read(db,url,path,currentArtifactHash,includeActiveTarget) {
       events:rows.map(r=>({...shape(r),requestKey:r.request_key,requestHash:r.request_hash}))});
   }
   if(path==='/events' && !(kind&&id))return invalid();
-  const terms=['e.release=?','e.cursor>?'],args=[release,since];
+  // Read the short revision chain for a single identity before sorting by cursor.
+  const cursorField=kind&&id?'+e.cursor':'e.cursor';
+  const terms=['e.release=?',cursorField+'>?'],args=[release,since];
   if(kind){terms.push('e.kind=?');args.push(kind);}if(id){terms.push('e.id=?');args.push(id);}
   let until=null;
   if(path!=='/events'){
     const bound=await db.prepare('SELECT coalesce(max(cursor),0) AS n FROM qa_review_events WHERE release=?').bind(release).first();
     until=pageNumber(q.get('until'),bound.n,0,bound.n);if(until===null||since>until)return invalid();
-    terms.push('e.cursor<=?','NOT EXISTS (SELECT 1 FROM qa_review_events n WHERE n.release=e.release AND n.kind=e.kind AND n.id=e.id AND n.revision>e.revision AND n.cursor<=?)');args.push(until,until);
+    terms.push(cursorField+'<=?','NOT EXISTS (SELECT 1 FROM qa_review_events n WHERE n.release=e.release AND n.kind=e.kind AND n.id=e.id AND n.revision>e.revision AND n.cursor<=?)');args.push(until,until);
   }
   if(q.get('unresolved')==='1')terms.push(path==='/events'?"e.kind='comment' AND e.action NOT IN ('resolve','delete')":"e.kind='comment'");
-  const rows=(await db.prepare('SELECT e.* FROM qa_review_events e WHERE '+terms.join(' AND ')+' ORDER BY e.cursor LIMIT ?').bind(...args,limit).all()).results;
-  const queue=path!=='/events'&&(scope==='active'||q.get('unresolved')==='1')?await activeFeedbackAt(db,release,until,currentArtifactHash,includeActiveTarget):null;
-  const keep=queue?await Promise.all(rows.map(row=>queue.record(row))):rows.map(()=>true);
-  return json({items:rows.filter((_,i)=>keep[i]).map(shape),...(until===null?{}:{scope,until}),nextCursor:rows.at(-1)?.cursor??since,hasMore:rows.length===limit});
+  const active=path!=='/events'&&(scope==='active'||q.get('unresolved')==='1');
+  const fields=active?`e.cursor,e.id,e.kind,json_extract(e.data,'$.target') AS target,
+    json_extract(e.data,'$.parent') AS parent,json_extract(e.data,'$.sourceCommentId') AS sourceCommentId`:'e.*';
+  const {results:rows}=await db.prepare('SELECT '+fields+' FROM qa_review_events e WHERE '+terms.join(' AND ')+' ORDER BY '+cursorField+' LIMIT ?').bind(...args,limit).all();
+  let visible=rows;
+  if(active&&rows.length){
+    const page=rows.map(row=>({...row,target:JSON.parse(row.target),parent:JSON.parse(row.parent)}));
+    const parents=[],sourceKeys=[];
+    for(const row of page){
+      const parent=row.kind==='comment'?{origin:'current',id:row.id}:row.parent;
+      if(parent)parents.push(parent);
+      const sourceId=row.sourceCommentId||(row.kind==='draft'?row.id:null);
+      if(!parent&&sourceId)parents.push({origin:'current',id:sourceId},{origin:'legacy',id:sourceId});
+      if(parent?.origin==='legacy'||sourceId)sourceKeys.push(viewSourceKey(row.target));
+    }
+    const queue=await activeFeedbackAt(db,release,until,currentArtifactHash,includeActiveTarget,parents,{sourceKeys});
+    const keep=await Promise.all(page.map(row=>queue.record(row)));
+    const cursors=page.filter((row,i)=>keep[i]).map(row=>row.cursor);
+    visible=cursors.length?(await db.prepare('SELECT * FROM qa_review_events WHERE cursor IN (SELECT value FROM json_each(?)) ORDER BY cursor')
+      .bind(JSON.stringify(cursors)).all()).results:[];
+  }
+  return json({items:visible.map(shape),...(until===null?{}:{scope,until}),nextCursor:rows.at(-1)?.cursor??since,hasMore:rows.length===limit});
 }
 export async function handleR3Review({request,env,actor,path,checkTarget,currentArtifactHash,includeActiveTarget}) {
   if(!env.ORDER_QA_DB)return json({error:'QA_STORE_UNAVAILABLE'},503);
   try {
-    if(request.method==='GET' && ['/records','/events','/legacy','/legacy-source','/backup','/feedback-audit'].includes(path))return await read(env.ORDER_QA_DB,new URL(request.url),path,currentArtifactHash,includeActiveTarget);
+    if(request.method==='GET' && ['/records','/cursor','/events','/legacy','/legacy-source','/backup','/feedback-audit'].includes(path))return await read(env.ORDER_QA_DB,new URL(request.url),path,currentArtifactHash,includeActiveTarget);
     if(request.method==='POST' && path==='/records'){
       const body=await readJson(request);
       if(checkTarget){
@@ -359,5 +423,8 @@ export async function handleR3Review({request,env,actor,path,checkTarget,current
       return await write(env.ORDER_QA_DB,actor.id??actor.email,body);
     }
     return json({error:'NOT_FOUND'},404);
-  }catch{return json({error:'QA_STORE_UNAVAILABLE'},503);}
+  }catch(error){
+    if(isD1DailyReadLimit(error))return json({error:'QA_DAILY_READ_LIMIT'},503,qaDailyLimitHeaders());
+    return json({error:'QA_STORE_UNAVAILABLE'},503);
+  }
 }

@@ -1083,15 +1083,6 @@ def main():
         remember_review_application(page)
         ready_review_route(page, frame, 'q2', 'filled')
         page.locator('.lab-role-filter [data-role="all"]').click()
-        page.evaluate('''() => {
-            window.__researchQuoteBoundaryErrors=[];
-            window.addEventListener('message',event=>{
-                const frame=document.querySelector('#frame'),message=event.data;
-                if(event.source===frame?.contentWindow && event.origin===location.origin &&
-                    message?.scope==='ORDER_R3_FRAME' && message.type==='researchError')
-                    window.__researchQuoteBoundaryErrors.push(message.payload);
-            });
-        }''')
         quote_targets = [('onboarding', 'guest-2'), ('admin-campaigns', 'normal'),
                              ('price-workspace', 'costs')]
         for index, (screen, state) in enumerate(quote_targets):
@@ -1144,39 +1135,19 @@ def main():
             assert_no_hidden_modal(frame)
         receipt['checks'].append('QA navigation from the input form to onboarding, campaign and pricing retains no modal; original quote survives and trusted app/header/pin clicks work')
 
-        # A confirmation still owns its pending choices and blocks QA routing.
+        # An explicit QA selection cancels an unsubmitted preview confirmation
+        # using its original controller. The quote model and frame stay live.
         phase = 'qa-quote-confirm-boundary'
         choose_review_route(page, frame, 'q2', 'filled')
-        current_mode = frame.locator('#order-single').evaluate('() => ORDER_RESEARCH_APP.snapshot().route.mode')
         frame_click(page, frame.locator('#research-order-trigger'))
-        frame_click(page, frame.locator('#research-order-mode-' + ('detailed' if current_mode == 'simple' else 'simple')))
+        frame_click(page, frame.locator('#research-order-mode-detailed'))
         confirm = frame.locator('#order-app-quote #quote-mode-dialog')
         expect(confirm).to_be_visible()
-        assert confirm.evaluate("dialog => dialog.matches(':modal')")
         frame_click(page, confirm.locator('label'))
         expect(confirm.locator('[data-mode-option]')).to_be_checked()
         snapshot = remember_review_quote(frame)
-        confirmed_target = review_target_snapshot(page)
-        blocked_targets = [('q1', 'before'), ('login', 'empty'), ('onboarding', 'guest-2')]
-        for screen, state in blocked_targets:
-            rejected_before = page.evaluate('window.__researchQuoteBoundaryErrors.length')
-            page.locator('#catalog-search').fill(screen + '/' + state + '/email')
-            mode = frame.locator('[data-research-quote]').get_attribute('data-research-quote') if screen in ('q1', 'q2', 'q3', 'q4') else 'simple'
-            suffix = '[data-quote-mode="' + mode + '"]' if screen in ('q1', 'q2', 'q3', 'q4') else ''
-            page.locator('#catalog button[data-module="' + screen + '"]' + suffix).click()
-            wait_for_expression(page, 'window.__researchQuoteBoundaryErrors.length===' + str(rejected_before + 1))
-            assert page.evaluate('window.__researchQuoteBoundaryErrors.at(-1).code') == 'INSPECTION_NAVIGATION_CANCELLED'
-            ready_review_route(page, frame, 'q2', 'filled')
-            assert review_target_snapshot(page) == confirmed_target
-            expect(confirm).to_be_visible()
-            expect(confirm.locator('[data-mode-option]')).to_be_checked()
-            assert confirm.evaluate("dialog => dialog.open && dialog.matches(':modal')")
-            expect(frame.locator('.product-auth-sheet')).not_to_be_visible()
-            same_review_quote(frame, snapshot)
-            assert_no_hidden_modal(frame)
-        frame_click(page, confirm.locator('[data-mode-cancel]'))
-        expect(confirm).to_have_js_property('open', False)
         choose_review_route(page, frame, 'onboarding', 'guest-2')
+        expect(confirm).to_have_js_property('open', False)
         same_review_quote(frame, snapshot)
         frame_click(page, frame.locator('#order-app-page [data-mf-intro="3"]'))
         ready_review_route(page, frame, 'onboarding', 'guest-3')
@@ -1211,9 +1182,9 @@ def main():
         # QA fixtures have their own storage scope. This comparison protects
         # the ordinary simple draft rather than treating a QA reset as a save.
         assert frame.locator('#order-single').evaluate(read_simple_draft) == stored_simple_before
-        receipt['checks'].append('an open quote confirmation rejects unrelated QA navigation, cancel restores trusted clicks, and an actual successful confirmation closes its native modal before changing to detailed mode')
+        receipt['checks'].append('QA navigation cancels an open quote confirmation and retains its model; confirming inside the product still completes the mode switch')
         receipt['quoteModalBoundary'] = {'inputFormTargets': quote_targets,
-                                        'blockedConfirmationTargets': blocked_targets,
+                                        'confirmationDismissedByCatalog': True,
                                         'retainedQuoteDocumentAndModel': True,
                                         'nativeModalReleased': True,
                                         'trustedOnboardingHeaderAndLocationClicks': True,
@@ -1400,6 +1371,71 @@ def main():
         phase = 'qa-account-panel-origin-and-pin'
         receipt['accountTriggerMotion'] = check_account_origin(context, cfg['url'], OUT)
         receipt['checks'].append('The account panel opens from the native trigger and returns there at both widths; an inside pin preserves the popover and unsaved draft')
+        phase = 'qa-popup-navigation'
+        # Leave the edited original site open, including the unsubmitted QA note.
+        before = review_target_snapshot(page)
+        def request_screen(screen, state):
+            page.locator('#catalog-search').fill(screen + '/' + state + '/email')
+            page.locator('#catalog button[data-module="' + screen + '"]').click()
+        request_screen('onboarding', 'guest-2')
+        discard = frame.locator('#order-discard-dialog')
+        expect(discard).to_be_visible()
+        frame_click(page, discard.locator('[data-discard-continue]'))
+        expect(discard).not_to_be_visible()
+        assert review_target_snapshot(page) == before
+        expect(name).to_have_value(draft_name + 'X')
+        request_screen('login', 'empty')
+        expect(discard).to_be_visible()
+        request_screen('onboarding', 'guest-2')
+        frame_click(page, discard.locator('[data-discard-confirm]'))
+        ready_review_route(page, frame, 'onboarding', 'guest-2')
+        same_review_application(page, frame)
+        expect(frame.locator('dialog:modal')).to_have_count(0)
+
+        page.locator('#points').click()
+        page.locator('#general').click()
+        notes_input = page.locator('#body-text')
+        notes_input.fill('현재 화면에 남은 초안')
+        notes_input.press('ArrowLeft')
+        ready_review_route(page, frame, 'onboarding', 'guest-2')
+        page.locator('#points').focus()
+        page.keyboard.press('ArrowRight')
+        ready_review_route(page, frame, 'onboarding', 'guest-3')
+        page.locator('[data-lab-action=prev]').click()
+        ready_review_route(page, frame, 'onboarding', 'guest-2')
+        page.locator('#points').click()
+        page.get_by_role('button', name=re.compile('저장하지 않은.*현재 화면에 남은 초안')).click()
+        expect(notes_input).to_have_value('현재 화면에 남은 초안')
+        page.locator('[data-drawer-tab=overview]').click()
+        page.locator('[data-metric=unreviewed]').click()
+        expect(page.locator('#choose')).to_be_visible()
+        choose_review_route(page, frame, 'onboarding', 'guest-1')
+        expect(page.locator('#choose')).not_to_be_visible()
+        receipt['checks'].append('QA catalog selections preserve or explicitly discard a site draft, the last rapid selection wins, and the drawer and status picker allow navigation while review drafts remain on their original screen')
+
+        phase = 'qa-mobile-popup-and-price-history'
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.locator('#points').click()
+        page.locator('[data-lab-action=next]').click()
+        ready_review_route(page, frame, 'onboarding', 'guest-2')
+        page.locator('#points').click()
+        page.locator('[data-drawer-tab=overview]').click()
+        page.locator('[data-metric=unreviewed]').click()
+        page.locator('#open').click()
+        choose_review_route(page, frame, 'price-workspace', 'costs')
+        expect(page.locator('#choose')).to_be_hidden()
+        page.set_viewport_size({'width': 1440, 'height': 900})
+        frame_click(page, frame.locator('#pw-main [data-action="add-shell"]'))
+        price_input = frame.locator('#pw-workspace-dialog input[name=number]')
+        price_input.fill('7')
+        page.once('dialog', lambda dialog: dialog.dismiss())
+        request_screen('onboarding', 'guest-2')
+        ready_review_route(page, frame, 'price-workspace', 'costs')
+        expect(price_input).to_have_value('7')
+        page.once('dialog', lambda dialog: dialog.accept())
+        choose_review_route(page, frame, 'onboarding', 'guest-2')
+        receipt['checks'].append('mobile drawer and selector allow footer and sidebar navigation; discarding an edited price popup navigates without its history return overriding the selected row')
+
         critical = [item for item in failed if item['phase'] != 'owner-login' and (
             item['resource'] in ('document', 'script', 'stylesheet') or item['path'].startswith('/ia/research-assets/'))]
         assert not errors, errors
