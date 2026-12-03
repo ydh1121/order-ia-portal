@@ -147,33 +147,7 @@ export function installResearchAuthPolish(win=window){
     header?.remove();
 
   }
-  function mountAccountLookup(root,api,signal){
-    if(api.screen!=='password'||!['request','request-error','sent'].includes(root.dataset.authState))return;
-    const sheet=root.querySelector('.auth-sheet'),wrap=win.document.createElement('section');
-    if(!sheet)return;
-    wrap.className='auth-account-lookup';
-    wrap.innerHTML='<button type="button" class="lookup-link" aria-expanded="false">가입한 이메일을 모르겠어요</button><div data-lookup-panel hidden><p>가입할 때 사용한 계정으로 확인해 주세요.</p><div class="lookup-providers"><button type="button" data-provider="kakao">카카오</button><button type="button" data-provider="naver">네이버</button><button type="button" data-provider="google">구글</button></div><p role="status" data-lookup-state></p></div>';
-    sheet.append(wrap);
-    const toggle=wrap.querySelector('.lookup-link'),panel=wrap.querySelector('[data-lookup-panel]'),notice=wrap.querySelector('[role=status]'),providers=[...wrap.querySelectorAll('[data-provider]')];
-    let busy=false;
-    toggle.addEventListener('click',()=>{panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)providers[0].focus();},{signal});
-    for(const button of providers)button.addEventListener('click',async()=>{
-      if(busy)return;busy=true;for(const item of providers)item.disabled=true;notice.textContent='계정 확인 중…';
-      try{
-        // A verified provider identity is resolved by the service. Never infer
-        // a mailbox or merge local accounts from a name, phone, or email claim.
-        const provider=button.dataset.provider;
-        const result=await api.performAction?.('recover-social-account',{root:panel,button,provider,signal});
-        if(signal.aborted)return;
-        if(result?.confirmed===true&&result.provider===provider&&result.ownershipVerified===true&&result.accountLinked===true&&typeof result.maskedEmail==='string'&&/^[^@\s]{0,4}\*+@[^@\s]+$/.test(result.maskedEmail)){
-          notice.textContent='가입한 이메일은 '+result.maskedEmail+'입니다.';
-        }else if(!result||result.error==='AUTH_PROVIDER_UNAVAILABLE'){
-          notice.textContent='간편 로그인 제공자가 아직 연결되지 않았어요.';
-        }else notice.textContent='이 계정으로 가입 정보를 확인할 수 없어요. 다른 가입 방법을 확인해 주세요.';
-      }catch{if(!signal.aborted)notice.textContent='계정을 확인하지 못했어요. 다시 시도해 주세요.';}
-      finally{busy=false;if(!signal.aborted)for(const item of providers)item.disabled=false;}
-    },{signal});
-  }
+
   function mountRecovery(root,api,signal){
     // A challenge belongs to one open sheet. Signup OTP and a later visit must
     // never inherit the login-code challenge from an earlier request.
@@ -253,7 +227,7 @@ export function installResearchAuthPolish(win=window){
   }
   function mount(root,api){
     const controller=new win.AbortController(),signal=controller.signal;
-    mountRecovery(root,api,signal);mountAccountLookup(root,api,signal);observeLoginFailures(root,api,signal);mountOptionalChoice(root,signal);polishTerms(root,api);
+    mountRecovery(root,api,signal);observeLoginFailures(root,api,signal);mountOptionalChoice(root,signal);polishTerms(root,api);
     const motion=win.ORDER_RESEARCH_AUTH_MOTION.mount(root,api);
     const verify=root.querySelector('[data-action=verify-otp]');if(verify)motions.set(verify,motion);
     let pending=null;

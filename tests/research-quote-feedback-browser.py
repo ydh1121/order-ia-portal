@@ -385,6 +385,17 @@ def qa_mode_navigation_checks(open_source, receipt):
             observations.append({'mode': mode, 'artifactHash': artifact['hash'], 'url': host.url,
                 'footerCount': host.locator('#open-total').inner_text()})
         # Check the current chips, direct access and an existing pin independently.
+        probe = host.context.new_page()
+        probe.goto(urljoin(host.url, '/login.css'))
+        def request_artifact(params):
+            return probe.evaluate("""async params=>{
+              const url = new URL('/api/ia/r3-qa/artifact', location.origin);
+              for(const [key, value] of Object.entries(params))url.searchParams.set(key,value);
+              const response = await fetch(url, {credentials:'same-origin'});
+              const body = await response.json();
+              if(body.items) return {status:response.status,rows:body.items.filter(r=>r.screen==='q2')};
+              return {status:response.status,hash:body.hash,error:body.error};
+            }""", params)
         for mode, removed, expected in (
             ('simple', ['single', 'mixed'], {'empty', 'filled', 'unknown', 'error'}),
             ('detailed', ['unknown'], {'empty', 'filled', 'single', 'error', 'mixed'}),
@@ -395,18 +406,19 @@ def qa_mode_navigation_checks(open_source, receipt):
             chips = host.locator('#state-buttons [data-state]')
             expect(chips).to_have_count(len(expected))
             assert set(chips.evaluate_all('buttons => buttons.map(b => b.dataset.state)')) == expected
-            endpoint = urljoin(host.url, '/api/ia/r3-qa/artifact')
-            catalog = host.request.get(endpoint, params={'mode': mode}).json()
-            rows = {row['state']: row for row in catalog['items'] if row['screen'] == 'q2'}
+            catalog = request_artifact({'mode': mode})
+            assert catalog['status'] == 200, catalog
+            rows = {row['state']: row for row in catalog['rows']}
             for state in removed:
                 row = rows[state]
                 assert mode not in row['qaModes']
                 query = {'id': row['id'], 'width': '390', 'mode': mode, 'version': 'current'}
-                response = host.request.get(endpoint, params=query)
-                assert response.status == 404 and response.json()['error'] == 'RETIRED_REVIEW_TARGET'
+                response = request_artifact(query)
+                assert response['status'] == 404 and response['error'] == 'RETIRED_REVIEW_TARGET', response
                 query.update(version='recorded', artifactHash=row['hashes']['390'])
-                recorded = host.request.get(endpoint, params=query)
-                assert recorded.ok and recorded.json()['hash'] == query['artifactHash']
+                recorded = request_artifact(query)
+                assert recorded['status'] == 200 and recorded['hash'] == query['artifactHash'], recorded
+        probe.close()
         assert observations[0]['artifactHash'] != observations[1]['artifactHash']
         assert observations[0]['footerCount'] == observations[1]['footerCount'], 'Changing calculator mode must not hide other review counts'
         receipt['checks'].append({'check': 'C624 separate QA menu buttons select distinct simple/detailed sources', 'initialSource': identity, 'observed': observations})
@@ -551,6 +563,40 @@ def check_quote_phone(open_source, receipt):
         receipt['checks'].append({'check': 'Q3 whole phone field entry, representative number and suffix caret'})
     finally:
         page.close()
+
+
+def check_q4_order_fields(open_source, receipt):
+    observed = {}
+    for mode in ('simple', 'detailed'):
+        page, _, _ = open_source('q4', 'open', mode, 390)
+        try:
+            rail = page.locator('#simple-order-kinds' if mode == 'simple' else '#q4-regular-fields [data-section=delivery] > .qa-mode-choices')
+            expect(rail).to_be_visible()
+            buttons = rail.locator('button')
+            expect(buttons).to_have_count(3)
+            observed[mode] = rail.evaluate("""rail=>{
+                const css=getComputedStyle(rail), button=getComputedStyle(rail.firstElementChild);
+                return [css.backgroundColor, css.paddingLeft, css.columnGap, button.borderTopLeftRadius, button.minHeight];
+            }""")
+            if mode == 'detailed':
+                pair = page.locator('.qa-order-quantity-pair').first
+                measure = pair.evaluate("""row=>{
+                    function baseline(node) {
+                        const range=document.createRange();range.selectNodeContents(node);
+                        const bounds=range.getBoundingClientRect(), css=getComputedStyle(node);
+                        const context=document.createElement('canvas').getContext('2d');
+                        context.font=css.fontWeight+' '+css.fontSize+' '+css.fontFamily;
+                        const measure=context.measureText('가Mg');
+                        return bounds.top+(bounds.height+measure.fontBoundingBoxAscent-measure.fontBoundingBoxDescent)/2;
+                    }
+                    return {unit:baseline(row.querySelector('.qa-unit')), frequency:baseline(row.querySelector('[data-frequency-value]'))};
+                }""")
+                assert abs(measure['unit'] - measure['frequency']) < 2, measure
+        finally:
+            page.close()
+    assert observed['simple'] == observed['detailed'], observed
+    receipt['checks'].append({'check': 'Q4 detailed and simple use the same chip rail; quantity and frequency share a baseline',
+                              'rail': observed, 'baseline': measure})
 
 
 def check_delivery_insets(open_source, receipt):
@@ -824,6 +870,7 @@ def main():
 
         qa_mode_navigation_checks(open_source, receipt)
         check_quote_phone(open_source, receipt)
+        check_q4_order_fields(open_source, receipt)
         check_delivery_insets(open_source, receipt)
         core_checks(open_source, receipt)
         mode_motion_checks(open_source, receipt)

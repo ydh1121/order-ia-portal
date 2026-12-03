@@ -17,6 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - run: npm ci --no-audit --no-fund
       - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - name: Build the canonical research entry points
         run: |
@@ -27,7 +28,7 @@ jobs:
           node scripts/build-qa-research-catalog.mjs
           node scripts/build-product-manifest.mjs
       - name: Verify reconstructed signup, terms, OTP and business flows
-        run: node --test tests/research-auth-polish.test.mjs tests/research-workflow-polish.test.mjs
+        run: node --test tests/research-auth-polish.test.mjs tests/research-workflow-polish.test.mjs tests/account-recovery-document.test.mjs tests/recovery-identity.test.mjs
       - run: python -m pip install playwright==1.56.0
       - name: Verify exposed graph strips with the shipped result renderer
         run: R3_BROWSER_BINARY="$(which google-chrome)" python tests/quote-back-card-browser.py
