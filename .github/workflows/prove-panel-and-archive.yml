@@ -18,7 +18,7 @@ jobs:
       - run: npm install --prefix tests/build-tools --no-package-lock --ignore-scripts --no-audit --no-fund
       - name: Select the two isolated regression candidates
         run: |
-          git fetch --depth=1 origin 187ec494cfcf1621d2cbac909dcb580fd4ebd3a6
+          git fetch --depth=1 origin bff84284c8ddd0f8360eaa6a4b4632ace71b917e
           git checkout FETCH_HEAD -- src/server/product-app-page.mjs tests/product-account-panels.test.mjs tests/product-runtime-boundaries.test.mjs tests/product-lab-route-selection.test.mjs
           git fetch --depth=1 origin 5bf835c0a1f94bd149eac68477a4fe1735400347
           git checkout FETCH_HEAD -- tests/r3-reviewed-epoch-host.test.mjs
