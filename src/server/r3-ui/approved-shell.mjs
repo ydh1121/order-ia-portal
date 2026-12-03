@@ -164,6 +164,7 @@ export function approvedShellBody(){
       <label for="desktop-width">PC<select id="desktop-width">${widthOptions(approvedWidths.filter(w=>w>=768),1280)}</select></label>
       <label class="check-setting"><input type="checkbox" id="scale-fit" checked>검토 공간에 맞추기</label>
       <label class="check-setting"><input type="checkbox" id="motion-enabled" checked>모션 재생</label>
+      <label class="check-setting"><input type="checkbox" id="show-previous-pins">현재 화면의 이전 판 핀 표시</label>
       <label class="check-setting"><input type="checkbox" id="show-resolved-pins">해결된 위치 코멘트 표시</label>
       <label class="sr-only" for="width">현재 검토 폭</label><select id="width" hidden><option value="0">원본 폭</option>${widthOptions(approvedWidths)}</select>
       <details class="qa-history-tools"><summary>이전 판 이력 확인</summary><label for="version">보존된 검토 화면<select id="version"><option value="current">현재 연구본</option><option value="prior-r3">보존된 R3 이력</option><option value="previous">보존된 R2 이력</option></select></label></details><span class="sr-only" id="version-mark"></span>
