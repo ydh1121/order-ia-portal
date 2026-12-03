@@ -1,0 +1,27 @@
+name: QA39 signed annotation and outage recovery
+on:
+  push:
+    branches: ['verify/qa39-annotation-recovery-20261203']
+permissions:
+  contents: read
+jobs:
+  chrome:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [annotation, comment-recovery]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet playwright==1.56.0
+      - name: Real QA host with a temporary SQLite and isolated account
+        env:
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+        run: python tests/r3-${{ matrix.suite }}-browser.py
