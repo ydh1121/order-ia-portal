@@ -1,0 +1,44 @@
+name: QA40 source composition, private archive and Worker size on current QA39
+on:
+  push:
+    branches: ['verify/qa40-current39-source-20261203']
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Rebuild exact QA release inputs
+        run: |
+          node scripts/r3/collect-qa-assets.mjs > "$RUNNER_TEMP/qa39-asset-usage.json"
+          node scripts/r3/build-product-ui-bootstrap.mjs
+          node scripts/build-product-wallet.mjs
+          node scripts/build-notification-reader.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/r3/prepare-reviewed-delivery.mjs
+          node scripts/build-product-manifest.mjs
+      - name: Check private archive and worker multipart size
+        run: |
+          node scripts/r3/build-epoch-binaries.mjs --check
+          node tests/r3-pr39-reference-condition.mjs node
+          node --conditions=workerd tests/r3-pr39-reference-condition.mjs worker
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/order-ia-worker.bundle"
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/order-ia-worker.bundle"
+      - name: Exercise account, order and calculator source integrations
+        run: |
+          node --test tests/account-recovery-document.test.mjs tests/recovery-identity.test.mjs tests/recovery-passkey-browser.test.mjs tests/research-auth-polish.test.mjs tests/research-quote-workspace.test.mjs tests/research-workflow-polish.test.mjs > "$RUNNER_TEMP/qa40-tests.log" 2>&1 || {
+            tail -100 "$RUNNER_TEMP/qa40-tests.log"
+            exit 1
+          }
+          tail -10 "$RUNNER_TEMP/qa40-tests.log"
