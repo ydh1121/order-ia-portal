@@ -289,20 +289,44 @@ test('OTP keeps native six-digit paste and error behavior while the original dig
   await f.advance(1000);assert.equal(f.sheet().dataset.authState,'empty');assert.equal(f.sheet().querySelector('[data-auth-otp-confirmed]'),null);assert.equal(f.calls.length,0);
 });
 
-test('resend morphs from loading to a check only after a confirmed provider result',async t=>{
-  let resolve;const f=await setup(t,{performAction:()=>new Promise(done=>{resolve=done;})});await f.open('otp','expired');
-  const button=f.sheet().querySelector('[data-action=resend]');button.click();await flush();
-  assert.equal(button.dataset.authMotionPhase,'loading');assert.equal(parseFloat(button.style.width),56);assert.equal(Number(button.querySelector('.auth-motion-done').style.opacity),0);
-  resolve({confirmed:true});await flush();await f.advance(0);
-  assert.equal(button.dataset.authMotionPhase,'done');assert.equal(button.getAttribute('aria-label'),'인증번호를 보냈어요');assert.equal(Number(button.querySelector('.auth-motion-done').style.opacity),1);
-  await f.advance(159);assert.equal(f.sheet().dataset.authState,'expired');await f.advance(1);
-  assert.equal(f.sheet().dataset.authState,'empty');assert.match(f.sheet().querySelector('[data-otp-clock]').textContent,/15분 00초/);
+test('resend preserves six inputs and accepts only a supplied future issuance deadline',async t=>{
+  let resolve;
+  const f=await setup(t,{review:false,performAction:()=>new Promise(done=>{resolve=done;})});
+  const sheet=await f.open('otp','empty'),button=sheet.querySelector('[data-action=resend]'),verify=sheet.querySelector('[data-action=verify-otp]');
+  const fields=[...sheet.querySelectorAll('.otp-digit')];
+  for(const [i,input] of fields.entries())input.value=String(i);
+  button.click();await flush();assert.equal(button.dataset.resendState,'loading');assert.equal(verify.disabled,true);
+  resolve({confirmed:true});await flush();assert.equal(button.dataset.resendState,'idle');assert.equal(verify.disabled,false);
+  assert.match(sheet.querySelector('.otp-action-status').textContent,/다시 보내지 못했어요/);
+  button.click();await flush();resolve({confirmed:true,expiresAt:f.w.Date.now()+180000});await flush();
+  assert.equal(button.dataset.resendState,'done');assert.equal(button.getAttribute('aria-label'),'재전송 완료');
+  assert.equal(fields.map(input=>input.value).join(''),'012345');assert.equal(verify.disabled,false);
+  assert.match(sheet.querySelector('[role=timer]').textContent,/03분 00초/);
+  await f.advance(2400);assert.equal(button.dataset.resendState,'idle');assert.equal(f.sheet(),sheet);assert.equal(f.navigation.length,0);
 });
-
-test('an unconfirmed resend returns to its label without a success pill or changing expired inputs',async t=>{
-  const f=await setup(t);await f.open('otp','expired');const button=f.sheet().querySelector('[data-action=resend]');button.click();await flush();
-  assert.equal(button.dataset.authMotionPhase,'idle');assert.equal(parseFloat(button.style.width),168);assert.equal(Number(button.querySelector('.auth-motion-done').style.opacity),0);
-  assert.equal(f.sheet().dataset.authState,'expired');assert.ok([...f.sheet().querySelectorAll('.otp-digit')].every(input=>input.disabled));
+test('an expired issuance keeps expired inputs locked and permits retry',async t=>{
+  const f=await setup(t,{performAction:async()=>({confirmed:true,expiresAt:1})});
+  const sheet=await f.open('otp','expired'),button=sheet.querySelector('[data-action=resend]');
+  button.click();await flush();assert.equal(button.dataset.resendState,'idle');assert.equal(button.disabled,false);
+  assert.ok([...sheet.querySelectorAll('.otp-digit')].every(input=>input.disabled));
+  assert.equal(sheet.querySelector('[data-action=verify-otp]').disabled,true);
+});
+test('verify service errors are local to the attempt and keep the entered code',async t=>{
+  const f=await setup(t,{review:false,performAction:async()=>({confirmed:false,error:'OTP_INVALID'})});
+  const sheet=await f.open('otp','empty'),status=sheet.querySelector('.otp-action-status');assert.equal(status.textContent,'');
+  f.type('.otp-digit','123456');sheet.querySelector('[data-action=verify-otp]').click();await flush();
+  assert.match(status.textContent,/맞지 않아요/);assert.equal([...sheet.querySelectorAll('.otp-digit')].map(n=>n.value).join(''),'123456');
+  assert.equal(sheet.querySelector('[data-action=verify-otp]').disabled,false);
+});
+test('QA previews distinguish confirmed resend and signup consent from ordinary policy reading',async t=>{
+  const f=await setup(t);await f.open('otp','resent');assert.equal(f.sheet().querySelector('[data-resend-state=done]').disabled,true);
+  await f.open('otp','sending');assert.equal(f.sheet().querySelector('[data-resend-state=loading]').disabled,true);
+  await f.open('terms','required');assert.equal(f.sheet().querySelector('[name=terms-check]'),null);
+  f.controller.close({immediate:true});f.controller.select('terms','required',{variant:'signup-consent'});await flush();
+  assert.ok(f.sheet().querySelector('[name=terms-check]'));
+  await f.open('signup','notices');const choice=f.sheet().querySelector('[data-opt-choice]');
+  assert.equal(choice.hidden,false);assert.equal(choice.querySelector('h2').textContent,'소식을 받아보세요.');assert.match(choice.querySelector('p').textContent,/받아보실래요[?]$/);
+  assert.equal(f.calls.length,0);
 });
 
 test('verified OTP merges its boxes only after confirmation and then enters the completion sheet',async t=>{
