@@ -6,19 +6,39 @@ const once = (source, before, after) => {
   return source.replace(before, () => after);
 };
 
+// Keep demonstration inboxes as separate mutable lists, just like the
+// actor-scoped product store. Explicit scenario overrides affect that actor only.
+function reviewInboxes(now) {
+  const notice = (id, category, title, body, readAt = null) => ({id, category, title, body, createdAt: now, readAt, revision: 1});
+  return {
+    buyer: [
+      notice('qa-notice-1', 'delivery', '배송 완료를 확인했어요', '특란 30구'),
+      notice('qa-notice-2', 'quote', '새 견적이 발행됐어요', '내 견적에서 내용을 확인해 주세요.', now)
+    ],
+    supplier: [
+      notice('qa-supplier-order', 'order', '새 주문이 들어왔어요', '특란 30구'),
+      notice('qa-supplier-receipt', 'delivery', '매장이 배송 완료를 확인했어요', '특란 30구', now)
+    ],
+    operator: [
+      notice('qa-operator-payment', 'order', '주문 결제를 확인했어요', '특란 30구'),
+      notice('qa-operator-delivery', 'delivery', '매장이 배송 완료를 확인했어요', '특란 30구', now)
+    ],
+    guest: []
+  };
+}
+
 /** Extend only the research transport; historical fixture bytes remain sealed.
  * Existing scenario delays, actor checks, cancellation and replay are retained. */
 export function researchNotificationFixtureSource(source) {
   // Function serialization happens after the Worker bundler has normalized
   // whitespace and quote characters. Match a unique syntax landmark in both
   // authored and bundled code, while still failing closed on structural drift.
-  source = once(source, /\bnotifications\s*:\s*\[/g, 'notificationPreferences:{},\n  notifications:[');
-  // Message types are declared by the transport; the reader never guesses a
-  // destination from a user's title or body text.
-  source = once(source, /\bid\s*:\s*(['"])qa-notice-1\1/g, "id:'qa-notice-1',category:'delivery'");
-  source = once(source, /\bid\s*:\s*(['"])qa-notice-2\1/g, "id:'qa-notice-2',category:'news'");
+  source = once(source, /\bconst\s+data\s*=\s*\{/g, `const inboxes=(${browserFunction(reviewInboxes)})(now);const data={notificationPreferences:{},`);
+  source = once(source, /\bnotifications\s*:\s*\[\s*\{\s*id\s*:\s*['"]qa-notice-1['"][^\]]*\]/g,
+    'get notifications(){return inboxes[controls.persona];},set notifications(value){inboxes[controls.persona]=value;}');
+  source = once(source, /\bdata\.notifications\s*=\s*\[\s*\]/g, 'Object.values(inboxes).forEach(inbox=>inbox.length=0)');
   source = once(source, /\[\s*(['"])\/account\1\s*,\s*(['"])\/notifications\2\s*,\s*(['"])\/purchases\3/g, "['/account','/notifications','/notification-preferences','/purchases'");
-  source = once(source, /\bconst\s+fingerprint\s*=\s*body\s*\?/g, "if(domain==='product'&&path==='/notification-preferences')requireMember();\n   const fingerprint=body?");
+  source = once(source, /\bconst\s+fingerprint\s*=\s*body\s*\?/g, "if(domain==='product'&&['/notifications','/notification-preferences'].includes(path))requireMember();\n   const fingerprint=body?");
   source = once(source, /\bif\s*\(\s*path\s*===\s*(['"])\/notifications\1\s*\)\s*\{/g, `if(path==='/notification-preferences'){
    const key=controls.persona,current=data.notificationPreferences[key]||{revision:0,preferences:(${browserFunction(defaultNotificationPreferences)})(),updatedAt:null,delivery:{webPush:false}};
    if(!body)return copy(current);

@@ -184,3 +184,21 @@ test('the existing account stack sends its more action to the full notification 
     assert.deepEqual(navigations, [{screen: 'notifications', state: 'list'}]);
   } finally {dispose(); dom.window.close();}
 });
+
+test('the account stack filters across the whole inbox before limiting its preview', async () => {
+  const f = fixture([notice(0, {category: 'order'}), notice(1, {category: 'order'}), notice(2, {category: 'delivery'}), notice(3, {category: 'quote'})]);
+  try {
+    await f.dispose.ready;
+    const select = f.container.querySelector('[aria-label="알림 종류"]');
+    assert.ok(select); assert.equal(f.container.querySelector('h1'), null);
+    select.value = 'quote'; select.dispatchEvent(new f.dom.window.Event('change', {bubbles: true}));
+    const rows = f.container.querySelectorAll('[data-notification-id]');
+    assert.deepEqual([...rows].map(row => row.dataset.notificationId), ['notice-3']);
+    assert.equal(f.dom.window.document.activeElement, f.container.querySelector('[data-notification-filter]'));
+    assert.deepEqual(f.openings, []); assert.deepEqual(f.unread, [4]); assert.equal(f.calls.filter(call => call.body).length, 0);
+    rows[0].click(); await tick(); assert.equal(f.container.querySelector('.research-notifications-heading').hidden, true);
+    f.container.querySelector('[data-action="research-notification-back"]').click();
+    assert.equal(f.container.querySelector('[data-notification-filter]').value, 'quote');
+    assert.equal(f.dom.window.document.activeElement.dataset.notificationId, 'notice-3');
+  } finally {f.close();}
+});

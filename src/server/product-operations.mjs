@@ -1,3 +1,4 @@
+import {purchaseMember,purchaseNotice,transactionNoticeVisible} from './transaction-notifications.mjs';
 import {readAccountContext,switchAccountContext,workingMemberships,workingRevision} from './product-account-context.mjs';
 // One product service, used by the business route and by the isolated lab.
 // The lab supplies a DB binding and a server-selected identity, never outcomes.
@@ -19,9 +20,7 @@ const sql=(db,q,...args)=>db.prepare(q).bind(...args);
 const rows=async(db,q,...args)=>(await sql(db,q,...args).all()).results;
 const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))),v=>v.toString(16).padStart(2,'0')).join('');
 const project=r=>r?{id:r.id,revision:r.revision,status:r.state,createdAt:r.created_at,updatedAt:r.updated_at,...JSON.parse(r.data_json)}:null;
-const visible=`EXISTS(SELECT 1 FROM ${workingMemberships} m WHERE m.actor_id=? AND m.active=1 AND
- ((m.role='BUYER' AND m.org_id=o.org_id AND m.site_id=o.site_id) OR (m.role='OPERATOR' AND m.org_id=o.org_id)
- OR (m.role IN ('SUPPLIER','OPERATOR') AND m.org_id=json_extract(o.data_json,'$.supplierId'))))`;
+const visible=`EXISTS(SELECT 1 FROM ${workingMemberships} m WHERE m.actor_id=? AND m.active=1 AND ${purchaseMember})`;
 const getOperation=(db,actorId,kind,entityId)=>sql(db,`SELECT o.* FROM order_operation o WHERE kind=? AND id=? AND ${visible}`,kind,entityId,actorId).first();
 const hasRole=(grants,role,org,site='')=>grants.some(g=>g.role===role&&g.org_id===org&&g.site_id===site);
 function purchaseActions(grants,actorId,row){
@@ -82,10 +81,10 @@ async function account(db,actor,b,now){
  return commit(db,actor.id,b,'account',actor.id,mutation,result,now,extras);
 }
 async function notifications(db,actor,b,now){
- if(!b)return {items:(await rows(db,'SELECT * FROM order_notification WHERE actor_id=? ORDER BY created_at DESC,id LIMIT 200',actor.id)).map(r=>({id:r.id,revision:r.revision,readAt:r.read_at,createdAt:r.created_at,...JSON.parse(r.data_json)}))};
+ if(!b)return {items:(await rows(db,`SELECT n.* FROM order_notification n WHERE actor_id=? AND ${transactionNoticeVisible(workingMemberships)} ORDER BY created_at DESC,id LIMIT 200`,actor.id)).map(r=>({id:r.id,revision:r.revision,readAt:r.read_at,createdAt:r.created_at,...JSON.parse(r.data_json)}))};
  if(b.action!=='read'||!id(b.id))fail('INVALID_INPUT');
  const result={id:b.id,revision:b.expectedRevision+1,readAt:now};
- return commit(db,actor.id,b,'notification',actor.id+':'+b.id,sql(db,'UPDATE order_notification SET read_at=?,revision=revision+1 WHERE id=? AND actor_id=? AND revision=?',now,b.id,actor.id,b.expectedRevision),result,now);
+ return commit(db,actor.id,b,'notification',actor.id+':'+b.id,sql(db,`UPDATE order_notification AS n SET read_at=?,revision=revision+1 WHERE id=? AND actor_id=? AND revision=? AND ${transactionNoticeVisible(workingMemberships)}`,now,b.id,actor.id,b.expectedRevision),result,now);
 }
 async function offers(db,actorId,grants,now){
  if(!grants.some(g=>g.role==='BUYER'))return [];
@@ -148,7 +147,7 @@ async function purchaseQuote(db,env,actor,b,grants,now){
   quote={id:snapshot.id,expiresAt:snapshot.expires_at,response:JSON.parse(snapshot.result_json)};
  }else{
   const requestKey=(pass?'quick-order-':'purchase-')+b.requestKey,quoteRequest={orgId:scope.org_id,siteId:scope.site_id,inputRevision:1,requestKey,lines:[{id:'purchase-line',shipmentId:'purchase-shipment',versionId:offer.versionId,productId:offer.productId,unit:offer.unit,serviceDate,deliveryQty:b.quantity,grade:offer.grade,packing:offer.packing}]};
-  const response=await handleR3Price({request:new Request('https://product.invalid/api/ia/r3-price/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(quoteRequest)}),env:{...env,ORDER_QA_DB:db},actor,path:'/quote',clock:()=>now});
+  const response=await handleR3Price({request:new Request('https://product.invalid/api/ia/r3-price/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(quoteRequest)}),env:{...env,ORDER_QA_DB:db},actor,path:'/quote',clock:()=>now,notifyQuote:false});
   quote=await response.json();if(!response.ok)fail(quote.error,response.status);
  }
  const total=Number(quote.response?.quotes?.[0]?.total?.decimal);if(!integer(total,0,1e12))fail('AMOUNT_NOT_SETTLEABLE',422);
@@ -197,12 +196,8 @@ async function purchases(db,env,actor,b,grants,now){
  SELECT 'purchase',?,?,?,?,1,?,?,?,? WHERE coalesce((SELECT state FROM order_account WHERE actor_id=?),'ACTIVE')='ACTIVE'
  AND EXISTS(SELECT 1 FROM ${workingMemberships} WHERE actor_id=? AND active=1 AND role='BUYER' AND org_id=? AND site_id=?)
  AND (? IS NULL OR EXISTS(SELECT 1 FROM r3_price_quote q JOIN r3_business_site s USING(org_id,site_id) WHERE q.id=? AND q.org_id=? AND q.site_id=? AND q.expires_at>? AND s.verification='VERIFIED'))`,entityId,scope.org_id,scope.site_id,actor.id,next,JSON.stringify(data),now,now,actor.id,actor.id,scope.org_id,scope.site_id,b.sourcePassId??null,b.sourcePassId??null,scope.org_id,scope.site_id,now);
- const notificationId=entityId+':'+revision,notification=JSON.stringify({title:'주문 상태가 변경됐어요',body:data.product,status:next,route:'purchases',entityId});
- const extras=[sql(db,`INSERT OR IGNORE INTO order_notification(id,actor_id,revision,data_json,created_at)
- SELECT ?,m.actor_id,1,?,? FROM r3_membership m WHERE m.active=1 AND
- ((m.org_id=? AND (m.site_id=? OR m.role='OPERATOR')) OR m.org_id=?)
- AND EXISTS(SELECT 1 FROM order_operation_event WHERE actor_id=? AND request_key=? AND kind='purchase')`,notificationId,notification,now,scope.org_id,scope.site_id,data.supplierId,actor.id,b.requestKey)];
- return commit(db,actor.id,b,'purchase',entityId,mutation,result,now,extras);
+ const notice=purchaseNotice(db,{entityId,revision,status:next,product:data.product,actorId:actor.id,requestKey:b.requestKey,now});
+ return commit(db,actor.id,b,'purchase',entityId,mutation,result,now,[notice]);
 }
 async function setting(db,actor,b,grants,kind,now){
  const scope=grants.find(g=>g.role==='OPERATOR');if(!scope)fail('ACCESS_DENIED',403);

@@ -1,3 +1,4 @@
+import {transactionNoticeVisible} from './transaction-notifications.mjs';
 import {encryptWebPush, pushDigest, validatePushSubscription, validPushEndpoint, webPushAuthorization, webPushConfiguration} from './notification-push-crypto.mjs';
 import {materializePriceNotifications, priceNotificationAudience} from './notification-price-events.mjs';
 
@@ -74,7 +75,8 @@ async function eligible(db, delivery, configuration, now) {
     LEFT JOIN order_notification_preference p ON p.actor_id=s.actor_id
     WHERE s.id=? AND s.actor_id=? AND s.revision=? AND s.active=1 AND s.application_server_key=?
     AND (s.expiration_time IS NULL OR s.expiration_time>?)
-    AND coalesce((SELECT state FROM order_account WHERE actor_id=s.actor_id),'ACTIVE')='ACTIVE'`,
+    AND coalesce((SELECT state FROM order_account WHERE actor_id=s.actor_id),'ACTIVE')='ACTIVE'
+    AND ${transactionNoticeVisible('r3_membership')}`,
   delivery.notification_id, delivery.subscription_id, delivery.actor_id, delivery.subscription_revision, configuration.publicKey, Date.parse(now)).first();
   if (!row || !validPushEndpoint(row.endpoint) || Date.parse(now) - Date.parse(row.notification_created_at) > DAY) return null;
   const data = JSON.parse(row.data_json), category = categoryFor(data);
@@ -86,11 +88,6 @@ async function eligible(db, delivery, configuration, now) {
         WHERE v.id=? AND v.revision=? AND v.status='APPROVED' AND s.active=1
         AND json_extract(v.policy_json,'$.effectiveFrom')<=? AND (json_extract(v.policy_json,'$.effectiveTo') IS NULL OR json_extract(v.policy_json,'$.effectiveTo')>?)) LIMIT 1`,
     delivery.actor_id, data.source.supplierId, data.source.versionId, data.source.revision, now, now).first();
-    if (!allowed) return null;
-  } else if (data.route === 'purchases') {
-    const allowed = await query(db, `SELECT 1 ok FROM order_operation o JOIN r3_membership m ON m.actor_id=? AND m.active=1
-      WHERE o.kind='purchase' AND o.id=? AND ((m.org_id=o.org_id AND (m.site_id=o.site_id OR m.role='OPERATOR'))
-      OR m.org_id=json_extract(o.data_json,'$.supplierId')) LIMIT 1`, delivery.actor_id, data.entityId).first();
     if (!allowed) return null;
   } else if (data.route === 'business' && data.caseId) {
     const allowed = await query(db, `SELECT 1 ok FROM r3_case c JOIN r3_membership m ON m.org_id=c.org_id AND m.active=1 AND m.role='OPERATOR'

@@ -1,6 +1,7 @@
 """Real Chromium rendering and trusted clicks; permission/provider are fixtures.
 
-This checks the exact shared component with isolated browser/API substitutes.
+The settings UI uses isolated browser/API substitutes. The service-worker
+check uses Chromium's real worker and Notification APIs on loopback.
 It never requests actual device permission or contacts a push provider.
 """
 import json
@@ -10,6 +11,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright, expect
+from notification_worker_browser import check_notification_worker
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(os.environ.get('R3_NOTIFICATION_EVIDENCE_DIR', ROOT / 'artifacts/notification-push'))
@@ -110,9 +112,10 @@ def main():
                 context.close()
             browser.close()
             assert not errors, errors
+            receipt['nativeWorker'] = check_notification_worker(p.chromium, binary, origin)
         receipt['passed'] = True
         (OUT / 'receipt.json').write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n')
-        print(json.dumps({'passed': True, 'receipt': str(OUT / 'receipt.json'), 'actualDevicePermissionRequested': False, 'actualProviderRequests': 0}))
+        print(json.dumps({'passed': True, 'receipt': str(OUT / 'receipt.json'), 'nativeWorker': receipt['nativeWorker'], 'actualDevicePermissionRequested': False, 'actualProviderRequests': 0}))
     finally:
         host.terminate()
         host.wait(timeout=10)

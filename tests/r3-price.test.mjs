@@ -49,8 +49,13 @@ test('customer verified membership, trusted destination, server-owned price, imm
   await edit('s','create',0,{policy});await edit('s','submit',1);await edit('a','approve',2);
   const locked=await api('buyer','/quote',{...quote,approved:true,verified:true,region:'1100000000',unitPrice:9});assert.deepEqual(locked,{status:403,data:{error:'ACCESS_REQUIRED'}});
   sqlite.exec("UPDATE r3_business_site SET verification='VERIFIED' WHERE org_id='biz'");
+  sqlite.exec("CREATE TRIGGER unavailable_quote_inbox BEFORE INSERT ON order_notification BEGIN SELECT RAISE(ABORT,'INBOX_UNAVAILABLE'); END");
+  assert.equal((await api('buyer','/quote',quote)).status,503);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM r3_price_quote').get().n,0,'a failed notification rolls back the new snapshot');
+  sqlite.exec('DROP TRIGGER unavailable_quote_inbox');
   const q=await api('buyer','/quote',quote);assert.equal(q.status,200);assert.equal(q.data.response.quotes[0].total.decimal,'75');assert.equal(q.data.expiresAt,'2026-11-26T00:00:00.000Z');assert.equal(q.data.response.quotes[0].comparison,null);
   assert.deepEqual(await api('buyer','/quote',quote),q);assert.equal(sqlite.prepare('SELECT count(*) n FROM r3_price_quote').get().n,1);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM order_notification WHERE actor_id=?').get('buyer').n,1);
   assert.deepEqual((await api('other-buyer','/quote?id='+q.data.id)).data,{error:'ACCESS_REQUIRED'});
   assert.equal((await api('s','/quote?id='+q.data.id)).status,403);
   await edit('a','withdraw',3,{reason:'검증 철회'});assert.equal((await api('buyer','/quote',{...quote,requestKey:'new'})).status,422);
@@ -63,6 +68,14 @@ test('customer verified membership, trusted destination, server-owned price, imm
   assert.equal(archive.data.issuedAt,q.data.issuedAt);assert.equal(archive.data.response,undefined);
   sqlite.exec("UPDATE r3_business_site SET verification='REVOKED'");
   assert.equal((await api('buyer','/quote?id='+q.data.id+'&history=graph')).status,403);
+});
+test('a price-only installation can still issue and replay a verified quote before installing its product inbox',async()=>{
+  const {api,edit,policy,sqlite,quote}=setup();
+  sqlite.exec("DROP TABLE order_notification; UPDATE r3_business_site SET verification='VERIFIED'");
+  await edit('s','create',0,{policy});await edit('s','submit',1);await edit('a','approve',2);
+  const snapshot=await api('buyer','/quote',quote);assert.equal(snapshot.status,200);
+  assert.deepEqual(await api('buyer','/quote',quote),snapshot);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM r3_price_quote').get().n,1);
 });
 test('protected desk returns assigned version history, rendered form contains no private source or price',async()=>{
   const {api,edit,policy}=setup();await edit('s','create',0,{policy});

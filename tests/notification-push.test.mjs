@@ -133,10 +133,12 @@ test('new approved effective supplier prices notify only opted-in eligible roles
   const notices = f.db.prepare("SELECT actor_id,data_json FROM order_notification WHERE json_extract(data_json,'$.category')='price' ORDER BY actor_id").all();
   assert.deepEqual(notices.map(row => row.actor_id), ['buyer', 'operator', 'supplier']);
   assert.equal(JSON.parse(notices[0].data_json).source.kind, 'approved-price');
-  assert.equal(f.db.prepare('SELECT count(*) n FROM order_push_delivery').get().n, 1);
+  const categories = f.db.prepare(`SELECT json_extract(n.data_json,'$.category') AS category FROM order_push_delivery d
+    JOIN order_notification n ON d.actor_id=n.actor_id AND d.notification_id=n.id ORDER BY category`).all().map(row=>row.category);
+  assert.deepEqual(categories, ['price','quote'], 'one device can receive the price update and its newly issued buyer quote');
   f.db.prepare("UPDATE r3_membership SET active=0 WHERE actor_id='buyer'").run();
-  let sends = 0; await deliverNotificationOutbox(f.store, f.env, {now, fetcher: async () => {sends++; return new Response(null, {status: 201});}});
-  assert.equal(sends, 0); assert.equal(f.db.prepare('SELECT state FROM order_push_delivery').get().state, 'cancelled');
+  let sends = 0; const drained = await deliverNotificationOutbox(f.store, f.env, {now, fetcher: async () => {sends++; return new Response(null, {status: 201});}});
+  assert.equal(sends, 0); assert.equal(drained.cancelled, 2);
   f.db.exec('DROP TRIGGER order_notification_new_price; DROP TABLE order_notification_price_event;');
   f.db.exec(readFileSync(new URL('../migrations/0019_notification_push.sql', import.meta.url), 'utf8'));
   assert.equal(f.db.prepare('SELECT count(*) n FROM order_notification_price_event').get().n, 0, 'migration never backfills historical price approvals');

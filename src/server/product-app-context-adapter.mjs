@@ -65,6 +65,19 @@ function installWithAccountContext(installBase, context, options={}) {
   };
   const brand=window.ORDER_BRAND_ACCOUNT_CONTEXT,render=brand.renderPanel;
   brand.renderPanel=async args=>{
+    if(args.id==='notifications'&&window.ORDER_NOTIFICATION_SETTINGS?.inbox){
+      const onOpenAll=()=>{
+        if(options.navigate)return options.navigate('profile','notification');
+        const url=new URL(location.href);
+        url.searchParams.set('view','product-r3');url.searchParams.set('screen','profile');url.searchParams.set('state','notification');url.searchParams.set('inbox','all');
+        location.assign(url);
+      };
+      return window.ORDER_NOTIFICATION_SETTINGS.inbox({...args,adapter,showPreferences:true,
+        mode:args.notificationMode||'preview',onOpenAll,setUnread:count=>{
+          brand.unread=count;args.setUnread?.(count);
+          for(const node of document.querySelectorAll('.obm-brand'))node.__orderAccountMenu?.setUnread(count);
+        }});
+    }
     const result=await render(args);
     if(args.id==='profile.account'&&!args.signal?.aborted){
       const inputs=[...args.container.querySelectorAll('input:not([readonly])')],initial=inputs.map(input=>input.value);

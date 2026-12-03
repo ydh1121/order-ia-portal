@@ -66,7 +66,7 @@ export function mountResearchOrderMenu({brand,adapter,signal,getRoute,onChoose,b
 
 /** Select only declarations owned by the pinned regular stylesheet. The host
  * adds its member-only wordmark/icons and right-aligned toolbar placement. */
-export function researchOrderMenuCss(regularCss){
+export function researchOrderMenuCss(regularCss, {toolbarOnly=false}={}){
   const rule=(selector)=>{
     const literal=selector.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
     const match=regularCss.match(new RegExp('(?:^|[}\\n])'+literal+'\\{([^{}]+)\\}','m'));
@@ -87,7 +87,7 @@ export function researchOrderMenuCss(regularCss){
   };
   const panel='#order-single .research-order-stack',row='#order-single .research-order-row';
   const field=':is(#order-single,.obm-panel.ds) .order-toolbar-choice',menu='[data-order-toolbar-menu].ui-quantity-menu';
-  return String.raw`
+  const stack=toolbarOnly?'':String.raw`
 #order-single .research-order-menu{position:relative;flex:none;font:inherit;letter-spacing:inherit;color:inherit}
 #order-single .research-order-menu[hidden],#order-single .research-order-menu [hidden]{display:none!important}
 #order-single .research-order-trigger{position:relative;display:flex;align-items:center;justify-content:flex-start;gap:4px;height:44px;min-height:44px;margin:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;border-radius:8px;cursor:pointer;touch-action:manipulation}
@@ -106,6 +106,8 @@ ${keyframes('order-menu-in')}
 @media(prefers-reduced-motion:reduce){${panel}{animation:none}}
 #order-single .research-order-icon{display:block;flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 
+`;
+  return stack+String.raw`
 :is(#order-single,.obm-panel.ds) .order-toolbar-field{display:block;position:relative;min-width:0}
 #order-single .order-toolbar-field[data-list-filter]{width:116px;max-width:100%}
 #order-single .order-toolbar-field[data-list-filter="quote-status"]{width:128px}

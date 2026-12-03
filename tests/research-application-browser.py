@@ -762,7 +762,7 @@ def main():
         kind = full.get_by_role('combobox', name='알림 종류: 전체')
         kind.press('ArrowDown')
         kinds = frame.get_by_role('listbox', name='알림 종류')
-        expect(kinds.get_by_role('option')).to_have_count(8)
+        expect(kinds.get_by_role('option')).to_have_text(['전체', '주문', '견적', '배송', '시세', '소식', '혜택', '기타'])
         assert kinds.evaluate("""menu => {
             const trigger=document.getElementById('order-notification-kind-trigger');
             const a=trigger.getBoundingClientRect(),b=menu.getBoundingClientRect();
@@ -825,19 +825,30 @@ def main():
         same_review_application(page, frame)
         assert_no_hidden_modal(frame)
         page.screenshot(path=str(OUT / 'notification-preferences-1440.png'), full_page=True)
-        announcement = next(item for item in messages if item.get('category') == 'news')
-        frame_click(page, full.locator('[data-notification-id="' + announcement['id'] + '"]'))
-        expect(full.locator('[data-notice-post]')).to_have_attribute('data-notice-post', announcement['id'])
-        expect(full.locator('h1')).to_have_text('안내·소식')
-        expect(frame.locator('#order-app-header [data-app-back]')).to_be_hidden()
-        expect(full.locator('.research-notifications-navigation [data-action="research-notification-back"]')).to_be_visible()
-        frame_click(page, full.locator('[data-action="research-notice-board"]'))
-        expect(full.locator('[data-notice-board]')).to_be_visible()
-        expect(full.locator('[data-notice-board] [data-notice-id="' + announcement['id'] + '"]')).to_be_visible()
-        page.screenshot(path=str(OUT / 'notification-board-1440.png'), full_page=True)
+        # The transaction buyer has a delivery and a quote. News remains a
+        # supported filter and opt-in even when this inbox has no news posts.
+        assert {item['category'] for item in messages} == {'delivery', 'quote'}
+        kind.press('ArrowDown')
+        frame_click(page, kinds.get_by_role('option', name='소식', exact=True))
+        expect(full.locator('.research-notifications-empty')).to_have_text('소식 알림이 없어요.')
+        news_preference = preferences.locator('[data-notification-preference="news"]')
+        frame_click(page, news_preference)
+        expected_news = {**after_preferences['preferences'], 'news': not after_preferences['preferences']['news']}
+        expect(news_preference).to_have_js_property('checked', expected_news['news'])
+        expect(preferences.locator(':scope > [role="status"]')).to_have_text('수신 설정을 저장했어요.')
+        saved_news = frame.locator('#order-single').evaluate('() => ORDER_RESEARCH_APP.adapter.request("/notification-preferences")')
+        assert saved_news['revision'] == after_preferences['revision'] + 1
+        assert saved_news['preferences'] == expected_news
+        full.get_by_role('combobox', name='알림 종류: 소식').press('ArrowDown')
+        frame_click(page, kinds.get_by_role('option', name='견적', exact=True))
+        quote_message = next(item for item in messages if item['category'] == 'quote')
+        frame_click(page, full.locator('[data-notification-id="' + quote_message['id'] + '"]'))
+        expect(full.locator('[data-notification-detail]')).to_have_attribute('data-notification-detail', quote_message['id'])
+        expect(full.locator('.research-notification-body')).to_have_text(quote_message['body'])
+        page.screenshot(path=str(OUT / 'notification-quote-1440.png'), full_page=True)
         frame_click(page, full.locator('[data-action="research-notification-back"]'))
         expect(full.locator('h1')).to_have_text('알림')
-        receipt['checks'].append('trusted notification clicks open the preview, full reader and declared announcement board; filters align beside the title, one back sits below the brand, read messages turn gray, and three expanded switches preserve read/consent acknowledgements')
+        receipt['checks'].append('the buyer opens delivery and quote details, sees an empty news filter, and saves independent price and news preferences')
         receipt['nativeMemberInteractions'] = {
             'viewport': {'host': 1440, 'researchFrame': 390},
             'singleAccountOpener': True, 'oneClickAccountToOrder': True,
@@ -845,7 +856,7 @@ def main():
             'notificationCount': len(messages), 'openedNotificationId': notification_id,
             'readAcknowledged': True, 'preferenceRevision': after_preferences['revision'],
             'notificationLayout': notification_layout, 'readMessageColor': read_color,
-            'expandedSwitches': 3, 'announcementBoardId': announcement['id'],
+            'expandedSwitches': 3, 'quoteMessageId': quote_message['id'], 'newsPreferenceRevision': saved_news['revision'],
             'trustedPointerReceipts': True, 'fixtureRecordsInjected': False,
             'commercialAcceptance': False,
         }

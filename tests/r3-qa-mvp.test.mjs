@@ -263,11 +263,11 @@ test('shipment dispatch validates shared fields and persists through the canonic
     assert.equal(cashier.root.querySelector('[data-purchase-form]').hidden,true,'operator never edits a buyer price');
     const payment=cashier.root.querySelector('[data-order-action=confirm-cash]');assert.equal(payment.hidden,false);
     payment.click();await settled();assert.equal(cashier.root.querySelector('[name=cash-reference]').getAttribute('aria-invalid'),'true');
-    cashier.root.querySelector('[name=cash-reference]').value='TEST-BANK-123';payment.click();await settled();assert.equal((await buyer.request('/purchases')).items[0].status,'PAID');cashier.cleanup();cashier.w.close();
+    cashier.root.querySelector('[name=cash-reference]').value='TEST-BANK-123';payment.click();await until(()=>payment.hidden,'the confirmed payment removes its action after the server acknowledgement');assert.equal((await buyer.request('/purchases')).items[0].status,'PAID');cashier.cleanup();cashier.w.close();
     const adapter=lab.adapter(screen==='admin-shipments'?'operator':'supplier');adapter.selectedPurchaseId=order.id;
     const {w,root,cleanup}=await mount(screen+'/packing/email',{adapter}),method=root.querySelector('[name=shipment-method]'),tracking=root.querySelector('[name=tracking-number]'),apply=root.querySelector('[data-shipment-apply]'),status=root.querySelector('[name=shipment-status]');
     assert.equal(apply.disabled,true);status.value='dispatched';status.dispatchEvent(new w.Event('change'));method.value='parcel';method.dispatchEvent(new w.Event('change'));assert.equal(tracking.required,true);apply.click();await settled();assert.equal(tracking.getAttribute('aria-invalid'),'true');assert.equal((await buyer.request('/purchases')).items[0].status,'PAID');
-    tracking.value='1234-5678';apply.click();await settled();const saved=(await buyer.request('/purchases')).items[0];assert.equal(saved.status,'DISPATCHED');assert.equal(saved.tracking,'1234-5678');assert.equal(apply.disabled,true,'a completed dispatch cannot be submitted again');cleanup();w.close();lab.close();
+    tracking.value='1234-5678';apply.click();await until(()=>root.querySelector('[data-shipment-summary]').textContent.includes('배송 정보를 저장했어요.'),'the dispatch write must acknowledge before reading the shipment');const saved=(await buyer.request('/purchases')).items[0];assert.equal(saved.status,'DISPATCHED');assert.equal(saved.tracking,'1234-5678');assert.equal(apply.disabled,true,'a completed dispatch cannot be submitted again');cleanup();w.close();lab.close();
   }
 });
 
