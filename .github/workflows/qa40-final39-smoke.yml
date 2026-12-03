@@ -1,0 +1,41 @@
+name: QA40 authoritative parent catalog, checked shell and retained data
+on:
+  push:
+    branches: ['verify/qa40-final39-smoke-20261203']
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Rebuild exact QA release inputs
+        run: |
+          node scripts/r3/collect-qa-assets.mjs > "$RUNNER_TEMP/qa39-asset-usage.json"
+          node scripts/r3/build-product-ui-bootstrap.mjs
+          node scripts/build-product-wallet.mjs
+          node scripts/build-notification-reader.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/r3/prepare-reviewed-delivery.mjs
+          node scripts/build-product-manifest.mjs
+      - name: Exercise the exact final QA39 assets alongside current QA40
+        env:
+          ORDER_RECOVERY_CHROME: /usr/bin/google-chrome
+        run: |
+          node scripts/r3/build-epoch-binaries.mjs --check
+          node tests/r3-pr39-reference-condition.mjs node
+          node --import ./tests/helpers/review-worker-binaries.mjs --conditions=workerd tests/r3-pr39-reference-condition.mjs worker
+          node --test tests/ia-backend.test.mjs tests/r3-qa-shell-delivery.test.mjs tests/r3-qa-ui.test.mjs tests/recovery-passkey-browser.test.mjs > "$RUNNER_TEMP/qa40-gates.log" 2>&1 || { tail -70 "$RUNNER_TEMP/qa40-gates.log"; exit 1; }
+          tail -10 "$RUNNER_TEMP/qa40-gates.log"
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/qa40-pages.bundle"
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/qa40-pages.bundle"
