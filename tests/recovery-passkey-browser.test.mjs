@@ -72,7 +72,7 @@ test('Chrome discoverable credential registers and recovers its account after cl
   assert.equal((await request('passkey/recover/verify',{jar:read.jar,body:{response:proof}})).status,403);
   const second=await request('passkey/recover/options',{body:{}});
   const later=await ceremony('get',second.data.options);
-  sql.prepare("INSERT INTO order_account VALUES('fixture-member','WITHDRAWN')").run();
+  sql.prepare("INSERT INTO order_account(actor_id,state) VALUES('fixture-member','WITHDRAWN')").run();
   assert.equal((await request('passkey/recover/verify',{jar:second.jar,body:{response:later}})).status,403);
   assert.equal(sql.prepare('SELECT count(*) AS n FROM order_recovery_credential').get().n,1);
 });
