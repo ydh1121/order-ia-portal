@@ -1,3 +1,4 @@
+import {managementCss} from './management.mjs';
 import {signatureReceiptMarkup} from './signature-receipt.mjs';
 import {openPassOrder,passOrderCss} from '../product-ui/pass-order.mjs';
 import {catalog,frames,cssGzip} from '../product-ui/catalog.gen.mjs';
@@ -60,10 +61,11 @@ const staticCache=new Map(),scenes=new Map();let styles;
 const response=(body,type='text/javascript; charset=utf-8',status=200)=>new Response(body,{status,headers:{'Content-Type':type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Order-Research-Build':researchBuild.digest}});
 const fallbackFamily=screen=>['login','signup','otp','password','terms'].includes(screen)?'accountFeedback':['business','proof','signature'].includes(screen)?'business':screen.startsWith('admin-')||screen==='receipt'?'adminCommon':'member';
 const notificationRow=Object.freeze({id:'notifications/list/email',screen:'notifications',state:'list',variant:'email',group:'내 견적·메뉴',label:'알림',stateLabel:'전체 알림',defaultWidth:390,role:'customer',phase:'current',runtimeFamily:'researchNotifications',supplemental:true});
+const managementRows=[['delivery-schedule','detail','납품 일정','주문별 납품일'],['payment-settlements','list','결제 및 정산','결제 내역'],['store-settings','list','사업장 정보','사업장 목록']].map(([screen,state,label,stateLabel])=>Object.freeze({...notificationRow,id:[screen,state,'email'].join('/'),screen,state,label,stateLabel,runtimeFamily:'researchManagement'}));
 const memberLockRow=catalog.find(row=>row.id==='quote-result/locked/email');
 const guestLockRow=Object.freeze({id:'quote-result/locked-guest/email',screen:'quote-result',state:'locked-guest',variant:'email',group:memberLockRow.group,label:memberLockRow.label,stateLabel:'비회원 잠금',defaultWidth:390,role:memberLockRow.role,phase:'current',runtimeFamily:'researchQuoteLock',supplemental:true});
 const codeLoginRow=Object.freeze({...catalog.find(row=>row.screen==='otp'&&row.state==='empty'),id:'otp/empty/login-code',variant:'login-code',stateLabel:'이메일 로그인 코드 입력',supplemental:true});
-export const researchNativeRows=Object.freeze([notificationRow,guestLockRow,adminIconRow,codeLoginRow]);
+export const researchNativeRows=Object.freeze([notificationRow,...managementRows,guestLockRow,adminIconRow,codeLoginRow]);
 let runtimeSources;
 async function researchRuntime(family){
   if(family==='researchAdminIcons')return '('+browserFunction(installAdminIconUsage)+')();';
@@ -89,6 +91,8 @@ export async function listResearchAssetPaths(){
 }
 
 export async function researchScene(screen,state='default',variant='email'){
+  const management=managementRows.find(row=>row.screen===screen&&row.state===state&&row.variant===variant);
+  if(management)return {row:management,html:'<section data-management-root></section>',family:'researchManagement',mount:'',css:managementCss};
   if(screen===adminIconRow.screen && ['default','list'].includes(state) && variant==='email')return {row:adminIconRow,html:await adminIconMarkup(row=>!isRetiredResearchRow(row)),family:adminIconRow.runtimeFamily,mount:await researchRuntime(adminIconRow.runtimeFamily),css:adminIconCss};
   if(screen==='notifications'&&['list','default'].includes(state)&&variant==='email')return {row:notificationRow,html:'<section class="research-notifications" aria-label="알림"></section>',family:'researchNotifications',mount:'',css:''};
   if(screen==='quote-result'&&['locked','locked-guest'].includes(state)&&variant==='email'){
@@ -185,7 +189,7 @@ function researchFoundation(){return foundation??=(async()=>{
   // shared color/motion tokens still inherit into every application screen.
   const sceneRules=css.replace(/:root(?=\s*\{)/g,':scope').replace(/(^|[{},\s])html(?=[\s,.#[:{>+~])/g,'$1:scope');
   const sceneCss='@scope (html) to ([data-research-quote]){\n'+sceneRules+'\n}\n';
-  return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+researchNotificationsCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors),
+  return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+researchNotificationsCss+managementCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors),
     script:'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n'+sharedCoreScript+'\n'+commonMotionScript+'\n'+brandMotionScript+'\n'+brandAccountScript+'\n'+researchInputMotionSource(getProductUiBootstrap().script)+'\n'+panels.script+'\n'+researchAuthSheetSource(auth.script)+'\nwindow.ORDER_CREATE_RESEARCH_ENV=config=>('+browserFunction(createResearchEnvironment)+')(config,('+researchNotificationFixtureSource(browserFunction(installQaFixtureAdapter))+'),('+productAccountAdapterSource()+'));'};
 })();}
 
