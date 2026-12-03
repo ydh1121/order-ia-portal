@@ -22,6 +22,11 @@ with sync_playwright() as pw:
         page.wait_for_function("s=>Number(getComputedStyle(document.querySelector(s)).scale)===0.98",arg=selector)
         assert el.evaluate("(e)=>getComputedStyle(e).borderRadius")==shape
         page.mouse.up()
+    disabled=page.locator("button:disabled")
+    disabled.hover(force=True)
+    page.mouse.down()
+    assert disabled.evaluate("(e)=>getComputedStyle(e).scale") in ["none","1"]
+    page.mouse.up()
     page.emulate_media(reduced_motion="reduce")
     button=page.locator(".btn.primary")
     button.hover()
