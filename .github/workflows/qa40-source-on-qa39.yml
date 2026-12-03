@@ -1,0 +1,31 @@
+name: Preflight QA40 source on recovered QA39
+on:
+  push:
+    branches: [verify/qa40-source-on-qa39]
+permissions:
+  contents: read
+jobs:
+  exercise:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --prefix tests/build-tools --no-audit --no-fund --no-package-lock
+      - name: Compile both recovered and changed modules and prepare this isolated catalogue
+        run: |
+          node scripts/build-product-wallet.mjs
+          node scripts/build-notification-reader.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/build-product-manifest.mjs
+      - name: Verify the integrated interactive routes and preserved saved-draft state
+        run: node --test tests/r3-pin-source-host.test.mjs tests/r3-qa-retry-order.test.mjs tests/research-auth-polish.test.mjs tests/product-auth-sheet.test.mjs tests/management-bodies.test.mjs tests/research-quote-workspace.test.mjs tests/research-workflow-polish.test.mjs
