@@ -12,6 +12,7 @@ import {brandPanelUiCss} from '../src/server/order-engine/browser/brand-panel-ui
 
 const require=createRequire(new URL('./build-tools/package.json',import.meta.url));
 const {JSDOM,VirtualConsole}=require('jsdom'),{parse}=require('rrweb-cssom');
+const {implForWrapper}=require('jsdom/lib/jsdom/living/generated/utils.js');
 const origin='https://order-ia-portal.pages.dev';
 const verifier=deriveVerifier(randomBytes(32).toString('base64url'));
 async function until(predicate,label){const deadline=performance.now()+5000;while(!predicate()&&performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,5));assert.ok(predicate(),label);}
@@ -31,11 +32,16 @@ async function workspace(t){
  const api=(path,body)=>handleIaRequest(new Request(origin+path,{method:body?'POST':'GET',headers:{Cookie:cookie,...(body?{Origin:origin,'Content-Type':'application/json','X-IA-CSRF':session.csrf}:{})},...(body?{body:JSON.stringify(body)}:{})}),env);
  const created=await api('/api/ia/lab/runs',{label:'같은 계정 패널의 실제 업무',requestKey:crypto.randomUUID()});assert.equal(created.status,200);const {run}=await created.json();
  const request=(role,path,body)=>api(`/api/ia/lab/runs/${run.id}/as/${role}${path}`,body);
- async function mount(persona='buyer',hold){
-  const url=origin+'/ia?'+new URLSearchParams({view:'product-r3',screen:'onboarding',state:'member-1',labRun:run.id,persona});
+ const productUrl=(persona,screen,state)=>origin+'/ia?'+new URLSearchParams({view:'product-r3',screen,state,labRun:run.id,persona});
+ async function mount(persona='buyer',hold,url=productUrl(persona,'onboarding','member-1'),tab){
+  const hops=[];
   const response=await onRequest({request:new Request(url,{headers:{Cookie:cookie}}),env});assert.equal(response.status,200);
   const errors=[],calls=[],navigation=[],console=new VirtualConsole();console.on('jsdomError',error=>{if(/^Not implemented: navigation/.test(error.message))navigation.push(error);else if(error.type!=='css parsing')errors.push(error);});
   const dom=new JSDOM(await response.text(),{url,runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:console}),w=dom.window;doms.push(dom);
+  // JSDOM delegates document navigation to its Location implementation. Retain
+  // the real URL chosen by the UI, then GET that document through Pages.
+  implForWrapper(w.location).assign=value=>hops.push(new URL(value,w.location.href));
+  for(const [key,value] of Object.entries(tab||{}))w.sessionStorage.setItem(key,value);
   // JSDOM has no layout. Avoid cascading the full product stylesheet for every
   // semantic stack transition; stylesheet scope is tested separately below.
   for(const style of w.document.querySelectorAll('style'))style.remove();
@@ -67,9 +73,17 @@ async function workspace(t){
    return content;
   };
   const unchanged=()=>{assert.equal(w.location.href,url);assert.equal(brand.querySelector('svg'),svg);assert.equal(menu.panel,panel);assert.equal(w.document.querySelectorAll('.obm-panel').length,1);assert.deepEqual(navigation,[]);assert.deepEqual(errors,[]);const ids=[...w.document.querySelectorAll('[id]')].map(node=>node.id);assert.equal(new Set(ids).size,ids.length,'panel field IDs do not collide with the host');};
-  return {w,brand,menu,panel,calls,errors,navigation,open,unchanged};
+  async function follow(screen,state) {
+   await until(()=>hops.length,'the product action requests a document');
+   const next=hops.shift();assert.equal(next.origin,origin);
+   assert.equal(next.searchParams.get('screen'),screen);assert.equal(next.searchParams.get('state'),state);
+   assert.equal(next.searchParams.get('labRun'),run.id);assert.equal(next.searchParams.get('persona'),persona);
+   assert.deepEqual(errors,[]);assert.deepEqual(navigation,[]);
+   return mount(persona,undefined,next.href,w.sessionStorage);
+  }
+  return {w,brand,menu,panel,calls,errors,navigation,open,unchanged,follow,root:w.document.getElementById('order-single')};
  }
- return {mount,request,review,lab,run};
+ return {mount,request,review,lab,run,productUrl};
 }
 
 test('business create, reload and conflict stay in the same real account panel and isolated business handler',async t=>{
@@ -104,31 +118,65 @@ test('business save does not take focus when it began outside the form or moved 
  await until(()=>status.textContent==='사업장을 저장했습니다.','save after focus moves to the panel heading');assert.equal(view.w.document.activeElement,heading,'an explicit focus destination during the request is preserved');view.unchanged();
 });
 
-test('purchase, cash confirmation, dispatch, receipt and dashboard reuse actual handlers without document navigation',async t=>{
- const f=await workspace(t),buyer=await f.mount('buyer');let content=await buyer.open('manage.payments');
- await until(()=>content.querySelector('[data-purchase-offer]')?.value&&!content.querySelector('[data-purchase-confirm]').disabled,'approved offers appear in the panel');
- const parentRoot=content.querySelector('.product-panel-body'),quantity=content.querySelector('[name=quantity]'),confirm=content.querySelector('[data-purchase-confirm]');quantity.value='31';quantity.dispatchEvent(new buyer.w.Event('input',{bubbles:true}));confirm.click();
- await until(()=>confirm.textContent.includes('주문 확정')&&!confirm.disabled&&confirm.getAttribute('aria-busy')!=='true','real quote confirmation is ready to submit');assert.deepEqual((await(await f.request('buyer','/product/purchases')).json()).items,[]);
- confirm.click();await until(()=>buyer.menu.inspect().page==='manage.payments.view.store-purchase.cash','confirmed purchase opens its child in the same panel');
- await until(()=>buyer.panel.querySelector('[data-purchase-id]')?.textContent===buyer.w.ORDER_APP_ADAPTER.selectedPurchaseId,'the saved order is displayed');
- const order=(await(await f.request('buyer','/product/purchases')).json()).items[0];assert.equal(order.status,'AWAITING_CASH');assert.equal(order.total,31*5970);buyer.unchanged();
- buyer.menu.back();await until(()=>buyer.panel.querySelector('[data-order-select]')?.value===order.id,'Back refreshes the retained parent with the saved order');
- assert.equal(content.querySelector('.product-panel-body'),parentRoot,'Back refreshes data without rebuilding the retained controls or motion owners');assert.equal(buyer.panel.querySelector('[data-purchase-confirm]'),confirm);assert.equal(quantity.value,'31','the next purchase keeps the quantity draft while requiring a fresh quote');
- assert.ok(buyer.panel.querySelector('[data-purchase-confirm]').textContent.includes('금액 확인'),'Back cannot leave a previous confirmed order ready to resubmit');buyer.unchanged();
- const operator=await f.mount('operator');content=await operator.open('manage.payments');
- await until(()=>content.querySelector('[data-order-action="confirm-cash"]')?.hidden===false,'operator can confirm the stored cash order');
- content.querySelector('[name=cash-reference]').value='panel-cash-reference';content.querySelector('[data-order-action="confirm-cash"]').click();
- await until(()=>content.querySelector('[data-order-status]')?.textContent==='입금을 확인했어요.','cash confirmation persisted');
- assert.equal((await(await f.request('buyer','/product/purchases')).json()).items[0].status,'PAID');operator.unchanged();
- content=await operator.open('manage.delivery');await until(()=>content.querySelector('[data-shipment-order]')?.value===order.id,'paid shipment is loaded');
- const status=content.querySelector('[name=shipment-status]');status.value='dispatched';status.dispatchEvent(new operator.w.Event('change'));content.querySelector('[data-shipment-apply]').click();
- await until(()=>content.querySelector('[data-shipment-summary]')?.textContent==='배송 정보를 저장했어요.','dispatch persisted');operator.unchanged();
- content=await buyer.open('manage.payments');await until(()=>content.querySelector('[data-order-action=receive]')?.hidden===false,'buyer can receive dispatched order');content.querySelector('[data-order-action=receive]').click();
- await until(()=>content.querySelector('[data-order-status]')?.textContent==='수령 확인을 저장했어요.','receipt persisted');buyer.unchanged();
- content=await buyer.open('manage.quotes');await until(()=>content.querySelector('[data-pass-payment]')?.textContent==='결제 확인','order pass reads actual payment');assert.ok(content.textContent.includes('31판'));buyer.unchanged();
- content=await operator.open('manage.dashboard');await until(()=>content.querySelector('[data-sales-total=orders]')?.textContent==='1건','dashboard reads the actual persisted order');assert.equal(content.querySelector('[data-sales-total=paid]').textContent,'185,070원');
- content.querySelector('[data-sales-source-rows] button')?.click();operator.unchanged();
- assert.equal(buyer.menu.show('manage.dashboard'),false,'dashboard remains operator-only');assert.equal(buyer.w.ORDER_PRODUCT_PANELS.canMount('manage.payments.view.admin-analytics.business-sales'),false,'another menu prefix cannot bypass dashboard routing');
+test('management summaries open the actual ledgers and preserve the authorized purchase, payment, dispatch, receipt and dashboard workflows',async t=>{
+ const f=await workspace(t),buyer=await f.mount('buyer'),operator=await f.mount('operator');
+ const page=(persona,screen,state)=>f.mount(persona,undefined,f.productUrl(persona,screen,state));
+ const button=(root,label)=>[...root.querySelectorAll('button')].find(node=>node.textContent.trim()===label);
+ async function ledger(view,delivery=false){
+  const summary=await view.open(delivery?'manage.delivery':'manage.payments');
+  await until(()=>summary.querySelector('.mgmt-summary')&&!summary.textContent.includes('불러오는 중'),'the panel reads its summary');
+  assert.equal(summary.querySelector('[data-purchase-confirm],[data-shipment-apply]'),null);
+  button(summary,delivery?'납품일정 상세 보기':'결제 및 정산 상세 보기').click();
+  return view.follow(delivery?'delivery-schedule':'payment-settlements',delivery?'detail':'list');
+ }
+ const empty=await ledger(buyer);
+ await until(()=>empty.root.textContent.includes('결제 내역이 없어요.'),'an empty ledger renders in the document');
+ const purchase=await page('buyer','store-purchase','select'),root=purchase.root;
+ const confirm=root.querySelector('[data-purchase-confirm]'),quantity=root.querySelector('[name=quantity]');
+ await until(()=>root.querySelector('[data-purchase-offer]')?.value&&!confirm.disabled,'approved offers appear in the purchase document');
+ quantity.value='31';quantity.dispatchEvent(new purchase.w.Event('input',{bubbles:true}));confirm.click();
+ await until(()=>confirm.textContent.includes('주문 확정')&&!confirm.disabled&&confirm.getAttribute('aria-busy')!=='true','a server quote must be accepted before creating the purchase');
+ assert.deepEqual((await(await f.request('buyer','/product/purchases')).json()).items,[]);
+ confirm.click();
+ const cash=await purchase.follow('store-purchase','cash');
+ const order=(await(await f.request('buyer','/product/purchases')).json()).items[0];
+ assert.equal(order.status,'AWAITING_CASH');assert.equal(order.total,31*5970);
+ await until(()=>cash.root.querySelector('[data-purchase-id]')?.textContent===order.id,'confirmation shows the saved purchase');
+ assert.equal(cash.w.ORDER_APP_ADAPTER.selectedPurchaseId,order.id);
+ assert.equal(purchase.calls.filter(call=>call.method==='POST'&&call.body?.action==='create').length,1);
+
+ const payments=await ledger(operator);
+ await until(()=>payments.root.querySelector('.mgmt-row')?.textContent.includes(order.id),'operator ledger lists the saved order');
+ button(payments.root.querySelector('.mgmt-row'),'주문 상세').click();
+ const operatorOrder=await payments.follow('store-purchase','select');
+ await until(()=>operatorOrder.root.querySelector('[data-order-action="confirm-cash"]')?.hidden===false,'operator can confirm the stored cash order');
+ operatorOrder.root.querySelector('[name=cash-reference]').value='panel-cash-reference';
+ operatorOrder.root.querySelector('[data-order-action="confirm-cash"]').click();
+ await until(()=>operatorOrder.root.querySelector('[data-order-status]')?.textContent==='입금을 확인했어요.','cash confirmation persisted');
+ assert.equal((await(await f.request('buyer','/product/purchases')).json()).items[0].status,'PAID');
+
+ const deliveries=await ledger(operator,true);
+ await until(()=>deliveries.root.querySelector('.mgmt-row')?.textContent.includes(order.id),'delivery schedule lists the paid purchase');
+ const dispatch=await page('operator','admin-shipments','packing');
+ await until(()=>dispatch.root.querySelector('[data-shipment-order]')?.value===order.id,'shipment administration receives the paid order');
+ const status=dispatch.root.querySelector('[name=shipment-status]');status.value='dispatched';
+ status.dispatchEvent(new dispatch.w.Event('change'));dispatch.root.querySelector('[data-shipment-apply]').click();
+ await until(()=>dispatch.root.querySelector('[data-shipment-summary]')?.textContent==='배송 정보를 저장했어요.','dispatch persisted');
+
+ const incoming=await ledger(buyer);await until(()=>incoming.root.querySelector('.mgmt-row')?.textContent.includes(order.id),'buyer sees the dispatched order');
+ button(incoming.root.querySelector('.mgmt-row'),'주문 상세').click();
+ const receipt=await incoming.follow('store-purchase','select');
+ await until(()=>receipt.root.querySelector('[data-order-action=receive]')?.hidden===false,'buyer can receive the dispatched order');
+ receipt.root.querySelector('[data-order-action=receive]').click();
+ await until(()=>receipt.root.querySelector('[data-order-status]')?.textContent==='수령 확인을 저장했어요.','receipt persisted');
+ const pass=await page('buyer','delivery-request','ready');
+ await until(()=>pass.root.querySelector('[data-pass-payment]')?.textContent==='결제 확인','the pass reads actual payment');
+ assert.ok(pass.root.textContent.includes('31판'));
+ const dashboard=await operator.open('manage.dashboard');
+ await until(()=>dashboard.querySelector('[data-sales-total=orders]')?.textContent==='1건','dashboard reads the actual persisted order');
+ assert.equal(dashboard.querySelector('[data-sales-total=paid]').textContent,'185,070원');
+ assert.equal(buyer.menu.show('manage.dashboard'),false,'dashboard remains operator-only');
+ assert.equal(buyer.w.ORDER_PRODUCT_PANELS.canMount('manage.payments.view.admin-analytics.business-sales'),false);
  assert.equal(f.review.prepare('SELECT count(*) n FROM order_operation').get().n,0);
 });
 
