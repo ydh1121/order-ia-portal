@@ -1,0 +1,224 @@
+name: Capture QA39 original responses for QA40
+on:
+  push:
+    branches: [verify/qa40-original-capture]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CAPTURE: '1'
+      NODE_OPTIONS: --max-old-space-size=8192
+    outputs:
+      base: ${{ steps.bound.outputs.base }}
+      source: ${{ steps.bound.outputs.source }}
+      count: ${{ steps.bound.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify the merged baseline, candidate and successful selection workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const {execFileSync}=require('node:child_process');
+          const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
+          const cfg=JSON.parse(fs.readFileSync('.github/qa40-original-inputs.json'));
+          const allow=(v,re,name)=>{if(typeof v!=='string'||!re.test(v))throw Error('Invalid '+name);return v;};
+          const commit=v=>allow(v,/^[a-f0-9]{40}$/,'git SHA');
+          const sha=v=>allow(v,/^[a-f0-9]{64}$/,'SHA256');
+          if(!Number.isSafeInteger(cfg.scopeCount)||cfg.scopeCount<1)throw Error('Positive integer scopeCount required');
+          const api='https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY;
+          const {baselineSha,baselineTree,candidateSha}=cfg;
+          for(const value of [baselineSha,baselineTree,candidateSha])commit(value);
+          sha(cfg.scopeSha256);
+          const exact=(value,expected,label)=>{if(value!==expected)throw Error(label+' does not match');};
+          const get=async path=>{const r=await fetch(api+path,{headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json'}});if(!r.ok)throw Error('GitHub API '+r.status+' '+path);return r.json();};
+          (async()=>{
+            const merged=await get('/pulls/39');exact(merged.merged,true,'Merged QA39');exact(merged.merge_commit_sha,baselineSha,'Merged QA39 SHA');
+            exact(git('rev-parse',baselineSha+'^{tree}'),baselineTree,'Baseline tree');
+            git('merge-base','--is-ancestor',baselineSha,candidateSha);
+            exact((await get('/git/ref/heads/work/qa40')).object.sha,candidateSha,'work/qa40 SHA');
+            const entries={BASELINE:baselineSha,BASE_TREE:baselineTree,CANDIDATE:candidateSha,SCOPE_COUNT:cfg.scopeCount,SCOPE_SHA:cfg.scopeSha256};
+            if(process.env.CAPTURE==='1'){
+              if(!Number.isSafeInteger(cfg.selectionRunId)||cfg.selectionRunId<1)throw Error('Invalid selection run');
+              commit(cfg.selectionWorkflowSha);sha(cfg.selectionReceiptSha256);
+              Object.assign(entries,{SELECT_RUN:cfg.selectionRunId,SELECT_WORKFLOW:cfg.selectionWorkflowSha,SELECT_RECEIPT:cfg.selectionReceiptSha256});
+              const run=await get('/actions/runs/'+cfg.selectionRunId);
+              exact(run.head_sha,cfg.selectionWorkflowSha,'Selection workflow revision');exact(run.status,'completed','Selection status');exact(run.conclusion,'success','Selection conclusion');exact(run.head_repository.full_name,process.env.GITHUB_REPOSITORY,'Selection repository');exact(run.event,'push','Selection trigger');exact(run.head_branch,'verify/qa40-original-selection','Selection branch');exact(run.path,'.github/workflows/qa40-select-original.yml','Selection workflow');
+            }
+            for(const [k,v] of Object.entries(entries))fs.appendFileSync(process.env.GITHUB_ENV,k+'='+v+'\n');
+          })().catch(err=>{console.error(err.message);process.exitCode=1;});
+          NODE
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SELECT_RUN }}
+          name: qa40-selection
+          path: ${{ runner.temp }}/selection
+      - name: Bind all 12 shards to the reviewed definition and exact source digests
+        run: |
+          set -euo pipefail
+          local_blob=$(git rev-parse HEAD:.github/workflows/qa40-select-original.yml)
+          selected_blob=$(git rev-parse "$SELECT_WORKFLOW:.github/workflows/qa40-select-original.yml")
+          test "$local_blob" = "$selected_blob"
+          export SELECT_WORKFLOW_BLOB="$local_blob"
+          node --input-type=module - "$RUNNER_TEMP/selection" <<'NODE'
+          import {createHash} from 'node:crypto';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          const [dir]=process.argv.slice(2),receiptBytes=readFileSync(join(dir,'qa40-selection-receipt.json')),targetBytes=readFileSync(join(dir,'qa40-targets.json'));
+          const sha=b=>createHash('sha256').update(b).digest('hex');
+          const r=JSON.parse(receiptBytes),{targets}=JSON.parse(targetBytes);
+          if(sha(receiptBytes)!==process.env.SELECT_RECEIPT||r.format!=='order-qa40-selection/v1'||r.workflowSha!==process.env.SELECT_WORKFLOW||r.selectionRunId!==process.env.SELECT_RUN||r.baselineSha!==process.env.BASELINE||r.baselineTree!==process.env.BASE_TREE||r.candidateSha!==process.env.CANDIDATE||r.scopeCount!==Number(process.env.SCOPE_COUNT)||r.scopeSha256!==process.env.SCOPE_SHA||r.captureCount!==targets.length||r.targetsSha256!==sha(targetBytes))throw Error('Selection receipt or exact input identity differs');
+          if(r.workflowBlobSha!==process.env.SELECT_WORKFLOW_BLOB||r.shards.length!==12||r.shards.some((s,i)=>s.part!==i+1||s.count!==Math.floor(r.scopeCount*(i+1)/12)-Math.floor(r.scopeCount*i/12)||![s.sliceSha256,s.summarySha256,s.changesSha256].every(d=>/^[a-f0-9]{64}$/.test(d))))throw Error('Invalid shard receipts or unreviewed workflow');
+          if(r.captureCount+r.previouslyUnavailable+r.unchanged+r.verifiedArchivedApplications!==r.scopeCount)throw Error('Incomplete classification');
+          const seen=new Set();
+          for(const {target,release,baseline,sourceResponseSha256} of targets){
+            const key=JSON.stringify([release,target.screen,target.state,target.variant,target.viewport,target.mode??'simple',target.artifactHash]);
+            if(seen.has(key)||target.mode==='detailed'||baseline?.status!==200||baseline?.valid!==true||!/^[a-f0-9]{64}$/.test(sourceResponseSha256))throw Error('Invalid or duplicate target');
+            seen.add(key);
+          }
+          writeFileSync(process.env.GITHUB_ENV,'CAPTURE_COUNT='+targets.length+'\n',{flag:'a'});
+          NODE
+      - name: Capture the immutable baseline responses and compact their exact bytes
+        id: bound
+        run: |
+          set -euo pipefail
+          export MODULE_PATH=src/server/r3-ui/r3-reviewed-pr40-history.gen.mjs MANIFEST_PATH="tests/fixtures/reviewed-pr40-${BASELINE:0:8}.capture.json.gz"
+          export WORKFLOW_BLOB=$(git rev-parse HEAD:.github/workflows/qa40-capture-original.yml)
+          echo "source=$CANDIDATE" >> "$GITHUB_OUTPUT"
+          echo "base=$BASELINE" >> "$GITHUB_OUTPUT"
+          echo "count=$CAPTURE_COUNT" >> "$GITHUB_OUTPUT"
+          out="$RUNNER_TEMP/capture"
+          mkdir "$out"
+          git worktree add --detach "$RUNNER_TEMP/baseline" "$BASELINE"
+          git worktree add --detach "$RUNNER_TEMP/candidate" "$CANDIDATE"
+          cd "$RUNNER_TEMP/candidate"
+          test ! -e "$MODULE_PATH"; test ! -e "$MANIFEST_PATH"
+          if (( CAPTURE_COUNT > 0 )); then
+            npm ci --no-audit --no-fund
+            if [[ -f "$RUNNER_TEMP/baseline/package-lock.json" ]]; then (cd "$RUNNER_TEMP/baseline" && npm ci --no-audit --no-fund); fi
+            # Only the capture driver gains the private asset binding used by the selection. All original renderer modules are loaded from the clean merged checkout.
+            node --input-type=module - scripts/r3/capture-review-epoch.mjs "$RUNNER_TEMP/bound-driver.mjs" <<'NODE'
+            import {readFileSync,writeFileSync} from 'node:fs';
+            const [src,dest]=process.argv.slice(2);
+            const input=readFileSync(src,'utf8'),declaration='const [{serveR3Artifact,isR3ReviewTarget}',anchor='const origin=';
+            for(const mark of [declaration,anchor])if(input.split(mark).length!==2)throw Error('Re-review archive driver before running it');
+            const binding=`const {createPrivateResearchAssets}=await source('tests/helpers/private-research-assets.mjs');
+            const privateEnv={ASSETS:createPrivateResearchAssets()};
+            const serveR3Artifact=request=>serveBaselineArtifact(request,privateEnv);\n`;
+            writeFileSync(dest,input.replace(declaration,'const [{serveR3Artifact:serveBaselineArtifact,isR3ReviewTarget}').replace(anchor,binding+anchor));
+          NODE
+            node "$RUNNER_TEMP/bound-driver.mjs" --source-root "$RUNNER_TEMP/baseline" --commit "$BASELINE" --tree "$BASE_TREE" --epoch "pr40-${BASELINE:0:8}" --output "$RUNNER_TEMP/full.mjs" --manifest-output "$MANIFEST_PATH" --review-targets "$RUNNER_TEMP/selection/qa40-targets.json" --targets-only true
+            node scripts/r3/compact-review-successor.mjs src/server/r3-ui/r3-af5ece3e-history.gen.mjs src/server/r3-ui/r3-reviewed-pr34-history.gen.mjs "$RUNNER_TEMP/full.mjs" "$MODULE_PATH"
+            git add -- "$MODULE_PATH" "$MANIFEST_PATH"
+          fi
+          git diff --cached --binary > "$out/qa40-capture.patch"
+          node --input-type=module - "$RUNNER_TEMP/selection" "$out" <<'NODE'
+          import {createHash} from 'node:crypto';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {gunzipSync} from 'node:zlib';
+          const [selection,out]=process.argv.slice(2),{targets}=JSON.parse(readFileSync(join(selection,'qa40-targets.json')));
+          const s=JSON.parse(readFileSync(join(selection,'qa40-selection-receipt.json')));
+          const sha=b=>createHash('sha256').update(b).digest('hex');
+          const key=t=>[[t.screen,t.state,t.variant].join('/'),t.viewport,t.artifactHash].join('|');
+          const nonempty=targets.length>0;
+          const modulePath=nonempty?process.env.MODULE_PATH:null,manifestPath=nonempty?process.env.MANIFEST_PATH:null;
+          if(nonempty){
+            const m=JSON.parse(gunzipSync(readFileSync(manifestPath)));
+            if(m.commit!==s.baselineSha||m.tree!==s.baselineTree||m.epoch!=='pr40-'+s.baselineSha.slice(0,8)||m.recordCount!==targets.length||m.targetChecks.length!==targets.length||m.unavailableTargets.length||Object.keys(m.captures).length!==targets.length)throw Error('Partial source capture');
+            const checks=new Map(m.targetChecks.map(c=>[key(c.target),c]));
+            if(checks.size!==targets.length)throw Error('Duplicate archived identity');
+            for(const x of targets){const k=key(x.target),c=checks.get(k);if(c?.release!==x.release||c.sha256!==x.sourceResponseSha256||m.captures[k]!==x.sourceResponseSha256)throw Error('Archived response changed: '+k);}
+          }
+          const r={format:'order-qa40-capture/v1',baselineSha:s.baselineSha,baselineTree:s.baselineTree,candidateSha:s.candidateSha,scopeCount:s.scopeCount,scopeSha256:s.scopeSha256,captureCount:targets.length,targetsSha256:s.targetsSha256,selectionRunId:s.selectionRunId,selectionReceiptSha256:process.env.SELECT_RECEIPT,captureRunId:process.env.GITHUB_RUN_ID,workflowSha:process.env.GITHUB_SHA,workflowBlobSha:process.env.WORKFLOW_BLOB,patchSha256:sha(readFileSync(join(out,'qa40-capture.patch'))),modulePath,moduleSha256:nonempty?sha(readFileSync(modulePath)):null,manifestPath,manifestSha256:nonempty?sha(readFileSync(manifestPath)):null};
+          writeFileSync(join(out,'qa40-capture-receipt.json'),JSON.stringify(r)+'\n');
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa40-capture-draft
+          path: ${{ runner.temp }}/capture/
+          if-no-files-found: error
+          retention-days: 30
+  save:
+    needs: capture
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      SOURCE: ${{ needs.capture.outputs.source }}
+      BASELINE: ${{ needs.capture.outputs.base }}
+      COUNT: ${{ needs.capture.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.capture.outputs.source }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa40-capture-draft
+          path: ${{ runner.temp }}/capture
+      - name: Fast-forward only the verified private archive onto work/qa40
+        run: |
+          set -euo pipefail
+          target=refs/heads/work/qa40
+          out="$RUNNER_TEMP/capture"
+          manifest="tests/fixtures/reviewed-pr40-${BASELINE:0:8}.capture.json.gz"
+          module=src/server/r3-ui/r3-reviewed-pr40-history.gen.mjs
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git ls-remote --refs origin "$target" | cut -f1)" = "$SOURCE"
+          node --input-type=module - "$out" <<'NODE'
+          import {readFileSync} from 'node:fs';import {join} from 'node:path';import {createHash} from 'node:crypto';
+          const dir=process.argv[2],r=JSON.parse(readFileSync(join(dir,'qa40-capture-receipt.json')));
+          if(r.baselineSha!==process.env.BASELINE||r.candidateSha!==process.env.SOURCE||r.captureCount!==Number(process.env.COUNT)||r.patchSha256!==createHash('sha256').update(readFileSync(join(dir,'qa40-capture.patch'))).digest('hex'))throw Error('Capture artifact does not match the approved branch');
+          NODE
+          if (( COUNT > 0 )); then
+            test ! -e "$module"; test ! -e "$manifest"
+            git apply --binary --index "$out/qa40-capture.patch"
+            expected=$(printf 'A\t%s\n' "$manifest" "$module" | LC_ALL=C sort)
+            test "$(git diff --cached --name-status | LC_ALL=C sort)" = "$expected"
+            test -f "$module" && test ! -L "$module" && test ! -x "$module"
+            test -f "$manifest" && test ! -L "$manifest" && test ! -x "$manifest"
+            node --input-type=module - "$out" "$module" "$manifest" <<'NODE'
+          import {readFileSync} from 'node:fs';import {join} from 'node:path';import {createHash} from 'node:crypto';
+          const [dir,module,manifest]=process.argv.slice(2),r=JSON.parse(readFileSync(join(dir,'qa40-capture-receipt.json')));
+          for(const [name,file] of [['module',module],['manifest',manifest]])if(r[name+'Path']!==file||createHash('sha256').update(readFileSync(file)).digest('hex')!==r[name+'Sha256'])throw Error('Private file digest differs from the capture receipt');
+          NODE
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Preserve captured QA39 response bytes for QA40'
+            test "$(git rev-parse HEAD^)" = "$SOURCE"
+            git push origin "HEAD:$target"
+          else
+            test ! -s "$out/qa40-capture.patch"
+          fi
+          test "$(git ls-remote --refs origin "$target" | cut -f1)" = "$(git rev-parse HEAD)"
+          node --input-type=module - "$out" <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';import {join} from 'node:path';import {execFileSync} from 'node:child_process';import {createHash} from 'node:crypto';
+          const p=join(process.argv[2],'qa40-capture-receipt.json'),r=JSON.parse(readFileSync(p)),git=ref=>execFileSync('git',['rev-parse',ref],{encoding:'utf8'}).trim();
+          r.archiveCommit=git('HEAD');r.archiveTree=git('HEAD^{tree}');writeFileSync(p,JSON.stringify(r)+'\n');console.log('capture receipt SHA-256',createHash('sha256').update(readFileSync(p)).digest('hex'));
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa40-capture
+          path: ${{ runner.temp }}/capture/
+          if-no-files-found: error
+          retention-days: 30
