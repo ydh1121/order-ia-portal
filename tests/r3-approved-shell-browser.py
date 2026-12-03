@@ -133,9 +133,14 @@ def compare(name, original, candidate, drawer, mode):
     for module in calculator_modules:
         entries = [entry for entry in candidate["navEntries"] if entry["module"]==module]
         require(sorted(entry["mode"] or "" for entry in entries)==["detailed","simple"],f"{module} must expose simple and detailed exactly once")
-        require(len(entries)==2 and entries[0]["states"]==entries[1]["states"]==candidate["navStateCounts"].get(module),f"{module} mode entries must preserve the original state inventory")
+        if module == "q2":
+            require({entry["mode"]:entry["states"] for entry in entries} == {"simple":4,"detailed":5},
+                    "Q2 must omit single/mixed in simple and unknown in detailed")
+        else:
+            require(len(entries)==2 and entries[0]["states"]==entries[1]["states"]==candidate["navStateCounts"].get(module),f"{module} mode entries must preserve the original state inventory")
     state_counts = candidate["navStateCounts"]
-    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and sum(state_counts.values())==553,"expected 543 retained states, nine additional profile panel states, and one payment settlements state")
+    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and sum(state_counts.values())==554,"expected 553 retained QA39 states, two new signup/OTP states and one fewer detailed Q2 example")
+    require(state_counts.get("signup")==8 and state_counts.get("otp")==7 and state_counts.get("terms")==4,"consent variants reuse existing terms while notices and resend add a state")
     require(candidate["navGroups"]==["mvp","future"],"MVP and future accordions missing")
     require(candidate["bodyOverflow"] <= 1, f"document horizontal overflow {candidate['bodyOverflow']}px")
     def compare_box(what, a, b, axes=range(4), tol=2):
