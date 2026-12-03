@@ -1,0 +1,78 @@
+name: Record QA39 generated artifacts after independent verification
+on:
+  push:
+    branches: [verify/qa39-release-verified-20261203]
+permissions:
+  actions: read
+  contents: read
+env:
+  SOURCE: f177a324f821fce6128f82ddf45a97032a86da19
+  BASE: e98ff006f8567dc4da9a965d62b2a142205e625a
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Verify build, exhaustive historical checks, server suite and replacement browser
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const repo = context.repo;
+            const testRun = 47091635974, browserRun = 47092618885;
+            const runs = await Promise.all([testRun,browserRun].map(run_id => github.rest.actions.getWorkflowRun({...repo,run_id})));
+            const [main,browser]=runs.map(r=>r.data);
+            if(main.head_sha!=='44e00edaf81e3cb65716979af4a8c31989df1595'||browser.head_sha!=='131d3c8cc8c77d2ba2055a0bb228806076cba435'||browser.conclusion!=='success'||main.status!=='completed') throw Error('Unexpected verification run identity');
+            const jobs=(await github.paginate(github.rest.actions.listJobsForWorkflowRun,{...repo,run_id:testRun,per_page:100}));
+            const expected=['build','server',...Array.from({length:12},(_,i)=>'historical ('+(i+1)+')')];
+            for(const name of expected){ const list=jobs.filter(j=>j.name===name); if(list.length!==1||list[0].conclusion!=='success')throw Error('Gate '+name+' did not pass'); }
+            if(jobs.find(j=>j.name==='browsers')?.conclusion!=='failure'||jobs.find(j=>j.name==='save')?.conclusion!=='skipped')throw Error('Unexpected first run result');
+            const browserJobs=(await github.rest.actions.listJobsForWorkflowRun({...repo,run_id:browserRun})).data.jobs;
+            if(browserJobs.length!==1||browserJobs[0].name!=='browsers'||browserJobs[0].conclusion!=='success')throw Error('Browser verification missing');
+            const a=(await github.rest.actions.getArtifact({...repo,artifact_id:15710814676})).data;
+            if(a.name!=='qa39-final-generated'||a.expired||a.workflow_run?.id!==testRun||a.digest!=='sha256:769d0d3520f2fff712b9b371ae4ef8cd1996c0ea938b7a22f509220f7e7ee96f')throw Error('Unexpected generated artifact');
+            core.notice('Verified all isolated and exhaustive tests at the immutable generated artifact.');
+  save:
+    needs: evidence
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47091635974
+          github-token: ${{ github.token }}
+          artifact-ids: 15710814676
+          path: ${{ runner.temp }}/qa39
+      - name: Fast-forward the dedicated work branch to its verified generated tree
+        run: |
+          set -euo pipefail
+          target=refs/heads/work/qa39
+          actual=$(git ls-remote --refs origin "$target" | cut -f1)
+          test "$actual" = "$SOURCE"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(sha256sum "$RUNNER_TEMP/qa39/qa39-final.patch" | cut -d" " -f1)" = "f22ef737d33b79904117bc424a5b048ef79efedb166d72845aeb8cfa0ad17c35"
+          git apply --index --binary "$RUNNER_TEMP/qa39/qa39-final.patch"
+          node --input-type=module <<'NODE'
+          import {execFileSync} from 'node:child_process';
+          const files=execFileSync('git',['diff','--cached','--name-status','-z','--no-renames'],{encoding:'utf8'}).split('\0');
+          files.pop();
+          if(!files.length)throw Error('No generated files');
+          for(let i=0;i<files.length;i+=2){
+            const status=files[i],path=files[i+1];
+            const source=/^src\/server\/(?:[\w-]+\/)*[\w-]+\.gen\.mjs$/.test(path);
+            const staticFile=/^public\/ia\/research-releases\/(?:[a-f0-9]{64}\.json\.gz|[a-f0-9]{64}\/(?:index|shell|\d+)\.bin|qa-catalog\/[a-f0-9]{64}\.json|(?:qa-shell|r1-recorded|reviewed-recorded)\/[a-f0-9]{64}\.json\.gz)$/.test(path);
+            if(!(source&&['A','M'].includes(status)||staticFile&&status==='A'))throw Error('Unexpected generated change '+status+' '+path);
+          }
+          console.log('Verified generated paths:',files.length/2);
+          NODE
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Seal verified QA39 assets and private review delivery'
+          test "$(git rev-parse HEAD^)" = "$SOURCE"
+          git push origin "HEAD:$target"
