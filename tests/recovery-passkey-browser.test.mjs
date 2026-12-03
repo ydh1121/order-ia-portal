@@ -1,0 +1,73 @@
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {identityFixture} from './recovery-identity.test.mjs';
+
+async function virtualPasskey(browser, t) {
+  const dir=await mkdtemp(join(tmpdir(),'order-passkey-'));
+  const child=spawn(browser,['--headless','--no-sandbox','--disable-gpu','--disable-background-networking','--disable-sync','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND','--remote-debugging-port=0','--user-data-dir='+dir,'about:blank'],{stdio:['ignore','ignore','pipe']});
+  t.after(async()=>{child.kill();await Promise.race([once(child,'exit').catch(()=>{}),delay(1500)]);await rm(dir,{recursive:true,force:true});});
+  const port=await new Promise((resolve,reject)=>{
+    let log='';const timer=setTimeout(()=>reject(Error('Chrome did not open local DevTools')),10000);
+    child.stderr.on('data',d=>{log=(log+d).slice(-10000);const m=/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/.exec(log);if(m){clearTimeout(timer);resolve(m[1]);}});
+    child.once('error',e=>{clearTimeout(timer);reject(e);});
+    child.once('exit',()=>{clearTimeout(timer);reject(Error('Chrome exited before DevTools'));});
+  });
+  const info=await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'}).then(r=>r.json());
+  const ws=new WebSocket(info.webSocketDebuggerUrl);
+  await new Promise((ok,err)=>{ws.onopen=ok;ws.onerror=err;});
+  t.after(()=>ws.close());
+  let sequence=0;
+  const pending=new Map();
+  const send=(method,params={})=>new Promise((ok,err)=>{const id=++sequence;pending.set(id,{ok,err});ws.send(JSON.stringify({id,method,params}));});
+  const loaded=new Promise(resolve=>{
+    ws.onmessage=evt=>{
+      const msg=JSON.parse(evt.data);
+      if(msg.id){const p=pending.get(msg.id);pending.delete(msg.id);if(msg.error)p?.err(Error(msg.error.message));else p?.ok(msg.result);}
+      if(msg.method==='Page.loadEventFired')resolve();
+      if(msg.method==='Fetch.requestPaused')void send('Fetch.fulfillRequest',{requestId:msg.params.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'text/html'}],body:Buffer.from('<!doctype html><html><title>Local credential test</title></html>').toString('base64')});
+    };
+  });
+  await send('Page.enable');
+  await send('Fetch.enable',{patterns:[{urlPattern:'*'}]});
+  await send('Page.navigate',{url:'https://order-ia-portal.pages.dev/recovery-fixture'});
+  await loaded;
+  await send('WebAuthn.enable');
+  await send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+  return async (mode,options)=>{
+    const opts=JSON.stringify(options);
+    const expression=mode==='create'
+      ? 'navigator.credentials.create({publicKey:PublicKeyCredential.parseCreationOptionsFromJSON('+opts+')}).then(c=>c.toJSON())'
+      : 'navigator.credentials.get({publicKey:PublicKeyCredential.parseRequestOptionsFromJSON('+opts+')}).then(c=>c.toJSON())';
+    const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});
+    if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description || 'WebAuthn browser error');
+    return result.result.value;
+  };
+}
+
+test('Chrome discoverable credential registers and recovers its account after client sign-out', {skip:!process.env.ORDER_RECOVERY_CHROME,timeout:60000},async t=>{
+  const ceremony=await virtualPasskey(process.env.ORDER_RECOVERY_CHROME,t);
+  const {sql,env,jwt,request}=await identityFixture();
+  const token=await jwt(env.IA_BUSINESS_ACCESS_AUD);
+  const {csrf}=(await request('status',{token})).data;
+  const start=await request('passkey/register/options',{token,csrf,body:{}});
+  assert.equal(start.status,200);
+  const reg=await ceremony('create',start.data.options);
+  assert.equal((await request('passkey/register/verify',{token,csrf,jar:start.jar,body:{response:reg}})).data.registered,true);
+  assert.equal((await request('passkey/register/verify',{token,csrf,jar:start.jar,body:{response:reg}})).status,403);
+  const read=await request('passkey/recover/options',{body:{}});
+  const proof=await ceremony('get',read.data.options);
+  const recovered=await request('passkey/recover/verify',{jar:read.jar,body:{response:proof}});
+  assert.equal(recovered.status,200);assert.deepEqual(recovered.data,{maskedEmail:'s***@example.test'});
+  assert.equal((await request('passkey/recover/verify',{jar:read.jar,body:{response:proof}})).status,403);
+  const second=await request('passkey/recover/options',{body:{}});
+  const later=await ceremony('get',second.data.options);
+  sql.prepare("INSERT INTO order_account VALUES('fixture-member','WITHDRAWN')").run();
+  assert.equal((await request('passkey/recover/verify',{jar:second.jar,body:{response:later}})).status,403);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM order_recovery_credential').get().n,1);
+});
