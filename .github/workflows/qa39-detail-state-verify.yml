@@ -1,0 +1,33 @@
+name: Verify QA39 feedback persistence
+on:
+  push:
+    branches:
+      - verify/qa39-detail-state-20261203
+permissions:
+  contents: read
+concurrency:
+  group: qa39-detail-state-verification
+  cancel-in-progress: true
+jobs:
+  feedback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      R3_BROWSER_BINARY: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - run: node scripts/r3/build-qa-review-runtime.mjs
+      - name: Store and unchanged conflict contracts
+        run: node --test tests/r3-qa-retry-order.test.mjs tests/r3-review-store.test.mjs tests/r3-active-feedback.test.mjs tests/r3-pin-source-host.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.56.0
+      - name: Verify persisted source pin and resolve in Chrome
+        run: python tests/r3-pin-restoration-browser.py
