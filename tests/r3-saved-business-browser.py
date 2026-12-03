@@ -69,6 +69,12 @@ try:
                 empty.screenshot(path=evidence/'detailed-q3-new-form.png')
                 site_fields(empty)
             empty.close()
+        form=page.locator('#business-form')
+        expect(form).to_be_hidden()
+        add=page.get_by_role('button',name='사업장 추가',exact=True)
+        add.click()
+        expect(form).to_be_visible()
+        expect(add).to_be_hidden()
         for field,value in [('name','자동검사 사업장'),('road','시험 소재지'),('detail','2층'),('contactName','시험 담당자'),('contactPhone','01000000000'),('dropoff','입구 오른쪽')]:
             page.locator('#business-'+field).fill(value)
         page.locator('#region-root').select_option(label='서울특별시')
@@ -77,6 +83,9 @@ try:
             page.get_by_role('button',name='저장',exact=True).click()
         assert saved.value.status==200
         expect(page.locator('#business-status')).to_have_text('사업장을 저장했습니다.')
+        expect(form).to_be_hidden()
+        expect(add).to_be_visible()
+        expect(page.locator('#business-count')).to_have_text('1개')
         page.reload()
         expect(page.locator('.business-card')).to_contain_text('자동검사 사업장')
         page.screenshot(path=evidence/'business-directory-desktop.png')
