@@ -30,8 +30,8 @@ async function harness(t,{oldEpoch=null,nextEpoch=null,oldRuntime='a'.repeat(64)
         source:{mode:'controlled-qa',runtimeDigest:first?oldRuntime:nextRuntime,files:['scripts/r3/authored/account.js']},
         ...(epoch?{archivedSource:{epoch,commit:archivedCommit,tree:'d'.repeat(40)}}:{})});
     }
-    if(url.pathname.endsWith('/legacy'))return Response.json({items:[],hasMore:false});
-    if(url.pathname.endsWith('/records'))return Response.json({items:[],nextCursor:0,hasMore:false});
+    if(url.pathname.endsWith('/legacy'))return Response.json({items:[],hasMore:false,until:0});
+    if(url.pathname.endsWith('/records'))return Response.json({items:[],nextCursor:0,hasMore:false,until:0});
     throw Error('Unexpected request '+url);
   };
   const shell={render(){},focusForPoint(){},setTab(){},historyLinks(){},reviewWidths(){return[];},activeTab(){return'review';}};
@@ -47,6 +47,7 @@ async function harness(t,{oldEpoch=null,nextEpoch=null,oldRuntime='a'.repeat(64)
 test('archived review source links identify its captured commit instead of the latest publication',async t=>{
   const h=await harness(t,{oldEpoch:'r1-e8e12588-20261120'});
   h.w.document.getElementById('points').click();
+  await until(()=>h.w.document.querySelector('#motion-sources a'));
   const links=[...h.w.document.querySelectorAll('#motion-sources a,#motion-build a')].map(link=>link.href);
   assert.ok(links.includes('https://github.com/ydh1121/order-ia-portal/commit/'+archivedCommit));
   assert.ok(links.includes('https://github.com/ydh1121/order-ia-portal/blob/'+archivedCommit+'/scripts/r3/authored/account.js'));
