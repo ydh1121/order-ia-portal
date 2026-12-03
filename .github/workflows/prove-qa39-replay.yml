@@ -1,0 +1,34 @@
+name: Prove original research artifact replay
+on:
+  push:
+    branches: [verify/qa39-recorded-proof-20261203]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e98ff006f8567dc4da9a965d62b2a142205e625a
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 2b6c5d4f223d4562c4905829af2206f5a21bd44f
+          path: candidate
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa39-generated-inputs
+          run-id: 47083809886
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/generated
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: candidate
+        run: git apply --binary "$RUNNER_TEMP/generated/generated.patch"
+      - run: node candidate/tests/r3-recorded-transition-proof.mjs "$PWD/baseline" "$PWD/candidate"
