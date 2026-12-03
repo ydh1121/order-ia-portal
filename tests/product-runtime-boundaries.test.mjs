@@ -96,15 +96,24 @@ test('normal account and plain profile pages load and save the actual account in
   const f=await workspace(t),before=await(await f.product('buyer','/account')).json();
   const seeded=await f.product('buyer','/account',{action:'update',expectedRevision:before.revision,requestKey:crypto.randomUUID(),profile:{name:'저장된 매장 담당자',phone:'010-1234-5678'}});assert.equal(seeded.status,200);
   const normal=await f.mount('account-settings','normal');
-  await until(()=>normal.root.querySelector('[data-account-menu-host] [name=name]'),'normal account opens the real account panel');
+  async function personal(page) {
+    const doc=page.w.document;
+    await until(()=>doc.querySelector('[data-account-menu-host] [data-action=research-open-personal]'),'the account summary exposes personal information');
+    doc.querySelector('[data-account-menu-host] [data-action=research-open-personal]').click();
+    await until(()=>doc.querySelector('[data-obm-page="profile.personal"] [name=name]'),'the account action opens the actual editable personal information panel');
+    return doc.querySelector('[data-obm-page="profile.personal"]');
+  }
+  const host=await personal(normal);
   assert.equal(normal.w.document.documentElement.dataset.productScreen,'profile');assert.equal(normal.root.querySelector('[data-withdraw-form]'),null);
-  const host=normal.root.querySelector('[data-account-menu-host]'),name=host.querySelector('[name=name]');assert.equal(name.value,'저장된 매장 담당자');assert.equal(host.querySelector('[name=phone]').value,'010-1234-5678');
+  const name=host.querySelector('[name=name]');assert.equal(name.value,'저장된 매장 담당자');assert.equal(host.querySelector('[name=phone]').value,'010-1234-5678');
   assert.ok(name.closest('.field'),'the account uses the shared field root');
-  name.value='변경한 매장 담당자';host.querySelector('button').click();
+  name.value='변경한 매장 담당자';host.querySelector('form button').click();
   await until(()=>/저장했어요/.test(host.textContent),'the real account save is acknowledged');
   assert.ok(normal.calls.some(call=>call.method==='POST'&&call.path.endsWith('/product/account')&&call.body.action==='update'));
   assert.equal((await(await f.product('buyer','/account')).json()).profile.name,'변경한 매장 담당자');
-  const reopened=await f.mount('profile','default');await until(()=>reopened.root.querySelector('[data-account-menu-host] [name=name]')?.value==='변경한 매장 담당자','plain profile reads the saved account');
+  const reopened=await f.mount('profile','default'),savedPanel=await personal(reopened);
+  assert.equal(savedPanel.querySelector('[name=name]').value,'변경한 매장 담당자','the plain profile reopens the server-confirmed account');
+  assert.deepEqual(normal.navigationAttempts,[]);assert.deepEqual(reopened.navigationAttempts,[]);
   assert.equal(reopened.root.querySelector('[data-withdraw-form]'),null);assert.equal(reopened.root.querySelector('[data-order-select]'),null);assert.deepEqual(normal.errors,[]);assert.deepEqual(reopened.errors,[]);
 });
 
