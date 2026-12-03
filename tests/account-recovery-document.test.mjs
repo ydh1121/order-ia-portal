@@ -11,7 +11,12 @@ function setup(t){
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
   for(const path of ['0023_recovery_rate','0025_account_recovery_documents'])db.exec(readFileSync(new URL('../migrations/'+path+'.sql',import.meta.url),'utf8'));
   const prepare=(sql,args=[])=>({bind:(...params)=>prepare(sql,params),run:async()=>({meta:db.prepare(sql).run(...args)}),first:async()=>db.prepare(sql).get(...args),all:async()=>({results:db.prepare(sql).all(...args)})});
-  const stored=new Map(),calls=[],env={ORDER_PRODUCT_DB:{prepare},ORDER_PRIVATE_EVIDENCE:{put:async(k,v)=>stored.set(k,v),get:async k=>stored.has(k)?{text:()=>stored.get(k)}:null,delete:async k=>stored.delete(k)},ORDER_RECOVERY_REVIEWERS:'designated',RECOVERY_RATE_KEY:'isolated-synthetic-hmac-key-0123456789',ORDER_RECOVERY_OPENAI_API_KEY:'synthetic-value',ORDER_RECOVERY_VISION_MODEL:'synthetic-vision',ORDER_RECOVERY_DAILY_DOCUMENT_LIMIT:'5'};
+  async function batch(statements){
+    db.exec('BEGIN');
+    try{const result=[];for(const statement of statements)result.push(await statement.run());db.exec('COMMIT');return result;}
+    catch(error){db.exec('ROLLBACK');throw error;}
+  }
+  const stored=new Map(),calls=[],env={ORDER_PRODUCT_DB:{prepare,batch},ORDER_PRIVATE_EVIDENCE:{put:async(k,v)=>stored.set(k,v),get:async k=>stored.has(k)?{text:()=>stored.get(k)}:null,delete:async k=>stored.delete(k)},ORDER_RECOVERY_REVIEWERS:'designated',RECOVERY_RATE_KEY:'isolated-synthetic-hmac-key-0123456789',ORDER_RECOVERY_OPENAI_API_KEY:'synthetic-value',ORDER_RECOVERY_VISION_MODEL:'synthetic-vision',ORDER_RECOVERY_DAILY_DOCUMENT_LIMIT:'5'};
   const bytes=new Uint8Array(10+40*40);bytes.set([79,82,80,88,1,1,0,40,0,40]);bytes.fill(177,10);
   const request=(key=crypto.randomUUID(),overrides={})=>new Request(origin+'/api/ia/account-recovery/document',{method:'POST',headers:{Origin:origin,'Content-Type':'application/vnd.order.masked-rasters','X-Order-Recovery-Consent':documentConsent,'Idempotency-Key':key,'CF-Connecting-IP':'192.0.2.33',...overrides},body:bytes});
   const fetcher=async(url,options)=>{
