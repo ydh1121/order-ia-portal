@@ -1,0 +1,49 @@
+name: QA39 pinned browser controls on the same immutable candidate
+on:
+  push:
+    branches: [verify/qa39-complete-browser-20261203]
+permissions:
+  actions: read
+  contents: read
+env:
+  SOURCE: f177a324f821fce6128f82ddf45a97032a86da19
+  BASE: e98ff006f8567dc4da9a965d62b2a142205e625a
+jobs:
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47091635974
+          github-token: ${{ github.token }}
+          name: qa39-final-generated
+          path: ${{ runner.temp }}/qa39
+      - run: git apply --binary "$RUNNER_TEMP/qa39/qa39-final.patch"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/qa39-chrome" --no-audit --no-fund playwright-core@1.56.0
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium --only-shell
+      - name: Signed customer wallet and management
+        env:
+          ORDER_MGMT_PLAYWRIGHT: ${{ runner.temp }}/qa39-chrome/node_modules/playwright-core/index.mjs
+          ORDER_WALLET_PLAYWRIGHT: ${{ runner.temp }}/qa39-chrome/node_modules/playwright-core/index.mjs
+        run: node --test tests/customer-wallet.browser.mjs tests/management-mobile.browser.mjs
+      - name: Actual QA and product notification, navigation and pin controls
+        env:
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+        run: |
+          python tests/r3-notification-board-browser.py
+          python tests/research-global-back-browser.py
+          python tests/r3-pin-restoration-browser.py
