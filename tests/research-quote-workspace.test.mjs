@@ -238,6 +238,9 @@ test('closed business and delivery headers accept horizontal swipes, preserve sc
     const deliveryHeader=f.root.querySelector('.q4-body-toggle'),before=workspace.snapshot();assert.equal(before.allocations.length,2);
     assert.deepEqual([...deliveryHeader.querySelectorAll('.research-q4-tag')].map(tag=>tag.textContent),['2개 사업장','혼합 주문']);
     swipe(deliveryHeader);assert.equal(deliveryHeader.getAttribute('aria-expanded'),'true');
+    const controls=f.root.querySelector('.q4-item-controls');
+    assert.deepEqual([...controls.querySelectorAll('button')].map(button=>button.textContent),['수정하기','납품 사업장 변경']);
+    assert.equal(f.root.querySelector('.q4-body-site [data-edit-allocation]'),null);
     const actions=[...f.root.querySelectorAll('.q4-body-item [data-delete-allocation]')];assert.equal(actions.length,2);
     assert.ok(actions.every(action=>action.textContent==='해제'&&action.closest('[data-saved-row]').dataset.savedOpen==='true'));
     actions[0].click();const confirmation=f.root.querySelector('#q4-delete-confirm');assert.equal(confirmation.open,true);
