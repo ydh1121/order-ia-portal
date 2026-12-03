@@ -1,0 +1,27 @@
+name: Verify shared back header
+on:
+  push:
+    branches: [verify/qa39-global-back-header]
+permissions:
+  contents: read
+jobs:
+  customer-header:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Build actual research fixture pages
+        run: |
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/build-product-manifest.mjs
+      - run: python -m pip install playwright==1.56.0
+      - run: R3_BROWSER_BINARY="$(which google-chrome)" python tests/research-global-back-browser.py
