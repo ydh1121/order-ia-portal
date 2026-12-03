@@ -1,0 +1,46 @@
+name: QA39 inventory regression diagnosis
+on:
+  push:
+    branches: ['verify/qa39-catalog-baseline-20261203']
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Rebuild exact QA release inputs
+        run: |
+          node scripts/r3/collect-qa-assets.mjs > "$RUNNER_TEMP/qa39-asset-usage.json"
+          node scripts/r3/build-product-ui-bootstrap.mjs
+          node scripts/build-product-wallet.mjs
+          node scripts/build-notification-reader.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/r3/prepare-reviewed-delivery.mjs
+          node scripts/build-product-manifest.mjs
+      - name: Compare native catalog and historical metadata
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {qaCatalogIdentity as current} from './src/server/r3-qa-catalog-identity.gen.mjs';
+          const get=hash=>JSON.parse(readFileSync('public/ia/research-releases/qa-catalog/'+hash+'.json'));
+          const previous=get('a3185ca625f799044b87a32019b3e51042db92cd6f892e69a101899407956d68'),now=get(current.modes.simple.sha256);
+          console.log('navigation delta',Object.entries(now.navigationDefaults.assignments).filter(([key,v])=>previous.navigationDefaults.assignments[key]!==v));
+          console.log('new/duplicate ids in order',now.items.map((r,i)=>[i,r]).filter(([i,r])=>!previous.items.some(x=>x.id===r.id)||now.items.filter(x=>x.id===r.id).length>1).map(([i,{hashes,contentHashes,...r}])=>[i,r,JSON.stringify(hashes)===JSON.stringify(contentHashes)]));
+          const p='tests/ia-backend.test.mjs';const source=readFileSync(p,'utf8');const marker="  assert.deepEqual(current,expected,'preserve the complete ordered catalog, metadata, widths, native routes and review holds');";
+          if(!source.includes(marker))throw Error('test marker missing');
+          writeFileSync(p,source.replace(marker,()=>`  const fields=(a,b)=>Object.keys({...a,...b}).filter(k=>JSON.stringify(a[k])!==JSON.stringify(b[k]));
+            const found=[];for(const r of current.items){const e=expected.items.find(x=>x.id===r.id);if(e){const keys=fields(r,e);if(keys.length)found.push([r.id,keys.join('/')]);}}
+            console.log('existing-row differences',mode,found.length,JSON.stringify(found.slice(0,50)));
+            console.log('root differences',fields(current,expected));`));
+          NODE
+          node --test --test-name-pattern="public entry remains" tests/ia-backend.test.mjs
