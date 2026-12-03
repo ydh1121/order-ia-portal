@@ -43,5 +43,23 @@ try{
   assert.ok(await submit.isEnabled());assert.equal(await dialog.locator('[data-consent]').isChecked(),true);
   await dialog.getByRole('button',{name:'닫기'}).click();await opener.click();await dialog.getByRole('button',{name:'사업자등록증으로 찾기'}).click();
   assert.ok(await submit.isDisabled());assert.equal(await dialog.locator('input[type=file]').inputValue(),'');assert.equal(await dialog.locator('[data-consent]').isChecked(),false);
-  assert.deepEqual(errors,[]);console.log('Chrome passed: canonical password route, four viewport widths, three methods, Escape focus, synthetic image masking, consent, server-unavailable retry and clear on close.');
+  await dialog.getByRole('button',{name:'닫기'}).click();
+  // Isolate this renderer from the real member provider. Cryptographic registration
+  // against a virtual Chrome authenticator is covered by recovery-identity's separate integration.
+  await page.route('**/api/ia/product/account',route=>route.fulfill({json:{profile:{name:'테스트',phone:'',email:'reviewer@example.invalid'},revision:1,capabilities:{}}}));
+  await page.evaluate(async()=>{
+    const stage=document.createElement('section');stage.id='test-member-recovery';document.body.append(stage);
+    window.testRecovery={authorized:false,registered:false,called:0};
+    window.ORDER_RECOVERY_IDENTITY=()=>({getStatus:async()=>({canRegister:window.testRecovery.authorized}),registerPasskey:async()=>{window.testRecovery.called++;return {registered:window.testRecovery.registered};}});
+    window.mountTestMember=async(id)=>{const a=new AbortController();stage.replaceChildren();await window.ORDER_BRAND_ACCOUNT_CONTEXT.renderPanel({id,container:stage,signal:a.signal});};
+    await window.mountTestMember('profile.account');
+  });
+  const member=page.locator('#test-member-recovery'),registration=member.getByRole('button',{name:'패스키 등록'});
+  assert.equal(await registration.count(),0);
+  await page.evaluate(async()=>{window.testRecovery.authorized=true;await window.mountTestMember('profile.account');});
+  await registration.click();assert.ok(await member.getByText('패스키 등록을 확인하지 못했어요.').isVisible());
+  await page.evaluate(()=>{window.testRecovery.registered=true;});await registration.click();
+  assert.ok(await member.getByText('패스키를 등록했어요.').isVisible());assert.equal(await page.evaluate(()=>window.testRecovery.called),2);
+  await page.evaluate(()=>window.mountTestMember('profile.personal'));assert.equal(await registration.count(),0);
+  assert.deepEqual(errors,[]);console.log('Chrome passed: canonical password route, four viewport widths, three methods, Escape focus, synthetic image masking, consent, server-unavailable retry clear on close and authorized canonical member enrollment.');
 }finally{await browser?.close();fixture.kill();}
