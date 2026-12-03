@@ -1,0 +1,34 @@
+name: Verify newly issued quote notices and preserved history
+on:
+  push:
+    branches: ['verify/qa40-issued-pass-notice-copy']
+permissions:
+  contents: read
+jobs:
+  notices:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Verify actual issue and stored notifications on isolated SQLite
+        run: node --test tests/transaction-notifications.test.mjs
+      - name: Verify published QA fixture and actor-specific inbox
+        run: |
+          node --input-type=module <<'JS'
+          import {runInNewContext} from 'node:vm';
+          import assert from 'node:assert/strict';
+          import {installQaFixtureAdapter} from './src/server/r3-ui/qa-fixture-adapter.mjs';
+          import {browserFunction} from './src/server/browser-source.mjs';
+          import {researchNotificationFixtureSource} from './src/server/research-app/notification-fixture-source.mjs';
+          const window=new EventTarget();window.ORDER_BRAND_ACCOUNT_CONTEXT={};
+          const install=runInNewContext('('+researchNotificationFixtureSource(browserFunction(installQaFixtureAdapter))+')',{window,URL,AbortController,Response,Event,crypto});
+          const adapter=install({screen:'profile',state:'notification'},(context,options)=>({context,request:path=>options.fetch('/__qa_fixture/product'+path).then(r=>r.json())}));
+          const buyer=await adapter.request('/notifications');
+          assert.equal(buyer.items.find(item=>item.category==='quote').body,'오더 패스에서 확인해 주세요.');
+          adapter.fixture.configure({persona:'supplier'});const supplier=await adapter.request('/notifications');assert.ok(!supplier.items.some(item=>item.category==='quote'));
+          adapter.fixture.dispose();
+          JS
