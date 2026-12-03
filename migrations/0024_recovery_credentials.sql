@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS order_recovery_challenge (
   purpose TEXT NOT NULL CHECK (purpose IN ('register','recover','social')),
   challenge TEXT NOT NULL,
   actor_id TEXT,
+  rate_actor_id TEXT,
   expires_ms INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS order_recovery_challenge_expiry ON order_recovery_challenge(expires_ms);
