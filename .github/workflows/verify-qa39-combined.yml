@@ -18,16 +18,25 @@ jobs:
       - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - name: Generate sealed and runtime assets
         run: |
+          node scripts/build-product-wallet.mjs --check
           node scripts/build-notification-reader.mjs
           node scripts/r3/build-qa-review-runtime.mjs
           node scripts/build-research-app.mjs
-          node scripts/build-product-manifest.mjs
           node scripts/seal-research-release.mjs
           node scripts/build-research-delivery.mjs
           node scripts/build-qa-research-catalog.mjs
+          node scripts/build-product-manifest.mjs
       - name: Archive generated source and binary Git objects for recovery
         run: |
           git add -- public/ia/research-releases src/server
+          node --input-type=module <<'NODE'
+          import {createHash} from 'node:crypto';
+          import {renderR3Qa} from './src/server/r3-qa-shell.mjs';
+          const html=renderR3Qa('a'.repeat(36));
+          const markup=html.slice(0,html.indexOf('<script')).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
+          console.log('QA_SHELL_HTML_SHA256',createHash('sha256').update(html).digest('hex'));
+          console.log('QA_SHELL_MARKUP_SHA256',createHash('sha256').update(markup).digest('hex'));
+          NODE
           git diff --cached --name-status > "$RUNNER_TEMP/generated-files.txt"
           git diff --cached --binary > "$RUNNER_TEMP/generated.patch"
           sha256sum "$RUNNER_TEMP/generated.patch"
@@ -47,6 +56,23 @@ jobs:
           node scripts/seal-research-release.mjs --check
           node scripts/build-research-delivery.mjs --check
           node scripts/build-qa-research-catalog.mjs --check
+  contracts:
+    needs: compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa39-generated-inputs
+          path: ${{ runner.temp }}/qa39-build
+      - run: git apply --binary "$RUNNER_TEMP/qa39-build/generated.patch"
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - name: Exercise restored routes and literal script delivery
         run: node --test tests/management-bodies.test.mjs tests/product-context-literal.test.mjs tests/r3-pin-source-host.test.mjs tests/r3-active-feedback.test.mjs tests/r3-qa-retry-order.test.mjs
       - name: Compile and measure Pages Worker
@@ -55,3 +81,43 @@ jobs:
         run: |
           npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/order-ia-worker.bundle"
           node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/order-ia-worker.bundle"
+  historical:
+    needs: compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        part: [1,2,3,4,5,6,7,8,9,10,11,12]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa39-generated-inputs
+          path: ${{ runner.temp }}/qa39-build
+      - run: git apply --binary "$RUNNER_TEMP/qa39-build/generated.patch"
+      - uses: actions/checkout@v4
+        with:
+          ref: e98ff006f8567dc4da9a965d62b2a142205e625a
+          path: baseline
+          persist-credentials: false
+      - name: Compare pinned QA38 responses against this QA39 source
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          node scripts/r3/collect-review-targets.mjs baseline "$RUNNER_TEMP/catalogue.json"
+          node scripts/r3/select-reviewed-changes.mjs baseline . "$RUNNER_TEMP/catalogue.json" "$RUNNER_TEMP/changed-$PART.json" "$PART/12" | tee "$RUNNER_TEMP/summary-$PART.json"
+          test -s "$RUNNER_TEMP/changed-$PART.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa39-selection-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/changed-*.json
+            ${{ runner.temp }}/summary-*.json
+          retention-days: 30

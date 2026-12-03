@@ -37,7 +37,26 @@ export function researchPassRows(purchases={},workspace={},now=Date.now()){
   return rows;
 }
 
+function reviewRows(rows,api,adapter,renderer,state){
+        if(api.reviewScenario===true&&adapter.fixture?.inspect().source.kind==='dummy'){
+          // Review the published examples without mutating a purchase, its
+          // receipt permissions, or the session's ordinary order collection.
+          if(renderer.screen==='passes'&&state==='empty')rows=[];
+          if(renderer.screen==='passes'&&state==='expired'&&!rows.some(row=>row.tone==='expired')){
+            const expired=renderer.reviewPasses.find(row=>row.tone==='expired');
+            rows=[...rows,expired];
+          }
+          if(renderer.screen==='search'&&['empty','detail'].includes(state)){
+            const compound=rows.find(row=>row.lines.length>1)||renderer.reviewPasses.find(row=>row.lines.length>1);
+            rows=[compound,...rows.filter(row=>row.id!==compound.id)];
+          }
+        }
+  return rows;
+}
 export function installResearchPasses(win=window,bindToolbarMenu){
+  return installPassCollection(win,bindToolbarMenu,{adjustRows:reviewRows,sourceName:adapter=>adapter.fixture?'qa-fixture':'service'});
+}
+export function installPassCollection(win=window,bindToolbarMenu,{adjustRows,sourceName=()=>'service'}={}){
   if(win.ORDER_RESEARCH_PASSES)return win.ORDER_RESEARCH_PASSES;
   const active=new Set();
   function mount(root,state,api,renderer){
@@ -117,7 +136,7 @@ export function installResearchPasses(win=window,bindToolbarMenu){
         }
       }
       disposeRuntime=renderer.mount(root,state,{...api,signal,passReceipt:receive});
-      root.dataset.passDataSource=adapter.fixture?'qa-fixture':'service';
+      root.dataset.passDataSource=sourceName(adapter);
     };
     async function receive(pass,button){
       if(!live()||!pass.canReceive||!pass.purchaseId||!Number.isSafeInteger(pass.revision))throw Error('수령 확인 가능한 주문을 다시 불러와 주세요.');
@@ -145,19 +164,7 @@ export function installResearchPasses(win=window,bindToolbarMenu){
         if(!live()||own!==generation)return;
         loading?.destroy();
         let rows=researchPassRows(purchases,workspace);
-        if(api.reviewScenario===true&&adapter.fixture?.inspect().source.kind==='dummy'){
-          // Review the published examples without mutating a purchase, its
-          // receipt permissions, or the session's ordinary order collection.
-          if(renderer.screen==='passes'&&state==='empty')rows=[];
-          if(renderer.screen==='passes'&&state==='expired'&&!rows.some(row=>row.tone==='expired')){
-            const expired=renderer.reviewPasses.find(row=>row.tone==='expired');
-            rows=[...rows,expired];
-          }
-          if(renderer.screen==='search'&&['empty','detail'].includes(state)){
-            const compound=rows.find(row=>row.lines.length>1)||renderer.reviewPasses.find(row=>row.lines.length>1);
-            rows=[compound,...rows.filter(row=>row.id!==compound.id)];
-          }
-        }
+        if(adjustRows)rows=adjustRows(rows,api,adapter,renderer,state);
         const actual=renderer.screen==='passes'?(rows.length?(state==='deck'?'deck':'grid'):'empty'):(state==='detail'&&!rows.length?'empty':state);
         paint(actual,rows);root.dataset.passDataState='ready';
       }catch(error){

@@ -122,6 +122,7 @@ export async function onRequest({request,env}){
       .replace("style-src 'unsafe-inline'","style-src 'self' 'unsafe-inline'")+"; font-src 'self' data:";
    }
    if(screen==='component-library'){
+    if(actor.role!=='OWNER')return new Response(null,{status:403,headers:base});
     const {renderProductLibraryApplication}=await import('../../src/server/r3-qa-product-page.mjs');
     html=await renderProductLibraryApplication(nonce,productContext,screen,state,'email',componentVariant);
    }else{

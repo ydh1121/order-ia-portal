@@ -691,6 +691,7 @@ def main():
                 raise
             page.reload()
             frame = ready(page, current["hash"])
+            show_previous_pins(page)
             expect(frame.locator('.r3-pin.is-mixed[data-previous-count="1"][data-current-count="1"]')).to_have_count(1)
             final_records = records(page)
             assert final_records[old_id] == original, "Display restoration must not rewrite the source comment or original anchor"
