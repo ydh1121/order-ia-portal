@@ -169,7 +169,7 @@ test('management summaries open the actual ledgers and preserve the authorized p
  await until(()=>receipt.root.querySelector('[data-order-action=receive]')?.hidden===false,'buyer can receive the dispatched order');
  receipt.root.querySelector('[data-order-action=receive]').click();
  await until(()=>receipt.root.querySelector('[data-order-status]')?.textContent==='수령 확인을 저장했어요.','receipt persisted');
- const pass=await page('buyer','delivery-request','ready');
+ const pass=await f.mount('buyer',undefined,f.productUrl('buyer','delivery-request','ready'),receipt.w.sessionStorage);
  await until(()=>pass.root.querySelector('[data-pass-payment]')?.textContent==='결제 확인','the pass reads actual payment');
  assert.ok(pass.root.textContent.includes('31판'));
  const dashboard=await operator.open('manage.dashboard');
