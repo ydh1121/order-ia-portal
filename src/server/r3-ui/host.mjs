@@ -768,8 +768,11 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     if(!target)return;remember();editor=null;subset=ids;drawer.hidden=false;$('blocks').hidden=false;$('authoring').hidden=true;
     shell?.setTab('review');shell?.historyLinks();syncPins();
     const box=$('notes');box.replaceChildren();
-    if(!ensureDetails()){box.append(node('p',detailPending?.error?'의견을 불러오지 못했습니다.':'의견을 불러오는 중입니다.'));
-      if(detailPending?.error)box.append(btn('다시 시도',()=>{clearDetails();notes(ids);}));return;}
+    if(!ensureDetails()){
+      box.append(node('p',detailPending?.error?'의견을 불러오지 못했어요.':'의견을 불러오는 중입니다.'));
+      if(detailPending?.error)box.append(btn('다시 시도',()=>{clearDetails();notes(ids);}));
+      return detailPending?.promise;
+    }
     const key=reviewKey(target,target.viewport);const past=legacy.get(key),live=comments(),pins=new Map(reviewPins(target,artifact).map(p=>[p.id,p]));
     const indexed=showRecords(),info=stateInfo(current,target.viewport,indexed);
     $('review-heading').textContent=qaLabel(current)+' / '+current.stateLabel;
@@ -914,8 +917,14 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       if(latest?.revision>r.revision){
         // An idempotency replay acknowledges its original revision; it must
         // not replace a newer record or discard the reviewer's pending text.
-        const detail=Object.hasOwn(latest.data,'body')?latest:(await api(base+'/records?release='+release+'&scope=active&kind='+encodeURIComponent(kind)+'&id='+encodeURIComponent(id))).items.find(row=>row.id===id&&row.revision>=latest.revision&&typeof row.data?.body==='string');
-        const conflict=Error('NEWER_REVIEW_AVAILABLE');conflict.status=409;if(detail)conflict.current=detail;throw conflict;
+        const conflict=Object.assign(Error('NEWER_REVIEW_AVAILABLE'),{status:409});
+        if(['comment','reply','draft'].includes(kind)){
+          try{
+            const page=await api(base+'/records?release='+release+'&scope=active&kind='+encodeURIComponent(kind)+'&id='+encodeURIComponent(id));
+            conflict.current=page.items.find(row=>row.kind===kind&&row.id===id&&row.revision>=latest.revision&&typeof row.data?.body==='string');
+          }catch(error){if(error.status===401||error.status===403)throw error;}
+        }else conflict.current=latest;
+        throw conflict;
       }
       if(draftEditor){delete draftEditor.retry;delete draftEditor.saveFailure;delete draftEditor.waitingTarget;}pending=null;list();syncPins();status('저장됨 · r'+r.revision);return true;
     }catch(e){
@@ -942,6 +951,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
           draftEditor.saveFailure.message=message;
         }
         if(editor===draftEditor)showEditorSaveError(message);
+      }
+      if(e.message==='NEWER_REVIEW_AVAILABLE'&&!e.current&&draftEditor&&editor===draftEditor){
+        const box=$('conflict');box.replaceChildren(node('span','최신 내용을 확인하지 못했습니다. 잠시 후 다시 저장해 주세요.'));box.hidden=false;
       }
       if(e.current&&draftEditor&&editor===draftEditor&&target&&match(target,data.target,data.target.viewport)&&target.artifactHash===data.target.artifactHash){
         const current=e.current,box=$('conflict');
@@ -988,7 +1000,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       const again=continuousPoints&&Boolean(submitted.anchor)&&!submitted.parent&&submitted.action!=='relocate';
       editor=null;
       if(again){edit(null,null,true);status('저장됨 · 다음 위치를 선택하세요.');}
-      else notes();
+      else await notes();
     }
   }
   // Actual snapshot values stay in the trusted host and never enter comments, HTML exports or the frame.
@@ -1224,7 +1236,8 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       focusRetryAt=0;cursor=until??after;knownCursor=until!==null;reviewReadError=null;loadedReviewScope=scope;reviewAvailable=true;legacyAvailable=true;
       // Focusing a drawer control from the iframe must not replace the button
       // between pointerdown and click when its records already match the server.
-      if(changed){list();syncPins();if(!drawer.hidden&&!editor&&shell?.activeTab()==='review')notes(subset);}
+      if(changed){list();syncPins();}
+      if((changed||!passive)&&!drawer.hidden&&!editor&&shell?.activeTab()==='review')await notes(subset);
       return true;
     }catch(e){
       if(snapshot!==reviewSnapshotGeneration)return false;
@@ -1257,7 +1270,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     clearDetails();
     const work={key,controller:new AbortController()},signal=work.controller.signal;
     detailPending=work;
-    Promise.all([readRecords(scope,cursor,extra,signal),readLegacy(scope,cursor,extra,signal)]).then(([rows,old])=>{
+    work.promise=Promise.all([readRecords(scope,cursor,extra,signal),readLegacy(scope,cursor,extra,signal)]).then(([rows,old])=>{
       if(detailPending!==work||drawer.hidden||editor||!target||!match(target,view,view.viewport))return;
       const put=(map,k,v)=>{overrides.push([map,k,v,map.get(k)]);map.set(k,v);};
       for(const [k,r] of rows.map){if(match(r.data.target,view,view.viewport)&&!(records.get(k)?.revision>r.revision))put(records,k,r);}
@@ -1266,7 +1279,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       detailKey=key;detailPending=null;notes(subset);
     }).catch(error=>{
       if(detailPending!==work)return;
-      if(error.message==='REVIEW_SNAPSHOT_CHANGED'){clearDetails();void refresh(false,true);return;}
+      if(error.message==='REVIEW_SNAPSHOT_CHANGED'){clearDetails();return refresh(false,true);}
       work.error=error;announceError(error);if(!drawer.hidden&&!editor)notes(subset);
     });
     return false;
