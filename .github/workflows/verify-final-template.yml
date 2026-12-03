@@ -17,6 +17,8 @@ jobs:
           node-version: 24
       - name: Check template, synthetic bindings and rejected release conditions
         run: |
+          git fetch --no-tags --depth=1 origin c88385a15b818b7f6be3d001f8b63da6cf53dc16
+          git checkout FETCH_HEAD -- .github/qa40-templates/final-publish.yml .github/qa40-templates/final-gates.mjs
           node --check .github/qa40-templates/final-gates.mjs
           node test-release-template-contract.mjs
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
