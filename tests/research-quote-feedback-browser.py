@@ -556,6 +556,14 @@ def check_quote_phone(open_source, receipt):
         first.press_sequentially('15881234')
         expect(first).to_have_value('1588')
         expect(second).to_have_value('1234')
+        visible = first.evaluate("""input => {
+            const style = getComputedStyle(input), canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            context.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+            const space = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            return context.measureText(input.value).width <= space && input.scrollWidth <= input.clientWidth + 1;
+        }""")
+        assert visible, 'The entire four-digit representative prefix must fit before the separator'
         expect(page.locator('#site-store-phone-part3')).to_be_hidden()
         shell.click(position=position)
         expect(second).to_be_focused()
