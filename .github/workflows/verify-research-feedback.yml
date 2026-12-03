@@ -15,9 +15,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm ci --prefix tests/build-tools
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - run: node scripts/build-research-app.mjs
       - run: node --test tests/research-workflow-polish.test.mjs
-      - run: python -m pip install playwright==1.55.0
+      - run: python -m pip install playwright==1.56.0
       - run: R3_BROWSER_BINARY="$(which google-chrome)" python tests/quote-back-card-browser.py
       - run: python tests/feedback-control-browser.py
