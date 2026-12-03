@@ -1,0 +1,26 @@
+name: Verify QA39 drawer and feedback scope
+on:
+  push:
+    branches:
+      - verify/qa39-drawer-fixtures-20261203
+permissions:
+  contents: read
+concurrency:
+  group: qa39-drawer-fixture-verification
+  cancel-in-progress: true
+jobs:
+  feedback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      R3_BROWSER_BINARY: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - run: node scripts/r3/build-qa-review-runtime.mjs
+      - run: node --test tests/r3-qa-interactions.test.mjs tests/r3-qa-retry-order.test.mjs tests/r3-pin-source-host.test.mjs
