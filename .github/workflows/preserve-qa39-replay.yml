@@ -1,0 +1,105 @@
+name: Preserve verified QA38 source captures
+on:
+  push:
+    branches: [verify/qa39-archive-20261203]
+permissions:
+  contents: read
+  actions: read
+env:
+  SOURCE: 1e0c3150b5c47cd6baaa627aabc2096a227edcae
+  BASELINE: e98ff006f8567dc4da9a965d62b2a142205e625a
+  BASE_TREE: 62945ab0a0152b65f340df110467242cc85dd777
+  MODULE_PATH: src/server/r3-ui/r3-reviewed-pr39-history.gen.mjs
+  MANIFEST_PATH: tests/fixtures/reviewed-pr39-e98ff006.capture.json.gz
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47084601977
+          pattern: qa39-selection-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/selection
+      - name: Check the complete selection and isolate authored source captures
+        run: |
+          node --input-type=module - "$RUNNER_TEMP" <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          const dir=process.argv[2],read=file=>JSON.parse(readFileSync(join(dir,'selection',file)));
+          const targets=[],keys=new Set();let checked=0,missing=0,unchanged=0,promoted=0;
+          for(let index=1;index<=12;index++){
+            const result=read('changed-'+index+'.json'),summary=read('summary-'+index+'.json');
+            if(summary.part!==index||summary.total!==12||summary.scope!==68814||summary.capture!==result.targets.length||summary.transitionsAwaitingVerification!==result.transitions.length)throw Error('Incomplete selection '+index);
+            checked+=summary.checked;missing+=summary.previouslyUnavailable;unchanged+=summary.unchanged;promoted+=result.transitions.length;
+            for(const item of result.targets){
+              if(item.baseline?.status!==200||item.baseline?.valid!==true||item.target?.mode==='detailed'||!/^[0-9a-f]{64}$/.test(item.sourceResponseSha256))throw Error('Invalid source capture');
+              const key=JSON.stringify([item.release,item.target]);if(keys.has(key))throw Error('Duplicate source identity');keys.add(key);targets.push(item);
+            }
+          }
+          if(checked!==68814||unchanged+promoted+missing+targets.length!==checked)throw Error('Selection does not reconcile');
+          writeFileSync(join(dir,'targets.json'),JSON.stringify({targets}));
+          console.log({checked,unchanged,missing,promoted,sourceCaptures:targets.length});
+          NODE
+      - name: Capture the original endpoint and verify the compact archive
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/qa38-original" "$BASELINE"
+          node scripts/r3/capture-review-epoch.mjs --source-root "$RUNNER_TEMP/qa38-original" --commit "$BASELINE" --tree "$BASE_TREE" --epoch pr39-e98ff006 --output "$RUNNER_TEMP/qa38-full.mjs" --manifest-output "$MANIFEST_PATH" --review-targets "$RUNNER_TEMP/targets.json" --targets-only true
+          node scripts/r3/compact-review-successor.mjs src/server/r3-ui/r3-af5ece3e-history.gen.mjs src/server/r3-ui/r3-reviewed-pr34-history.gen.mjs "$RUNNER_TEMP/qa38-full.mjs" "$MODULE_PATH"
+          node --input-type=module - "$MANIFEST_PATH" "$RUNNER_TEMP/targets.json" <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {gunzipSync} from 'node:zlib';
+          const [fname,selection]=process.argv.slice(2),manifest=JSON.parse(gunzipSync(readFileSync(fname))),targets=JSON.parse(readFileSync(selection)).targets;
+          if(manifest.commit!==process.env.BASELINE||manifest.tree!==process.env.BASE_TREE||manifest.recordCount!==targets.length||manifest.targetChecks.length!==targets.length)throw Error('Incomplete archived responses');
+          for(const {target,sourceResponseSha256} of targets){
+            const key=[target.screen+'/'+target.state+'/'+target.variant,target.viewport,target.artifactHash].join('|');
+            if(manifest.captures[key]!==sourceResponseSha256)throw Error('Archived source bytes differ from original selection: '+key);
+          }
+          NODE
+          git add -- "$MODULE_PATH" "$MANIFEST_PATH"
+          git diff --cached --binary > "$RUNNER_TEMP/qa38-archive.patch"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa39-original-response-archive
+          path: ${{ runner.temp }}/qa38-archive.patch
+          retention-days: 30
+  save:
+    needs: capture
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa39-original-response-archive
+          path: ${{ runner.temp }}/archive
+      - name: Fast-forward the work branch with only the verified archive files
+        run: |
+          set -euo pipefail
+          target=refs/heads/work/qa39
+          actual=$(git ls-remote --refs origin "$target" | cut -f1)
+          test "$actual" = "$SOURCE"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          git apply --index --binary "$RUNNER_TEMP/archive/qa38-archive.patch"
+          test "$(git diff --cached --name-only)" = "$(printf '%s\n' "$MODULE_PATH" "$MANIFEST_PATH" | sort)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Preserve the verified QA38 original response archive'
+          test "$(git rev-parse HEAD^)" = "$SOURCE"
+          git push origin "HEAD:$target"
