@@ -1,0 +1,61 @@
+name: Compare changed canonical QA38 row sources after full regeneration
+on:
+  push:
+    branches: [verify/qa39-changed-raw-inputs-20261203]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: e98ff006f8567dc4da9a965d62b2a142205e625a
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+      - name: Rebuild all source-dependent QA assets
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          node scripts/r3/collect-qa-assets.mjs > "$RUNNER_TEMP/asset-use.json"
+          node scripts/r3/build-product-ui-bootstrap.mjs
+          node scripts/build-product-wallet.mjs
+          node scripts/build-notification-reader.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/r3/prepare-reviewed-delivery.mjs
+      - name: Examine only differing original row content hashes, in both modes and all widths
+        run: |
+          node scripts/r3/check-changed-raw-catalog.mjs baseline . "$RUNNER_TEMP/targets.json"
+          node scripts/r3/select-reviewed-changes.mjs baseline . "$RUNNER_TEMP/targets.json" "$RUNNER_TEMP/result.json"
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {gunzipSync} from 'node:zlib';
+          const items=JSON.parse(readFileSync(process.env.RUNNER_TEMP+'/result.json'));
+          const fixture=JSON.parse(gunzipSync(readFileSync('tests/fixtures/reviewed-pr39-e98ff006.capture.json.gz')));
+          const key=({release,target:t})=>[release,t.screen,t.state,t.variant,t.viewport,t.mode||'simple',t.artifactHash].join('|');
+          const archived=new Set(fixture.targetChecks.map(key));
+          const additional=items.targets.filter(t=>!archived.has(key(t)));
+          console.log(JSON.stringify({unpreserved200:items.targets.length,outside5420:additional.length,inside5420:items.targets.length-additional.length}));
+          if(items.targets.length)process.exitCode=1;
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: changed-raw-hash-receipts
+          path: |
+            ${{ runner.temp }}/targets.json
+            ${{ runner.temp }}/result.json
+          if-no-files-found: ignore
+          retention-days: 7
