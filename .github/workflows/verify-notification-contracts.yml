@@ -1,0 +1,31 @@
+name: Verify integrated notification and account contracts
+on:
+  push:
+    branches: ['verify/qa39-account-notification-contracts']
+permissions:
+  contents: read
+jobs:
+  account:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned build tools
+        run: npm install --prefix tests/build-tools --no-audit --no-fund
+      - name: Locate quote notification authoring and fixtures only
+        run: rg -n --max-columns 260 --max-columns-preview --fixed-strings --glob '!*.gen.mjs' --glob '!*.json' --glob '!fixtures/**' '내 견적에서 내용을 확인해 주세요.' src tests scripts || true
+      - name: Compile current local test release
+        run: |
+          node scripts/build-notification-reader.mjs
+          node scripts/build-research-app.mjs
+          node scripts/seal-research-release.mjs
+          node scripts/build-research-delivery.mjs
+          node scripts/build-qa-research-catalog.mjs
+          node scripts/r3/build-qa-review-runtime.mjs
+      - name: Exercise three previously failing account and notification contracts
+        run: node --test --test-name-pattern='member account keeps settings|announcements open|account and connections panels' tests/research-application.test.mjs tests/research-notifications.test.mjs tests/research-regular-services.test.mjs
+      - name: Exercise related readers and account services
+        run: node --test tests/research-notifications.test.mjs tests/research-regular-services.test.mjs
