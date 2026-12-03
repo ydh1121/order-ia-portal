@@ -1,7 +1,7 @@
 name: Select QA40 original responses
 on:
   push:
-    branches: [verify/qa40-original-selection]
+    branches: [verify/qa40-original-scope, verify/qa40-original-selection]
 permissions:
   contents: read
   pull-requests: read
@@ -11,6 +11,8 @@ defaults:
     shell: bash
 jobs:
   scope:
+    env:
+      SCOPE_ONLY: ${{ github.ref == 'refs/heads/verify/qa40-original-scope' && '1' || '0' }}
     runs-on: ubuntu-24.04
     outputs:
       baseline: ${{ steps.config.outputs.BASELINE }}
@@ -38,19 +40,23 @@ jobs:
           const allow=(v,re,name)=>{if(typeof v!=='string'||!re.test(v))throw Error('Invalid '+name);return v;};
           const commit=v=>allow(v,/^[a-f0-9]{40}$/,'git SHA');
           const sha=v=>allow(v,/^[a-f0-9]{64}$/,'SHA256');
-          if(!Number.isSafeInteger(cfg.scopeCount)||cfg.scopeCount<1)throw Error('Positive integer scopeCount required');
+          const scopeOnly=process.env.SCOPE_ONLY==='1';
+          if(!scopeOnly&&(!Number.isSafeInteger(cfg.scopeCount)||cfg.scopeCount<1))throw Error('Positive integer scopeCount required');
           const api='https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY;
           const {baselineSha,baselineTree,candidateSha}=cfg;
-          for(const value of [baselineSha,baselineTree,candidateSha])commit(value);
-          sha(cfg.scopeSha256);
+          commit(baselineSha);commit(baselineTree);
+          if(!scopeOnly){commit(candidateSha);sha(cfg.scopeSha256);}
           const exact=(value,expected,label)=>{if(value!==expected)throw Error(label+' does not match');};
           const get=async path=>{const r=await fetch(api+path,{headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json'}});if(!r.ok)throw Error('GitHub API '+r.status+' '+path);return r.json();};
           (async()=>{
             const merged=await get('/pulls/39');exact(merged.merged,true,'Merged QA39');exact(merged.merge_commit_sha,baselineSha,'Merged QA39 SHA');
             exact(git('rev-parse',baselineSha+'^{tree}'),baselineTree,'Baseline tree');
-            git('merge-base','--is-ancestor',baselineSha,candidateSha);
-            exact((await get('/git/ref/heads/work/qa40')).object.sha,candidateSha,'work/qa40 SHA');
-            const entries={BASELINE:baselineSha,BASE_TREE:baselineTree,CANDIDATE:candidateSha,SCOPE_COUNT:cfg.scopeCount,SCOPE_SHA:cfg.scopeSha256};
+            const entries={BASELINE:baselineSha,BASE_TREE:baselineTree};
+            if(!scopeOnly){
+              git('merge-base','--is-ancestor',baselineSha,candidateSha);
+              exact((await get('/git/ref/heads/work/qa40')).object.sha,candidateSha,'work/qa40 SHA');
+              Object.assign(entries,{CANDIDATE:candidateSha,SCOPE_COUNT:cfg.scopeCount,SCOPE_SHA:cfg.scopeSha256});
+            }
             if(process.env.CAPTURE==='1'){
               if(!Number.isSafeInteger(cfg.selectionRunId)||cfg.selectionRunId<1)throw Error('Invalid selection run');
               commit(cfg.selectionWorkflowSha);sha(cfg.selectionReceiptSha256);
@@ -65,14 +71,18 @@ jobs:
         id: config
         run: |
           set -euo pipefail
-          for key in BASELINE BASE_TREE CANDIDATE SCOPE_COUNT SCOPE_SHA; do echo "$key=${!key}" >> "$GITHUB_OUTPUT"; done
           git worktree add --detach "$RUNNER_TEMP/baseline" "$BASELINE"
-          git worktree add --detach "$RUNNER_TEMP/candidate" "$CANDIDATE"
-          cd "$RUNNER_TEMP/candidate"
-          npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
-          node scripts/r3/collect-qa-assets.mjs
-          git diff --exit-code -- src functions public
-          node scripts/r3/collect-review-targets.mjs "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/original.json"
+          if [[ -f "$RUNNER_TEMP/baseline/package-lock.json" ]]; then (cd "$RUNNER_TEMP/baseline" && npm ci --no-audit --no-fund); fi
+          if [[ "$SCOPE_ONLY" == 0 ]]; then
+            for key in BASELINE BASE_TREE CANDIDATE SCOPE_COUNT SCOPE_SHA; do echo "$key=${!key}" >> "$GITHUB_OUTPUT"; done
+            git worktree add --detach "$RUNNER_TEMP/candidate" "$CANDIDATE"
+            cd "$RUNNER_TEMP/candidate"
+            npm ci --no-audit --no-fund
+            npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+            node scripts/r3/collect-qa-assets.mjs
+            git diff --exit-code -- src functions public
+          fi
+          node "$RUNNER_TEMP/baseline/scripts/r3/collect-review-targets.mjs" "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/original.json"
           node --input-type=module - "$RUNNER_TEMP/original.json" "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/catalogue.json" <<'NODE'
           import {readFileSync,writeFileSync,readdirSync} from 'node:fs';
           import {resolve,join} from 'node:path';
@@ -122,7 +132,13 @@ jobs:
             }
           }
           const keys=[...targets.keys()].sort(),digest=sha(keys.join('\n'));
-          if(!authored.size||keys.length!==Number(process.env.SCOPE_COUNT)||digest!==process.env.SCOPE_SHA)throw Error('Pin the independently enumerated QA39 scope: '+keys.length+' '+digest);
+          if(!authored.size)throw Error('Authored sources are absent');
+          if(process.env.SCOPE_ONLY!=='1'&&(keys.length!==Number(process.env.SCOPE_COUNT)||digest!==process.env.SCOPE_SHA))throw Error('Scope count or digest differs from merged QA39');
+          if(process.env.SCOPE_ONLY==='1'){
+            const receipt={format:'order-qa40-scope/v1',baselineSha:process.env.BASELINE,baselineTree:process.env.BASE_TREE,scopeCount:keys.length,scopeSha256:digest,scopeRunId:process.env.GITHUB_RUN_ID,workflowSha:process.env.GITHUB_SHA};
+            writeFileSync(join(process.env.RUNNER_TEMP,'qa40-scope-receipt.json'),JSON.stringify(receipt)+'\n');
+            writeFileSync(process.env.GITHUB_STEP_SUMMARY,'Merged QA39 scope: '+keys.length+' identities, SHA-256 `'+digest+'`\n',{flag:'a'});
+          }
           scope.coverage={...scope.coverage,unique:keys.length,keySetSha256:digest,sources:{...scope.coverage.sources,'authored/regular-and-supplemental':authored.size}};
           scope.targets=keys.map(key=>targets.get(key));scope.baselineReceipts=baselineReceipts;
           writeFileSync(output,JSON.stringify(scope)+'\n');
@@ -133,7 +149,15 @@ jobs:
           path: ${{ runner.temp }}/catalogue.json
           retention-days: 30
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: env.SCOPE_ONLY == '1'
+        with:
+          name: qa40-scope-receipt
+          path: ${{ runner.temp }}/qa40-scope-receipt.json
+          retention-days: 30
+          if-no-files-found: error
   compare:
+    if: github.ref == 'refs/heads/verify/qa40-original-selection'
     needs: scope
     strategy:
       fail-fast: false
@@ -165,8 +189,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          npm ci --no-audit --no-fund
           git worktree add --detach "$RUNNER_TEMP/baseline" "$BASELINE"
           test "$(git -C "$RUNNER_TEMP/baseline" rev-parse HEAD^{tree})" = "$BASE_TREE"
+          if [[ -f "$RUNNER_TEMP/baseline/package-lock.json" ]]; then (cd "$RUNNER_TEMP/baseline" && npm ci --no-audit --no-fund); fi
           mkdir "$RUNNER_TEMP/shard"
           node --input-type=module - "$RUNNER_TEMP/catalog/catalogue.json" "$RUNNER_TEMP/baseline" "$RUNNER_TEMP/shard" <<'NODE'
           import {readFileSync} from 'node:fs';
