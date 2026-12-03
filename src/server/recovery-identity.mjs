@@ -48,7 +48,7 @@ function socialConfigured(env) {
     && ![env.IA_BUSINESS_ACCESS_AUD,env.IA_ACCESS_AUD].includes(env.RECOVERY_SOCIAL_ACCESS_AUD);
 }
 async function existingMember(db,actorId) {
-  return db.prepare('SELECT state FROM order_account WHERE actor_id=?').bind(actorId).first();
+  return db.prepare('SELECT state, profile_json FROM order_account WHERE actor_id=?').bind(actorId).first();
 }
 async function registrationActor(request,env,db,fetcher,now) {
   if (hasSessionCookie(request) || !request.headers.has('Cf-Access-Jwt-Assertion')) return null;
@@ -88,10 +88,15 @@ async function verifyProof(check) {
 function activeAccountCondition() {
   return "coalesce((SELECT state FROM order_account WHERE actor_id=?),'ACTIVE')='ACTIVE'";
 }
-function resultPage(maskedEmail) {
+function resultPage(maskedEmail, status = 200) {
   const escape = value => value.replace(/[&<>"']/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const html = '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>가입 이메일 확인 · Order</title><main><h1>가입 이메일</h1><p>' + escape(maskedEmail) + '</p><a href="/ia?view=product-r3">오더로 돌아가기</a></main></html>';
-  return new Response(html,{headers:{...headers,...extraCookie(''),'Content-Type':'text/html; charset=utf-8'}});
+  const title = maskedEmail ? '가입 이메일' : '계정 확인';
+  const message = maskedEmail ? escape(maskedEmail) : status===429 ? '시도 횟수를 초과했습니다. 15분 후 다시 시도해 주세요.' : status===503 ? '계정 확인을 잠시 사용할 수 없습니다.' : '연결된 계정을 확인할 수 없습니다. 다시 시도해 주세요.';
+  const nonce = b64(crypto.getRandomValues(new Uint8Array(16)));
+  const style = '<style nonce="'+nonce+'">*{box-sizing:border-box}body{margin:0;color:#182438;background:#f5f7fa;font:16px/1.55 system-ui,sans-serif}main{width:min(92%,420px);margin:18vh auto;padding:28px;border-radius:20px;background:#fff}h1{margin:0 0 16px;font-size:24px}p{overflow-wrap:anywhere;margin:0 0 24px}a{display:inline-block;padding:11px 18px;background:#355dec;color:white;font-weight:650;border-radius:10px;text-decoration:none}</style>';
+  const html = '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' · Order</title>'+style+'<main><h1>'+title+'</h1><p>'+message+'</p><a href="/ia?view=product-r3">오더로 돌아가기</a></main></html>';
+  return new Response(html,{status,headers:{...headers,...extraCookie(''),'Content-Security-Policy':headers['Content-Security-Policy']+"; style-src 'nonce-"+nonce+"'",'Content-Type':'text/html; charset=utf-8',...(status===429?{'Retry-After':'900'}:{})}});
+
 }
 
 export async function handleRecoveryIdentity(request, env, {fetcher = fetch, now: seconds} = {}) {
@@ -122,10 +127,13 @@ export async function handleRecoveryIdentity(request, env, {fetcher = fetch, now
       await reserveVerifiedRecoveryAccount(env,identity.id,{now});
       const account = await existingMember(db,identity.id);
       if (account?.state === 'WITHDRAWN') fail();
+      const profileEmail = account?.profile_json ? JSON.parse(account.profile_json)?.email : null;
+      if (typeof profileEmail === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profileEmail)) return resultPage(masked(profileEmail));
+      const enrolled = await db.prepare('SELECT masked_email FROM order_recovery_credential WHERE actor_id=? ORDER BY rowid DESC LIMIT 1').bind(identity.id).first();
+      if (enrolled) return resultPage(enrolled.masked_email);
       if (!account) {
-        const enrolled = await db.prepare('SELECT 1 ok FROM order_recovery_credential WHERE actor_id=? LIMIT 1').bind(identity.id).first();
         const membershipDb = env.ORDER_QA_DB || db;
-        if (!enrolled && !(await membershipDb.prepare('SELECT 1 ok FROM r3_membership WHERE actor_id=? AND active=1 LIMIT 1').bind(identity.id).first())) fail();
+        if (!(await membershipDb.prepare('SELECT 1 ok FROM r3_membership WHERE actor_id=? AND active=1 LIMIT 1').bind(identity.id).first())) fail();
       }
       return resultPage(masked(identity.email));
     }
@@ -170,6 +178,7 @@ export async function handleRecoveryIdentity(request, env, {fetcher = fetch, now
     return asJson({maskedEmail:row.masked_email},200,extraCookie(''));
   } catch (error) {
     const status = error.status || 503;
+    if (action === 'social/return') return resultPage(null,status);
     const extra = status===429 ? {'Retry-After':String(error.retryAfter || 900)} : {};
     return asJson({error:error.status ? error.message : 'RECOVERY_UNAVAILABLE'},status,extra);
   }
