@@ -26,7 +26,7 @@ const inflate=async value=>new Response(new Blob([Uint8Array.from(atob(value),c=
 let styles;
 export function productBootstrap(nonce,context,panels,authSheet){return `<script nonce="${nonce}">${sharedCoreScript}\n${commonMotionScript}\n${getProductUiBootstrap().script}\n${notificationSettingsBootstrap()}\n(${browserFunction(installProductAdapter)})(${js(context)});\n${panels?.script||''}\n${authSheet?.script||''}</script>`;}
 export function injectProductContext(html,nonce,context,panels){
- return html.replace('</head>','<style>'+productFontCss+brandPanelUiCss+getProductUiBootstrap().css+notificationSettingsCss+(panels?.css||'')+'</style>'+productBootstrap(nonce,context,panels)+'</head>');
+ return html.replace('</head>',()=>'<style>'+productFontCss+brandPanelUiCss+getProductUiBootstrap().css+notificationSettingsCss+(panels?.css||'')+'</style>'+productBootstrap(nonce,context,panels)+'</head>');
 }
 function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,panelState=null){
  const root=document.getElementById('order-single'),adapter=window.ORDER_APP_ADAPTER;
