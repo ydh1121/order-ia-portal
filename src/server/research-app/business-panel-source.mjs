@@ -1,4 +1,4 @@
-import {bootBusinessDirectory, businessDirectoryPanelMarkup} from '../product-ui/business-directory.mjs';
+import {bootBusinessDirectory, businessDirectoryPanelMarkup, prepareBusinessBody} from '../product-ui/business-directory.mjs';
 import {browserFunction} from '../browser-source.mjs';
 
 const once = (source, marker, replacement) => {
@@ -51,7 +51,8 @@ export function getResearchBusinessPanelSource() {
       originalControllerSha256: await hash(original), researchControllerSha256: await hash(source), markupSha256: await hash(markup),
       mutations: ['field restore', 'business record identity', 'full field values', 'selected address provenance', 'field dirty projection', 'async validation gate'],
       storageContract: 'actor-private saved-business revision; no membership or commercial grants'};
-    return `export const BUSINESS_PANEL_MARKUP=${JSON.stringify(markup)};
+    return `export const prepareBusinessBody=${browserFunction(prepareBusinessBody)};
+export const BUSINESS_PANEL_MARKUP=${JSON.stringify(markup)};
 export const BUSINESS_SOURCE_IDENTITY=${JSON.stringify(identity)};
 export function bootResearchBusinessDirectory(installSession,regions,options={}){
  if(typeof options.adapter?.roleRequest!=='function'||!['restore','get','reconcileAddress','dirty','validating','validate'].every(key=>typeof options.fieldBridge?.[key]==='function'))throw TypeError('RESEARCH_BUSINESS_ADAPTER_REQUIRED');
