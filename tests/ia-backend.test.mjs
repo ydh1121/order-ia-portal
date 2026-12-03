@@ -208,6 +208,10 @@ test('public entry remains nonconfidential and private releases are confined to 
  // These releases were published for review. Their complete packs and
  // ordered catalogs remain addressable after the next research build is sealed.
  const publishedResearch=new Map([
+  ['3a12e06a85e08933b59fc281979c79827ae08a84e9398d0aa6c9477c249fd694',{
+   pack:'8e8e5dc57aeb5e85b2d0fe742d410dcefca5b326ff30fdc4687172a054e56f46',
+   simple:'40368fe28edb26225fcea014b97ef27ed3699f5ba4cb0fee904c0ee646766040',detailed:'39a242f4b629051ce8eb926f0e6cb509ee62464ceab2aa1c7bacdc4c0dbc5cfa'
+  }],
   ['b4e938cfe5b7731534bdd523705d9ab78c07d5b2101471f217c1b3a62155c885',{
    pack:'dc784002ddcc499538178e8b055101299230776c64e3e384f403bc39551c690d',
    simple:'dc7457504c74d5beda67fd647a61adc17ecc9a16d910fb3a38388c5f6b8c9187',detailed:'2d5ef2551433f233eb58bc5520c47cec96e2d3722d8adb64a6090a029bec97c1'

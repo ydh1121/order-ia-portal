@@ -106,3 +106,31 @@ test('service worker deduplicates visible retries and opens only the authenticat
   let clicked; handlers.notificationclick({notification: {data: {url: payload.url}, close() {}}, waitUntil: value => {clicked = value;}}); await clicked;
   assert.deepEqual(opened, ['https://product.invalid' + payload.url]); assert.equal('fetch' in handlers, false, 'the worker does not intercept API or product requests');
 });
+
+test('the product push destination uses the same inbox, scoped filter and single-record acknowledgement', async t => {
+  const f = await fixture(t, {mode: 'qa-fixture'}); f.dispose();
+  f.w.matchMedia = () => ({matches: true});
+  f.w.eval(notificationSettingsBootstrap());
+  const items = [
+    {id: 'quote', category: 'quote', title: '새 견적이 발행됐어요', body: '내 견적에서 내용을 확인해 주세요.'},
+    {id: 'delivery', category: 'delivery', title: '배송 완료를 확인했어요', body: '특란 30구'}
+  ].map(item => ({...item, createdAt: new Date().toISOString(), readAt: null, revision: 1}));
+  const writes = [];
+  const adapter = {context: {mode: 'qa-fixture'}, request: async (path, body) => {
+    assert.equal(path, '/notifications');
+    if (!body) return {items};
+    writes.push(body);
+    return {id: body.id, readAt: items[0].createdAt, revision: body.expectedRevision + 1};
+  }};
+  const dispose = f.w.ORDER_NOTIFICATION_SETTINGS.inbox({container: f.container, adapter, mode: 'full', showPreferences: false});
+  t.after(dispose); await dispose.ready;
+  const trigger = f.container.querySelector('[role=combobox]');
+  assert.ok(trigger); assert.equal(trigger.getAttribute('aria-label'), '알림 종류: 전체');
+  trigger.click(); const list = f.w.document.getElementById(trigger.getAttribute('aria-controls'));
+  assert.equal(list.querySelectorAll('[role=option]').length, 8);
+  [...list.querySelectorAll('[role=option]')].find(row => row.textContent === '견적').click();
+  const rows = f.container.querySelectorAll('[data-notification-id]');
+  assert.equal(rows.length, 1); assert.equal(rows[0].dataset.notificationId, 'quote');
+  assert.deepEqual(writes, []); rows[0].click(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(writes.length, 1); assert.equal(writes[0].id, 'quote'); assert.equal(writes[0].expectedRevision, 1);
+});

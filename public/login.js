@@ -47,6 +47,7 @@ form.addEventListener('submit',async event=>{
         else target.set('view','qa-lab');
       }
       if(['product-r3','research-r3'].includes(view))for(const name of ['screen','state','componentVariant','mode']){const value=incoming.get(name);if(value&&/^[-\w]{1,100}$/.test(value))target.set(name,value);}
+      if(view==='product-r3'&&target.get('screen')==='profile'&&target.get('state')==='notification'&&incoming.get('inbox')==='all')target.set('inbox','all');
       if(view==='research-r3'){
         const build=incoming.get('build'),variant=incoming.get('variant');
         if(build&&/^[a-f0-9]{64}$/.test(build))target.set('build',build);

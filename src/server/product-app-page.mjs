@@ -60,12 +60,14 @@ function bootProductDocument(screen,state,introArtSource,reviewLibrary=false){
  if(screen==='onboarding')authSheet=window.ORDER_AUTH_SHEET?.attach(root,api,{getState:()=>currentState});
  const disposeShared=window.QAUI?.sharedMount?.(root,api);
  const module=window.ORDER_DESIGN_MODULES?.find(m=>m.id===screen);
- const dispose=window.ORDER_PRODUCT_UI?.mount(module,root,state,api)||module?.mount?.(root,state,api);
+ const fullInbox=screen==='profile'&&state==='notification'&&new URL(location.href).searchParams.get('inbox')==='all';
+ const mountState=fullInbox?'default':state;
+ const dispose=window.ORDER_PRODUCT_UI?.mount(module,root,mountState,api)||module?.mount?.(root,mountState,api);
  if(!module)status('이 화면의 동작 연결을 준비하고 있어요.');
  const accountController=new AbortController();
  if(screen==='profile'){
   const container=root.querySelector('[data-account-menu-host]');
-  if(container){window.ORDER_BRAND_ACCOUNT_CONTEXT.renderPanel({id:state==='notification'?'notifications':'profile.account',container,signal:accountController.signal});const actions=document.createElement('nav');actions.className='mf-actions';actions.innerHTML=window.QAUI.button('회원탈퇴','open-withdraw','secondary');actions.querySelector('button').onclick=()=>api.select('account-settings','withdraw');container.after(actions);}
+  if(container){window.ORDER_BRAND_ACCOUNT_CONTEXT.renderPanel({id:state==='notification'?'notifications':'profile.account',notificationMode:'full',container,signal:accountController.signal});const actions=document.createElement('nav');actions.className='mf-actions';actions.innerHTML=window.QAUI.button('회원탈퇴','open-withdraw','secondary');actions.querySelector('button').onclick=()=>api.select('account-settings','withdraw');container.after(actions);}
  }
  window.addEventListener('pagehide',()=>{accountController.abort();authSheet?.dispose();dispose?.();disposeShared?.();},{once:true});
  announce();

@@ -30,6 +30,7 @@ export async function onRequest({request,env}){
      else next.set('returnView','qa-lab');
    }
    if(['product-r3','research-r3'].includes(r3View))for(const name of ['screen','state','componentVariant','mode']){const value=url.searchParams.get(name);if(value&&/^[-\w]{1,100}$/.test(value))next.set(name,value);}
+   if(r3View==='product-r3'&&next.get('screen')==='profile'&&next.get('state')==='notification'&&url.searchParams.get('inbox')==='all')next.set('inbox','all');
    if(r3View==='research-r3'){
      const build=url.searchParams.get('build'),variant=url.searchParams.get('variant');
      if(build&&/^[a-f0-9]{64}$/.test(build))next.set('build',build);

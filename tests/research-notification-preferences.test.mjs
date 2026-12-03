@@ -178,3 +178,26 @@ test('browser asset selection excludes source adapters and every published modul
   }
   assert.throws(() => researchNotificationFixtureSource('function changed(){}'), /RESEARCH_NOTIFICATION_FIXTURE_SOURCE_CHANGED/);
 });
+
+test('role inboxes retain independent reads, scenario overrides and access checks', async t => {
+  const {adapter} = await fixture(t);
+  const readList = async () => (await adapter.request('/notifications')).items;
+  const buyer = await readList();
+  assert.deepEqual(copy(buyer.map(item => item.category)), ['delivery', 'quote']);
+  const mark = item => ({id: item.id, action: 'read', expectedRevision: item.revision, requestKey: 'qa-role-notification-read'});
+  const confirmed = await adapter.request('/notifications', mark(buyer[0]));
+  for (const persona of ['supplier', 'operator']) {
+    adapter.fixture.configure({persona});
+    const inbox = await readList();
+    assert.deepEqual(copy(inbox.map(item => item.category)), ['order', 'delivery']);
+    assert.equal(inbox[0].readAt, null); assert.ok(inbox.every(item => !buyer.some(b => b.id === item.id)));
+    await assert.rejects(adapter.request('/notifications', mark(buyer[0])), e => e.message === 'NOT_FOUND');
+  }
+  adapter.fixture.configure({data: {notifications: []}});
+  assert.equal((await readList()).length, 0);
+  adapter.fixture.configure({persona: 'buyer'});
+  assert.equal((await readList())[0].revision, confirmed.revision);
+  adapter.fixture.configure({authenticated: false});
+  await assert.rejects(readList(), e => e.message === 'AUTHENTICATION_REQUIRED');
+  await assert.rejects(adapter.request('/notifications', mark(buyer[0])), e => e.message === 'AUTHENTICATION_REQUIRED');
+});

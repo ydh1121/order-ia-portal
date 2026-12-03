@@ -2,6 +2,8 @@ export const researchNotificationsCss = `
 .research-notifications{color:var(--obm-text,#191c20);min-width:0}
 .research-notifications[data-notifications-mode="full"]{max-width:720px;margin:0 auto;padding:20px 20px 40px}
 .research-notifications-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 20px}
+.research-notifications[data-notifications-mode="preview"] .research-notifications-heading{justify-content:flex-end;margin-bottom:4px}
+.research-notifications-heading[hidden]{display:none}
 .research-notifications-title{margin:0;font-size:24px;font-weight:700;line-height:1.35}
 .research-notification-filter{position:relative;display:block;flex:0 0 100px;min-width:0;margin:0;font-size:13px;color:var(--obm-text,#191c20)}
 .research-notification-list{list-style:none;margin:0;padding:0;display:grid;gap:0}

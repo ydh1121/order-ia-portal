@@ -55,8 +55,8 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
   const content = node('div', undefined, 'research-notifications-content');
   const navigation = node('div', undefined, 'research-notifications-navigation'); navigation.hidden = true;
   const heading = node('header', undefined, 'research-notifications-heading'), title = node('h1', '알림', 'research-notifications-title');
-  heading.append(title); if (mode === 'full') root.append(navigation, heading);
-  root.append(content); container.replaceChildren(root);
+  if (mode === 'full') root.append(navigation);
+  root.append(heading, content); container.replaceChildren(root);
   const preferences = showPreferences ? mountNotificationPreferences({container: root, adapter, signal: controller.signal}) : null;
   const alive = () => !disposed && !controller.signal.aborted && root.parentNode === container;
   const listen = (element, type, callback) => {element.addEventListener(type, callback); listeners.push(() => element.removeEventListener(type, callback));};
@@ -87,7 +87,8 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
   }
   function updateTimes() {for (const [element, createdAt] of timestamps) if (root.contains(element)) updateTime(element, createdAt); else timestamps.delete(element);}
   function clearView() {
-    for (const cleanup of listeners.splice(0)) cleanup(); timestamps.clear(); content.replaceChildren(); navigation.replaceChildren(); navigation.hidden = true; heading.replaceChildren(title); status.textContent = '';
+    for (const cleanup of listeners.splice(0)) cleanup(); timestamps.clear(); content.replaceChildren(); navigation.replaceChildren(); navigation.hidden = true; heading.replaceChildren(); heading.hidden = mode === 'preview';
+    if (mode === 'full') heading.append(title); status.textContent = '';
   }
   function titleRow(item, tag = 'strong') {
     const header = node('span', undefined, 'research-notification-heading');
@@ -99,17 +100,18 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
   function renderList(focusId) {
     if (!alive()) return; selected = null; clearView();
     root.dataset.notificationView = 'list'; title.textContent = '알림'; root.querySelector('[data-notification-preferences]')?.removeAttribute('hidden');
-    if (mode === 'full') {
-      const field = node('div', undefined, 'research-notification-filter'), select = node('select');
-      select.setAttribute('aria-label', '알림 종류'); select.dataset.notificationFilter = '';
-      for (const [value, name] of Object.entries(CATEGORIES)) {const option = node('option', name); option.value = value; select.append(option);}
-      select.value = category; field.append(select); heading.append(field);
-      listeners.push(mountToolbarSelect(select, bindToolbarMenu, 'order-notification-kind'));
-      listen(select, 'change', () => {
-        category = select.value; visible = PAGE_SIZE; renderList();
-        (heading.querySelector('.order-toolbar-trigger') || heading.querySelector('[data-notification-filter]'))?.focus({preventScroll: true});
-      });
-    }
+    heading.hidden = false;
+    const field = node('div', undefined, 'research-notification-filter'), select = node('select');
+    select.setAttribute('aria-label', '알림 종류'); select.dataset.notificationFilter = '';
+    for (const [value, name] of Object.entries(CATEGORIES)) {const option = node('option', name); option.value = value; select.append(option);}
+    select.value = category; field.append(select); heading.append(field);
+    listeners.push(mountToolbarSelect(select, bindToolbarMenu, mode === 'full' ? 'order-notification-kind' : 'order-notification-preview-kind'));
+    // A handled listbox key belongs to the field, not the parent account menu.
+    listen(field, 'keydown', event => {if (event.defaultPrevented) event.stopPropagation();});
+    listen(select, 'change', () => {
+      category = select.value; visible = PAGE_SIZE; renderList();
+      (heading.querySelector('.order-toolbar-trigger') || heading.querySelector('[data-notification-filter]'))?.focus({preventScroll: true});
+    });
     const filtered = category === 'all' ? items : items.filter(item => notificationCategory(item) === category);
     if (!filtered.length) {content.append(node('p', category === 'all' ? '새 알림이 없어요.' : `${CATEGORIES[category]} 알림이 없어요.`, 'research-notifications-empty')); appendPreviewLink(); return;}
     const list = node('ul', undefined, 'research-notification-list');

@@ -1,3 +1,4 @@
+import {saveIssuedQuote} from './transaction-notifications.mjs';
 import {projectBuyerResult} from './r3-quote-result.mjs';
 import {workingMemberships,workingPriceConnection} from './product-account-context.mjs';
 // Private IA review domain. The router authenticates the transport and enforces CSRF;
@@ -168,7 +169,7 @@ async function quoteInputs(db,actorId,id,now,memberships) {
   return {...result,status:'REVIEW_INPUTS',offerId:offers.length===1||offers[0]?.id===q.prior?offers[0].id:null,
     quantity:q.quantity,serviceDate:q.serviceDate,grade:q.grade,packing:q.packing};
 }
-async function issueSnapshot(db,actorId,b,now,practiceSupplier,memberships) {
+async function issueSnapshot(db,actorId,b,now,practiceSupplier,memberships,notifyQuote) {
   if(!validId(b.orgId)||!validId(b.siteId)||!validId(b.requestKey)||!Number.isSafeInteger(b.inputRevision)||b.inputRevision<0||!Array.isArray(b.lines)||!b.lines.length||b.lines.length>100)invalid();
   const d=await destination(db,actorId,b.orgId,b.siteId,memberships);
   const digest=await hash(b);
@@ -189,7 +190,16 @@ async function issueSnapshot(db,actorId,b,now,practiceSupplier,memberships) {
   // The private QA database has no trusted buyer cost feed yet.
   const {customer,issuer}=simulateSupplyQuote({asOf:now,lines,versions,performanceByLine:stats,issue:true,requestId:b.requestKey,inputRevision:b.inputRevision});
   const id=crypto.randomUUID(),sources={versions,lines,stats,destination:d,issuer};
-  try{const saved=await db.prepare(`INSERT INTO r3_price_quote(id,actor_id,org_id,site_id,supplier_org_id,revision,issued_at,expires_at,request_key,request_hash,source_digest,sources_json,result_json) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ${memberships} m WHERE m.actor_id=? AND m.role='BUYER' AND m.active=1 AND m.org_id=? AND m.site_id=?)`).bind(id,actorId,b.orgId,b.siteId,versions[0].policy.supplierId,b.inputRevision,now,issuer.expiresAt,b.requestKey,digest,await hash(sources),JSON.stringify(sources),JSON.stringify(customer),actorId,b.orgId,b.siteId).run();if(saved.meta?.changes===0)deny();}
+  try {
+    const insert=db.prepare(`INSERT INTO r3_price_quote(
+      id,actor_id,org_id,site_id,supplier_org_id,revision,issued_at,expires_at,request_key,request_hash,source_digest,sources_json,result_json)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(
+        SELECT 1 FROM ${memberships} m WHERE m.actor_id=? AND m.role='BUYER' AND m.active=1 AND m.org_id=? AND m.site_id=?)`)
+      .bind(id,actorId,b.orgId,b.siteId,versions[0].policy.supplierId,b.inputRevision,now,issuer.expiresAt,b.requestKey,
+        digest,await hash(sources),JSON.stringify(sources),JSON.stringify(customer),actorId,b.orgId,b.siteId);
+    if(notifyQuote && !practiceSupplier)await saveIssuedQuote(db,insert,id,now);
+    else await insert.run();
+  }
   catch(e){const duplicate=await repeat();if(duplicate)return duplicate;throw e;}
   return getSnapshot(db,actorId,id,now,memberships);
 }
@@ -200,7 +210,7 @@ function publicError(e){
   if(/VERSION_OVERLAP|DESTINATION_CHANGED|VERSION_CHANGED|CONFLICT|UNIQUE constraint/.test(message))return reply({error:'CONFLICT'},409);
   return reply({error:'SERVICE_UNAVAILABLE'},503);
 }
-export async function handleR3Price({request,env,actor,path,clock=()=>new Date().toISOString()}) {
+export async function handleR3Price({request,env,actor,path,clock=()=>new Date().toISOString(),notifyQuote=true}) {
   try {
     if(path==='/workspace/chart'){
       if(request.method!=='GET')return reply({error:'METHOD_NOT_ALLOWED'},405);
@@ -292,7 +302,7 @@ export async function handleR3Price({request,env,actor,path,clock=()=>new Date()
     const b=await parseBody(request);
     if(path==='/catalog')return reply(await editPriceCatalog(db,actor.id,b,now,memberships));
     if(path==='/version')return reply(await writeVersion(db,actor.id,b,now,memberships));
-    if(path==='/quote')return reply(await issueSnapshot(db,actor.id,b,now,practiceSupplier,memberships));
+    if(path==='/quote')return reply(await issueSnapshot(db,actor.id,b,now,practiceSupplier,memberships,notifyQuote));
     if(!Array.isArray(b.lines)||b.lines.length<1||b.lines.length>100)invalid();
     const ids=[...new Set(b.lines.map(l=>l.versionId))];
     const versions=await Promise.all(ids.map(async id=>version(await loadStaffVersion(db,actor.id,id,memberships))));
