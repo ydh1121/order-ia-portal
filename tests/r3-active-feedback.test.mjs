@@ -210,3 +210,42 @@ test('active pages project only their referenced parents and hydrate only open o
   h.db.exec('DROP INDEX qa_feedback_parent');
   assert.deepEqual(await h.records('&kind=comment&id=live'),records,'correct during rollout before the optional index is applied');
 });
+
+test('background metadata and explicit search omit pin coordinates; current pins and detailed history stay scoped',async t=>{
+  const h=fixture(t,[{id:'legacy',status:'open',body:'legacy private',anchor:{path:'old coordinate'}}]);
+  h.db.exec(readFileSync(new URL('../migrations/0022_qa_feedback_view_index.sql',import.meta.url),'utf8'));
+  const anchor={id:'current coordinate',x:.27,y:.71};
+  h.seed('comment','live',{target,anchor,body:'new private opinion'});
+  h.seed('comment','old',{target:{...target,artifactHash:oldHash},anchor,body:'earlier opinion'});
+  h.seed('comment','done',{target,anchor,body:'resolved secret'},{action:'resolve'});
+  h.seed('comment','other',{target:{...target,state:'other'},anchor,body:'other screen'});
+  const summary=await h.records('&projection=summary');
+  assert.deepEqual(summary.items.map(row=>row.id),['live','old','other']);
+  assert.ok(summary.items.every(row=>row.data.hasAnchor===1));
+  assert.doesNotMatch(JSON.stringify(summary),/new private|earlier opinion|resolved secret|current coordinate|other screen/);
+  const search=await h.records('&projection=search');
+  assert.equal(search.items[0].data.body,'new private opinion');
+  assert.doesNotMatch(JSON.stringify(search),/resolved secret|current coordinate/);
+  const legacySummary=await(await h.read('/legacy?release='+release+'&projection=summary')).json();
+  assert.equal(legacySummary.items[0].data.comments[0].id,'legacy');
+  assert.doesNotMatch(JSON.stringify(legacySummary),/legacy private|old coordinate/);
+  const legacySearch=await(await h.read('/legacy?release='+release+'&projection=search')).json();
+  assert.equal(legacySearch.items[0].data.comments[0].body,'legacy private');
+  assert.doesNotMatch(JSON.stringify(legacySearch),/old coordinate/);
+  const view='&view=login%2Fempty%2Femail%2F390&mode=simple';
+  const pins=await h.records(view+'&projection=pins&hash='+currentHash);
+  assert.deepEqual(pins.items.map(row=>row.id),['live']);
+  assert.deepEqual(pins.items[0].data.anchor,anchor);
+  assert.equal('body' in pins.items[0].data,false);
+  const history=await h.records(view+'&scope=all');
+  assert.deepEqual(history.items.map(row=>row.id),['live','old','done']);
+  assert.equal(history.items[2].data.body,'resolved secret');
+  h.seed('comment','live',{target,anchor,body:'new private opinion'},{action:'resolve',revision:2});
+  for(const path of ['/records','/legacy']){
+    h.calls.length=0;
+    const stale=await h.read(path+'?release='+release+view+'&until='+summary.until);
+    assert.equal(stale.status,409);
+    assert.equal((await stale.json()).error,'REVIEW_SNAPSHOT_CHANGED');
+    assert.equal(h.calls.length,1);
+  }
+});

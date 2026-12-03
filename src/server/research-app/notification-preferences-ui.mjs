@@ -4,7 +4,7 @@ import {mountNotificationPush} from './notification-push-ui.mjs';
 
 /** Optional notification consent is fetched with the settings and written only in
  * response to an explicit control change or retry. Browser push is separate. */
-export function mountNotificationPreferences({container, adapter, signal} = {}) {
+export function mountNotificationPreferences({container, adapter, signal,onDevice} = {}) {
   if (!container?.ownerDocument || typeof adapter?.request !== 'function') throw TypeError('NOTIFICATION_PREFERENCES_CONTEXT');
   const document = container.ownerDocument, window = document.defaultView, controller = new AbortController(), cleanups = [], inputs = new Map();
   const controlPaint = createCommonControlPaint(document);
@@ -24,7 +24,12 @@ export function mountNotificationPreferences({container, adapter, signal} = {}) 
   const retryButton = node('button', '다시 시도', 'research-notifications-retry'); retryButton.type = 'button'; retryButton.dataset.notificationPreferencesRetry = ''; retryButton.hidden = true;
   const reloadButton = node('button', '최신 설정 확인', 'research-notifications-retry'); reloadButton.type = 'button'; reloadButton.dataset.notificationPreferencesReload = ''; reloadButton.hidden = true;
   actions.append(retryButton, reloadButton); root.append(fieldset, note, status, actions); container.append(root);
-  const pushControls = mountNotificationPush({container: root, adapter, signal: controller.signal});
+  let pushControls;
+  if(onDevice){
+    const device=node('button','이 기기 알림','research-notifications-more');device.type='button';device.dataset.notificationDevice='';
+    device.addEventListener('click',onDevice,{signal:controller.signal});root.append(device);
+    if(adapter.context?.mode!=='product')root.append(node('p','검토 화면에서는 실제 기기 알림을 등록하지 않아요.','research-notification-preferences-note'));
+  }else pushControls=mountNotificationPush({container:root,adapter,signal:controller.signal});
   const alive = () => !disposed && !controller.signal.aborted && root.parentNode === container;
   const listen = (target, type, callback) => {target.addEventListener(type, callback); cleanups.push(() => target.removeEventListener(type, callback));};
   const values = () => Object.fromEntries([...inputs].map(([key, input]) => [key, input.checked]));
@@ -76,7 +81,7 @@ export function mountNotificationPreferences({container, adapter, signal} = {}) 
   listen(retryButton, 'click', () => {if (retryMode === 'load') dispose.ready = load(loaded); else void persist();});
   listen(reloadButton, 'click', () => {dispose.ready = load(true);});
   function dispose() {
-    if (disposed) return; disposed = true; controller.abort(); pushControls(); signal?.removeEventListener('abort', dispose);
+    if (disposed) return; disposed = true; controller.abort(); pushControls?.(); signal?.removeEventListener('abort', dispose);
     for (const cleanup of cleanups) cleanup(); if (root.parentNode === container) root.remove();
   }
   if (signal?.aborted) dispose(); else signal?.addEventListener('abort', dispose, {once: true});

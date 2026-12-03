@@ -63,20 +63,22 @@ function installWithAccountContext(installBase, context, options={}) {
       }catch(error){if(!signal?.aborted){status.textContent=adapter.message(error);select.disabled=false;change.disabled=false;}}
     });
   };
-  const brand=window.ORDER_BRAND_ACCOUNT_CONTEXT,render=brand.renderPanel;
+  const brand=window.ORDER_BRAND_ACCOUNT_CONTEXT,render=brand.renderPanel,previousNavigate=brand.navigate;
+  brand.navigate=target=>{if(typeof target!=='object')return previousNavigate?.(target);const url=new URL(location.href);url.searchParams.delete('inbox');if(target.screen==='store-settings'){url.searchParams.set('view','businesses-r3');url.searchParams.delete('screen');url.searchParams.delete('state');}else{url.searchParams.set('view','product-r3');url.searchParams.set('screen',target.screen);url.searchParams.set('state',target.state||'default');}location.assign(url);};
   brand.renderPanel=async args=>{
-    if(args.id==='notifications'&&window.ORDER_NOTIFICATION_SETTINGS?.inbox){
-      const onOpenAll=()=>{
-        if(options.navigate)return options.navigate('profile','notification');
-        const url=new URL(location.href);
-        url.searchParams.set('view','product-r3');url.searchParams.set('screen','profile');url.searchParams.set('state','notification');url.searchParams.set('inbox','all');
-        location.assign(url);
-      };
-      return window.ORDER_NOTIFICATION_SETTINGS.inbox({...args,adapter,showPreferences:true,
-        mode:args.notificationMode||'preview',onOpenAll,setUnread:count=>{
-          brand.unread=count;args.setUnread?.(count);
-          for(const node of document.querySelectorAll('.obm-brand'))node.__orderAccountMenu?.setUnread(count);
-        }});
+    const panelNavigate=target=>{
+      const url=new URL(location.href);url.searchParams.set('view','product-r3');url.searchParams.delete('inbox');
+      let {screen,state}=target;
+      if(screen==='notifications'){screen='profile';state='notification';url.searchParams.set('inbox','all');}
+      if(screen==='store-settings'&&state==='list'){url.searchParams.set('view','businesses-r3');url.searchParams.delete('screen');url.searchParams.delete('state');}
+      else{url.searchParams.set('screen',screen);url.searchParams.set('state',state||'default');}
+      location.assign(url);
+    };
+    if(args.notificationMode==='full')return window.ORDER_NOTIFICATION_SETTINGS.inbox({...args,adapter,mode:'full'});
+    if(window.ORDER_ACCOUNT_WORKFLOWS?.panel&&['profile.account','profile.connections','notifications','notifications.detail','notifications.device','manage.delivery','manage.payments'].includes(args.id)){
+      return window.ORDER_ACCOUNT_WORKFLOWS.panel({...args,adapter,services:{},onNavigate:panelNavigate,setUnread:count=>{
+        brand.unread=count;args.setUnread?.(count);for(const node of document.querySelectorAll('.obm-brand'))node.__orderAccountMenu?.setUnread(count);
+      }});
     }
     const result=await render(args);
     if(args.id==='profile.account'&&!args.signal?.aborted){
