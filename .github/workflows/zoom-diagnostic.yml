@@ -31,14 +31,6 @@ jobs:
           for adjusted,widths in [(False,[320]),(True,[320,390,1440])]:
               script=source.replace(switch,preamble+switch)
               if adjusted:
-                  needle='    assert fit(False) == 1'
-                  replacement="""    page.locator("#points").click()
-              page.locator("[data-drawer-tab=settings]").click()
-              page.locator("#desktop-width").select_option("1920")
-              page.locator("#close-drawer").click()
-              expect(page.locator('#focus-unit')).to_have_attribute('data-width','1920')
-          """
-                  script=script.replace(needle,replacement+needle,1)
                   script=script.replace(switch,"    expect(page.locator('#focus-unit')).to_have_attribute('data-width','1920')\n    page.locator('#frame').scroll_into_view_if_needed()\n"+switch)
               g={'__name__':'zoom_diagnostics','__file__':str(test)}
               exec(compile(script,str(test),'exec'),g)
@@ -55,7 +47,7 @@ jobs:
                           try:g['check_zoomed_pin'](page,ctx,fixture['url'],width)
                           except Exception as exc:
                               if adjusted:raise
-                              print('original failed at',page.url,str(exc).splitlines()[-1]);assert page.locator('#focus-unit').get_attribute('data-width')!='1920'
+                              print('original failed at',page.url,str(exc).splitlines()[-1]);assert page.locator('#focus-unit').get_attribute('data-width')=='1920'
                           finally:ctx.close()
                       browser.close()
               finally:host.terminate();host.wait(timeout=5)
