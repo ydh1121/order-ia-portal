@@ -10,7 +10,7 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
   const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'research-notifications-more'; toggle.dataset.notificationPushToggle = '';
   const reload = document.createElement('button'); reload.type = 'button'; reload.className = 'research-notifications-retry'; reload.textContent = '다시 확인'; reload.hidden = true;
   if(standalone){toggle.setAttribute('role','switch');toggle.setAttribute('aria-label','알림 받기');root.append(toggle,note,status,reload);}else root.append(title, note, toggle, status, reload); container.append(root);
-  let disposed = false, pending = false, configuration = null, subscription = null, currentId = null, retry = null, resetBinding = false;
+  let disposed = false, pending = false, configuration = null, subscription = null, currentId = null, retry = null, resetBinding = false, cleanupPending = false;
   const product = adapter.context?.mode === 'product' && adapter.context?.actor?.authenticated !== false;
   const supported = product && window.isSecureContext === true && 'Notification' in window && 'PushManager' in window && Boolean(window.navigator.serviceWorker);
   const cacheKey = 'order.notification-device.' + (adapter.context?.actor?.id || '');
@@ -24,7 +24,7 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
     const saved = ownRegistration(), bound = saved?.active === true, active = bound && Boolean(subscription) && supported && window.Notification.permission==='granted' && saved.keyCurrent !== false && (!saved.expiresAt || saved.expiresAt > Date.now());
     root.dataset.pushState = !product ? 'review' : active ? 'registered' : window.Notification?.permission === 'denied' ? 'denied' : configuration?.available ? 'off' : 'unavailable';
     toggle.textContent = resetBinding ? '이 기기 연결 다시 설정' : bound ? active ? '이 기기 알림 끄기' : '이 기기 연결 해제' : retry?.action === 'unsubscribe' ? '연결 해제 다시 시도' : '이 기기 알림 켜기';
-    toggle.disabled = pending || !product || (!bound && retry?.action !== 'unsubscribe' && (!supported || !configuration?.available || window.Notification?.permission === 'denied'));
+    toggle.disabled = pending || cleanupPending || !product || (!bound && retry?.action !== 'unsubscribe' && (!supported || !configuration?.available || window.Notification?.permission === 'denied'));
     if(standalone){toggle.textContent='알림 받기';toggle.setAttribute('aria-checked',String(active));}else toggle.setAttribute('aria-pressed', String(active)); reload.disabled = pending;
     note.textContent = !product ? '검토 화면에서는 실제 기기 알림을 등록하지 않아요.' : !supported ? '이 브라우저에서는 기기 알림을 지원하지 않아요. 오더 안에서 알림을 확인할 수 있어요.' :
       window.Notification.permission === 'denied' ? '브라우저 설정에서 오더의 알림을 허용해 주세요. 저장된 연결은 여기에서 해제할 수 있어요.' :
@@ -51,7 +51,7 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
     busy(true); reload.hidden = true;
     try {
       const value = await adapter.request('/notification-push', null, controller.signal); if (!alive()) return false;
-      if (!validConfiguration(value)) throw Error('PUSH_RESPONSE_INVALID'); configuration = value;
+      if (!validConfiguration(value)) throw Error('PUSH_RESPONSE_INVALID'); configuration = value;subscription=null;
       try {const saved = window.localStorage.getItem(cacheKey); if (/^[a-f0-9]{64}$/.test(saved || '')) currentId = saved;} catch {}
       if (supported) {
         const registration = await window.navigator.serviceWorker.getRegistration('/');
@@ -100,9 +100,13 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
     try {
       const permission = !disabling && window.Notification.permission !== 'granted' ? window.Notification.requestPermission() : null;
       if (disabling) {
-        if (subscription) {if(!await subscription.unsubscribe())throw Error('PUSH_UNSUBSCRIBE_FAILED');subscription = null;}
-        const body = retry?.action === 'unsubscribe' ? {action: 'unsubscribe', expectedRevision: retry.expectedRevision, id: retry.id} : {action: 'unsubscribe', expectedRevision: saved.revision, id: saved.id};
-        if (await save(body)) status.textContent = '이 기기 알림을 해제했어요. 브라우저의 알림 권한은 브라우저 설정에서 바꿀 수 있어요.';
+        const body=retry?.action==='unsubscribe'?{action:'unsubscribe',expectedRevision:retry.expectedRevision,id:retry.id}:{action:'unsubscribe',expectedRevision:saved.revision,id:saved.id};
+        if(!await save(body))return;
+        if(subscription){
+          try{if(!await subscription.unsubscribe())throw Error('PUSH_UNSUBSCRIBE_FAILED');subscription=null;}
+          catch{cleanupPending=true;reload.textContent='브라우저 연결 해제 다시 시도';reload.hidden=false;status.textContent='서버 알림은 껐어요. 이 기기의 브라우저 연결을 다시 해제해 주세요.';return;}
+        }
+        status.textContent='이 기기 알림을 해제했어요. 브라우저의 알림 권한은 브라우저 설정에서 바꿀 수 있어요.';
       } else {
         if (permission && await permission !== 'granted') {status.textContent = '알림을 허용하지 않아 기기를 등록하지 않았어요.'; return;}
         if (!alive()) return;
@@ -130,7 +134,14 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
       }
     } finally {if (alive()) busy(false);}
   }
-  const click = () => {void change();}, refresh = () => {void load();};
+  const click = () => {void change();}, refresh = async () => {
+    if(!cleanupPending){void load();return;}
+    if(pending||!alive())return;
+    busy(true);
+    try{if(subscription&&!await subscription.unsubscribe())throw Error('PUSH_UNSUBSCRIBE_FAILED');if(!alive())return;subscription=null;cleanupPending=false;reload.hidden=true;reload.textContent='다시 확인';status.textContent='이 기기의 브라우저 연결도 해제했어요.';}
+    catch{if(alive())status.textContent='브라우저 연결을 해제하지 못했어요. 다시 시도해 주세요.';}
+    finally{if(alive())busy(false);}
+  };
   toggle.addEventListener('click', click); reload.addEventListener('click', refresh);
   function dispose() {
     if (disposed) return; disposed = true; controller.abort(); signal?.removeEventListener('abort', dispose);
