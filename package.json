@@ -1,1 +1,11 @@
-{"name":"order-ia-portal-connector","private":true,"type":"module","scripts":{"test:ia":"node --test tests/*.test.mjs"}}
+{
+  "name": "order-ia-portal-connector",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:ia": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "14.1.0"
+  }
+}

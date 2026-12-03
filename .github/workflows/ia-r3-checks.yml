@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - name: Install DOM and bundler test dependencies
         run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - name: Verify canonical product source manifest
@@ -182,6 +184,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - name: Install DOM and bundler test dependencies
         run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - uses: actions/setup-python@v5
@@ -219,6 +223,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -271,6 +277,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -307,6 +315,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - name: Install DOM and bundler test dependencies
         run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - name: Verify canonical product source manifest
@@ -352,6 +362,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - name: Install DOM and bundler test dependencies
         run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - name: Verify canonical product source manifest
@@ -401,6 +413,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - name: Install DOM and bundler test dependencies
         run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - name: Verify canonical product source manifest

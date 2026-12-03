@@ -384,6 +384,41 @@ def qa_mode_navigation_checks(open_source, receipt):
                 expect(host.locator('#catalog button[data-module="' + screen + '"][data-quote-mode="' + mode + '"]')).to_have_count(1)
             observations.append({'mode': mode, 'artifactHash': artifact['hash'], 'url': host.url,
                 'footerCount': host.locator('#open-total').inner_text()})
+        # Check the current chips, direct access and an existing pin independently.
+        probe = host.context.new_page()
+        probe.goto(urljoin(host.url, '/login.css'))
+        def request_artifact(params):
+            return probe.evaluate("""async params=>{
+              const url = new URL('/api/ia/r3-qa/artifact', location.origin);
+              for(const [key, value] of Object.entries(params))url.searchParams.set(key,value);
+              const response = await fetch(url, {credentials:'same-origin'});
+              const body = await response.json();
+              if(body.items) return {status:response.status,rows:body.items.filter(r=>r.screen==='q2')};
+              return {status:response.status,hash:body.hash,error:body.error};
+            }""", params)
+        for mode, removed, expected in (
+            ('simple', ['single', 'mixed'], {'empty', 'filled', 'unknown', 'error'}),
+            ('detailed', ['unknown'], {'empty', 'filled', 'single', 'error', 'mixed'}),
+        ):
+            control = host.locator(f'#catalog button[data-module="q2"][data-quote-mode="{mode}"]')
+            control.click()
+            expect(control).to_have_attribute('aria-current', 'page')
+            chips = host.locator('#state-buttons [data-state]')
+            expect(chips).to_have_count(len(expected))
+            assert set(chips.evaluate_all('buttons => buttons.map(b => b.dataset.state)')) == expected
+            catalog = request_artifact({'mode': mode})
+            assert catalog['status'] == 200, catalog
+            rows = {row['state']: row for row in catalog['rows']}
+            for state in removed:
+                row = rows[state]
+                assert mode not in row['qaModes']
+                query = {'id': row['id'], 'width': '390', 'mode': mode, 'version': 'current'}
+                response = request_artifact(query)
+                assert response['status'] == 404 and response['error'] == 'RETIRED_REVIEW_TARGET', response
+                query.update(version='recorded', artifactHash=row['hashes']['390'])
+                recorded = request_artifact(query)
+                assert recorded['status'] == 200 and recorded['hash'] == query['artifactHash'], recorded
+        probe.close()
         assert observations[0]['artifactHash'] != observations[1]['artifactHash']
         assert observations[0]['footerCount'] == observations[1]['footerCount'], 'Changing calculator mode must not hide other review counts'
         receipt['checks'].append({'check': 'C624 separate QA menu buttons select distinct simple/detailed sources', 'initialSource': identity, 'observed': observations})
@@ -394,6 +429,9 @@ def qa_mode_navigation_checks(open_source, receipt):
 def assert_q1_missing_group(page, group):
     choices = page.locator('#picks-' + group + ' [data-pick]')
     expect(choices.first).to_have_css('background-color', 'rgb(255, 240, 242)')
+    if group == 'size':
+        for egg in choices.locator('.q1-egg').all():
+            expect(egg).to_have_css('fill', 'rgb(180, 35, 50)')
     seen = page.locator('#picks-' + group).evaluate("""group => {
       const style = getComputedStyle(group);
       return {outer: [style.borderTopWidth, style.outlineWidth, style.boxShadow],
@@ -442,6 +480,10 @@ def core_checks(open_source, receipt):
             page.wait_for_expression('ORDER_RESEARCH_APP.snapshot().quote.lines.length===1')
             expect(page.locator('#err-q1')).to_be_hidden()
             expect(page.locator('#section-q1 .ui-badge-label')).to_have_css('color', 'rgb(32, 39, 42)')
+            if mode == 'simple':
+                edit = page.locator('#added-lines button[data-edit]')
+                expect(edit).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+                expect(edit).to_have_css('border-top-width', '0px')
             line = page_quote(page)['lines'][0]
             assert all(line[key] == value for key, value in [('housing', '1'), ('size', '대란'), ('pack', '30'), ('qty', '')])
             receipt['checks'].append({'check': 'Q1 real completion, individual missing-field exposure and per-group repair', 'mode': mode, 'initialSource': identity, 'line': line})
@@ -452,6 +494,7 @@ def core_checks(open_source, receipt):
     try:
         gate=page.locator('#q2-prerequisite')
         expect(gate).to_be_visible()
+        expect(gate.locator('.q2-preview-overlay')).to_have_css('background-color', 'rgba(255, 255, 255, 0.85)')
         gate.get_by_role('button',name='입력하기').click()
         wait_review_session(page.native_page, 'q1')
         expect(page.container).to_have_js_property('inert', False)
@@ -499,6 +542,63 @@ def core_checks(open_source, receipt):
         page.close()
 
 
+def check_quote_phone(open_source, receipt):
+    page, _, _ = open_source('q3', 'open', 'detailed', 390)
+    try:
+        shell = page.locator('[data-phone-for="site-store-phone"]')
+        first = page.locator('#site-store-phone')
+        second = page.locator('#site-store-phone-part2')
+        bounds = shell.bounding_box()
+        assert bounds
+        position = {'x': bounds['width'] - 5, 'y': bounds['height'] / 2}
+        shell.click(position=position)
+        expect(first).to_be_focused()
+        first.press_sequentially('15881234')
+        expect(first).to_have_value('1588')
+        expect(second).to_have_value('1234')
+        expect(page.locator('#site-store-phone-part3')).to_be_hidden()
+        shell.click(position=position)
+        expect(second).to_be_focused()
+        assert second.evaluate('input => input.selectionStart') == 4
+        receipt['checks'].append({'check': 'Q3 whole phone field entry, representative number and suffix caret'})
+    finally:
+        page.close()
+
+
+def check_q4_order_fields(open_source, receipt):
+    observed = {}
+    for mode in ('simple', 'detailed'):
+        page, _, _ = open_source('q4', 'open', mode, 390)
+        try:
+            rail = page.locator('#simple-order-kinds' if mode == 'simple' else '#q4-regular-fields [data-section=delivery] > .qa-mode-choices')
+            expect(rail).to_be_visible()
+            buttons = rail.locator('button')
+            expect(buttons).to_have_count(3)
+            observed[mode] = rail.evaluate("""rail=>{
+                const css=getComputedStyle(rail), button=getComputedStyle(rail.firstElementChild);
+                return [css.backgroundColor, css.paddingLeft, css.columnGap, button.borderTopLeftRadius, button.minHeight];
+            }""")
+            if mode == 'detailed':
+                pair = page.locator('.qa-order-quantity-pair').first
+                measure = pair.evaluate("""row=>{
+                    function baseline(node) {
+                        const range=document.createRange();range.selectNodeContents(node);
+                        const bounds=range.getBoundingClientRect(), css=getComputedStyle(node);
+                        const context=document.createElement('canvas').getContext('2d');
+                        context.font=css.fontWeight+' '+css.fontSize+' '+css.fontFamily;
+                        const measure=context.measureText('가Mg');
+                        return bounds.top+(bounds.height+measure.fontBoundingBoxAscent-measure.fontBoundingBoxDescent)/2;
+                    }
+                    return {unit:baseline(row.querySelector('.qa-unit')), frequency:baseline(row.querySelector('[data-frequency-value]'))};
+                }""")
+                assert abs(measure['unit'] - measure['frequency']) < 2, measure
+        finally:
+            page.close()
+    assert observed['simple'] == observed['detailed'], observed
+    receipt['checks'].append({'check': 'Q4 detailed and simple use the same chip rail; quantity and frequency share a baseline',
+                              'rail': observed, 'baseline': measure})
+
+
 def check_delivery_insets(open_source, receipt):
     page, source, _ = open_source('q4', 'mixed', 'detailed', 320)
     try:
@@ -507,17 +607,32 @@ def check_delivery_insets(open_source, receipt):
         expect(toggle).to_have_attribute('aria-expanded', 'false')
         toggle.click()
         expect(toggle).to_have_attribute('aria-expanded', 'true')
-        expect(item.locator('[data-q4-select-sites]')).to_be_visible()
+        controls = item.locator('.q4-item-controls')
+        edit = controls.get_by_role('button', name='수정하기')
+        reassign = controls.get_by_role('button', name='납품 사업장 변경')
+        expect(edit).to_be_visible()
+        expect(reassign).to_be_visible()
+        expect(item.locator('button[data-delete-allocation]')).to_have_count(2)
+        before = page_quote(page)
+        item.locator('.allocation-summary-copy').first.click()
+        expect(page.locator('#q4-regular-dialog')).to_be_hidden()
+        edit.click()
+        expect(page.locator('#q4-regular-dialog')).to_be_visible()
+        expect(page.locator('#q4-regular-title .q4-spec-badge')).to_have_count(3)
+        assert '·' not in page.locator('#q4-regular-title').inner_text()
+        page.locator('#q4-regular-close').click()
+        expect(page.locator('#q4-regular-dialog')).to_be_hidden()
+        assert page_quote(page) == before
         settle(page)
         offsets = item.evaluate("""card => {
           const bounds = selector => card.querySelector(selector).getBoundingClientRect();
-          const outer = card.getBoundingClientRect(), action = bounds('[data-q4-select-sites]');
+          const outer = card.getBoundingClientRect(), action = bounds('.q4-item-controls button:first-child'), rightAction = bounds('[data-q4-select-sites]');
           return {title: bounds('.q4-body-heading-copy').left - outer.left,
             indicator: outer.right - bounds('.q4-body-chevron').right,
             site: bounds('.allocation-summary-copy').left - outer.left,
-            action: action.left - outer.left, bottom: outer.bottom - action.bottom};
+            action: action.left - outer.left, right: outer.right - rightAction.right, bottom: outer.bottom - action.bottom};
         }""")
-        assert all(abs(offsets[key] - 16) < 1 for key in ('title', 'indicator', 'site', 'action')), offsets
+        assert all(abs(offsets[key] - 16) < 1 for key in ('title', 'indicator', 'site', 'action', 'right')), offsets
         assert abs(offsets['bottom'] - 12) < 1, offsets
         toggle.click()
         expect(toggle).to_have_attribute('aria-expanded', 'false')
@@ -754,6 +869,8 @@ def main():
                 'sameQaIframeRetained': True, 'sourceMutatedForCapture': False}
 
         qa_mode_navigation_checks(open_source, receipt)
+        check_quote_phone(open_source, receipt)
+        check_q4_order_fields(open_source, receipt)
         check_delivery_insets(open_source, receipt)
         core_checks(open_source, receipt)
         mode_motion_checks(open_source, receipt)

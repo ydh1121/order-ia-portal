@@ -20,6 +20,7 @@ export async function businessActor(request,env,fetcher=fetch,now=Math.floor(Dat
   const url=new URL(request.url);
   const personalInput=(/^\/ia\/?$/.test(url.pathname)&&['pricing-r3','businesses-r3','simple-r3','detailed-r3','product-r3'].includes(url.searchParams.get('view')))
     || url.pathname.startsWith('/ia/r3-product/')
+    || url.pathname==='/api/ia/account-recovery/document'
     || /^\/api\/ia\/r3-role\/(session|businesses)$/.test(url.pathname)
     || /^\/api\/ia\/product\/(session|account|notifications|notification-preferences|notification-push|features|drafts\/(simple|detailed))$/.test(url.pathname)
     || /^\/api\/ia\/r3-price\/(registration|personal-draft|session|desk|version|sites|simulate|workspace|guest-session|guest-requests|quote-preview)$/.test(url.pathname);
