@@ -1,0 +1,46 @@
+name: Measure canonical catalog compression without shipping
+on:
+  push:
+    branches: ['verify/qa40-canonical-size']
+permissions:
+  contents: read
+jobs:
+  size:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Trace repository generators and established packaging checks
+        run: |
+          rg -l "product-ui/catalog(.gen)?" scripts src tests | sort
+          rg -n "wrangler.*functions build|worker.*25.*1024|25.*1024.*worker" .github scripts tests | head -45
+      - name: Compare byte-exact encodings of all historical frame envelopes
+        run: |
+          node --input-type=module <<'JS'
+          import * as old from './src/server/product-ui/catalog.gen.mjs';
+          import {gzipSync,gunzipSync,brotliCompressSync,brotliDecompressSync,constants} from 'node:zlib';
+          import {createHash} from 'node:crypto';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          const keys=Object.keys(old.frames);
+          const strings=Object.values(old.frames);
+          const frames=strings.map(s=>Buffer.from(s,'base64'));
+          const raw=Buffer.concat(frames), schema=Buffer.from(JSON.stringify(old.catalog));
+          const lengths=frames.map(b=>b.length);
+          let offset=0;
+          for(const i of keys.keys()){
+            const d=raw.subarray(offset,offset+lengths[i]);
+            assert.equal(d.toString('base64'),strings[i]);
+            assert.equal(createHash('sha256').update(gunzipSync(d)).digest('hex'),keys[i]);
+            offset+=d.length;
+          }
+          console.log('VERIFY envelopes='+keys.length+' catalog rows='+old.catalog.length+' hash='+createHash('sha256').update(raw).digest('hex')+' schemaHash='+createHash('sha256').update(schema).digest('hex'));
+          console.log({base64:strings.reduce((s,x)=>s+x.length,0),raw:raw.length,offsetIndex:JSON.stringify(lengths).length,schema:schema.length});
+          for(const [name,data] of [['gzip concatenated',gzipSync(raw,{level:9})],['brotli-5 concatenated',brotliCompressSync(raw,{params:{[constants.BROTLI_PARAM_QUALITY]:5}})],['brotli-9 concatenated',brotliCompressSync(raw,{params:{[constants.BROTLI_PARAM_QUALITY]:9}})],['meta gzip',gzipSync(schema,{level:9})]]){
+            assert((name.startsWith('brotli')?brotliDecompressSync(data):gunzipSync(data)).equals(name.startsWith('meta')?schema:raw));
+            console.log(name,data.length,'base64',data.toString('base64').length);
+          }
+          JS
