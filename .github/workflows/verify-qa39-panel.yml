@@ -24,7 +24,7 @@ jobs:
           node scripts/build-qa-research-catalog.mjs
           node scripts/r3/build-qa-review-runtime.mjs
       - name: Exercise canonical and research auth
-        run: node --test tests/product-logo-integration.test.mjs tests/product-order-navigation.test.mjs
+        run: node --test tests/product-logo-integration.test.mjs tests/product-order-navigation.test.mjs tests/notification-push-ui.test.mjs
       - name: Install Chromium
         if: always()
         run: |
