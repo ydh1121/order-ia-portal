@@ -33,7 +33,8 @@ export function bootBusinessDirectory(installSession,regions,options={}){
  $('region-root').append(...regions.listRegionRoots().map(r=>option(r.code,r.label)));
  function leaves(value=''){$('region-leaf').replaceChildren(option('','시·군·구 선택'));const root=$('region-root').value,items=regions.listRegionLeaves(root);$('region-leaf').append(...(items.length?items:[{code:root,label:root?$('region-root').selectedOptions[0].textContent:''}]).filter(r=>r.code).map(r=>option(r.code,r.label)));$('region-leaf').value=value;}
  $('region-root').onchange=()=>leaves();
- function edit(record){if(!alive)return;editing=record;draftId=record?.id||crypto.randomUUID();request=null;form.reset();for(const key of fields)$('business-'+key).value=record?.profile[key]||'';$('region-root').value=record?.profile.regionSelection?.rootCode||'';leaves(record?.profile.regionSelection?.leafCode||'');$('business-title').textContent=record?'사업장 수정':'사업장 등록';$('business-delete').hidden=!record;status.textContent='';$('business-name').focus();}
+ function edit(record,focus=true){if(!alive)return;editing=record;draftId=record?.id||crypto.randomUUID();request=null;form.reset();for(const key of fields)$('business-'+key).value=record?.profile[key]||'';$('region-root').value=record?.profile.regionSelection?.rootCode||'';leaves(record?.profile.regionSelection?.leafCode||'');$('business-title').textContent=record?'사업장 수정':'사업장 등록';$('business-delete').hidden=!record;status.textContent='';if(focus){options.onEdit?.(record);$('business-name').focus();}}
+ async function cancelEdit(){if(!alive||pending)return false;if(dirty()&&!await ask('저장하지 않은 사업장 입력을 닫을까요?'))return false;if(!alive||pending)return false;edit(null,false);options.onCancel?.();return true;}
  function paint(){const list=$('business-list');list.replaceChildren();for(const record of records){const button=document.createElement('button');button.type='button';button.className='business-card btn secondary';const name=document.createElement('strong');name.textContent=record.profile.name;const address=document.createElement('span');address.textContent=[record.profile.road,record.profile.detail].filter(Boolean).join(' ')||record.profile.region||'소재지 미입력';button.append(name,address);button.onclick=async()=>{if(!pending&&(!dirty()||await ask('저장하지 않은 내용을 닫고 이 사업장을 열까요?')))edit(record);};list.append(button);}$('business-count').textContent=records.length+'개';if(!records.length){const empty=document.createElement('p');empty.textContent='등록된 사업장이 없습니다.';list.append(empty);}}
  function profile(){const p={...(editing?.profile||{})};for(const key of fields)p[key]=$('business-'+key).value.trim();const region=regions.regionSelection($('region-root').value,$('region-leaf').value);p.regionSelection=region;p.region=region?[region.rootLabel,region.leafLabel].filter(Boolean).join(' '):'';
   if(p.road!==editing?.profile.road||p.postal!==editing?.profile.postal){p.providerId='';p.addressProvider='';p.jibun='';}return p;
@@ -45,7 +46,7 @@ export function bootBusinessDirectory(installSession,regions,options={}){
   if(!request||request.signature!==signature)request={signature,body:{...data,requestKey:crypto.randomUUID()}};
   const focused=form.contains(document.activeElement)?document.activeElement:null;let saved=false;
   pending=true;for(const el of form.elements)el.disabled=true;status.textContent='저장 중입니다.';
-  try{const response=await requestApi(endpoint+'/businesses',{method:'POST',headers:{'Content-Type':'application/json','X-IA-CSRF':csrf},body:JSON.stringify(request.body)});if(!response.ok)throw Error(response.status===409?'CONFLICT':response.status===401||response.status===403?'AUTH':'SAVE');const result=await response.json();if(!alive)return;await load();if(!alive)return;edit(deleted?null:records.find(r=>r.id===result.id));saved=true;status.textContent=deleted?'목록에서 삭제했습니다.':'사업장을 저장했습니다.';
+  try{const response=await requestApi(endpoint+'/businesses',{method:'POST',headers:{'Content-Type':'application/json','X-IA-CSRF':csrf},body:JSON.stringify(request.body)});if(!response.ok)throw Error(response.status===409?'CONFLICT':response.status===401||response.status===403?'AUTH':'SAVE');const result=await response.json();if(!alive)return;await load();if(!alive)return;edit(deleted?null:records.find(r=>r.id===result.id));saved=true;status.textContent=deleted?'목록에서 삭제했습니다.':'사업장을 저장했습니다.';options.onSaved?.();
   }catch(error){if(!alive)return;status.textContent=['CONFLICT','REVISION_CONFLICT'].includes(error.message)?'다른 탭에서 사업장이 변경되었습니다. 입력은 유지했습니다. 목록을 새로 불러온 후 확인해 주세요.':['AUTH','AUTHENTICATION_REQUIRED','CSRF_DENIED'].includes(error.message)?'로그인 후 다시 저장해 주세요. 작성한 내용은 이 화면에 남아 있습니다.':'저장 결과를 확인하지 못했습니다. 같은 내용으로 다시 저장해 주세요.';}finally{
    pending=false;if(alive){
     for(const el of form.elements)el.disabled=false;
@@ -67,7 +68,7 @@ export function bootBusinessDirectory(installSession,regions,options={}){
  }catch{if(alive)status.textContent='사업장을 불러오지 못했습니다. 로그인 상태를 확인해 주세요.';}})();
  const dispose=()=>{if(!alive)return;alive=false;controller.abort();form.onsubmit=null;for(const id of ['business-delete','business-add','business-refresh','region-root'])if($(id))$(id).onclick=$(id).onchange=null;};
  if(options.signal?.aborted)dispose();else options.signal?.addEventListener('abort',dispose,{once:true});
- return {dispose,ready,dirty:()=>alive&&dirty(),pending:()=>pending};
+ return {dispose,ready,cancelEdit,dirty:()=>alive&&dirty(),pending:()=>pending};
 }
 
 export function businessDirectoryPanelMarkup(){
