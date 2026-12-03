@@ -561,17 +561,32 @@ def check_delivery_insets(open_source, receipt):
         expect(toggle).to_have_attribute('aria-expanded', 'false')
         toggle.click()
         expect(toggle).to_have_attribute('aria-expanded', 'true')
-        expect(item.locator('[data-q4-select-sites]')).to_be_visible()
+        controls = item.locator('.q4-item-controls')
+        edit = controls.get_by_role('button', name='수정하기')
+        reassign = controls.get_by_role('button', name='납품 사업장 변경')
+        expect(edit).to_be_visible()
+        expect(reassign).to_be_visible()
+        expect(item.locator('button[data-delete-allocation]')).to_have_count(2)
+        before = page_quote(page)
+        item.locator('.allocation-summary-copy').first.click()
+        expect(page.locator('#q4-regular-dialog')).to_be_hidden()
+        edit.click()
+        expect(page.locator('#q4-regular-dialog')).to_be_visible()
+        expect(page.locator('#q4-regular-title .q4-spec-badge')).to_have_count(3)
+        assert '·' not in page.locator('#q4-regular-title').inner_text()
+        page.locator('#q4-regular-close').click()
+        expect(page.locator('#q4-regular-dialog')).to_be_hidden()
+        assert page_quote(page) == before
         settle(page)
         offsets = item.evaluate("""card => {
           const bounds = selector => card.querySelector(selector).getBoundingClientRect();
-          const outer = card.getBoundingClientRect(), action = bounds('[data-q4-select-sites]');
+          const outer = card.getBoundingClientRect(), action = bounds('.q4-item-controls button:first-child'), rightAction = bounds('[data-q4-select-sites]');
           return {title: bounds('.q4-body-heading-copy').left - outer.left,
             indicator: outer.right - bounds('.q4-body-chevron').right,
             site: bounds('.allocation-summary-copy').left - outer.left,
-            action: action.left - outer.left, bottom: outer.bottom - action.bottom};
+            action: action.left - outer.left, right: outer.right - rightAction.right, bottom: outer.bottom - action.bottom};
         }""")
-        assert all(abs(offsets[key] - 16) < 1 for key in ('title', 'indicator', 'site', 'action')), offsets
+        assert all(abs(offsets[key] - 16) < 1 for key in ('title', 'indicator', 'site', 'action', 'right')), offsets
         assert abs(offsets['bottom'] - 12) < 1, offsets
         toggle.click()
         expect(toggle).to_have_attribute('aria-expanded', 'false')

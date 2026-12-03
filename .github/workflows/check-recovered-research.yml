@@ -35,6 +35,7 @@ jobs:
         run: |
           node --test --test-concurrency=4 tests/*.test.mjs > "$RUNNER_TEMP/qa-feedback.log" 2>&1 || {
             awk '/^✖/ || /^not ok/ || /^ℹ fail/ {print substr($0,1,350)}' "$RUNNER_TEMP/qa-feedback.log"
+            python -c 'import os,pathlib; s=(pathlib.Path(os.environ["RUNNER_TEMP"])/"qa-feedback.log").read_text(); print("\n".join(v[:260] for v in s.split("failing tests:")[-1].splitlines() if any(t in v for t in ("AssertionError","Error:", " !== ","Expected", "was not", "Missing", "Cannot ")))[:4500])'
             exit 1
           }
           tail -9 "$RUNNER_TEMP/qa-feedback.log"

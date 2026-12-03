@@ -108,8 +108,8 @@ export async function renderProductApplication(nonce,context,screen='store-purch
 // transport and UI lifetime. The product renderer never imports that caller.
 export async function renderProductUiDocument(nonce,context,document,{reviewLibrary=false}={}){
  if(!document?.row||typeof document.body!=='string')return null;
- if(['signup','otp','terms'].includes(screen))document={...document,mount:accountFeedbackRuntime(document.mount),css:(document.css||'')+accountFeedbackCss};
  const {screen,state}=document.row;
+ if(['signup','otp','terms'].includes(screen))document={...document,mount:accountFeedbackRuntime(document.mount),css:(document.css||'')+accountFeedbackCss};
  if(!/^[a-f0-9]{16,128}$/.test(nonce)||!/^[-\w]{1,100}$/.test(screen)||!/^[-\w]{1,100}$/.test(state))throw Error('INVALID_PRODUCT_ROUTE');
  styles??=inflate(cssGzip);const [css,panels,authSheet]=await Promise.all([styles,getProductPanelBootstrap(),screen==='onboarding'?getProductAuthSheetBootstrap():null]);
  // Authored families register their retained modules and may carry an earlier
