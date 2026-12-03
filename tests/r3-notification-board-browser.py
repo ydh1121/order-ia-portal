@@ -1,0 +1,87 @@
+"""Verify the selected full-board notification in native and QA panels on SQLite."""
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def inspect_board(page, context, qa):
+    query = 'view=qa-lab&screen=notifications%2Flist%2Femail&width=390' if qa else 'view=product-r3&screen=profile&state=notification&inbox=all'
+    response = page.goto(context['url'] + '/ia?' + query)
+    assert response.status == 200
+    view = page.frame_locator('#frame') if qa else page
+    board = view.locator('[data-notifications-mode=full]')
+    entries = board.locator('[data-notification-id]')
+    expect(entries).to_have_count(2)
+    chosen = entries.nth(1)
+    wanted = chosen.get_attribute('data-notification-id')
+    label = chosen.locator('.research-notification-title').inner_text()
+    first = entries.first.get_attribute('data-notification-id')
+    first_read = entries.first.get_attribute('data-read')
+    assert first != wanted
+
+    posted = []
+    def collect(request):
+        if request.method == 'POST' and request.url.split('?')[0].endswith('/api/ia/product/notifications'):
+            posted.append(request.post_data_json)
+    page.on('request', collect)
+    try:
+        chosen.click()
+        detail_page = view.locator('[data-obm-page="notifications.detail"]')
+        detail = detail_page.locator('[data-notification-detail]')
+        expect(detail).to_be_visible()
+        expect(detail).to_have_attribute('data-notification-detail', wanted)
+        expect(detail.locator('h2')).to_have_text(label)
+        expect(board).to_have_attribute('data-notification-view', 'list')
+        expect(board.locator('[data-notification-detail]')).to_have_count(0)
+        expect(chosen).to_have_attribute('data-read', 'true')
+        assert entries.first.get_attribute('data-read') == first_read
+        detail_page.get_by_role('button', name='이전 메뉴').click()
+        expect(view.locator('[data-obm-page="notifications"]')).to_be_visible()
+        if not qa:
+            assert [item['id'] for item in posted] == [wanted], posted
+        print('QA' if qa else 'PRODUCT', 'selected',wanted,label,'kept full list and acknowledged chosen ID only',flush=True)
+    finally:
+        page.remove_listener('request', collect)
+
+
+def main():
+    real_host = Path(__file__).with_name('r3-browser-host.mjs')
+    content = real_host.read_text()
+    # The normal entry point uses its own ephemeral administrator. Add two
+    # local messages with the schema used by order notifications.
+    marker = 'const env={'
+    assert content.count(marker) == 1
+    content = content.replace(marker, """const addNotice=db.prepare('INSERT INTO order_notification(id,actor_id,revision,data_json,created_at) VALUES(?,?,1,?,?)');
+for(const [id,title,body,time] of [['first','배송 완료를 확인했어요','특란 30구','2026-11-21T00:01:00Z'],['second','새 견적이 발행됐어요','내 견적에서 내용을 확인해 주세요.','2026-11-21T00:00:00Z']])
+  addNotice.run(id,'owner',JSON.stringify({title,body,category:id==='first'?'delivery':'quote'}),time);
+const env={""")
+    with tempfile.NamedTemporaryFile(dir=real_host.parent,suffix='.mjs',mode='w',encoding='utf-8') as local:
+        local.write(content)
+        local.flush()
+        host = subprocess.Popen(['node',local.name],stdout=subprocess.PIPE,text=True)
+        try:
+            context = json.loads(host.stdout.readline())
+            with sync_playwright() as driver:
+                browser = driver.chromium.launch()
+                page = browser.new_page(viewport={'width':1440,'height':1000}, reduced_motion='reduce')
+                errors = []
+                page.on('pageerror', lambda error: errors.append(str(error)))
+                page.goto(context['url']+'/ia?view=qa-lab')
+                page.locator('[name=email]').fill(context['email'])
+                page.locator('[name=password]').fill(context['pass'])
+                page.locator('#submit').click()
+                page.wait_for_url('**/ia?view=qa-lab**')
+                inspect_board(page,context,True)
+                inspect_board(page,context,False)
+                assert not errors, errors
+                browser.close()
+        finally:
+            host.terminate()
+            host.wait()
+
+
+if __name__=='__main__':
+    main()

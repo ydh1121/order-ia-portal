@@ -45,6 +45,7 @@ function notificationItems(response) {
 /** The account preview and the full notification page share the same reader.
  * Opening a list never marks anything read; opening one message uses the
  * adapter's revision/idempotency contract before updating unread counts. */
+const readersByAdapter=new WeakMap();
 export function mountResearchNotifications({container, adapter, signal, bindToolbarMenu, mode = 'preview', showPreferences = false, detailOnly=false, selectedId=null, sampleDetail=false, onRequestDetail, onDevice, onOpenAll, setUnread, now = () => Date.now(), timeZone = 'Asia/Seoul'} = {}) {
   if (!container?.ownerDocument || typeof adapter?.request !== 'function' || !['preview', 'full'].includes(mode)) throw TypeError('RESEARCH_NOTIFICATIONS_CONTEXT');
   const document = container.ownerDocument, window = document.defaultView, controller = new AbortController();
@@ -74,7 +75,7 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
     if (callback) listen(result, 'click', callback); return result;
   }
   function appendPreviewLink() {
-    if (mode === 'preview' && typeof onOpenAll === 'function') content.append(button(items.length > PREVIEW_LIMIT ? '더 보기' : '알림 전체 보기', 'research-all-notifications', 'research-notifications-more', () => {if (alive()) onOpenAll();}));
+    if (mode === 'preview' && typeof onOpenAll === 'function') content.append(button('알림 전체 보기', 'research-all-notifications', 'research-notifications-more', () => {if (alive()) onOpenAll();}));
   }
   function timestamp(item) {
     const result = node('time', '', 'research-notification-time'); result.dataset.notificationTime = item.id;
@@ -96,7 +97,7 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
   }
   function open(item) {
     if (!alive()) return;
-    if(mode==='preview'&&!detailOnly&&onRequestDetail){onRequestDetail({id:item.id});return;}
+    if(!detailOnly&&onRequestDetail){onRequestDetail({id:item.id});return;}
     selected = item.id; renderDetail(item); void markRead(item);
   }
   function renderList(focusId) {
@@ -179,7 +180,7 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
       if (!alive()) return;
       if (result?.id !== item.id || result.revision !== expectedRevision + 1 || typeof result.readAt !== 'string' || !Number.isFinite(Date.parse(result.readAt))) throw Error('NOTIFICATION_RESPONSE_INVALID');
       item.revision = result.revision; item.readAt = result.readAt; operations.delete(item.id); announce();
-      container.closest('.obm-panel')?.dispatchEvent(new window.CustomEvent('order-notification-read',{detail:{id:item.id,revision:result.revision,readAt:result.readAt}}));
+      for(const reader of readers)reader(item);
       for (const control of content.querySelectorAll('[data-notification-id]')) if (control.dataset.notificationId === item.id) control.dataset.read = 'true';
       if (selected === item.id) status.textContent = '';
     } catch (error) {
@@ -200,7 +201,7 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
       if (!alive() || sequence !== loadSequence) return false;
       items = notificationItems(response); announce();
       if(detailOnly){
-        const item=items.find(row=>row.id===selectedId)||(sampleDetail?items[0]:null);
+        const item=items.find(row=>row.id===selectedId)||(sampleDetail&&!selectedId?items[0]:null);
         clearView();
         if(item){selected=item.id;renderDetail(item);if(item.id===selectedId)void markRead(item);}
         else content.append(node('p','선택한 알림을 확인할 수 없어요.','research-notifications-empty'));
@@ -213,16 +214,18 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
       return false;
     } finally {if (sequence === loadSequence) loading = false;}
   }
-  const panel=container.closest('.obm-panel');
-  const syncRead=event=>{
-    const item=items.find(row=>row.id===event.detail?.id);if(!alive()||!item||item.readAt)return;
-    item.readAt=event.detail.readAt;item.revision=event.detail.revision;
+  let readers=readersByAdapter.get(adapter);
+  if(!readers){readers=new Set();readersByAdapter.set(adapter,readers);}
+  const syncRead=acknowledged=>{
+    if(!alive())return;
+    const item=items.find(row=>row.id===acknowledged.id);if(!item||item.readAt)return;
+    item.readAt=acknowledged.readAt;item.revision=acknowledged.revision;
     for(const row of content.querySelectorAll('[data-notification-id]'))if(row.dataset.notificationId===item.id)row.dataset.read='true';
     announce();
   };
-  panel?.addEventListener('order-notification-read',syncRead);
+  readers.add(syncRead);
   function dispose() {
-    panel?.removeEventListener('order-notification-read',syncRead);
+    readers.delete(syncRead);
     if (disposed) return; disposed = true; controller.abort(); signal?.removeEventListener('abort', dispose);
     preferences?.();
     if (clock !== null) window.clearInterval(clock); for (const cleanup of listeners.splice(0)) cleanup(); timestamps.clear();

@@ -74,7 +74,8 @@ function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,pan
    if(container)window.ORDER_ACCOUNT_WORKFLOWS.management({container,screen,adapter,signal:accountController.signal,navigate:({screen,state})=>api.select(screen,state)});
  }else if(screen==='profile'){
   const container=root.querySelector('[data-account-menu-host]');
-  if(container&&fullInbox){window.ORDER_BRAND_ACCOUNT_CONTEXT.renderPanel({id:'notifications',notificationMode:'full',container,signal:accountController.signal});}
+  if(container&&fullInbox){window.ORDER_BRAND_ACCOUNT_CONTEXT.renderPanel({id:'notifications',notificationMode:'full',container,signal:accountController.signal,
+    openDetail:(id,title)=>root.querySelector('.obm-brand')?.__orderAccountMenu?.open(id,{title,parents:true})});}
   else if(container){window.ORDER_BRAND_ACCOUNT_CONTEXT.renderPanel({id:state==='notification'?'notifications':'profile.account',notificationMode:'full',container,signal:accountController.signal});const actions=document.createElement('nav');actions.className='mf-actions';actions.innerHTML=window.QAUI.button('회원탈퇴','open-withdraw','secondary');actions.querySelector('button').onclick=()=>api.select('account-settings','withdraw');container.after(actions);}
  }
  window.addEventListener('pagehide',()=>{accountController.abort();authSheet?.dispose();dispose?.();disposeShared?.();},{once:true});

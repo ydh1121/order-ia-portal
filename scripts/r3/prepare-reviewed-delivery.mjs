@@ -14,6 +14,7 @@ import * as publishedPr31 from '../../src/server/r3-ui/r3-reviewed-227aa-history
 import * as publishedPr33 from '../../src/server/r3-ui/r3-reviewed-bed73995-history.gen.mjs';
 import * as publishedPr34 from '../../src/server/r3-ui/r3-reviewed-pr34-history.gen.mjs';
 import * as publishedPr35 from '../../src/server/r3-ui/r3-reviewed-pr35-history.gen.mjs';
+import * as publishedPr39 from '../../src/server/r3-ui/r3-reviewed-pr39-history.gen.mjs';
 import * as existing from '../../src/server/reviewed-delivery-index.gen.mjs';
 
 const output = new URL('../../public/ia/research-releases/reviewed-recorded/', import.meta.url);
@@ -37,7 +38,8 @@ const priceArchive = reader(twentySeven), pr31Archive = reader(publishedPr31, pr
 const pr33Archive = reader(publishedPr33, pr31Archive);
 const pr34Archive = reader(publishedPr34, previous);
 const pr35Archive = reader(publishedPr35, pr34Archive);
-const exactEpochs = new Set([pr33Archive, pr34Archive, pr35Archive]);
+const pr39Archive = reader(publishedPr39, pr34Archive);
+const exactEpochs = new Set([pr33Archive, pr34Archive, pr35Archive, pr39Archive]);
 const epochs = [previous, reader(ten, previous), later, reader(thirteen, later), priceArchive, pr31Archive, ...exactEpochs];
 const seen = new Set(await reader(r1).keys());
 const recordBuckets = () => Array.from({length: 64}, () => Object.create(null));

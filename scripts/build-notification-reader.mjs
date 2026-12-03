@@ -15,10 +15,10 @@ const result = await build({
   stdin: {resolveDir: root, contents: `
     import {mountResearchNotifications} from './src/server/research-app/notifications.mjs';
     import {mountNotificationPreferences} from './src/server/research-app/notification-preferences-ui.mjs';
-    import {mountResearchAccountPanel} from './src/server/research-app/account-panels.mjs';
+    import {mountResearchAccountPanel,openAccountNotification} from './src/server/research-app/account-panels.mjs';
     import {mountResearchManagement} from './src/server/research-app/management.mjs';
     import {accountPanelStates} from './src/server/research-app/account-panel-states.mjs';
-    window.ORDER_ACCOUNT_WORKFLOWS={states:accountPanelStates, management:mountResearchManagement, panel:opts=>mountResearchAccountPanel({...opts,bindToolbarMenu:bindQuantityMenu})};
+    window.ORDER_ACCOUNT_WORKFLOWS={openAccountNotification,states:accountPanelStates, management:mountResearchManagement, panel:opts=>mountResearchAccountPanel({...opts,bindToolbarMenu:bindQuantityMenu})};
     ${menu.replace(/^export /gm, '')}
     window.ORDER_NOTIFICATION_SETTINGS = {
       mount: mountNotificationPreferences,
