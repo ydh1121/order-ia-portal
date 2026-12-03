@@ -14,7 +14,7 @@ function run(command,wanted){write(env.MOCK_DB,fixture);const r=spawnSync(proces
 const base='1'.repeat(40),tree='2'.repeat(40),pre='3'.repeat(40),source='4'.repeat(40),sealed='5'.repeat(40),workflow='6'.repeat(40),blob='7'.repeat(40);
 write(env.QA40_INPUT,{sourceSha:source,sealedSha:sealed,mode:'verified',selectionRunId:'11',captureRunId:'12',officialRunId:'13'});
 const targets=join(env.SELECT,'qa40-targets.json');write(targets,[]);writeFileSync(join(env.CAPTURE,'qa40-capture.patch'),'');const sp=join(env.SELECT,'qa40-selection-receipt.json'),cp=join(env.CAPTURE,'qa40-capture-receipt.json');
-const blobs={select:'0fcfe5ff536dac3e998106bc6bb75d293cc5b34c',capture:'8a982649b7be4c3ff9688550753e3a9deb966d82'};
+const blobs={select:'ce7da3c9d7b0710ed5b450c7031e3dd745161ea0',capture:'68f70e7c9f871e4b9099bea42ebf4a42633c0654'};
 const fixtureHash=key=>hash(JSON.stringify([key]));
 const s={format:'order-qa40-selection/v1',baselineSha:base,baselineTree:tree,candidateSha:pre,scopeCount:1,scopeSha256:hash(JSON.stringify(['R','account','empty','email',390,'simple','2'.repeat(64)])),captureCount:0,targetsSha256:hash(readFileSync(targets)),selectionRunId:'11',workflowSha:workflow,workflowBlobSha:blobs.select,unchanged:1,previouslyUnavailable:0,verifiedArchivedApplications:0,shards:Array.from({length:12},(_,i)=>({part:i+1,count:i===11?1:0,changesSha256:hash('change'),sliceSha256:hash('slice'),summarySha256:hash('summary')}))};
 write(sp,s);const c={...s,workflowBlobSha:blobs.capture,archiveCommit:pre,archiveTree:tree,format:'order-qa40-capture/v1',selectionReceiptSha256:hash(readFileSync(sp)),captureRunId:'12',patchSha256:hash(''),moduleSha256:null,modulePath:null,manifestSha256:null,manifestPath:null};write(cp,c);
@@ -30,6 +30,14 @@ run('bind',true);assert.match(readFileSync(env.GITHUB_OUTPUT,'utf8'),new RegExp(
 writeFileSync(join(env.CAPTURE,'qa40-capture.patch'),'bad');run('bind',false);writeFileSync(join(env.CAPTURE,'qa40-capture.patch'),'');
 fixture[repo+'actions/runs/12'].head_branch='not-the-capture';run('bind',false);fixture[repo+'actions/runs/12'].head_branch='verify/qa40-original-capture';
 put('git/ref/heads/work/qa40',{object:{sha:sealed}});run('bind',false);put('git/ref/heads/work/qa40',{object:{sha:source}});
+const positive={...s,unchanged:0,captureCount:1}; write(sp,positive);
+const added=['src/server/r3-ui/r3-reviewed-pr40-history.gen.mjs','tests/fixtures/reviewed-pr40-'+base.slice(0,8)+'.capture.json.gz'];
+const archive='a'.repeat(40);writeFileSync(join(env.CAPTURE,'qa40-capture.patch'),'one authorized change');
+write(cp,{...c,captureCount:1,selectionReceiptSha256:hash(readFileSync(sp)),patchSha256:hash('one authorized change'),archiveCommit:archive,archiveTree:tree,modulePath:added[0],manifestPath:added[1],moduleSha256:hash('module'),manifestSha256:hash('capture')});
+put('git/commits/'+archive,{parents:[{sha:pre}],tree:{sha:tree}});put('compare/'+archive+'...'+source,{status:'ahead'});
+const paths=added.map(filename=>({status:'added',filename}));put('compare/'+pre+'...'+archive,{status:'ahead',ahead_by:1,files:paths});
+run('bind',true);paths.push({status:'added',filename:'unexpected.mjs'});run('bind',false);
+write(sp,s);write(cp,c);writeFileSync(join(env.CAPTURE,'qa40-capture.patch'),'');
 const target={release:'R',target:{screen:'account',state:'empty',variant:'email',viewport:390,artifactHash:'2'.repeat(64)}};
 const bdir=join(tmp,'baseline','src/server/r3-ui');mkdirSync(bdir,{recursive:true});env.BASELINE_DIR=join(tmp,'baseline');
 writeFileSync(join(bdir,'catalog.gen.mjs'),"export const catalog=[{screen:'account',state:'empty',variant:'email'}],release='R';");
