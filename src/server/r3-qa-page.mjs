@@ -36,7 +36,7 @@ export async function resolveR3HistoricalBody(digest){
 }
 let stylesheet,oldStylesheet;
 const styles=version=>version==='previous'?(oldStylesheet??=inflate(previousCssGzip)):(stylesheet??=inflate(cssGzip));
-export async function isR3ReviewTarget(target,revision=release){
+export async function isR3ReviewTarget(target,revision=release,env,origin){
   if(revision!==release||!target||!approvedWidths.includes(target.viewport))return false;
   if(Object.hasOwn(target,'mode')&&!['simple','detailed'].includes(target.mode))return false;
   const mode=target.mode??'simple';
@@ -45,7 +45,7 @@ export async function isR3ReviewTarget(target,revision=release){
   if(isResearchRow(researchRow)&&await researchArtifactHash(researchRow,target.viewport,mode)===target.artifactHash)return true;
   if(await archivedResearchTarget(target))return true;
   if(mode==='detailed')return false;
-  if(await isReviewedEpochTarget(target,revision))return true;
+  if(await isReviewedEpochTarget(target,revision,env,origin))return true;
   const preserved=supplementalHistory.supplementalHistoryRows[[target.screen,target.state,target.variant].join('/')];
   if(preserved?.hashes[target.viewport]===target.artifactHash)return true;
   const additional=(await getQaSupplemental()).documents.get([target.screen,target.state,target.variant].join('/'));
@@ -110,7 +110,7 @@ export async function serveR3Artifact(request,env){
   // An explicit pinned identity belongs to the captured release, even after
   // the current HTML, shared QA fixture runtime or source catalogue changes.
   if(['recorded','current'].includes(q.get('version'))&&q.has('artifactHash')&&[...q.keys()].every(k=>['id','width','version','artifactHash'].includes(k))){
-    const saved=await readReviewedEpochArtifact(q.get('id'),Number(q.get('width')),q.get('artifactHash'));
+    const saved=await readReviewedEpochArtifact(q.get('id'),Number(q.get('width')),q.get('artifactHash'),env,new URL(request.url).origin);
     if(saved)return json(saved.exactResponse?saved.artifact:{...saved.artifact,replayFrame:saved.replayFrame,archivedSource:saved.archivedSource});
   }
   const savedSupplement=supplementalHistory.supplementalHistoryRows[q.get('id')];

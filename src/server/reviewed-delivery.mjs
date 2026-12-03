@@ -28,19 +28,25 @@ async function record(id, width, hash, env, origin) {
   }
   return null;
 }
-export async function isDeliveredReviewedTarget(id, width, hash, env, origin) {
-  return Boolean(await record(id, width, hash, env, origin));
+function belongsTo(saved, epoch) {
+  return Boolean(saved && (!epoch || reviewedDelivery.sources[saved[0]].archivedSource.epoch === epoch));
 }
-export async function serveDeliveredReviewedArtifact(id, width, hash, env, origin) {
+export async function isDeliveredReviewedTarget(id, width, hash, env, origin, epoch) {
+  return belongsTo(await record(id, width, hash, env, origin), epoch);
+}
+export async function serveDeliveredReviewedArtifact(id, width, hash, env, origin, referenceEpoch) {
   const saved = await record(id, width, hash, env, origin);
-  if (!saved) return null;
+  if (!belongsTo(saved, referenceEpoch)) return null;
   const [epoch, metadata, fields, order] = saved;
   const source = reviewedDelivery.sources[epoch];
   const needed = new Set();
   for (const recipe of Object.values(fields)) {
     for (const item of recipe) if (typeof item === 'number') needed.add(item >>> 10);
   }
-  if (!source.exactResponse && !fields.replayFrame && !metadata.replayFrame) needed.add(source.replay >>> 10);
+  if ((referenceEpoch || !source.exactResponse) && !fields.replayFrame && !metadata.replayFrame) {
+    if (!Number.isSafeInteger(source.replay) || source.replay < 0) throw Error('Reviewed source replay frame missing');
+    needed.add(source.replay >>> 10);
+  }
   const parts = new Map(await Promise.all([...needed].map(async index =>
     [index, await part(env.ASSETS, origin, reviewedDelivery.fragments[index])])));
   const fragment = code => parts.get(code >>> 10)[code & 1023];
@@ -50,6 +56,7 @@ export async function serveDeliveredReviewedArtifact(id, width, hash, env, origi
   }
   values.exportHash = await digest(encoder.encode(values.editable));
   const artifact = Object.fromEntries(order.map(name => [name, values[name]]));
+  if (referenceEpoch) return {artifact, replayFrame: artifact.replayFrame || fragment(source.replay), archivedSource: source.archivedSource};
   if (source.exactResponse) return artifact;
   return {...artifact, replayFrame: artifact.replayFrame || fragment(source.replay), archivedSource: source.archivedSource};
 }

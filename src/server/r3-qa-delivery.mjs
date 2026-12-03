@@ -100,5 +100,5 @@ export async function isDeliveredReviewTarget(target,revision,env,origin){
     }
   }
   const {isR3ReviewTarget}=await import('./r3-qa-artifact-api.mjs');
-  return isR3ReviewTarget(target,revision);
+  return isR3ReviewTarget(target,revision,env,origin);
 }

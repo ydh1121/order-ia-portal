@@ -6,6 +6,7 @@ import * as release10Epoch from './r3-ui/r3-e5f97029-history.gen.mjs';
 import * as release11Epoch from './r3-ui/r3-a36b41e2-history.gen.mjs';
 import * as publishedPr34 from './r3-ui/r3-reviewed-pr34-history.gen.mjs';
 import * as publishedPr35 from './r3-ui/r3-reviewed-pr35-history.gen.mjs';
+import {createPr39Archive} from '#reviewed-pr39';
 import * as component30Epoch from './r3-ui/r3-library-pr30-history.gen.mjs';
 import * as component31Epoch from './r3-ui/r3-library-pr31-history.gen.mjs';
 import * as release13Epoch from './r3-ui/r3-7da1ad50-history.gen.mjs';
@@ -174,7 +175,8 @@ const release11Archive=deltaReader(release11Epoch,previousEpoch);
 const component30Archive=deltaReader(component30Epoch,previousEpoch);
 const exactSourceArchive=deltaReader(publishedPr34,previousEpoch);
 const exactPr35=deltaReader(publishedPr35,exactSourceArchive);
-const epochs=[reader(r1Epoch),previousEpoch,deltaReader(release10Epoch,previousEpoch),release11Archive,deltaReader(release13Epoch,release11Archive),component30Archive,deltaReader(component31Epoch,component30Archive),exactSourceArchive,exactPr35];
+const exactPr39=createPr39Archive(deltaReader,exactSourceArchive);
+const epochs=[reader(r1Epoch),previousEpoch,deltaReader(release10Epoch,previousEpoch),release11Archive,deltaReader(release13Epoch,release11Archive),component30Archive,deltaReader(component31Epoch,component30Archive),exactSourceArchive,exactPr35,exactPr39];
 export const reviewedEpochMetadata=r1Epoch.epochMetadata;
 export const reviewedEpochsMetadata=Object.freeze(epochs.map(epoch=>epoch.metadata));
 export async function readReviewedEpochBody(digest){
@@ -182,11 +184,11 @@ export async function readReviewedEpochBody(digest){
   for(const epoch of epochs){const body=await epoch.body(digest);if(body!==null)return body;}
   return null;
 }
-export async function isReviewedEpochTarget(target,release=reviewedEpochMetadata.release){
-  for(const epoch of epochs)if(await epoch.target(target,release))return true;
+export async function isReviewedEpochTarget(target,release=reviewedEpochMetadata.release,env,origin){
+  for(const epoch of epochs)if(await epoch.target(target,release,env,origin))return true;
   return false;
 }
-export async function readReviewedEpochArtifact(id,width,hash){
-  for(const epoch of epochs){const artifact=await epoch.artifact(id,width,hash);if(artifact)return epoch===exactSourceArchive||epoch===exactPr35?{...artifact,exactResponse:true}:artifact;}
+export async function readReviewedEpochArtifact(id,width,hash,env,origin){
+  for(const epoch of epochs){const artifact=await epoch.artifact(id,width,hash,env,origin);if(artifact)return epoch===exactSourceArchive||epoch===exactPr35||epoch===exactPr39?{...artifact,exactResponse:true}:artifact;}
   return null;
 }
