@@ -36,6 +36,8 @@ function sourceRun(runId,kind,receipt) {
   assert.equal(run.status,'completed');assert.equal(run.conclusion,'success');
   assert.equal(run.head_sha,hex(receipt.workflowSha,40));
   assert.equal(api('contents/'+expectedPath+'?ref='+run.head_sha).sha,hex(receipt.workflowBlobSha,40));
+  // These exact two reviewed workflows can emit a receipt for this template.
+  assert.equal(receipt.workflowBlobSha,select?'0fcfe5ff536dac3e998106bc6bb75d293cc5b34c':'8a982649b7be4c3ff9688550753e3a9deb966d82');
 }
 const scopePath = () => join(process.env.RUNNER_TEMP,'qa40-scope.json');
 const receipt = () => read(join(process.env.CAPTURE,'qa40-capture-receipt.json'));
@@ -46,7 +48,14 @@ function bind() {
   assert.equal(pr.merged,true);assert.equal(pr.base.ref,'main');assert.equal(pr.base.repo.full_name,repository);
   const base=hex(pr.merge_commit_sha,40),tree=hex(api('git/commits/'+base).tree.sha,40);
   assert.equal(s.format,'order-qa40-selection/v1');assert.equal(r.format,'order-qa40-capture/v1');
-  assert.equal(s.baselineSha,base);assert.equal(s.baselineTree,tree);assert.equal(s.shards,12);
+  assert.equal(s.baselineSha,base);assert.equal(s.baselineTree,tree);assert.equal(s.shards?.length,12);
+  let classified=s.captureCount;
+  for(const key of ['unchanged','previouslyUnavailable','verifiedArchivedApplications']){assert.ok(Number.isSafeInteger(s[key])&&s[key]>=0);classified+=s[key];}
+  assert.equal(classified,s.scopeCount);
+  s.shards.forEach((part,index)=>{
+    assert.equal(part.part,index+1);assert.equal(part.count,Math.floor((index+1)*s.scopeCount/12)-Math.floor(index*s.scopeCount/12));
+    for(const key of ['sliceSha256','summarySha256','changesSha256'])hex(part[key],64);
+  });
   assert.equal(s.selectionRunId,String(c.selectionRunId));assert.equal(r.captureRunId,String(c.captureRunId));
   for(const key of ['baselineSha','baselineTree','candidateSha','scopeCount','scopeSha256','captureCount','targetsSha256','selectionRunId'])assert.equal(r[key],s[key]);
   assert.ok(Number.isSafeInteger(s.scopeCount)&&s.scopeCount>0&&Number.isSafeInteger(s.captureCount)&&s.captureCount>=0&&s.captureCount<=s.scopeCount);
@@ -66,21 +75,44 @@ function bind() {
     assert.equal(readFileSync(join(process.env.CAPTURE,'qa40-capture.patch')).length,0);
     for(const k of ['modulePath','manifestPath','moduleSha256','manifestSha256'])assert.equal(r[k],null);
   }
+  const archive=api('git/commits/'+hex(r.archiveCommit,40));assert.equal(archive.tree.sha,hex(r.archiveTree,40));
+  if(r.captureCount){
+    assert.equal(archive.parents.length,1);assert.equal(archive.parents[0].sha,s.candidateSha);
+    const change=api('compare/'+s.candidateSha+'...'+r.archiveCommit);
+    assert.equal(change.status,'ahead');assert.equal(change.ahead_by,1);
+    assert.deepEqual(change.files.map(f=>[f.status,f.filename]).sort(),[['added',r.modulePath],['added',r.manifestPath]].sort());
+  }else assert.equal(r.archiveCommit,s.candidateSha);
+  compatible(r.archiveCommit,c.sourceSha);
   if(c.mode!=='stage') {
     const check=api('git/commits/'+c.sealedSha);
     if(c.sourceSha!==c.sealedSha){assert.equal(check.parents.length,1);assert.equal(check.parents[0].sha,c.sourceSha);}
   }
   for(const [k,v] of Object.entries({base,source:c.sourceSha,mode:c.mode,sealed:c.sealedSha||'',selection:c.selectionRunId,capture:c.captureRunId}))appendFileSync(process.env.GITHUB_OUTPUT,k+'='+v+'\n');
 }
-function sources() {
+async function sources() {
   const r=receipt();
   if(r.captureCount){
     assert.equal(sha(readFileSync(r.modulePath)),r.moduleSha256);assert.equal(sha(readFileSync(r.manifestPath)),r.manifestSha256);
     const m=JSON.parse(gunzipSync(readFileSync(r.manifestPath)));
     assert.equal(m.commit,r.baselineSha);assert.equal(m.tree,r.baselineTree);assert.equal(m.targetChecks.length,r.captureCount);
   }
-  const scopes=read(scopePath());
-  assert.equal(scopes.coverage.keySetSha256,r.scopeSha256);assert.equal(scopes.targets.length,r.scopeCount);
+  const scopes=read(scopePath()),baseline=read(join(process.env.RUNNER_TEMP,'qa40-base-scope.json'));
+  const key=({release,target:t})=>JSON.stringify([release,t.screen,t.state,t.variant,t.viewport,t.mode??'simple',t.artifactHash]);
+  const set=new Set(baseline.targets.map(key));
+  assert.equal(set.size,baseline.targets.length);assert.equal(sha([...set].sort().join('\n')),baseline.coverage.keySetSha256);
+  const load=path=>import(pathToFileURL(resolve(process.env.BASELINE_DIR||'../baseline',path)));
+  const [{catalog,release},{getQaSupplemental},{approvedHash},{approvedWidths},{qaReviewHash}]=await Promise.all([
+    load('src/server/r3-ui/catalog.gen.mjs'),load('src/server/r3-qa-assets.mjs'),load('src/server/r3-ui/approved-width.mjs'),
+    load('src/server/r3-ui/approved-width-list.mjs'),load('src/server/r3-qa-review-runtime.mjs')]);
+  const supplemental=await getQaSupplemental();
+  for(const [rows,extra] of [[catalog,false],[supplemental.rows,true]])for(const row of rows)for(const viewport of approvedWidths){
+    const raw=extra?supplemental.documents.get(row.id)?.hashes?.[viewport]:await approvedHash(row,viewport,'current');
+    if(!raw)continue;
+    for(const artifactHash of [raw,await qaReviewHash(row,raw)])set.add(key({release,target:{...row,viewport,artifactHash:hex(artifactHash,64)}}));
+  }
+  const ids=scopes.targets.map(key),complete=[...set].sort();
+  assert.deepEqual(ids,complete);assert.equal(sha(complete.join('\n')),r.scopeSha256);
+  assert.equal(scopes.coverage.keySetSha256,r.scopeSha256);assert.equal(ids.length,r.scopeCount);
 }
 function oldFiles() {
   const baseline=process.env.BASE,src=process.env.SOURCE;
@@ -148,7 +180,7 @@ function official() {
 const [command,arg]=process.argv.slice(2);
 switch(command){
 case 'bind':bind();break;
-case 'scope-and-capture':sources();break;
+case 'scope-and-capture':await sources();break;
 case 'immutable':oldFiles();break;
 case 'generated':generated();break;
 case 'multipart':await multipart(arg);break;
