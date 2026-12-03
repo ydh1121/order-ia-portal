@@ -147,7 +147,7 @@ def check_current_brand_menu(page, origin, screen="profile", state="default"):
         summary.get_by_role("button", name="개인정보", exact=True).click()
     assert personal_read.value.ok
     personal = panel.locator('[data-obm-page="profile.personal"]')
-    expect(personal.locator('[name="email"]')).to_have_value(account["profile"]["email"])
+    expect(personal.get_by_text(account["profile"]["email"], exact=True)).to_be_visible()
     expect(personal.locator('[name="name"]')).to_have_value(account["profile"]["name"])
     expect(personal.locator('[name="phone"]')).to_have_value(account["profile"]["phone"])
     assert page.url == url
