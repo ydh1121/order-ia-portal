@@ -122,7 +122,7 @@ function oldFiles() {
   const candidate=entries(src);
   for(const [name,descriptor] of entries(baseline))assert.equal(candidate.get(name),descriptor,'changed immutable '+name);
 }
-function generated() {
+export function checkGeneratedPaths() {
   const paths=git('diff','--cached','--name-status','-z','--no-renames').split('\0');if(paths.at(-1)==='')paths.pop();
   for(let i=0;i<paths.length;i+=2){
     const [status,name]=paths.slice(i,i+2);
@@ -131,10 +131,14 @@ function generated() {
     const privateBin=names.some(n=>name==='src/server/r3-ui/epoch-binary/'+n);
     assert.ok(code&&['M','A'].includes(status)||(immutable||privateBin)&&status==='A','unexpected generated change '+status+' '+name);
   }
+  return paths.length/2;
+}
+function generated() {
+  const changed=checkGeneratedPaths();
   const tree=git('write-tree'),c=config();
   if(c.mode!=='stage')assert.equal(tree,git('rev-parse',c.sealedSha+'^{tree}'),'official candidate is not the independently rebuilt tree');
   const r=receipt();
-  writeFileSync(join(process.env.RUNNER_TEMP,'qa40-tree.json'),JSON.stringify({sourceSha:c.sourceSha,sealedTree:tree,baselineSha:r.baselineSha,scopeCount:r.scopeCount,scopeSha256:r.scopeSha256,captureCount:r.captureCount,changed:paths.length/2})+'\n');
+  writeFileSync(join(process.env.RUNNER_TEMP,'qa40-tree.json'),JSON.stringify({format:'order-qa40-generated/v1',mode:c.mode,sourceSha:c.sourceSha,sealedTree:tree,baselineSha:r.baselineSha,baselineTree:r.baselineTree,scopeCount:r.scopeCount,scopeSha256:r.scopeSha256,captureCount:r.captureCount,selectionRunId:r.selectionRunId,captureRunId:r.captureRunId,stageRunId:process.env.GITHUB_RUN_ID,stageRunAttempt:process.env.GITHUB_RUN_ATTEMPT,stageWorkflowSha:process.env.GITHUB_SHA,patchSha256:sha(readFileSync(join(process.env.RUNNER_TEMP,'qa40-final.patch'))),changed})+'\n');
 }
 async function multipart(file) {
   const bytes=readFileSync(file),first=bytes.indexOf('\r\n'),boundary=bytes.toString('ascii',2,first);
@@ -178,7 +182,7 @@ function official() {
   console.log('Seven official gates passed for',run.head_sha,'run',run.id,'attempt',run.run_attempt);
 }
 const [command,arg]=process.argv.slice(2);
-switch(command){
+if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href)switch(command){
 case 'bind':bind();break;
 case 'scope-and-capture':await sources();break;
 case 'immutable':oldFiles();break;
