@@ -20,3 +20,9 @@ jobs:
       - run: git rev-parse HEAD
       - run: npm install --prefix tests/build-tools --ignore-scripts --no-audit --no-fund
       - run: node --test tests/management-bodies.test.mjs tests/r3-saved-businesses.test.mjs
+      - name: Start a mobile browser on the disposable database
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mgmt-test" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          ORDER_MGMT_PLAYWRIGHT="$RUNNER_TEMP/mgmt-test/node_modules/playwright-core/index.mjs" node --test tests/management-mobile.browser.mjs
+      - name: Build current research modules
+        run: node scripts/build-research-app.mjs
