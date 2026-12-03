@@ -1,0 +1,102 @@
+name: Validate inert QA40 workflow templates
+on:
+  push:
+    branches: [verify/qa40-original-template-check]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check GitHub Actions syntax, expressions and context availability
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$(go env GOPATH)/bin/actionlint" -shellcheck="" .github/workflows/qa40-select-original.yml .github/workflows/qa40-capture-original.yml
+      - name: Check shell, embedded Node scripts and synthetic receipt adversarial cases
+        if: always()
+        run: |
+          python -m pip install pyyaml==6.0.2
+          python <<'PY'
+          import hashlib,json,os,pathlib,re,subprocess,tempfile,yaml
+          from copy import deepcopy
+          from unittest import TestCase
+          from textwrap import dedent
+          T=TestCase()
+          root=pathlib.Path('.github/workflows')
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          def dump(path,obj):
+              path.write_text(json.dumps(obj,ensure_ascii=False,separators=(',',':'))+'\n')
+              return sha(path.read_bytes())
+          def invoke(cmd,env=None,success=True):
+              p=subprocess.run(cmd,env=env,capture_output=True,text=True)
+              if (p.returncode==0)!=success:raise RuntimeError(str(cmd)+' '+p.stderr)
+          with tempfile.TemporaryDirectory() as tmp:
+              tmp=pathlib.Path(tmp);blocks={}
+              for path,branch in [('qa40-select-original.yml','selection'),('qa40-capture-original.yml','capture')]:
+                  y=yaml.load((root/path).read_text(),Loader=yaml.BaseLoader)
+                  T.assertEqual(y['on'],{'push':{'branches':['verify/qa40-original-'+branch]}})
+                  T.assertNotIn('write',list(y['permissions'].values()))
+                  for job,j in y['jobs'].items():
+                      for step in j['steps']:
+                          if 'run' not in step:continue
+                          script=step['run']
+                          command=tmp/'block.sh';command.write_text(script)
+                          invoke(['bash','-n',str(command)])
+                          lines=script.splitlines();count=0
+                          for i,line in enumerate(lines):
+                              if "<<'NODE'" not in line:continue
+                              end=lines.index('NODE',i+1);code='\n'.join(lines[i+1:end])+'\n'
+                              ext='mjs' if '--input-type=module' in line else 'cjs'
+                              fn=tmp/(job+'-'+str(i)+'-'+str(count)+'.'+ext);fn.write_text(code);count+=1
+                              invoke(['node','--check',str(fn)])
+                              if 'const directories=readdirSync' in code:blocks['agg']=fn
+                              if 'Selection receipt or exact' in code:blocks['verify']=fn
+                              if 'Partial source capture' in code:blocks['proof']=fn
+              T.assertCountEqual(blocks,['agg','verify','proof'])
+              receipts=tmp/'receipts';receipts.mkdir();(receipts/'qa40-catalog').mkdir();out=tmp/'selection'
+              baseline='a'*40;tree='b'*40;candidate='c'*40;workflow='d'*40;blob='e'*40
+              srcsha='f'*64
+              keys=[];targets=[]
+              for i in range(40):
+                  h=sha(str(i).encode());t={'screen':'screen'+str(i).zfill(2),'state':'state','variant':'email','viewport':390,'artifactHash':h}
+                  targets.append({'release':'r3','target':t})
+                  keys.append(json.dumps(['r3',t['screen'],'state','email',390,'simple',h],separators=(',',':')))
+              scope=sha('\n'.join(keys).encode());env={**os.environ,'BASELINE':baseline,'BASE_TREE':tree,'CANDIDATE':candidate,'SCOPE_COUNT':'40','SCOPE_SHA':scope,'GITHUB_SHA':workflow,'GITHUB_RUN_ID':'137','WORKFLOW_BLOB':blob}
+              dump(receipts/'qa40-catalog/catalogue.json',{'coverage':{'unique':40,'keySetSha256':scope,'sources':{'archived':40}},'targets':targets})
+              def shard(k,mode='same'):
+                  p=receipts/('qa40-shard-'+str(k));p.mkdir(exist_ok=True)
+                  start=(k-1)*len(keys)//12;end=k*len(keys)//12;ids=keys[start:end]
+                  items=[];trans=[]
+                  if mode in ['change','duplicate','foreign']:
+                      item={**targets[start if mode!='foreign' else 0],'sourceResponseSha256':srcsha,'baseline':{'status':200,'valid':True}}
+                      items=[item,item] if mode=='duplicate' else [item]
+                  if mode=='transition':trans=[{**targets[start],'sourceResponseSha256':srcsha,'recordedResponseSha256':'c'*64}]
+                  changes=dump(p/'changes.json',{'targets':items,'transitions':trans})
+                  summary=dump(p/'summary.json',{'part':k,'total':12,'scope':40,'checked':len(ids),'capture':len(items),'verifiedArchivedApplications':len(trans),'previouslyUnavailable':0,'unchanged':len(ids)-len(items)-len(trans)})
+                  dump(p/'shard.json',{'baselineSha':baseline,'baselineTree':tree,'candidateSha':candidate,'scopeSha256':scope,'part':k,'sliceSha256':sha('\n'.join(ids).encode()),'changesSha256':changes,'summarySha256':summary})
+              for n in range(1,13):shard(n)
+              shard(1,'change');shard(3,'transition')
+              def agg(ok=True):invoke(['node',str(blocks['agg']),str(receipts),str(out)],env,ok)
+              agg();r=json.loads((out/'qa40-selection-receipt.json').read_text())
+              T.assertEqual((r['captureCount'],r['unchanged'],r['verifiedArchivedApplications']),(1,38,1))
+              selEnv={**env,'GITHUB_ENV':str(tmp/'env'),'SELECT_RUN':'137','SELECT_WORKFLOW':workflow,'SELECT_WORKFLOW_BLOB':blob,'SELECT_RECEIPT':sha((out/'qa40-selection-receipt.json').read_bytes())}
+              def bound(e,ok=True):invoke(['node',str(blocks['verify']),str(out)],e,ok)
+              bound(selEnv);bound({**selEnv,'SELECT_RECEIPT':'0'*64},False);bound({**selEnv,'BASE_TREE':'1'*40},False)
+              shard(1,'duplicate');agg(False);shard(1)
+              shard(3,'foreign');agg(False);shard(3)
+              p=receipts/'qa40-shard-5'/'summary.json';p.write_bytes(p.read_bytes()+b' ');agg(False);shard(5)
+              (receipts/'qa40-shard-12').rename(tmp/'hold');agg(False);(tmp/'hold').rename(receipts/'qa40-shard-12')
+              agg();r=json.loads((out/'qa40-selection-receipt.json').read_text());T.assertEqual(r['captureCount'],0)
+              arch=tmp/'archive';arch.mkdir();(arch/'qa40-capture.patch').write_bytes(b'')
+              invoke(['node',str(blocks['proof']),str(out),str(arch)],selEnv)
+              zero=json.loads((arch/'qa40-capture-receipt.json').read_text());T.assertIsNone(zero['modulePath']);T.assertIsNone(zero['manifestSha256'])
+              print('Validated exact pinned inputs; 12 clean shards; 40 synthetic identities; changed/transition/zero outcomes; rejected missing, duplicate, foreign, tampered digest and baseline.')
+          
+          PY
