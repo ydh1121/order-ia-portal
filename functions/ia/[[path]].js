@@ -1,3 +1,4 @@
+import {isD1DailyReadLimit,qaDailyLimitResponse} from '../../src/server/d1-daily-limit.mjs';
 /** OWNER-only Pages UI. Original v0.3 layout is server-private and current data comes from the Google dashboard API. */
 import {businessActor,isBusinessSurface} from '../../src/server/r3-business-session.mjs';
 import {requireActor} from '../../src/server/auth.mjs';
@@ -18,7 +19,8 @@ export async function onRequest({request,env}){
  const productAsset=url.pathname.startsWith('/ia/r3-product/'),researchAsset=url.pathname.startsWith('/ia/research-assets/');
  const r3View=['qa-lab','research-r3','pricing-r3','roles-r3','workflow-r3','simple-r3','detailed-r3','businesses-r3','product-r3'].includes(view) ? view : null;
  let actor;try{actor=await (isBusinessSurface(url)?businessActor:requireActor)(request,env)}catch(error){
-   if(error?.message==='SESSION_STORE_UNAVAILABLE')return new Response(null,{status:503,headers:base});
+   if(url.searchParams.get('view')==='qa-lab'&&['/ia','/ia/'].includes(url.pathname)&&isD1DailyReadLimit(error))return qaDailyLimitResponse(base,'document',request.method==='HEAD');
+    if(error?.message==='SESSION_STORE_UNAVAILABLE')return new Response(null,{status:503,headers:base});
    if(productAsset||researchAsset)return new Response(null,{status:403,headers:base});
    const next=new URLSearchParams();
    if(r3View)next.set('returnView',r3View);

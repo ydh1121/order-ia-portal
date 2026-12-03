@@ -1,3 +1,4 @@
+import {isD1DailyReadLimit,qaDailyLimitResponse} from '../src/server/d1-daily-limit.mjs';
 import {isBusinessSurface} from '../src/server/r3-business-session.mjs';
 import {verifyAccessActor} from '../src/server/auth.mjs';
 import {issueSession,previewOwnerOrigin,readSession} from '../src/server/owner-session.mjs';
@@ -50,6 +51,7 @@ export async function handlePreview(context,fetcher=fetch) {
   }
   let existing;
   try { existing=await readSession(request,env); } catch(error) {
+    if(url.searchParams.get('view')==='qa-lab'&&['/ia','/ia/'].includes(url.pathname)&&isD1DailyReadLimit(error))return qaDailyLimitResponse(headers,'document',request.method==='HEAD');
     if(error?.message==='SESSION_STORE_UNAVAILABLE')return deny(503);
     // Only a missing/expired session may enter the established SSO flow.
   }

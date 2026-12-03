@@ -1,3 +1,4 @@
+import {isD1DailyReadLimit,qaDailyLimitResponse} from './d1-daily-limit.mjs';
 /** Existing Pages only: single OWNER password verifier and fixed 12-hour cookie.
  * All secrets are injected by Pages as encrypted bindings; none are stored in Git.
  * Per-isolate throttling is defense-in-depth only, NOT a distributed rate limit.
@@ -143,7 +144,7 @@ async function isRevoked(env,p,now) {
     try{
       const row=await env.ORDER_QA_DB.prepare('SELECT 1 revoked FROM ia_owner_session_revocations WHERE session_hash=? AND expires_at>? LIMIT 1').bind(id,now).first();
       return !!row?.revoked;
-    }catch{throw Error('SESSION_STORE_UNAVAILABLE');}
+    }catch(cause){throw Error('SESSION_STORE_UNAVAILABLE',{cause});}
   }
   if(p.v>=2)throw Error('SESSION_STORE_UNAVAILABLE');
   return false;
@@ -185,16 +186,19 @@ async function readSessionPayload(request,env,now){
   if(await isRevoked(env,p,now))throw Error('SESSION_DENIED');
   return p;
 }
-export async function readSession(request,env,now=Math.floor(Date.now()/1000)){
-  const p=await readSessionPayload(request,env,now),key=await hmacKey(env);
+async function sessionDetails(env,p,now){
+  const key=await hmacKey(env);
   return {id:'owner',role:'OWNER',email:env.IA_OWNER_EMAIL.trim().toLowerCase(),csrf:b64(await sign(key,'ia.csrf.v1.'+p.sid)),expiresAt:p.exp,absoluteExpiresAt:p.iat+OWNER_SESSION_MAX_SECONDS,serverNow:now};
+}
+export async function readSession(request,env,now=Math.floor(Date.now()/1000)){
+  return sessionDetails(env,await readSessionPayload(request,env,now),now);
 }
 export async function ownerActor(request,env,now){const {id,email,role}=await readSession(request,env,now);return{id,email,role};}
 export const clearSessionCookie=()=>`${COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict`;
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store, max-age=0','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'",Vary:'Cookie'};
 const result=(body,status=200,extra={})=>new Response(JSON.stringify(body),{status,headers:{...headers,...extra}});
 const reject=()=>result({error:'LOGIN_DENIED'},401);
-const sessionFailure=error=>error?.message==='SESSION_STORE_UNAVAILABLE'?result({error:'SESSION_STORE_UNAVAILABLE'},503):reject();
+const sessionFailure=error=>isD1DailyReadLimit(error)?qaDailyLimitResponse(headers):error?.message==='SESSION_STORE_UNAVAILABLE'?result({error:'SESSION_STORE_UNAVAILABLE'},503):reject();
 const limiter=(request,now=Date.now())=>{
   // Per-isolate protection; owner must apply managed rate limiting for distributed protection.
   const ip=(request.headers.get('CF-Connecting-IP')||'unknown').slice(0,65);
@@ -217,7 +221,7 @@ export async function handleOwnerAuthRequest(request,env,now=Math.floor(Date.now
         const upgraded=await sessionEnvelope(env,{v:3,sid:p.sid,iat:p.iat,exp:p.iat+OWNER_SESSION_MAX_SECONDS},now);
         return result({authenticated:true,role:'OWNER',email:env.IA_OWNER_EMAIL.trim().toLowerCase(),csrf:upgraded.csrf,expiresAt:upgraded.expiresAt,absoluteExpiresAt:upgraded.absoluteExpiresAt,serverNow:now},200,{'Set-Cookie':upgraded.cookie});
       }
-      const actor=await readSession(request,env,now);return result({authenticated:true,role:actor.role,email:actor.email,csrf:actor.csrf,expiresAt:actor.expiresAt,absoluteExpiresAt:actor.absoluteExpiresAt,serverNow:now});
+      const actor=await sessionDetails(env,p,now);return result({authenticated:true,role:actor.role,email:actor.email,csrf:actor.csrf,expiresAt:actor.expiresAt,absoluteExpiresAt:actor.absoluteExpiresAt,serverNow:now});
     }
     catch(error){return sessionFailure(error)}
   }

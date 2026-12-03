@@ -1,3 +1,4 @@
+import {isD1DailyReadLimit,qaDailyLimitResponse} from './d1-daily-limit.mjs';
 import {handleOwnerAuthRequest,readSession,sameOrigin,hasSessionCookie} from './owner-session.mjs';
 import {businessActor,isBusinessSurface} from './r3-business-session.mjs';
 import {requireActor,permit} from './auth.mjs';
@@ -35,7 +36,7 @@ export async function handleIaRequest(request,env,dependencies={}) {
   // IMPORTANT: Neither a missing config nor a fabricated header bypasses the server gate.
   let actor;
   try {actor=await (isBusinessSurface(new URL(request.url))?businessActor:requireActor)(request,env,dependencies.fetcher||fetch,dependencies.now)}
-  catch(error) {return error?.message==='SESSION_STORE_UNAVAILABLE'?json({error:'SESSION_STORE_UNAVAILABLE'},503):json({error:'IA_ACCESS_DENIED'},403)}
+  catch(error) {if(pathname.startsWith('/api/ia/r3-qa/')&&isD1DailyReadLimit(error))return qaDailyLimitResponse(privateHeaders);return error?.message==='SESSION_STORE_UNAVAILABLE'?json({error:'SESSION_STORE_UNAVAILABLE'},503):json({error:'IA_ACCESS_DENIED'},403)}
   const url=new URL(request.url);
   if(url.pathname==='/api/ia/research-address'){
     const {handleResearchAddress}=await import('./research-app/research-address-api.mjs');
@@ -63,7 +64,7 @@ export async function handleIaRequest(request,env,dependencies={}) {
     if(request.method==='POST') {
       if(!sameOrigin(request,env))return json({error:'ORIGIN_DENIED'},403);
       let session;
-      try {session=actor.role==='BUSINESS'?actor:await readSession(request,env,dependencies.now);}catch(error){return error?.message==='SESSION_STORE_UNAVAILABLE'?json({error:'SESSION_STORE_UNAVAILABLE'},503):json({error:'CSRF_DENIED'},403);}
+      try {session=actor.role==='BUSINESS'?actor:await readSession(request,env,dependencies.now);}catch(error){if(r3[1]==='qa'&&isD1DailyReadLimit(error))return qaDailyLimitResponse(privateHeaders);return error?.message==='SESSION_STORE_UNAVAILABLE'?json({error:'SESSION_STORE_UNAVAILABLE'},503):json({error:'CSRF_DENIED'},403);}
       if(session.id!==actor.id || request.headers.get('X-IA-CSRF')!==session.csrf)return json({error:'CSRF_DENIED'},403);
       actor={...actor,csrf:session.csrf};
     }

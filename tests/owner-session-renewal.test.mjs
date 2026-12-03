@@ -123,3 +123,31 @@ test('the identity read upgrades old 30-minute cookies without resetting the log
  const expired=await handleOwnerAuthRequest(request('/api/ia/auth/me',cookie,null,'GET'),config,now+2400);
  assert.equal(expired.status,401);assert.equal(expired.headers.get('Set-Cookie'),null);
 });
+
+test('QA daily read exhaustion explains the outage without authenticating or discarding the cookie',async()=>{
+ const brokenDb={prepare(){throw Error('D1_ERROR',{cause:Error("Your account has exceeded D1's free tier daily row read limit")});}};
+ const configured={...env,ORDER_QA_DB:brokenDb},s=await issueSession(configured),cookie=cookieOf(s);
+ const [{onRequest:page},{handleIaRequest},{qaDailyLimitHeaders,isD1DailyReadLimit}]=await Promise.all([
+   import('../functions/ia/[[path]].js'),import('../src/server/router.mjs'),import('../src/server/d1-daily-limit.mjs')]);
+ assert.equal(isD1DailyReadLimit(Error('7500: other D1 error')),false);
+ assert.equal(qaDailyLimitHeaders(Date.parse('2026-12-03T23:59:59Z'))['Retry-After'],'1');
+ const document=await page({request:request('/ia?view=qa-lab',cookie,null,'GET'),env:configured});
+ assert.equal(document.status,503);assert.ok(Number(document.headers.get('Retry-After'))>0);
+ assert.match(await document.text(),/오전 9시/);assert.equal(document.headers.get('Set-Cookie'),null);
+ assert.equal(await (await page({request:request('/ia?view=qa-lab',cookie,null,'HEAD'),env:configured})).text(),'');
+ for(const path of ['/api/ia/auth/me','/api/ia/r3-qa/records']){
+   const response=await handleIaRequest(request(path,cookie,null,'GET'),configured);
+   assert.equal(response.status,503);assert.deepEqual(await response.json(),{error:'QA_DAILY_READ_LIMIT'});
+   assert.equal(response.headers.get('Set-Cookie'),null);
+ }
+ const forged=await page({request:request('/ia?view=qa-lab','__Host-ia_session=invalid',null,'GET'),env:configured});
+ assert.equal(forged.status,302);assert.equal(forged.headers.get('Retry-After'),null);
+});
+
+test('the current owner identity looks up revocation exactly once per request',async()=>{
+ const store=db(),prepare=store.prepare;let reads=0;
+ store.prepare=sql=>{if(sql.startsWith('SELECT 1 revoked'))reads++;return prepare(sql);};
+ const config={...env,ORDER_QA_DB:store},s=await issueSession(config,now),cookie=cookieOf(s);
+ for(let i=1;i<=2;i++){const response=await handleOwnerAuthRequest(request('/api/ia/auth/me',cookie,null,'GET'),config,now+i);
+ assert.equal(response.status,200);assert.equal((await response.json()).csrf,s.csrf);assert.equal(reads,i);}
+});
