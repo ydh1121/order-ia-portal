@@ -1,3 +1,4 @@
+import {mountResearchManagement} from './management.mjs';
 import {readQuotePreview} from './quote-preview-client.mjs';
 import {skeletonReadyState,mountSceneSkeleton} from './scene-skeleton.mjs';
 import {mountMerchantEntry,usesPurchaseOperations} from './merchant-entrypoints.mjs';
@@ -6,7 +7,8 @@ import {createRegularServices} from './regular-services.mjs';
 import {mountResearchQuote} from './quote-workspace.mjs';
 import {mountResearchPriceWorkspace} from './price-workspace.mjs';
 import {researchRoute,researchRouteUrl,AUTH_ROUTES,QUOTE_ROUTES} from './routes.mjs';
-import {mountResearchAccountPanel} from './account-panels.mjs';
+import {accountPanelStates,accountPanelState} from './account-panel-states.mjs';
+import {mountResearchAccountPanel,researchAccountPanelIds} from './account-panels.mjs';
 import {mountResearchBusinessPanel} from './business-panel.mjs';
 import {mountResearchScenePanel} from './scene-panels.mjs';
 import {mountResearchDrawer} from './drawer.mjs';
@@ -77,7 +79,8 @@ export async function mountResearchApplication(config, environment) {
       win.history.replaceState(entry,'');
     }
     const url=researchRouteUrl(route,win.location.href);
-    win.history[replace?'replaceState':'pushState']({research:true,route,...(quoteVerification?{quoteVerification}:{}),...(authReturn?{authReturn}:{})},'',url);
+    const hasAppPrevious=replace?prior?.hasAppPrevious===true:prior?.research===true&&Boolean(prior.route);
+    win.history[replace?'replaceState':'pushState']({research:true,hasAppPrevious,route,...(quoteVerification?{quoteVerification}:{}),...(authReturn?{authReturn}:{})},'',url);
   }
   function localState(state){if(typeof state!=='string'||state===route.state)return;route={...route,state};updateLocation(true);emit();}
   async function performAction(action,detail={}){
@@ -127,6 +130,7 @@ export async function mountResearchApplication(config, environment) {
   const originalBrandContext=win.ORDER_BRAND_ACCOUNT_CONTEXT||{};
   const panelTitles={'account-settings':'계정 설정','saved-quote':'내 견적','delivery-schedule':'납품 일정',passes:'오더 패스'};
   function panelRoute(id){
+    const state=accountPanelState(id);if(state)return {screen:'profile',state};
     const match=/^(?:profile|manage)\.research\.([\w-]+)\.([\w-]+)$/.exec(id||'');
     if(match)return {screen:match[1],state:match[2],...(match[1]==='passes'?{panel:id}:{})};
     return ({'profile.personal':{screen:'profile',state:'default'},'profile.account':{screen:'account-settings',state:'normal'},'profile.connections':{screen:'profile',state:'menu'},notifications:{screen:'profile',state:'notification'},'manage.business':{screen:'store-settings',state:'list'},'manage.quotes':{screen:'saved-quote',state:'list'},'manage.delivery':{screen:'delivery-schedule',state:'calendar'}})[id]||null;
@@ -147,7 +151,7 @@ export async function mountResearchApplication(config, environment) {
   }
   const brandContext={...originalBrandContext,navigate:navigatePanelDestination,onStateChange:accountState,
     renderPanel(args){
-      if(['profile.personal','profile.account','profile.connections','notifications'].includes(args.id))return mountResearchAccountPanel({...args,adapter,services,bindToolbarMenu:environment.bindToolbarMenu,beforeSwitch:()=>!doc.querySelector('dialog[open]')&&(!workspace||workspace.canLeave())&&(!priceWorkspace||priceWorkspace.canLeave()&&!priceWorkspace.snapshot().model?.dirty),onNavigate:navigate,setUnread:count=>brandMenu?.setUnread(count)});
+      if(researchAccountPanelIds.includes(args.id))return mountResearchAccountPanel({...args,adapter,services,bindToolbarMenu:environment.bindToolbarMenu,beforeSwitch:()=>!doc.querySelector('dialog[open]')&&(!workspace||workspace.canLeave())&&(!priceWorkspace||priceWorkspace.canLeave()&&!priceWorkspace.snapshot().model?.dirty),onNavigate:navigate,setUnread:count=>brandMenu?.setUnread(count)});
       if(args.id==='manage.business')return mountResearchBusinessPanel({...args,adapter,services,onNavigate:navigate,loadModule:environment.loadBusinessModule,initialState:route.screen==='store-settings'?route.state:'list',businessId:reviewSelecting||config.inspect?adapter.fixture?.inspect().data.businesses.find(item=>item.id==='qa-business-01')?.id:undefined});
       const target=panelRoute(args.id);
       if(target?.screen==='saved-quote')return mountResearchSavedQuotePanel({...args,repository,onOpenDraft:async record=>{if(!await navigate({screen:'q1',mode:record.mode},{restartQuote:true}))return {ok:false,status:'NAVIGATION_CANCELLED'};return record.hasInput?workspace.restoreDraft(record):{ok:true};}});
@@ -179,7 +183,7 @@ export async function mountResearchApplication(config, environment) {
   refreshBrand();await adapter.ready;refreshBrand();
   const headerStyle=doc.createElement('style');headerStyle.dataset.researchBrandCss='';
   headerStyle.textContent=doc.querySelector('[data-order-brand-header-css]').textContent.replaceAll('.order-product-brand','#order-app-header .order-product-brand');doc.head.append(headerStyle);
-  const back=header.querySelector('[data-app-back]');back.onclick=()=>{if(route.screen==='business'&&quoteVerification)return returnToLockedQuote();if(workspace&&route.kind==='quote'&&workspace.back())return;return route.kind==='quote'&&/^q[2-4]$/.test(route.screen)?navigate({screen:'q'+(Number(route.screen.slice(1))-1),mode:route.mode}):navigate(route.parent||{screen:'onboarding',state:authenticated()?'member-4':'guest-4'});};
+  const back=header.querySelector('[data-app-back]');back.onclick=()=>{if(route.screen==='business'&&quoteVerification)return returnToLockedQuote();if(workspace&&route.kind==='quote'&&workspace.back())return;if(!route.parent&&win.history.state?.hasAppPrevious){win.history.back();return;}return route.kind==='quote'&&/^q[2-4]$/.test(route.screen)?navigate({screen:'q'+(Number(route.screen.slice(1))-1),mode:route.mode}):navigate(route.parent||{screen:'onboarding',state:authenticated()?'member-4':'guest-4'});};
   authSheet=win.ORDER_AUTH_SHEET?.attach(root,api,{getState:()=>pageRoute?.screen==='onboarding'&&/^(guest|member)-[1-4]$/.test(pageRoute.state)?pageRoute.state:authenticated()?'member-4':'guest-4'});
   function navigatePanelDestination(destination){
     if(typeof destination==='object')return navigate(destination);
@@ -223,6 +227,14 @@ export async function mountResearchApplication(config, environment) {
       if(sequence!==epoch||disposed||!workspace.navigate({page:'result'}))return false;
       markWorkspaceResult(next.mode);
       return true;
+    }
+    if(next.kind==='page' && (next.screen==='delivery-schedule'&&next.state==='detail' || next.screen==='payment-settlements'&&next.state==='list' || next.screen==='store-settings'&&['list','add','detail','edit'].includes(next.state))){
+      clearPage();page.hidden=false;quote.hidden=true;pricing.hidden=true;
+      if(next.screen==='store-settings'){
+        pageDispose=mountResearchBusinessPanel({container:page,adapter,services,signal,body:true,initialState:next.state,
+          loadModule:environment.loadBusinessModule,push:(id,title)=>brandMenu?.open(id,{title})});
+      }else pageDispose=mountResearchManagement({container:page,screen:next.screen,adapter,navigate,signal});
+      page.dataset.researchSceneConnection='connected';pageRoute=next;return;
     }
     if(next.screen==='notifications'){
       clearPage();page.hidden=false;quote.hidden=true;pricing.hidden=true;
@@ -305,6 +317,9 @@ export async function mountResearchApplication(config, environment) {
       catch{if(sequence===epoch&&!disposed)notify('화면을 불러오지 못했어요. 다시 시도해 주세요.');return false;}
       if(sequence!==epoch||disposed)return false;
     }
+    if(pageDispose?.beforeLeave && (!['account','sheet','auth'].includes(next.kind) || scenario) && (scenario || next.screen!==pageRoute?.screen || next.state!==pageRoute?.state)){
+      if(!await pageDispose.beforeLeave() || sequence!==epoch || disposed){if(!history)updateLocation(true);return false;}
+    }
     const resetsQuote=next.kind==='quote'&&(restartQuote||scenario||workspace?.mode!==next.mode);
     if(workspace&&(resetsQuote||(route.kind==='quote'||pageRoute?.kind==='quote')&&!['quote','auth','account','sheet'].includes(next.kind))&&!workspace.canLeave()){if(!history)updateLocation(true);return false;}
     if(scenario&&priceWorkspace&&(route.kind==='pricing'||pageRoute?.kind==='pricing')&&next.kind!=='pricing'&&priceWorkspace.snapshot().model?.dirty){
@@ -369,7 +384,7 @@ export async function mountResearchApplication(config, environment) {
         const workingAccount=config.accountRun&&(next.screen==='profile'&&next.state==='restricted'||next.screen==='account-settings'&&next.state==='normal');
         const panel=workingAccount?'profile.account':input.panel||(next.screen==='profile'?next.panel:next.screen==='account-settings'&&next.state==='edit'?'profile.personal':['account-settings','saved-quote','delivery-schedule'].includes(next.screen)?(next.screen==='account-settings'?'profile':'manage')+'.research.'+next.screen+'.'+next.state:next.panel);
         if(!authenticated())return await navigate({screen:'login',state:'empty',parent});
-        activeAccountPanel=panel||'root';brandMenu?.open?.(panel,{title:panelTitles[next.screen]||null});
+        activeAccountPanel=panel||'root';brandMenu?.open?.(panel,{title:accountPanelStates[next.state]?.[1]||panelTitles[next.screen]||null,parents:true});
       }else{
         authSheet?.close?.({immediate:true});brandMenu?.close?.({immediate:true});
         // Both entry paths open the same working booking controller. Keep the
