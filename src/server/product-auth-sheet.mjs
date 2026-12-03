@@ -1,3 +1,4 @@
+import {recoveryBootstrap,accountRecoveryCss} from './account-recovery-bootstrap.mjs';
 import {catalog,frames} from './product-ui/catalog.gen.mjs';
 import {runtimes} from './product-ui/runtime.gen.mjs';
 import {browserFunction} from './browser-source.mjs';
@@ -19,7 +20,7 @@ export function getProductAuthSheetBootstrap(){
   if(!css)throw Error('CANONICAL_AUTH_STYLE_MISSING');
   const register='function(){'+providers[0]+runtime.slice(start)+integrated.slice(runtime.length)+'}';
   // Account-only page rules must not resize unrelated current QA documents.
-  return {script:'('+browserFunction(installProductAuthSheet)+')('+register+');',css:css.replaceAll('.ds ','.ds .product-auth-sheet ')+productAuthSheetCss};
+  return {script:recoveryBootstrap+'('+browserFunction(installProductAuthSheet)+')('+register+');',css:css.replaceAll('.ds ','.ds .product-auth-sheet ')+productAuthSheetCss+accountRecoveryCss};
  })().catch(error=>{bundle=undefined;throw error;});
 }
 
@@ -155,6 +156,11 @@ export function installProductAuthSheet(registerAccount){
    };
    disposeShared=window.QAUI?.sharedMount?.(holder,viewApi);
    disposeView=window.ORDER_PRODUCT_UI?.mount(module,holder,next,viewApi)||module.mount(holder,next,viewApi);
+   if(id==='password'){
+    const recoveryLife=new AbortController(),previousDispose=disposeView;
+    window.ORDER_ACCOUNT_LOOKUP?.(holder,viewApi,recoveryLife.signal);
+    disposeView=()=>{recoveryLife.abort();previousDispose?.();};
+   }
    namespace(scene,id);
    if(id==='terms'){
     const signal=new AbortController(),oldDispose=disposeView;
