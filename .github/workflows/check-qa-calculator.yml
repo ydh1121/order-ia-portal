@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 72637db16a259085c9958d44aeeea1fd01de1b2d
+          ref: d35197b296c5d0f5cb9e0d0366263224785f351c
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -42,6 +42,8 @@ jobs:
         if: always()
         with:
           name: calculator-feedback-receipt
-          path: artifacts/research-quote-feedback/receipt.json
+          path: |
+            artifacts/research-quote-feedback/receipt.json
+            artifacts/research-quote-feedback/q[1-4]-*-390.viewport.png
           if-no-files-found: ignore
           retention-days: 7
