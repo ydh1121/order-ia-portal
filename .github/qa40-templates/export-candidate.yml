@@ -1,0 +1,79 @@
+name: Preserve a verified QA40 candidate object
+on:
+  push:
+    branches: [verify/qa40-export-candidate]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+env:
+  QA40_EXPORT_INPUT: ${{ github.workspace }}/guide/.github/qa40-export-input.json
+  QA40_STAGE_ARTIFACT: ${{ github.workspace }}/stage
+jobs:
+  source:
+    if: github.repository == 'ydh1121/order-ia-portal' && github.ref == 'refs/heads/verify/qa40-export-candidate'
+    runs-on: ubuntu-latest
+    outputs:
+      stage: ${{ steps.inputs.outputs.stage }}
+      source: ${{ steps.inputs.outputs.source }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: guide
+          persist-credentials: false
+      - id: inputs
+        run: |
+          set -euo pipefail
+          stage=$(jq -er '.stageRunId | select(type=="string" and test("^[1-9][0-9]{0,19}$"))' "$QA40_EXPORT_INPUT")
+          source=$(jq -er '.sourceSha | select(type=="string" and test("^[a-f0-9]{40}$"))' "$QA40_EXPORT_INPUT")
+          echo "stage=$stage" >> "$GITHUB_OUTPUT"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.inputs.outputs.stage }}
+          name: qa40-final-generated
+          github-token: ${{ github.token }}
+          path: stage
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.inputs.outputs.source }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Reconstruct and verify the candidate without writing to GitHub
+        working-directory: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node ../guide/.github/qa40-templates/export-candidate.mjs check
+  candidate:
+    needs: source
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: guide
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ needs.source.outputs.stage }}
+          name: qa40-final-generated
+          github-token: ${{ github.token }}
+          path: stage
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.source.outputs.source }}
+          path: candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Create once or verify the already-existing candidate reference
+        working-directory: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node ../guide/.github/qa40-templates/export-candidate.mjs create
