@@ -21,8 +21,11 @@ jobs:
           node-version: '24'
       - name: Install DOM and bundler test dependencies
         run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
-      - name: Verify canonical product source manifest
-        run: node scripts/build-product-manifest.mjs --check
+      - name: Verify canonical product source and generated account assets
+        run: |
+          node scripts/build-product-wallet.mjs --check
+          node scripts/build-notification-reader.mjs --check
+          node scripts/build-product-manifest.mjs --check
       - name: Build the isolated notification dispatcher
         run: node scripts/build-notification-dispatcher.mjs
       - name: Verify R1 QA and product runtime sources agree
