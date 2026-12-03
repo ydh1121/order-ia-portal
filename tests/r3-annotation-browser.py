@@ -196,6 +196,8 @@ def check_screen_memo(context,page):
  memo=page.locator('#review-note')
  expect(memo).to_have_js_property('readOnly',True)
  expect(page.locator('#save-review-note')).to_be_hidden()
+ for field in ('#figma-stage','#figma-url','#figma-memo','#link-figma'):
+  expect(page.locator(field)).to_be_disabled()
  assert len(held)==1
  held[0].continue_()
  page.unroute(pattern,delay_detail)
