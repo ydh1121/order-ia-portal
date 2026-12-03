@@ -41,7 +41,7 @@ try:
     active.get_by_role('button',name='알림 전체 보기').click();page.wait_for_url('**/*inbox=all*');expect(page.locator('[data-notifications-mode=full]')).to_be_visible()
     expect(page.locator('[data-notification-preferences]')).to_have_count(0);expect(page.locator('[data-notification-push]')).to_have_count(0)
    if state in ('delivery-summary','payment-summary'):
-    active.get_by_role('button',name='상세 보기',exact=False).click();expect(page.locator('.obm-panel')).to_be_hidden();expect(page.locator('[data-management]')).to_be_visible()
+    active.get_by_role('button',name='상세 보기',exact=False).click();expect(page.locator('.obm-panel')).to_be_hidden();expect(page.locator('.mgmt-page')).to_be_visible()
    print('PRODUCT PANEL',state,flush=True)
   assert not errors,errors
   b.close()
