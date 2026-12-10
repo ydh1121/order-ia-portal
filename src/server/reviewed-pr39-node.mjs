@@ -3,6 +3,8 @@ import * as published from './r3-ui/r3-reviewed-pr39-history.gen.mjs';
 import * as authored from './r3-ui/r3-reviewed-pr39-authored-history.gen.mjs';
 
 import * as pr40 from './r3-ui/r3-reviewed-pr40-history.gen.mjs';
+import * as pr44 from './r3-ui/r3-reviewed-pr44-history.gen.mjs';
 
 export const createPr40Archive=(reader,base)=>reader(pr40,base);
+export const createPr44Archive=(reader,base)=>reader(pr44,base);
 export const createPr39Archives=(reader,base)=>[reader(published,base),reader(authored,base)];

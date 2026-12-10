@@ -5,7 +5,7 @@ import * as release10Epoch from './r3-ui/r3-e5f97029-history.gen.mjs';
 import * as release11Epoch from './r3-ui/r3-a36b41e2-history.gen.mjs';
 import * as publishedPr34 from './r3-ui/r3-reviewed-pr34-history.gen.mjs';
 import * as publishedPr35 from './r3-ui/r3-reviewed-pr35-history.gen.mjs';
-import {createPr39Archives,createPr40Archive} from '#reviewed-pr39';
+import {createPr39Archives,createPr40Archive,createPr44Archive} from '#reviewed-pr39';
 import * as component30Epoch from './r3-ui/r3-library-pr30-history.gen.mjs';
 import * as component31Epoch from './r3-ui/r3-library-pr31-history.gen.mjs';
 import * as release13Epoch from './r3-ui/r3-7da1ad50-history.gen.mjs';
@@ -174,16 +174,17 @@ const release11Archive=deltaReader(release11Epoch,previousEpoch);
 const component30Archive=deltaReader(component30Epoch,previousEpoch);
 const exactSourceArchive=deltaReader(publishedPr34,previousEpoch);
 const exactPr35=deltaReader(publishedPr35,exactSourceArchive);
-const pr40Archive=createPr40Archive(deltaReader,exactSourceArchive);
-const pr40=pr40Archive.metadata,delta40=pr40.delta;
-if(pr40.bodyCount!==0||pr40.scope!=='explicit-review-targets'||pr40.format!=='order-reviewed-epoch/v1'||
-   !Number.isSafeInteger(pr40.recordCount)||pr40.recordCount<1||pr40.epoch!=='pr40-'+pr40.commit.slice(0,8)||
-   pr40.release!==exactSourceArchive.metadata.release||
-   delta40?.format!=='order-reviewed-epoch-key-delta/v1'||delta40.recordReference!=='previous-key-table/v1'||
-   delta40.indexPack?.format!=='order-reviewed-index-digests/v1'||delta40.fragmentPack?.format!=='order-reviewed-fragment-slices/v1'||
-   delta40.baseEpoch!==exactSourceArchive.metadata.epoch||delta40.baseIndexSha256!==exactSourceArchive.metadata.delta.indexSha256)
-  throw Error('Unsupported QA40 capture. Check its bodies, record references and immutable PR34 base.');
-const exactArchives=new Set([exactSourceArchive,exactPr35,...createPr39Archives(deltaReader,exactSourceArchive),pr40Archive]);
+const newerArchives=[['pr40',createPr40Archive(deltaReader,exactSourceArchive)],['pr44',createPr44Archive(deltaReader,exactSourceArchive)]];
+for(const [prefix,archive] of newerArchives){
+ const entry=archive.metadata,delta=entry.delta;
+ if(entry.bodyCount!==0||entry.scope!=='explicit-review-targets'||entry.format!=='order-reviewed-epoch/v1'||
+    !Number.isSafeInteger(entry.recordCount)||entry.recordCount<1||entry.epoch!==prefix+'-'+entry.commit.slice(0,8)||
+    entry.release!==exactSourceArchive.metadata.release||delta?.format!=='order-reviewed-epoch-key-delta/v1'||
+    delta.recordReference!=='previous-key-table/v1'||delta.indexPack?.format!=='order-reviewed-index-digests/v1'||
+    delta.fragmentPack?.format!=='order-reviewed-fragment-slices/v1'||delta.baseEpoch!==exactSourceArchive.metadata.epoch||
+    delta.baseIndexSha256!==exactSourceArchive.metadata.delta.indexSha256)throw Error('Invalid reviewed epoch '+prefix+' or its immutable PR34 base');
+}
+const exactArchives=new Set([exactSourceArchive,exactPr35,...createPr39Archives(deltaReader,exactSourceArchive),...newerArchives.map(([,archive])=>archive)]);
 const epochs=[reader(r1Epoch),previousEpoch,deltaReader(release10Epoch,previousEpoch),release11Archive,deltaReader(release13Epoch,release11Archive),component30Archive,deltaReader(component31Epoch,component30Archive),...exactArchives];
 export const reviewedEpochMetadata=r1Epoch.epochMetadata;
 export const reviewedEpochsMetadata=Object.freeze(epochs.map(epoch=>epoch.metadata));

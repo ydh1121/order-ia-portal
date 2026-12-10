@@ -248,6 +248,10 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  ['e9de8f0b64096004138a0675b1a9ea7591aee3b09f1c3a345b98f6d6491e7e48',{
+   pack:'cedb66b9a7660e5f47727047281e0fbbc5f790062b6464229540f49a2cf0a1f3',
+   simple:'87dad1299dae21d7db03ce15e36d198c3681ca3fac43ecd7489d1fe168b6c11a',detailed:'b3b03fd81194d932f3dce9049159f420e3283c063d3d9a9f9c505656aab3b6a8'
+  }],
   ['090bf63c79fb9720c829dcb322ec27b3e9261fd13feff9764df8312160612830',{
    pack:'5b0a814f2b779eb0e7602c41c3d3b6b677fc62a99edafc6b9b182c6df2a7fc56',
    simple:'79f82c04c0fb6e922c18e5597b744ae7bdb5d0b8dc38556fce6e98d241c4742a',detailed:'399589003d1634c45c0679cc31480788c195f1be41a0a5f645dace9acbc4e847'

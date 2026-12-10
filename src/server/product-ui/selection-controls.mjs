@@ -61,7 +61,8 @@ export const retainedControlFocusCss = `
   #order-single .ob .ob-quick-items button:focus-visible:not(:hover,:active){background:#292f32}
 }
 @media(forced-colors:active){
-  ${retainedButton}${withoutError},${retainedStack}${withoutError}:not(:has([aria-invalid=true])){outline:2px solid Highlight;outline-offset:2px}
+  ${retainedButton}${withoutError},${retainedStack}${withoutError}:not(:has([aria-invalid=true])){outline:2px solid Highlight;outline-offset:var(--order-system-focus-offset,2px)}
+  #order-single :is(.obm-brand .obm-trigger,.obm-panel .obm-row,.obm-panel .obm-back):focus-visible{--order-system-focus-offset:-2px}
 }
 `;
 

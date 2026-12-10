@@ -17,6 +17,7 @@ import * as publishedPr35 from '../../src/server/r3-ui/r3-reviewed-pr35-history.
 import * as publishedPr39 from '../../src/server/r3-ui/r3-reviewed-pr39-history.gen.mjs';
 import * as publishedPr39Authored from '../../src/server/r3-ui/r3-reviewed-pr39-authored-history.gen.mjs';
 import * as publishedPr40 from '../../src/server/r3-ui/r3-reviewed-pr40-history.gen.mjs';
+import * as publishedPr44 from '../../src/server/r3-ui/r3-reviewed-pr44-history.gen.mjs';
 import * as existing from '../../src/server/reviewed-delivery-index.gen.mjs';
 
 const output = new URL('../../public/ia/research-releases/reviewed-recorded/', import.meta.url);
@@ -43,7 +44,8 @@ const pr35Archive = reader(publishedPr35, pr34Archive);
 const pr39Archive = reader(publishedPr39, pr34Archive);
 const pr39AuthoredArchive = reader(publishedPr39Authored, pr34Archive);
 const pr40Archive = reader(publishedPr40, pr34Archive);
-const privateArchives = new Set([pr39Archive, pr39AuthoredArchive, pr40Archive]);
+const pr44Archive = reader(publishedPr44, pr34Archive);
+const privateArchives = new Set([pr39Archive, pr39AuthoredArchive, pr40Archive, pr44Archive]);
 const exactEpochs = new Set([pr33Archive, pr34Archive, pr35Archive, ...privateArchives]);
 const epochs = [previous, reader(ten, previous), later, reader(thirteen, later), priceArchive, pr31Archive, ...exactEpochs];
 const seen = new Set(await reader(r1).keys());

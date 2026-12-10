@@ -24,6 +24,12 @@ def check_mobile_back_rows(page, context):
         expect(header).to_have_attribute('data-app-route', route)
         back = header.locator('[data-app-back]')
         expect(back).to_be_visible()
+        # A QA route change can leave the pointer over the next screen's back
+        # button. Inspect the unhovered layout after its arrow has settled.
+        page.mouse.move(1, 1)
+        expect(header.locator('[data-app-back]:not(:hover)')).to_be_visible()
+        chevron = back.locator('.t-learn-chevron')
+        expect(chevron).to_have_css('transform', 'matrix(1, 0, 0, 1, 0, 0)')
         geometry = back.evaluate("""button => {
             const header = button.parentElement;
             const box = element => {
@@ -36,6 +42,14 @@ def check_mobile_back_rows(page, context):
             'header': [0, 0, 390, 122], 'button': [18, 78, 44, 44], 'icon': [18, 90, 20, 20],
         }, (screen, geometry)
         if route == 'notifications':
+            back.hover()
+            expect(header.locator('[data-app-back]:hover')).to_be_visible()
+            expect(chevron).to_have_css('transform', 'matrix(1, 0, 0, 1, 2, 0)')
+            hovered = back.evaluate("""button => [
+                button.getBoundingClientRect().x, button.querySelector('svg').getBoundingClientRect().x
+            ]""")
+            assert hovered == [18, 16], hovered
+            print('notifications hover (button, icon)', hovered, flush=True)
             # The intended left edge was outside the hit target when x was 44.
             back.click(position={'x': 1, 'y': 22})
             expect(header).to_have_attribute('data-app-route', 'onboarding')
