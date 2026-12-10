@@ -736,3 +736,23 @@ test('a deployment observed by a warm tab reloads active feedback even when the 
     await until(()=>reads===2);await tick();
   }finally{h.w.close();}
 });
+
+test('a cursor update during a pending detail read still renders the active thread',async()=>{
+  const source=seedComment('pending-detail');
+  const reply={...source,kind:'reply',id:'posted-reply',cursor:2,data:{target:source.data.target,parent:{origin:'current',id:source.id},body:'저장한 답글'}};
+  let head=2, summaries=0, releaseRead, hasRead=false;
+  const h=await hostHarness({canonicalHost:true,initialRecords:[source,reply],cursorPage:()=>head,
+    recordPage:async({projection,view,records})=>{
+      if(projection==='summary')summaries++;
+      if(!projection&&view&&!hasRead){hasRead=true;await new Promise(r=>{releaseRead=r;});}
+      return {items:records,until:head,nextCursor:head,hasMore:false};
+    }
+  });
+  const {w}=h,$=id=>w.document.getElementById(id);
+  try{
+    const pending=$('points').onclick();await until(()=>hasRead);
+    head++;w.dispatchEvent(new w.Event('focus'));
+    await until(()=>summaries===2);await tick();
+    releaseRead();await pending;await until(()=>feedbackCard(w,source.id)?.textContent.includes(reply.data.body));
+  }finally{w.close();}
+});

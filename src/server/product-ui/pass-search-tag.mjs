@@ -11,7 +11,5 @@ export const passSearchTagCss = `
   min-inline-size:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 }
 :is(.ds .pass-search, #role-search-tags) .search-tag svg {flex:none;width:1rem;height:1rem}
-:is(.ds .pass-search, #role-search-tags) .search-tag:focus-visible {
-  outline:2px solid var(--order-control-active,#315de6);outline-offset:-2px
-}
+:is(.ds .pass-search, #role-search-tags) .search-tag:focus-visible{outline:0}@media(forced-colors:active){:is(.ds .pass-search, #role-search-tags) .search-tag:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
 `;

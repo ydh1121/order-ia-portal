@@ -1253,6 +1253,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       const changed=Boolean(reviewReadError)||!reviewAvailable||!legacyAvailable||loadedReviewScope!==scope||records.size!==nextRecords.size||legacy.size!==nextLegacy.size||
         [...nextRecords].some(([key,row])=>records.get(key)?.revision!==row.revision)||
         [...nextLegacy].some(([key,row])=>JSON.stringify(legacy.get(key))!==JSON.stringify(row));
+      // A focus refresh can supersede the drawer’s in-flight detail request
+      // even when every active record still has the same revision.
+      const loadingDetails=Boolean(detailPending&&!detailPending.error);
       const removed=[...records].some(([key,row])=>row.kind==='comment'&&!nextRecords.has(key))||
         [...legacy].some(([key,row])=>(row.comments||[]).some(comment=>!(nextLegacy.get(key)?.comments||[]).some(next=>next.id===comment.id)));
       if(removed){requestedPin=null;pinSelection=null;cancelPinSources();}clearDetails();clearVisiblePages();searchSnapshot=wantedSearch;
@@ -1262,7 +1265,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       // Focusing a drawer control from the iframe must not replace the button
       // between pointerdown and click when its records already match the server.
       if(changed){list();syncPins();}
-      if((changed||!passive)&&!drawer.hidden&&!editor&&shell?.activeTab()==='review')await notes(subset);
+      if((changed||!passive||loadingDetails)&&!drawer.hidden&&!editor&&shell?.activeTab()==='review')await notes(subset);
       return true;
     }catch(e){
       if(snapshot!==reviewSnapshotGeneration)return false;

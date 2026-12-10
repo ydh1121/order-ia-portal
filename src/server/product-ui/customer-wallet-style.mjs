@@ -1,6 +1,6 @@
 export const customerWalletCss = `
 :root{--ink:#191f28;--font:Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font-family:var(--font)}button,input,select{font:inherit}button{cursor:pointer;color:inherit}button:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid #315de6;outline-offset:2px}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font-family:var(--font)}button,input,select{font:inherit}button{cursor:pointer;color:inherit}button:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:0}@media(forced-colors:active){button:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
 #order-single{min-height:100dvh}#order-app-header{height:122px;padding:0 var(--header-gutter) 44px;--header-gutter:26px;position:relative;z-index:60;display:flex;align-items:center;background:#fff}
 #order-app-header [data-app-brand]{flex:1;min-width:0}#order-app-header [data-app-back]{display:flex;align-items:center;justify-content:flex-start;position:absolute;bottom:0;inset-inline-start:calc(var(--header-gutter) - 8px);width:44px;height:44px;margin:0;padding:0;background:transparent;border:0;color:#191f28}
 #order-app-header .order-product-brand.obm-brand{font-family:var(--font)}[hidden]{display:none!important}

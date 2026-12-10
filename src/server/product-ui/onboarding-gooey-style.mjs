@@ -16,7 +16,8 @@ export const onboardingGooeyCss = `
   background: var(--pm-gooey-unread);
   color: var(--pm-gooey-surface);
 }
-.ob .pm-gooey-menu :is(.pm-gooey-trigger, .pm-gooey-action):focus-visible {
-  outline-color: var(--ob-blue, #315de6);
+.ob .pm-gooey-menu :is(.pm-gooey-trigger, .pm-gooey-action):focus-visible { outline:0; }
+@media(forced-colors:active) {
+  .ob .pm-gooey-menu :is(.pm-gooey-trigger, .pm-gooey-action):focus-visible { outline:2px solid Highlight;outline-offset:2px; }
 }
 `;

@@ -36,7 +36,7 @@ export const researchNotificationsCss = `
 .research-notification-detail .research-notification-title{white-space:normal;overflow:visible;font-size:17px;line-height:1.5;font-weight:650}
 .research-notification-detail .research-notification-time{margin-top:4px}
 .research-notification-body{margin:12px 0 0;font-size:14px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
-.research-notifications button:focus-visible{outline:2px solid var(--obm-focus,#c57e25);outline-offset:3px}
+.research-notifications button:focus-visible{outline:0}@media(forced-colors:active){.research-notifications button:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
 .research-notifications [hidden]{display:none!important}
 .research-notification-preferences{margin-top:26px;border-top:1px solid var(--obm-separator,#e9e9e5);padding-top:16px}
 .research-notification-preferences h2{margin:0;font-size:14px;font-weight:600;line-height:24px}
@@ -47,7 +47,7 @@ export const researchNotificationsCss = `
 .research-notification-switch input{position:absolute;inset:0;z-index:1;width:36px;height:22px;margin:0;opacity:0;cursor:pointer}
 .research-notification-switch input:checked+.r3-switch-track{background:var(--blue,#315dde)}
 .research-notification-switch input:checked+.r3-switch-track .r3-switch-thumb{translate:14px 0}
-.research-notification-switch input:focus-visible+.r3-switch-track{outline:2px solid var(--obm-focus,#315dde);outline-offset:3px}
+.research-notification-switch input:focus-visible+.r3-switch-track{outline:0}@media(forced-colors:active){.research-notification-switch input:focus-visible+.r3-switch-track{outline:2px solid Highlight;outline-offset:2px}}
 .research-notification-switch input:disabled{cursor:progress}
 .research-notification-switch input:disabled+.r3-switch-track{opacity:.65}
 .research-notification-switch .r3-switch-thumb{transition:translate var(--toggle-track,140ms) ease-out}
@@ -56,12 +56,9 @@ export const researchNotificationsCss = `
 .research-notification-push{margin-top:18px;padding-top:16px;border-top:1px solid var(--obm-separator,#e9e9e5)}
 .research-notification-push h3{margin:0;font-size:14px;font-weight:600;line-height:24px}
 .research-notification-push .research-notifications-more:disabled{opacity:.55;cursor:default}
-/* Keep one back affordance between the retained brand and the page title. */
-#order-app-header[data-app-route="notifications"]{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:78px 44px;height:auto;min-height:122px;gap:0 12px}
-#order-app-header[data-app-route="notifications"] [data-app-brand]{grid-column:1;grid-row:1}
-#order-app-header[data-app-route="notifications"] [data-app-auth]{grid-column:2;grid-row:1}
-#order-app-header[data-app-route="notifications"] [data-app-back]{grid-column:1/-1;grid-row:2;justify-self:start;margin-left:-8px;width:44px;height:44px}
-#order-single:has(.research-notifications[data-notifications-mode="full"]:is([data-notification-view="detail"],[data-notification-view="notice"],[data-notification-view="board"])) #order-app-header[data-app-route="notifications"]{grid-template-rows:78px;min-height:78px}
+/* The list uses the shared 78px brand row and 44px global back row.
+   A board with its own navigation only needs the brand row. */
+#order-single:has(.research-notifications[data-notifications-mode="full"]:is([data-notification-view="detail"],[data-notification-view="notice"],[data-notification-view="board"])) #order-app-header[data-app-route="notifications"]{height:78px;padding-bottom:0}
 #order-single:has(.research-notifications[data-notifications-mode="full"]:is([data-notification-view="detail"],[data-notification-view="notice"],[data-notification-view="board"])) #order-app-header[data-app-route="notifications"] [data-app-back]{display:none}
 @media(hover:hover){.research-notification-item:hover .research-notification-title{text-decoration:underline;text-underline-offset:3px}.research-notifications-more:hover,.research-notifications-retry:hover{filter:brightness(.97)}}
 @media(prefers-reduced-motion:reduce){.research-notification-switch .r3-switch-thumb{transition:none}}

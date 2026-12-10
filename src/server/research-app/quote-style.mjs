@@ -19,7 +19,8 @@ export function researchConfirmationCss(regularCss,buttonColors){
     choice+'{'+rule(regularCss,'.ui-transaction-action')+';border:0;background:'+buttonColors.rest+';color:'+buttonColors.ink+';white-space:nowrap}\n'+
     '@media(hover:hover){'+choice+':not(:disabled):has(~.oq-choice):hover{background:'+buttonColors.hover+'}}\n'+
     choice+':not(:has(~.oq-choice)){'+rule(regularCss,'.ui-transaction-action--primary')+'}\n'+
-    choice+':focus-visible{'+rule(regularCss,'.ui-transaction-action:focus-visible')+'}\n'+
+    choice+':focus-visible{outline:0}\n'+
+    '@media(forced-colors:active){'+choice+':focus-visible{outline:2px solid Highlight;outline-offset:2px}}\n'+
     choice+':disabled{'+rule(regularCss,'.ui-transaction-action:disabled')+'}\n';
   const roots=new Map();for(const match of regularCss.matchAll(/:root\s*\{([^{}]*)\}/g))for(const [name,value] of declarations(match[1]))if(name.startsWith('--'))roots.set(name,value);
   const tokens=new Map(),pending=[...css.matchAll(/var\((--[\w-]+)/g)].map(match=>match[1]);

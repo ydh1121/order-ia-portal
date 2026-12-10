@@ -75,7 +75,8 @@ async function selectedComponentDocument(collection,base,variantId){
 const familyBoardCss=`
 .qa-family-links{display:flex;flex-wrap:wrap;gap:6px;margin-block:16px 24px}
 .qa-family-links a{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:8px;background:#f2f5f8;color:#243447;font-size:14px;font-weight:600;text-decoration:none}
-.qa-family-links a:hover,.qa-family-links a:focus-visible{color:#315de6;background:#edf2ff}
+.qa-family-links a:hover{color:#315de6;background:#edf2ff}
+@media(forced-colors:none){.qa-family-links a:focus-visible{outline:0}}
 .qa-visual-family{margin-block:24px;scroll-margin-top:12px}
 .qa-choice-demo{border:0;margin:0;padding:0}.qa-choice-demo label{gap:10px}
 `;

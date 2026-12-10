@@ -44,8 +44,9 @@ export function mountResearchArrowMotion(document, {signal} = {}) {
 }
 
 // Signup's 0.98 press and the regular calculator's blue hover are shared
-// across action surfaces. Navigation, form fields and toggles own their gestures.
-const activeAction='#order-single :is(.btn,.ob.member .ob-mode,.ob-login,.stage-submit,.ui-choice,.ui-transaction-action,.code1-text-action,.oq-actions button,.research-q2-lock button,#page-form .primary):not(:disabled,[aria-disabled=true])';
+// across action surfaces. Quote-result magnetic buttons scale their material
+// while preserving the hit target. Navigation, fields and toggles own their gestures.
+const activeAction='#order-single :is(.btn,.ob.member .ob-mode,.ob-login,.stage-submit,.ui-choice,.ui-transaction-action,.code1-text-action,.oq-actions button:not([data-magnetic-action]),.research-q2-lock button,#page-form .primary):not(:disabled,[aria-disabled=true])';
 const blueAction='#order-single :is(.btn.primary,.ob-login,.ob.member .ob-mode.detail,.stage-submit,.ui-transaction-action--primary,#page-form .primary):not(:disabled,[aria-disabled=true])';
 const choiceAction='#order-single #order-app-quote [data-research-quote] .ui-choice:not(:disabled,[aria-invalid=true],[aria-disabled=true])';
 export const researchInteractionCss = String.raw`
@@ -92,9 +93,11 @@ export const researchInteractionCss = String.raw`
 #order-single .obm-panel:not(:has([data-points-moving=true])) .obm-surface.t-morph[data-open=true]{box-shadow:0 12px 36px rgb(24 39 58 / 18%)}
 #order-single .obm-panel .obm-page,#order-single .obm-panel .obm-panel-content{background:transparent}
 #order-single .obm-panel .obm-row{background:transparent;border:0;box-shadow:none;min-height:48px;gap:12px}
-#order-single .obm-panel .obm-row:is(:hover,:focus-visible){background:#f3f4f6}
-#order-single .obm-panel .obm-row:focus-visible{outline:0;text-decoration:underline;text-underline-offset:3px}
-@media(forced-colors:active){#order-single .obm-panel .obm-row:focus-visible{outline:2px solid Highlight;outline-offset:-2px}}
+#order-single .obm-panel .obm-row:hover{background:#f3f4f6}
+#order-single :is(.obm-brand .obm-trigger,.obm-panel .obm-row,.obm-panel .obm-back):focus-visible{outline:0}
+@media(forced-colors:active){
+  #order-single :is(.obm-brand .obm-trigger,.obm-panel .obm-row,.obm-panel .obm-back):focus-visible{outline:2px solid Highlight;outline-offset:-2px}
+}
 #order-single .obm-panel .obm-panel-head{height:44px;min-height:44px;align-items:center;gap:8px;margin:0 0 12px}
 #order-single .obm-panel .obm-back{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;min-width:32px;height:44px;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;line-height:1}
 #order-single .obm-panel .obm-heading{align-self:center;margin:0!important;line-height:24px!important}

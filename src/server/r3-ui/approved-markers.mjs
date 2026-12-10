@@ -1,10 +1,21 @@
 // Install before the released review bridge takes focus for position annotations.
-export function installReviewShortcut(session) {
+export function installReviewShortcut(session, pointerOnly = false) {
   if (window === parent) return;
   window.addEventListener('keydown', event => {
-    if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'c') return;
     const veil = document.getElementById('r3-veil');
     if (!veil || veil.hidden) return;
+    // The immutable frame has its own coordinate-picker handler. The current
+    // shell intercepts only those keys before that handler can create a pin.
+    if (pointerOnly && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter',' '].includes(event.key)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (pointerOnly && event.key === 'Tab') {
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'c') return;
     event.preventDefault();
     event.stopImmediatePropagation();
     parent.postMessage({scope:'ORDER_R3_FRAME',channel:session.channel,artifact:session.artifact,type:'cancelPick',payload:{}}, '*');
@@ -13,10 +24,19 @@ export function installReviewShortcut(session) {
 
 // Presentation inside the opaque preview. The released review runtime continues to own selection,
 // anchor clicks and all product input. No file, credential, comment text or network access here.
-export function mountApprovedMarkers(session) {
+export function mountApprovedMarkers(session, pointerOnly = false) {
   if (window===parent) return;
   const root=document.querySelector('#order-single'), markers=document.querySelector('#r3-pins');
   if (!root||!markers) return;
+  const veil=document.getElementById('r3-veil');
+  if (pointerOnly && veil) {
+    veil.tabIndex=-1;
+    veil.setAttribute('role','group');
+    veil.setAttribute('aria-label','코멘트를 남길 위치를 누르세요. Escape로 취소할 수 있습니다.');
+    const style=document.createElement('style');
+    style.textContent='#r3-veil:not([hidden]):focus-visible::after{content:none}';
+    document.head.append(style);
+  }
   // Archived replay code may already have installed its frozen decoration.
   // Keep one visible draft while the current review layer owns presentation.
   document.querySelectorAll('.approval-draft-pin').forEach(pin=>pin.remove());

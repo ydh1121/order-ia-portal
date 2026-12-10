@@ -76,7 +76,7 @@ export function createCommonMotion(win=window,controlPaint=createCommonControlPa
 .r3-switch-track{position:relative;display:inline-block;width:36px;height:22px;flex:none;border-radius:99px;background:#8793a1;transition:background var(--toggle-track,140ms) ease-out}
 .r3-switch-thumb{position:absolute;inset:3px auto auto 3px;width:16px;height:16px;border-radius:50%;background:white;box-shadow:0 1px 3px #15203140}
 [data-on=true] .r3-switch-track{background:var(--blue,#315dde)}[data-on=true] .r3-switch-thumb{translate:14px 0}
-.r3-persisted-switch[aria-busy=true]{cursor:progress}.r3-persisted-switch:focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:5px}
+.r3-persisted-switch[aria-busy=true]{cursor:progress}@media(forced-colors:none){.r3-persisted-switch:focus-visible{outline:0}}
 .r3-wheel{position:relative!important;overflow:hidden!important;height:220px!important;min-height:220px;touch-action:none;perspective:900px;scroll-snap-type:none!important;overscroll-behavior:contain}
 .r3-wheel>.wheel-spacer{display:none!important}
 .r3-wheel>[role=option]{position:absolute!important;left:0;right:0;top:calc(50% - 22px)!important;width:100%;height:44px;min-height:44px!important;margin:0!important;box-sizing:border-box;backface-visibility:hidden;transform-origin:center center;transition:none!important;will-change:transform;white-space:nowrap}

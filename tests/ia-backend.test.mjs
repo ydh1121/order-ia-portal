@@ -246,7 +246,12 @@ test('public entry remains nonconfidential and private releases are confined to 
  const priorPresentationItem=item=>item.screen==='component-library'||priorPresentationRows.has(item.id);
  // These releases were published for review. Their complete packs and
  // ordered catalogs remain addressable after the next research build is sealed.
- const publishedResearch=new Map([
+ // Keep both deployed releases and the exact PR40 source used in the independent audit.
+ const pinnedResearch=new Map([
+  ['090bf63c79fb9720c829dcb322ec27b3e9261fd13feff9764df8312160612830',{
+   pack:'5b0a814f2b779eb0e7602c41c3d3b6b677fc62a99edafc6b9b182c6df2a7fc56',
+   simple:'79f82c04c0fb6e922c18e5597b744ae7bdb5d0b8dc38556fce6e98d241c4742a',detailed:'399589003d1634c45c0679cc31480788c195f1be41a0a5f645dace9acbc4e847'
+  }],
   ['3a12e06a85e08933b59fc281979c79827ae08a84e9398d0aa6c9477c249fd694',{
    pack:'8e8e5dc57aeb5e85b2d0fe742d410dcefca5b326ff30fdc4687172a054e56f46',
    simple:'40368fe28edb26225fcea014b97ef27ed3699f5ba4cb0fee904c0ee646766040',detailed:'39a242f4b629051ce8eb926f0e6cb509ee62464ceab2aa1c7bacdc4c0dbc5cfa'
@@ -307,7 +312,7 @@ test('public entry remains nonconfidential and private releases are confined to 
    simple:'9e16aa66e0e0bfd198b4434707c4b9e3cccbaf64fc238e26b4a31e31509435b2',detailed:'3e172ca8232e7abb0e7c789fad481b413bda064eb4b9fda73321dd8b44ba6e73'
   }]
  ]);
- for(const [build,identity]of publishedResearch){
+ for(const [build,identity]of pinnedResearch){
   assert.ok(deliveryBuilds.includes(build),'retain published research build '+build);
   assert.equal(researchReleases[build].packSha256,identity.pack);
  }
@@ -320,7 +325,7 @@ test('public entry remains nonconfidential and private releases are confined to 
   const width=Object.keys(first.hashes)[0],builds=deliveryBuilds.filter(build=>reviewHash(build,first.id,width,mode)===first.hashes[width]);
   assert.equal(builds.length,1,'a retained catalog must identify one indexed delivery build');
   const build=builds[0],key=build+'/'+mode;assert.ok(!catalogBuildModes.has(key));catalogBuildModes.add(key);
-  const published=publishedResearch.get(build);
+  const published=pinnedResearch.get(build);
   if(published)assert.equal(entry.name,published[mode]+'.json');
   if(build===deliveryBuild){
    assert.equal(entry.name,qaCatalogIdentity.modes[mode].sha256+'.json');assert.deepEqual(catalog,currentCatalogs[mode]);

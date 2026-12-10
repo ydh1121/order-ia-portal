@@ -26,13 +26,12 @@ export function installResearchInspector(initialSession,options={}) {
   const annotation=node=>node?.nodeType===1&&Boolean(node.closest('[data-research-annotation]'));
   const annotationMutation=record=>annotation(record.target)||[...record.addedNodes,...record.removedNodes].length>0&&[...record.addedNodes,...record.removedNodes].every(annotation);
   const modalOrder=new Map();let modalSerial=0,pickFocus=null;
-  let active=false,disposed=false,picking=false,shown=true,dirty=true,pins=[],selection=[],draftAnchor=null,keyPoint=null;
+  let active=false,disposed=false,picking=false,shown=true,dirty=true,pins=[],selection=[],draftAnchor=null;
   let frame=0,readyFrame=0,readyTimer=0,revision=0,routeRevision=0,pendingRoute=null,previousMissing='',projection=null,panels=null,lastActivity=-Infinity;
   const style=document.createElement('style');style.dataset.researchInspector='';
   style.textContent=`
 #r3-veil{position:fixed;inset:0;z-index:2147483647;cursor:crosshair;touch-action:pan-x pan-y;background:transparent;outline:none}
 #r3-veil[hidden],.approval-draft-pin[hidden]{display:none!important}
-#r3-veil:focus-visible:after{content:'+';position:absolute;left:var(--x,50%);top:var(--y,50%);color:#214ca8}
 #r3-pins{position:fixed;inset:0;z-index:2147483646;pointer-events:none}
 #r3-pins .r3-pin,.approval-draft-pin{position:fixed;transform:translate(-50%,-50%);display:grid;place-items:center;box-sizing:border-box;width:25px;height:25px;border:2px solid white;border-radius:50%;background:#315de6;color:white;font:700 11px/1 system-ui;box-shadow:0 2px 8px #191f2830}
 #r3-pins .r3-pin{pointer-events:auto;cursor:pointer;padding:0}
@@ -40,14 +39,15 @@ export function installResearchInspector(initialSession,options={}) {
 #r3-pins .r3-pin.is-mixed{background:linear-gradient(135deg,#7c3aed 0 50%,#315de6 50% 100%)}
 #r3-pins .r3-pin.is-resolved{border-style:dashed}
 #r3-pins .r3-pin.is-resolved:before{content:'✓';position:absolute;left:-5px;bottom:-5px;border-radius:50%;background:white;color:#087f5b;font:800 9px/12px system-ui;width:12px;height:12px}
-#r3-pins .r3-pin.is-selected,#r3-pins .r3-pin:focus-visible{outline:3px solid #315de655;outline-offset:2px}
+#r3-pins .r3-pin.is-selected{outline:3px solid #315de655;outline-offset:2px}
+@media(forced-colors:none){#r3-pins .r3-pin:focus-visible:not(.is-selected){outline:0}}
 #r3-pins .r3-pin.is-previous.is-selected{outline-color:#7c3aed55}
 #r3-pins .r3-pin[data-cluster]:not([data-cluster='']):after{content:attr(data-cluster);position:absolute;right:-9px;top:-7px;background:white;color:#315de6;border-radius:8px;font:700 9px/14px system-ui;min-width:14px}
 .approval-draft-pin{z-index:2147483647;pointer-events:none;background:white;color:#315de6;border-color:#315de6;font-size:17px}
 `;
   const veil=document.createElement('div'),markers=document.createElement('div'),draft=document.createElement('span');
-  veil.id='r3-veil';veil.hidden=true;veil.tabIndex=0;veil.setAttribute('role','application');
-  veil.setAttribute('aria-label','코멘트 위치 선택. 방향키로 이동하고 Enter로 선택, Escape로 취소합니다.');
+  veil.id='r3-veil';veil.hidden=true;veil.tabIndex=-1;veil.setAttribute('role','group');
+  veil.setAttribute('aria-label','코멘트를 남길 위치를 누르세요. Escape로 취소할 수 있습니다.');
   markers.id='r3-pins';markers.setAttribute('aria-label','위치 코멘트');
   draft.className='approval-draft-pin';draft.textContent='+';draft.hidden=true;draft.setAttribute('aria-label','저장 전 위치');
   const annotationNodes=[markers,veil,draft];for(const node of annotationNodes)node.dataset.researchAnnotation='';
@@ -197,8 +197,8 @@ export function installResearchInspector(initialSession,options={}) {
     picking=Boolean(active&&on);
     const host=hostAnnotations();veil.hidden=!picking;
     if(picking&&!wasPicking)pickFocus=host!==document.body&&host.contains(focused)&&!annotation(focused)?focused:null;
-    if(picking){keyPoint={x:innerWidth/2,y:innerHeight/2};veil.style.removeProperty('--x');veil.style.removeProperty('--y');veil.focus({preventScroll:true});}
-    else{keyPoint=null;const restore=pickFocus;pickFocus=null;
+    if(picking)veil.focus({preventScroll:true});
+    else{const restore=pickFocus;pickFocus=null;
       if(wasPicking&&focused===veil&&document.hasFocus()&&restore?.isConnected&&restore.getClientRects().length&&!restore.closest('[hidden],[inert]')&&(host===document.body||host.contains(restore)))restore.focus({preventScroll:true});}
     schedule();
   }
@@ -222,14 +222,10 @@ export function installResearchInspector(initialSession,options={}) {
   function pointEvent(event){if(!active||!picking||!event.composedPath().includes(veil))return;event.preventDefault();event.stopImmediatePropagation();if(event.type==='click'&&event.button===0)choose(event.clientX,event.clientY);}
   for(const type of pointerTypes)addEventListener(type,pointEvent,true);
   function keyEvent(event){
-    if(!active||!picking||event.target!==veil||event.isComposing)return;
-    if(!['Escape','Enter',' ','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','c','C'].includes(event.key))return;
-    event.preventDefault();event.stopImmediatePropagation();
-    if(event.key==='Tab')return;
-    if(['Escape','c','C'].includes(event.key)){setPicking(false);send('cancelPick');return;}
-    if(event.key==='Enter'||event.key===' '){choose(keyPoint.x,keyPoint.y);return;}
-    const step=event.shiftKey?20:4,dx=event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0,dy=event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0;
-    keyPoint.x=Math.max(1,Math.min(innerWidth-1,keyPoint.x+dx));keyPoint.y=Math.max(1,Math.min(innerHeight-1,keyPoint.y+dy));veil.style.setProperty('--x',keyPoint.x+'px');veil.style.setProperty('--y',keyPoint.y+'px');
+    if(!active||!picking||event.isComposing)return;
+    if(event.target!==veil&&event.key!=='Escape')return;
+    if(!['Escape','c','C'].includes(event.key))return;
+    event.preventDefault();event.stopImmediatePropagation();setPicking(false);send('cancelPick');
   }
   addEventListener('keydown',keyEvent,true);
   function restore(anchor){

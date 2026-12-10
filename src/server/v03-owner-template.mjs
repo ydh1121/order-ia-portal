@@ -126,7 +126,7 @@ for(const [from,to] of currentRegistrationCopy){
 s=s.replace(/(<script id="pending-json" type="application\/json">)[\s\S]*?(<\/script>)/,(_,a,b)=>a+'[]'+b);
 const toolStyles=String.raw`
 .sidebar nav .ia-tool-link{color:#afc5cd;background:transparent;border:1px solid transparent;text-decoration:none;text-align:left;display:flex;align-items:center;gap:13px;border-radius:11px;padding:12px 14px;width:100%;font-size:14px;font-weight:650;min-height:44px;line-height:1.4}
-.sidebar nav .ia-tool-link span{color:#7e9fac;font-size:12px;font-weight:800}.sidebar nav .ia-tool-link:hover{background:#20414e}.sidebar nav .ia-tool-link:focus-visible{outline:3px solid #46aa93;outline-offset:3px}
+.sidebar nav .ia-tool-link span{color:#7e9fac;font-size:12px;font-weight:800}.sidebar nav .ia-tool-link:hover{background:#20414e}@media(forced-colors:none){button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:0}}
 .sidebar nav .ia-tool-fallback{padding:0 14px;color:#7e9fac;font-size:11px}.sidebar nav .ia-tool-fallback a{color:#afc5cd}.sidebar nav .ia-tool-label{padding:13px 14px 2px;color:#7e9fac;font-size:11px;font-weight:700}
 html,body,.sidebar,#nav{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar,.sidebar::-webkit-scrollbar,#nav::-webkit-scrollbar{display:none}
 @media(min-width:981px){.sidebar{overflow-y:auto}}@media(max-width:980px){.sidebar nav .ia-tool-link{width:auto;min-width:max-content;white-space:nowrap}}@media(max-width:640px){.sidebar nav .ia-tool-link{width:100%;white-space:normal;min-width:0}}

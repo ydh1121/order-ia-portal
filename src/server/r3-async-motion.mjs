@@ -139,7 +139,7 @@ export const editorMotionCss = `
 #price-workspace .r3-floating>input{grid-row:2;min-height:0;height:1.5em;line-height:1.5;padding:0;border:0;background:transparent}
 #price-workspace .r3-floating-title{grid-row:1;min-width:0;overflow-wrap:anywhere;pointer-events:none;color:#465162;font-size:.85em;line-height:1.15;transform:translateY(.8rem);transition:transform var(--duration-quick,150ms) var(--ease-smooth-out,ease-out)}
 #price-workspace .r3-floating:has(>input:focus,>input:not(:placeholder-shown))>.r3-floating-title{transform:none}
-#price-workspace .r3-floating:has(>input:focus-visible){outline:2px solid currentColor;outline-offset:2px}
+@media(forced-colors:none){#price-workspace .r3-floating:has(>input:focus-visible){outline:0}}
 #price-workspace .r3-floating>input:focus-visible{outline:0}
 #price-workspace .r3-floating>input:not(:focus):placeholder-shown::placeholder{opacity:0}
 #price-workspace .price-matrix input.mx-error{animation:r3-field-error 280ms linear}

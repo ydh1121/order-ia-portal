@@ -76,7 +76,7 @@ label.order-choice-row>input[type=radio]:checked+.order-choice-mark::before{cont
 label.order-choice-row>input[type=checkbox]:indeterminate+.order-choice-mark{background:var(--order-control-active);border-color:var(--order-control-active);color:#fff}
 label.order-choice-row>input[type=checkbox]:indeterminate+.order-choice-mark svg{display:none}
 label.order-choice-row>input[type=checkbox]:indeterminate+.order-choice-mark::before{content:"";width:9px;height:2px;background:currentColor;border-radius:1px}
-label.order-choice-row>input:focus-visible+.order-choice-mark{outline:1px solid var(--order-control-neutral);outline-offset:3px}
+label.order-choice-row>input:focus-visible+.order-choice-mark{outline:0}@media(forced-colors:active){label.order-choice-row>input:focus-visible+.order-choice-mark{outline:2px solid Highlight;outline-offset:2px}}
 label.order-choice-row>input:disabled+.order-choice-mark{border-color:#d9dfe5;background:#f5f7fa;color:var(--order-control-disabled)}
 label.order-choice-row>input[aria-invalid=true]+.order-choice-mark{border-color:var(--order-control-error)}
 label.q4-check-row--multiline>.order-choice-mark{align-self:flex-start}

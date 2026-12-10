@@ -26,7 +26,10 @@ test('the approved QA shell renders its original HTML without loading the catalo
   const {readVerifiedPart}=await import('../src/server/private-review-part.mjs');
   const priorParts=await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','a150b80c5fd80e701028b53fcdb2d944123ddcc4ecb3c7004947adfdd8237164');
   assert.equal(createHash('sha256').update(priorParts.join(nonce)).digest('hex'),'1d9e279891ed99469612f71a27df4ad9d5c2d143dcbf8d398291a78dd0eae3d6');
-  assert.equal(createHash('sha256').update(html).digest('hex'),'3f7db6ac020c8f54d0b3f8f3f56863cdb3782a29311b81e39440e578facb8f55');
+  // The independently audited PR40 shell remains byte-exact as live keyboard and reply behavior changes.
+  const audited=await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','60ef5373ff49acb2c5504e648a00257edf9d9f3d9cfb3f549199b632fed729d5');
+  assert.equal(createHash('sha256').update(audited.join(nonce)).digest('hex'),'3f7db6ac020c8f54d0b3f8f3f56863cdb3782a29311b81e39440e578facb8f55');
+  assert.equal(createHash('sha256').update(html).digest('hex'),'bfbb8fecf4b26d802b883eef7d79b26003d2942cc300261ad13451616163e0a8');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);
 });

@@ -41,7 +41,7 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .recovery-methods legend{margin-bottom:10px;font-size:14px;font-weight:600}
 .ds .product-auth-sheet .auth-sheet .recovery-methods label{display:flex;align-items:center;gap:10px;min-height:48px;margin:6px 0;padding:10px 14px;border:1px solid #e5e8eb;border-radius:14px;background:#f9fafb;font-size:14px;cursor:pointer}
 .ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:checked){border-color:var(--order-control-active);background:#fff;color:var(--order-control-active)}
-.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:focus-visible){outline:1px solid var(--order-control-neutral);outline-offset:2px}
+.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:focus-visible){outline:0}@media(forced-colors:active){.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:focus-visible){outline:2px solid Highlight;outline-offset:2px}}
 .ds .product-auth-sheet[data-auth-screen=login][data-auth-state=limited] .auth-sheet [data-action=submit-login]:disabled:not([aria-busy=true]),.ds .product-auth-sheet .auth-sheet [data-action=submit-login][data-auth-rate-limited]{background:#20272b;color:#fff;opacity:1}
 .ds .product-auth-sheet .auth-sheet .recovery-methods input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--blue)}
 .ds .product-auth-sheet .auth-account-lookup{margin-top:14px;text-align:center}.ds .product-auth-sheet .auth-account-lookup [hidden]{display:none!important}.ds .product-auth-sheet .lookup-link,.ds .product-auth-sheet .lookup-providers button{border:0;background:transparent;color:#526176;min-height:40px;padding:6px 12px;font:inherit;font-size:13px}.ds .product-auth-sheet .lookup-providers{display:flex;justify-content:center;gap:6px}.ds .product-auth-sheet .lookup-providers button{border-radius:18px;background:#edf1f5}.ds .product-auth-sheet .auth-account-lookup p{font-size:13px;color:#526176;line-height:1.5}.ds .product-auth-sheet .auth-account-lookup [role=status]:empty{display:none}
@@ -51,7 +51,7 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented{display:flex;align-items:center;gap:3px;margin:16px 0 14px;padding:4px;background:#f1f3f6;border-radius:24px}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button{flex:1;min-width:0;min-height:36px;padding:6px 8px;border:0;border-radius:20px;background:transparent;color:#586574;font-size:13px;font-weight:600}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.active{background:#20272b;color:#fff;box-shadow:none}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:0;text-decoration:underline;text-underline-offset:3px}
+.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:0}
 @media(forced-colors:active){.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:2px solid Highlight;outline-offset:1px}}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.terms-invalid{background:#20272b;color:#fff}
 .ds .product-auth-sheet .terms-page .terms-body{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c5ccd5 transparent}

@@ -92,7 +92,7 @@ export function researchOrderMenuCss(regularCss, {toolbarOnly=false}={}){
 #order-single .research-order-menu[hidden],#order-single .research-order-menu [hidden]{display:none!important}
 #order-single .research-order-trigger{position:relative;display:flex;align-items:center;justify-content:flex-start;gap:4px;height:44px;min-height:44px;margin:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;border-radius:8px;cursor:pointer;touch-action:manipulation}
 #order-single .research-order-trigger:is(:hover,:active){background:transparent}
-#order-single .research-order-trigger:focus-visible,#order-single .research-order-row:focus-visible{outline:2px solid var(--blue,#315dde);outline-offset:3px}
+#order-single .research-order-trigger:focus-visible,#order-single .research-order-row:focus-visible{outline:0}@media(forced-colors:active){#order-single .research-order-trigger:focus-visible,#order-single .research-order-row:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
 /* Match the canonical direct-child geometry after moving the same node into
    the one native button. The word's x/y, size and font never animate. */
 #order-single .order-product-brand.obm-brand .research-order-trigger>.brand-word{position:relative;top:2.5234375px;display:block;box-sizing:border-box;flex:none;width:auto;height:25px;margin:0;font:inherit;line-height:25px;letter-spacing:inherit}
@@ -101,7 +101,6 @@ export function researchOrderMenuCss(regularCss, {toolbarOnly=false}={}){
 ${panel}{${rule('#order-mode-menu')};z-index:80;box-sizing:border-box;width:max-content;border:0;overflow:hidden;${token('--type-body')};${bodyFont};letter-spacing:normal}
 ${row}{${rule('#order-mode-menu button')};display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;white-space:nowrap;cursor:pointer}
 ${row}:hover{background:var(--pale,#eef3ff)}
-${row}:focus-visible{outline:2px solid #385ded;outline-offset:-2px}
 ${keyframes('order-menu-in')}
 @media(prefers-reduced-motion:reduce){${panel}{animation:none}}
 #order-single .research-order-icon{display:block;flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -121,7 +120,7 @@ ${field}>select[hidden]{display:none!important}
 ${field}>select::picker-icon{display:none}
 ${field} .order-toolbar-chevron{position:static;flex:none;color:var(--order-control-neutral,#617387);transform:rotate(90deg);pointer-events:none}
 ${field}>.order-toolbar-chevron{position:absolute;right:11px;top:50%;transform:translateY(-50%) rotate(90deg)}
-${field}>.order-toolbar-trigger:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+${field}>.order-toolbar-trigger:focus-visible{outline:0}@media(forced-colors:active){${field}>.order-toolbar-trigger:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
 ${menu}{${rule('.ui-quantity-menu')};width:var(--order-toolbar-width,100px);letter-spacing:normal}
 ${menu}[hidden]{display:none!important}
 ${menu} [role=option]{${rule('.ui-quantity-menu [role="option"]')};box-sizing:border-box}

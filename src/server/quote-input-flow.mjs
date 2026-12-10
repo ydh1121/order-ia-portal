@@ -32,7 +32,7 @@ const prerequisiteStyle = `
 #q2-prerequisite .q2-preview-overlay{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:12px;padding:16px;background:rgb(255 255 255 / 85%);text-align:center}
 #q2-prerequisite-label{margin:0;color:var(--text-primary,#20272b);font-size:var(--type-label,.9375rem);font-weight:600;line-height:1.5}
 #q2-prerequisite #q2-back{min-width:96px;min-height:44px;padding:10px 20px;border:0;border-radius:10px;background:#315de6;color:#fff;font:inherit;font-weight:600;cursor:pointer}
-#q2-prerequisite #q2-back:focus-visible{outline:3px solid #315de6;outline-offset:3px}
+#q2-prerequisite #q2-back:focus-visible{outline:0}@media(forced-colors:active){#q2-prerequisite #q2-back:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
 #body-q2 .stage-footer:has(>.ui-feedback-sr:only-child),#body-q4 .stage-footer:has(>.ui-feedback-sr:only-child){margin-block:0}
 #body-q2 .stage-footer:has(>p[hidden]:only-child),#body-q4 .stage-footer:has(>p[hidden]:only-child){display:none}
 `;
