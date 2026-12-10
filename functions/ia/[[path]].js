@@ -1,3 +1,4 @@
+import {liveIanaPath} from '../../src/server/research-app/regular-iana-reference.mjs';
 import {isD1DailyReadLimit,qaDailyLimitResponse} from '../../src/server/d1-daily-limit.mjs';
 /** OWNER-only Pages UI. Original v0.3 layout is server-private and current data comes from the Google dashboard API. */
 import {businessActor,isBusinessSurface} from '../../src/server/r3-business-session.mjs';
@@ -21,7 +22,7 @@ export async function onRequest({request,env}){
  let actor;try{actor=await (isBusinessSurface(url)?businessActor:requireActor)(request,env)}catch(error){
    if(url.searchParams.get('view')==='qa-lab'&&['/ia','/ia/'].includes(url.pathname)&&isD1DailyReadLimit(error))return qaDailyLimitResponse(base,'document',request.method==='HEAD');
     if(error?.message==='SESSION_STORE_UNAVAILABLE')return new Response(null,{status:503,headers:base});
-   if(productAsset||researchAsset)return new Response(null,{status:403,headers:base});
+   if(productAsset||researchAsset||url.pathname===liveIanaPath)return new Response(null,{status:403,headers:base});
    const next=new URLSearchParams();
    if(r3View)next.set('returnView',r3View);
    if(url.searchParams.has('labRun')){
@@ -60,6 +61,11 @@ export async function onRequest({request,env}){
    return new Response(null,{status:302,headers:{...base,Location:next.size?'/login?'+next:'/login'}});
  }
  if(actor.role!=='OWNER' && !(actor.role==='BUSINESS' && isBusinessSurface(url)))return new Response(null,{status:403,headers:base});
+ if(url.pathname===liveIanaPath){
+   const {serveLiveIanaReference}=await import('../../src/server/research-app/live-iana-reference.mjs');
+   const response=await serveLiveIanaReference();
+   return new Response(request.method==='HEAD'?null:response.body,{status:response.status,headers:{...base,'Content-Type':'application/json; charset=utf-8'}});
+ }
  if(researchAsset){
    const {hasDeliveryBuild,deliverResearchAsset}=await import('../../src/server/research-release-delivery.mjs');
    const delivered=/^\/ia\/research-assets\/([a-f0-9]{64})\/(.+)$/.exec(url.pathname);

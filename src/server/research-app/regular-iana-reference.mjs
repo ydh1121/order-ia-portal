@@ -13,6 +13,13 @@ export const regularIanaReference=Object.freeze({
 // Exact buildBrowserReference / build-pages JSON envelope serialization.
 export const regularIanaReferenceJson=JSON.stringify(regularIanaReference)+'\n';
 
+// Keep the reviewed asset available verbatim. Current clients change only their
+// transport when either of the regular validator's reference clocks expires.
+export const liveIanaPath='/ia/research-reference/iana.json';
+const {manifest}=regularIanaReference;
+const pinnedUntil=Math.min(Date.parse(manifest.sourceUpdatedAt),Date.parse(manifest.collectedAt))+manifest.maxAgeMs;
+export const ianaTransportExpression='(Date.now()>'+pinnedUntil+'?'+JSON.stringify(liveIanaPath)+':"/ia/research-assets/assets/iana-reference.json")';
+
 const provenance={
   "format": "order-regular-iana-reference/v1",
   "repository": "ydh1121/order",

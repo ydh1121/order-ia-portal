@@ -1,3 +1,4 @@
+import {ianaTransportExpression} from './regular-iana-reference.mjs';
 import {quoteInputMarkup} from '../quote-input-flow.mjs';
 import {quoteTemplate,quoteCommit} from '../r3-product-sources.mjs';
 import {browserFunction} from '../browser-source.mjs';
@@ -418,7 +419,7 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
   // Keep the exact contact modules, changing only the resource address of their
   // already-validated IANA reference. No validator or input behavior is replaced.
   if(path==='web/contact-ui.mjs'){
-    source=once(source,"'/ia/r3-product/assets/iana-reference.json'","'/ia/research-assets/assets/iana-reference.json'");
+    source=once(source,"'/ia/r3-product/assets/iana-reference.json'",ianaTransportExpression);
     // A full application installs its reusable contact owner before importing
     // quote modules. Keep that owner and its active field/proof controllers.
     source=once(source,'window.OrderPhone=createOrderPhoneAdapter();','if(!(window.OrderPhone&&window.OrderEmail&&window.OrderEmailDomain&&window.OrderEmailUI)){\nwindow.OrderPhone=createOrderPhoneAdapter();');

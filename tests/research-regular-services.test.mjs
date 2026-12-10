@@ -566,3 +566,19 @@ test('business save blocks unselected addresses, owns asynchronous validation, a
     assert.equal(posts.length, 0); assert.equal(b.container.childElementCount, 0); assert.equal(f.services.inspect().mountedFields, 0); assert.equal(f.services.inspect().contact.mountedEmails, 0);
   } finally {dispose?.(); adapter?.fixture.dispose(); f.close();}
 });
+
+test('expired build references use the same-origin live relay and still reject expired data before DNS',async()=>{
+ const calls=[];
+ const f=await setup({referenceProvider:undefined,now:()=>Date.parse(reference.collectedAt)+30*86400000,
+   fetcher:async(url,init)=>{calls.push({url,init});return json(envelope);}});
+ try{
+   const input=f.services.mountEmail(f.input('email'),{autoValidate:false});
+   input.set('buyer@example.com');
+   assert.equal((await input.commit()).ok,false);
+   assert.ok(calls.length>0);
+   for(const {url,init} of calls){
+     assert.equal(url,'https://research.example/ia/research-reference/iana.json');
+     assert.equal(init.credentials,'same-origin');
+   }
+ }finally{f.close();}
+});
