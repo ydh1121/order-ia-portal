@@ -49,7 +49,11 @@ export function bootApprovedShell(h) {
     stage.scrollTop = 0;
     return h.select(row);
   }
-  function sameScreen(rows, row) { return rows.filter(r => r.screen === row.screen).map(r=>r.application?{...r,mode:row.mode||'simple'}:r); }
+  const availableInMode=(row,mode)=>!row.qaModes||row.qaModes.includes(mode);
+  function sameScreen(rows,row) {
+    const mode=row.mode||'simple';
+    return rows.filter(r=>r.screen===row.screen&&availableInMode(r,mode)).map(r=>r.application?{...r,mode}:r);
+  }
   function states(rows, row) {
     const byState = new Map();
     for (const r of sameScreen(rows,row)) {
@@ -117,9 +121,12 @@ export function bootApprovedShell(h) {
     // These are review entries for the existing mode-bound artifacts, not new
     // product screens or copied comments. Each button carries its mode through
     // state chips, board previews, URL restoration and the review channel.
-    const families=[...groups.values()].flatMap(family=>calculatorRow(family[0])
+    const reviewFamilies=[...groups.values()].flatMap(family=>calculatorRow(family[0])
       ? ['simple','detailed'].map(quoteMode=>family.map(row=>({...row,mode:quoteMode}))) : [family]);
-    const counts=rowCounts(families.flat(),s.legacy,s.records);
+    const feedbackFamilies=new Map(reviewFamilies.map(family=>[family.filter(row=>availableInMode(row,row.mode)),family]));
+    const families=[...feedbackFamilies.keys()];
+    // A hidden fixture can still own a recorded, open thread.
+    const counts=rowCounts(reviewFamilies.flat(),s.legacy,s.records);
     const rank=row=>{
       const original=mvpOrder.get(row.screen)?.rank??10000;
       if(calculatorRow(row))return original+(row.mode==='detailed'?4:0);
@@ -171,7 +178,7 @@ export function bootApprovedShell(h) {
         b.title='Alt+←: 1차 MVP · Alt+→: 향후 검토';
         if(s.current?.screen===row.screen&&(!calculatorRow(row)||(s.current.mode||'simple')===row.mode)){b.classList.add('active');b.setAttribute('aria-current','page');}
         b.append(make('span','nav-label',label(row)));
-        const familyCount=rowCounts(family,s.legacy,s.records).get(row.screen)||0;
+        const familyCount=rowCounts(feedbackFamilies.get(family),s.legacy,s.records).get(row.screen)||0;
         if(familyCount)b.append(make('span','nav-comment-count',familyCount));
         b.append(make('span','nav-count',distinct(family,'state').length));wrap.append(b);
         const transfer=button('↔','lab-nav-move',()=>move(row.screen,next));transfer.title=nextName+'로 이동';transfer.setAttribute('aria-label',label(row)+' · '+nextName+'로 이동');transfer.dataset.moveModule=row.screen;transfer.disabled=!s.navigationReady||s.navigationPending;

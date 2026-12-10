@@ -88,6 +88,11 @@ test('the immutable official catalogue populates the original Korean consonant p
   v.w.fetch=async url=>{assert.equal(url,'/vendor/research/nts-industry-2025-edfa839b2a2d90fc.json');reads++;return {ok:true,arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)};};
   const source=await researchScene('business','empty','email');v.w.ORDER_DESIGN_MODULES=[];v.w.eval(source.mount);const module=v.w.ORDER_DESIGN_MODULES.find(row=>row.id==='business');v.root.innerHTML=source.html;v.owned.push(module.mount(v.root,'empty',{adapter:v.adapter,motion:v.motion,reduced:()=>true,toast(){},select(){}}));
   const input=v.root.querySelector('[name=business-type]');input.focus();await until(()=>v.w.ORDER_RESEARCH_WORKFLOW_POLISH.businessClasses.rows.length===1542);input.value='ㄱㅁ';input.dispatchEvent(new v.w.Event('input',{bubbles:true}));assert.ok([...v.root.querySelectorAll('.business-options button')].some(button=>button.textContent==='곡물 및 기타 식량작물 재배업'));assert.equal(v.w.ORDER_RESEARCH_WORKFLOW_POLISH.businessClasses.sectors.length,20);assert.equal(reads,1);
+  const sector=v.root.querySelector('[name=business-sector]');sector.focus();
+  const options=()=>Array.from(sector.closest('.business-combobox').querySelectorAll('[role=option]'),el=>el.textContent);
+  assert.deepEqual(options(),['숙박 및 음식점업','제조업','도매 및 소매업','농업, 임업 및 어업','교육서비스업','보건업 및 사회복지 서비스업']);
+  sector.value='광업';sector.dispatchEvent(new v.w.Event('input',{bubbles:true}));
+  assert.deepEqual(options(),['광업']);
 });
 test('business entry keeps native values and selection while focused prompts and digit slots lead to a separate verified upload step',async t=>{
   const v=await setup(t),bytes=readFileSync(new URL('../public/vendor/research/nts-industry-2025-edfa839b2a2d90fc.json',import.meta.url));

@@ -49,6 +49,23 @@ export function mountSelectionControls(doc) {
 
 // Checkbox check, Transitions.dev 25. The normalized real SVG path reverses
 // from its current position on a fast uncheck and needs no timer or event.
+// Older active screen bodies retain more-specific local focus rules. Keep the
+// markup and frozen styles intact; this stylesheet is mounted only in live UI.
+const retainedButton = '#order-single :is(.ob button,.obm-brand .obm-trigger,.obm-panel button,.integrated-provider,.otp-digit,.opening-date-sheet .wheel-column,.file-drop,.consult-date-dialog .qa-calendar-grid button,.qa-quote *,.journey-page button,[data-order-result] button):focus-visible';
+const retainedStack = '#order-single .qa-quote .qf-stack:focus-within';
+const withoutError = ':not(:where([aria-invalid=true],.is-error,.has-error,.is-over,[aria-invalid=true] *,.is-error *,.has-error *))';
+export const retainedControlFocusCss = `
+@media(forced-colors:none){
+  ${retainedButton}${withoutError},${retainedStack}${withoutError}:not(:has([aria-invalid=true])){outline:0}
+  #order-single .obm-panel .obm-row:focus-visible:not(:hover){background:transparent}
+  #order-single .ob .ob-quick-items button:focus-visible:not(:hover,:active){background:#292f32}
+}
+@media(forced-colors:active){
+  ${retainedButton}${withoutError},${retainedStack}${withoutError}:not(:has([aria-invalid=true])){outline:2px solid Highlight;outline-offset:var(--order-system-focus-offset,2px)}
+  #order-single :is(.obm-brand .obm-trigger,.obm-panel .obm-row,.obm-panel .obm-back):focus-visible{--order-system-focus-offset:-2px}
+}
+`;
+
 export const selectionControlsCss = `
 :root{--order-choice-size:20px;--order-choice-target:44px;--order-control-neutral:#617387;--order-control-active:#315de6;--order-control-error:#d33443;--order-control-disabled:#8b95a1}
 label.order-choice-row{position:relative;align-items:center;cursor:pointer}
@@ -76,13 +93,14 @@ label.order-choice-row>input[type=radio]:checked+.order-choice-mark::before{cont
 label.order-choice-row>input[type=checkbox]:indeterminate+.order-choice-mark{background:var(--order-control-active);border-color:var(--order-control-active);color:#fff}
 label.order-choice-row>input[type=checkbox]:indeterminate+.order-choice-mark svg{display:none}
 label.order-choice-row>input[type=checkbox]:indeterminate+.order-choice-mark::before{content:"";width:9px;height:2px;background:currentColor;border-radius:1px}
-label.order-choice-row>input:focus-visible+.order-choice-mark{outline:1px solid var(--order-control-neutral);outline-offset:3px}
+label.order-choice-row>input:focus-visible+.order-choice-mark{outline:0}@media(forced-colors:active){label.order-choice-row>input:focus-visible+.order-choice-mark{outline:2px solid Highlight;outline-offset:2px}}
 label.order-choice-row>input:disabled+.order-choice-mark{border-color:#d9dfe5;background:#f5f7fa;color:var(--order-control-disabled)}
 label.order-choice-row>input[aria-invalid=true]+.order-choice-mark{border-color:var(--order-control-error)}
 label.q4-check-row--multiline>.order-choice-mark{align-self:flex-start}
 .q4-regular-dialog .order-choice-mark.q4-just-checked{animation:none}
 @media(prefers-reduced-motion:reduce){label.order-choice-row>.order-choice-mark,label.order-choice-row>.order-choice-mark path{transition:none}}
 @media(forced-colors:active){label.order-choice-row>.order-choice-mark{forced-color-adjust:none;color:Canvas;border-color:CanvasText;background:Canvas}label.order-choice-row>input:checked+.order-choice-mark{color:HighlightText;background:Highlight;border-color:Highlight}label.order-choice-row>input:disabled+.order-choice-mark{color:GrayText;border-color:GrayText}}
+${retainedControlFocusCss}
 `;
 
 export const directionalControlsCss = `
@@ -92,3 +110,15 @@ export const directionalControlsCss = `
 :is(button:disabled,[aria-disabled=true]) :is(.t-acc-chevron,.ui-chevron,.t-learn-chevron) svg{color:var(--order-control-disabled)}
 :is(.btn.primary,.primary[aria-current=page]) .t-learn-chevron svg{color:inherit}
 `;
+
+// The immutable catalogue and its panel-scoped projection share this fallback.
+// Adapt the generic declaration for live documents without outranking their
+// authored selected, invalid, hover or native editing states.
+export function activeCatalogFocusCss(css) {
+  const generic = /((?:\.obm-panel)?\.ds (?:\.ops-file-drop:focus-within|:focus-visible))\s*\{\s*outline:\s*3px solid #8ca8ff;\s*outline-offset:\s*3px;?\s*\}/g;
+  const calculator = /((?:\.qa-(?:quote|admin) (?:button|input|select):focus-visible(?:,\s*)?)+)\s*\{\s*outline:\s*3px solid #315de65c;\s*outline-offset:\s*3px;?\s*\}/g;
+  const focus = (_, selector) =>
+    selector + '{outline:0}@media(forced-colors:active){' + selector + '{outline:2px solid Highlight;outline-offset:2px}}';
+  return css.replace(generic, focus).replace(calculator, focus)
+    .replace(/\.qa-admin \.qa-cost-day:hover,\s*\.qa-admin \.qa-cost-day:focus-visible/g, '.qa-admin .qa-cost-day:hover');
+}

@@ -1,3 +1,4 @@
+import {activeCatalogFocusCss} from '../product-ui/selection-controls.mjs';
 import {managementCss} from './management.mjs';
 import {accountPanelStates} from './account-panel-states.mjs';
 import {signatureReceiptMarkup} from './signature-receipt.mjs';
@@ -67,7 +68,10 @@ const memberLockRow=catalog.find(row=>row.id==='quote-result/locked/email');
 const guestLockRow=Object.freeze({id:'quote-result/locked-guest/email',screen:'quote-result',state:'locked-guest',variant:'email',group:memberLockRow.group,label:memberLockRow.label,stateLabel:'비회원 잠금',defaultWidth:390,role:memberLockRow.role,phase:'current',runtimeFamily:'researchQuoteLock',supplemental:true});
 const codeLoginRow=Object.freeze({...catalog.find(row=>row.screen==='otp'&&row.state==='empty'),id:'otp/empty/login-code',variant:'login-code',stateLabel:'이메일 로그인 코드 입력',supplemental:true});
 const accountRows=Object.entries(accountPanelStates).filter(([state])=>!catalog.some(row=>row.screen==='profile'&&row.state===state&&row.variant==='email')).map(([state,[,title]])=>({...notificationRow,id:'profile/'+state+'/email',screen:'profile',state,label:'프로필·알림·관리',stateLabel:title,runtimeFamily:'researchAccount'}));
-export const researchNativeRows=Object.freeze([...accountRows,notificationRow,...managementRows,guestLockRow,adminIconRow,codeLoginRow]);
+const consentTermsRows=['required','privacy','optional'].map(state=>({...catalog.find(r=>r.screen==='terms'&&r.state===state&&r.variant==='email'),id:'terms/'+state+'/signup-consent',variant:'signup-consent',stateLabel:({required:'가입 · 이용약관',privacy:'가입 · 개인정보',optional:'가입 · 선택 동의'})[state],supplemental:true}));
+const noticesRow={...catalog.find(r=>r.id==='signup/filled/email'),id:'signup/notices/email',state:'notices',stateLabel:'선택 소식 안내',supplemental:true};
+const resentRow={...catalog.find(r=>r.id==='otp/empty/email'),id:'otp/resent/email',state:'resent',stateLabel:'재전송 완료',supplemental:true};
+export const researchNativeRows=Object.freeze([resentRow,noticesRow,...consentTermsRows,...accountRows,notificationRow,...managementRows,guestLockRow,adminIconRow,codeLoginRow]);
 let runtimeSources;
 async function researchRuntime(family){
   if(family==='researchAdminIcons')return '('+browserFunction(installAdminIconUsage)+')();';
@@ -93,6 +97,9 @@ export async function listResearchAssetPaths(){
 }
 
 export async function researchScene(screen,state='default',variant='email'){
+  if(screen==='signup'&&state==='notices'&&variant==='email')return {...await researchScene('signup','filled','email'),row:noticesRow};
+  if(screen==='otp'&&state==='resent'&&variant==='email')return {...await researchScene('otp','empty','email'),row:resentRow};
+  if(screen==='terms'&&variant==='signup-consent'){const row=consentTermsRows.find(r=>r.state===state);if(row)return {...await researchScene('terms',state,'email'),row};}
   const management=managementRows.find(row=>row.screen===screen&&row.state===state&&row.variant===variant);
   if(management)return {row:management,html:'<section data-management-root></section>',family:'researchManagement',mount:'',css:managementCss};
   if(screen==='profile'&&variant==='email'){const row=accountRows.find(r=>r.state===state);if(row)return {row,html:'<section aria-label="'+row.stateLabel+'"></section>',family:'researchAccount',mount:'',css:''};}
@@ -189,7 +196,7 @@ html,body{margin:0;min-height:100%;background:#fff}body{overflow-x:clip}#order-s
 
 let foundation;
 function researchFoundation(){return foundation??=(async()=>{
-  styles??=inflate(cssGzip);const [css,panels,auth,contactCss,regularCss]=await Promise.all([styles,getProductPanelBootstrap(),getProductAuthSheetBootstrap(),regularContactPresentationCss(),inflate(quoteFiles['web/styles.css'])]);
+  styles??=inflate(cssGzip).then(activeCatalogFocusCss);const [css,panels,auth,contactCss,regularCss]=await Promise.all([styles,getProductPanelBootstrap(),getProductAuthSheetBootstrap(),regularContactPresentationCss(),inflate(quoteFiles['web/styles.css'])]);
   // The retained screen catalogue uses generic .ds .page/button rules. Its
   // styles must stop at the regular calculator, which owns its page geometry
   // and controls. Inheritance still supplies the shared font; the calculator's

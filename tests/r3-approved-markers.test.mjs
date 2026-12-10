@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {frameCode} from '../src/server/r3-ui/runtime.gen.mjs';
-import {mountApprovedMarkers} from '../src/server/r3-ui/approved-markers.mjs';
+import {installReviewShortcut,mountApprovedMarkers} from '../src/server/r3-ui/approved-markers.mjs';
 import {browserFunction} from '../src/server/browser-source.mjs';
 
 const {JSDOM}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
@@ -12,7 +12,7 @@ async function until(check){
  while(!check()&&performance.now()<end)await new Promise(resolve=>setTimeout(resolve,5));
  assert.ok(check(),'the released frame and marker decoration must settle');
 }
-function fixture(t){
+function fixture(t,pointerOnly=false){
  const dom=new JSDOM('<main id="order-single"><button id="first">첫 요소</button><button id="second">둘째 요소</button></main>',
   {url:'https://order-ia-portal.pages.dev/test-frame',runScripts:'outside-only',pretendToBeVisual:true});
  const w=dom.window,messages=[],parent={postMessage:message=>messages.push(clone(message))};
@@ -29,11 +29,12 @@ function fixture(t){
  }
  const session={channel:'11111111-1111-4111-8111-111111111111',artifact:'a'.repeat(64),screen:'pin-fixture',state:'normal',variant:'email',version:'current'};
  w.__session=w.JSON.parse(JSON.stringify(session));
+ w.eval('('+browserFunction(installReviewShortcut)+')(__session,'+pointerOnly+')');
  w.eval('('+frameCode+')(__session)');
  const frozenDraft=w.document.createElement('span');
  frozenDraft.className='approval-draft-pin';frozenDraft.dataset.frozenDraft='';
  w.document.body.append(frozenDraft);
- w.eval('('+browserFunction(mountApprovedMarkers)+')(__session)');
+ w.eval('('+browserFunction(mountApprovedMarkers)+')(__session,'+pointerOnly+')');
  const send=(type,payload)=>w.dispatchEvent(new w.MessageEvent('message',{source:parent,data:{scope:'ORDER_R3_HOST',channel:session.channel,artifact:session.artifact,type,payload}}));
  const anchor=id=>{
   const el=w.document.getElementById(id),r=el.getBoundingClientRect();
@@ -91,4 +92,23 @@ test('mixed and resolved clusters retain source counts, numbered selection and o
  f.send('pins',[pins[0]]);
  await until(()=>f.w.document.querySelector('.r3-pin.is-previous.is-resolved:not(.is-mixed)'));
  assert.equal(f.w.document.querySelector('.r3-pin').getAttribute('aria-label'),'이전 위치 코멘트 3번 열기 · 해결됨');
+});
+
+
+test('only the current authored review accepts pointer locations without a keyboard coordinate picker',t=>{
+ for(const pointerOnly of [true,false]){
+  const {w,send,anchor,messages}=fixture(t,pointerOnly),veil=w.document.getElementById('r3-veil');
+  send('mode',true);
+  w.document.elementFromPoint=()=>w.document.getElementById('first');
+  for(const key of ['ArrowRight','Enter',' '])veil.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+  assert.equal(messages.filter(m=>m.type==='point').length,pointerOnly?0:2);
+  assert.equal(veil.getAttribute('aria-label').includes('방향키'),!pointerOnly);
+  assert.equal(veil.style.getPropertyValue('--x')==='',pointerOnly);
+  const tab=new w.KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true});
+  veil.dispatchEvent(tab);
+  assert.equal(tab.defaultPrevented,!pointerOnly);
+  veil.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  assert.equal(messages.filter(m=>m.type==='cancelPick').length,1);
+  assert.equal(anchor('first').instance,'pin-fixture');
+ }
 });

@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 from playwright.sync_api import expect
 from browser_predicate_support import wait_for_expression
+from research_account_arrow_browser import check_account_arrow_palette
 from r3_feedback_browser_support import frame_click, prepare_frame_pointer
 
 
@@ -70,6 +71,69 @@ def motion(page, trigger, opening, reduced):
     return result
 
 
+def check_account_navigation_focus(page, frame):
+    """R44-5577-02: test the real account popover after each keyboard transition."""
+    trigger = frame.locator('[data-order-account-trigger]')
+    panel = frame.locator('.obm-panel')
+    profile, alerts, manage = (panel.locator(f'[data-obm-item="{key}"]')
+                               for key in ('profile', 'notifications', 'manage'))
+    expect(trigger).to_be_visible()
+    expect(panel).to_be_hidden()
+    page.mouse.move(1, 1)
+    results = []
+    for mode in ('none', 'active'):
+        page.emulate_media(forced_colors=mode, reduced_motion='no-preference')
+
+        def observe(control, label):
+            expect(control).to_be_focused()
+            style = control.evaluate("""n => {
+              const css = getComputedStyle(n), mark = getComputedStyle(n, '::after');
+              return { keyboard: n.matches(':focus-visible'), hover: n.matches(':hover'),
+                forced: matchMedia('(forced-colors: active)').matches, width: innerWidth,
+                outlineWidth: css.outlineWidth, outlineStyle: css.outlineStyle,
+                outlineColor: css.outlineColor, offset: css.outlineOffset,
+                line: css.textDecorationLine, underlineOffset: css.textUnderlineOffset,
+                background: css.backgroundColor, mark: mark.content };
+            }""")
+            assert style['width'] == 390 and style['keyboard'] and not style['hover'], (label, style)
+            assert style['forced'] == (mode == 'active'), (label, style)
+            if mode == 'active':
+                assert (style['outlineWidth'], style['outlineStyle'], style['offset']) == ('2px', 'solid', '-2px'), (label, style)
+            else:
+                assert style['outlineWidth'] == '0px' and style['outlineStyle'] == 'none', (label, style)
+                assert (style['line'], style['mark'], style['background']) == ('none', 'none', 'rgba(0, 0, 0, 0)'), (label, style)
+            results.append({'mode': mode, 'control': label, **style})
+
+        trigger.press('Enter')
+        observe(profile, 'profile')
+        page.keyboard.press('Tab')
+        observe(alerts, 'notifications')
+        page.keyboard.press('ArrowDown')
+        observe(manage, 'manage')
+        page.keyboard.press('Home')
+        for key, row in (('profile', profile), ('notifications', alerts)):
+            expect(row).to_be_focused()
+            page.keyboard.press('Enter')
+            sub = panel.locator(f'[data-obm-page="{key}"]')
+            expect(sub.locator('.obm-heading')).to_be_focused()
+            page.keyboard.press('Shift+Tab')
+            observe(sub.locator('[data-obm-back]'), key + '/back')
+            page.keyboard.press('Enter')
+            expect(row).to_be_focused()
+            if key == 'profile':
+                page.keyboard.press('ArrowDown')
+        page.keyboard.press('Escape')
+        expect(panel).to_be_hidden()
+        observe(trigger, 'closed-trigger')
+        page.keyboard.press('Enter')
+        observe(profile, 'reopened-profile')
+        page.keyboard.press('Escape')
+        expect(panel).to_be_hidden()
+        expect(trigger).to_be_focused()
+    page.emulate_media(forced_colors='none')
+    return results
+
+
 def check_account_origin(context, origin, out):
     reports = []
     for width in (390,1440):
@@ -120,9 +184,14 @@ def check_account_origin(context, origin, out):
             closing=motion(page,trigger,False,False)
             reduced_open=motion(page,trigger,True,True)
             reduced_close=motion(page,trigger,False,True)
+            navigation = {}
+            if width == 390:
+                navigation['keyboardFocus'] = check_account_navigation_focus(page, frame)
+                navigation['arrowPalette'] = check_account_arrow_palette(page)
             reports.append({'id':'5246a663-3717-4f92-9df5-c4ab740f3fde','width':width,
                             'anchor':anchor,'cancelledDraftRetained':True,'opening':opening,
-                            'closing':closing,'reducedOpen':reduced_open,'reducedClose':reduced_close})
+                            'closing':closing,'reducedOpen':reduced_open,'reducedClose':reduced_close,
+                            **navigation})
         finally:
             page.close()
     return reports

@@ -158,14 +158,27 @@ def main():
         payments.locator('[name=quantity]').fill('31')
         payments.locator('[data-purchase-confirm]').click()
         expect(payments.locator('[data-purchase-confirm]')).to_contain_text('주문 확정')
-        with buyer.expect_response(lambda response: response.url.endswith('/product/purchases') and response.request.method == 'POST') as ordered:
+        def purchase_response(response, method):
+            return response.url.endswith('/as/buyer/product/purchases') and response.request.method == method
+
+        with buyer.expect_response(lambda r: purchase_response(r, 'POST')) as ordered, \
+             buyer.expect_response(lambda r: purchase_response(r, 'GET')) as loaded:
             payments.locator('[data-purchase-confirm]').click()
         assert ordered.value.status == 200
-        order = ordered.value.json()['item']
-        assert order['total'] == 31 * 5970 and order['status'] == 'AWAITING_CASH'
-        expect(buyer.locator('[data-purchase-id]')).to_be_visible()
+        # The successful POST navigates away. Read the saved order with the
+        # buyer's session after navigation instead of reopening its old CDP body.
         detail = buyer.locator('#order-single')
-        expect(detail.locator('[data-purchase-id]')).to_have_text(order['id'])
+        receipt_id = detail.locator('[data-purchase-id]')
+        expect(receipt_id).to_be_visible()
+        expect(receipt_id).not_to_have_text('')
+        assert loaded.value.ok
+        items = loaded.value.json()['items']
+        assert len(items) == 1, items
+        order = items[0]
+        expect(receipt_id).to_have_text(order['id'])
+        assert order['total'] == 31 * 5970 and order['status'] == 'AWAITING_CASH'
+        expect(detail.locator('[data-purchase-amount]')).to_have_text('185,070원')
+        expect(detail.locator('[data-purchase-state]')).to_have_text('입금 확인 대기')
         buyer.screenshot(path=EVIDENCE / 'purchase-saved-320.png')
         buyer.go_back()
         payments = buyer.locator('#order-single')

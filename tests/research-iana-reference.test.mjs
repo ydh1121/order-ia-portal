@@ -137,3 +137,20 @@ test('actual quote contact boot reuses shared contact owner and reads the same b
     if(previousWindow)Object.defineProperty(globalThis,'window',previousWindow);else delete globalThis.window;
   }
 });
+
+test('the live reference relay forwards no reviewer data, enforces size, timeout, hash and both 7-day clocks',async()=>{
+ const {serveLiveIanaReference}=await import('../src/server/research-app/live-iana-reference.mjs');
+ let request;
+ const read=async(value,at=now)=>serveLiveIanaReference(async(url,opts)=>{request={url,opts};return new Response(value);},()=>at);
+ const result=await read(regularIanaReferenceJson);
+ assert.equal(result.status,200);assert.equal(await result.text(),regularIanaReferenceJson);
+ assert.equal(request.url,'https://order-ooo.pages.dev/assets/iana-reference.json');
+ assert.equal(request.opts.credentials,'omit');assert.equal(request.opts.headers,undefined);
+ assert.equal(request.opts.redirect,'error');assert.ok(request.opts.signal instanceof AbortSignal);
+ const firstClock=Math.min(...['sourceUpdatedAt','collectedAt'].map(key=>Date.parse(regularIanaReference.manifest[key])));
+ assert.equal((await read(regularIanaReferenceJson,firstClock+7*86400000+1)).status,503);
+ assert.equal((await read(regularIanaReferenceJson,firstClock-1)).status,503);
+ assert.equal((await read(regularIanaReferenceJson.replace('\\nCOM\\n','\\nNOT-COM\\n'))).status,503);
+ assert.equal((await read(' '.repeat(65537))).status,503);
+ assert.equal((await serveLiveIanaReference(async()=>{throw Error('unavailable');})).status,503);
+});

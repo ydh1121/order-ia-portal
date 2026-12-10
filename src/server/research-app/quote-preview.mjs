@@ -44,7 +44,7 @@ export const quoteLockCss = `
 .oq-lock button.oq-lock-primary,.oq-lock button.oq-lock-consult{appearance:none;cursor:pointer;border:0;box-shadow:none;letter-spacing:-.025em;padding:0}
 .oq-lock button.oq-lock-primary{height:52px;min-width:131px;border-radius:14px;background:#315de6;color:#fff;font:600 15px/22.5px var(--font,Pretendard,sans-serif)}
 .oq-lock button.oq-lock-consult{position:absolute;left:24px;bottom:30px;width:calc(100% - 48px);height:54px;border-radius:12px;background:#f1f3f6;color:#313945;font:700 17px/25.5px var(--font,Pretendard,sans-serif)}
-.oq-lock button:focus-visible{outline:3px solid #197ac4;outline-offset:3px}
+[data-order-result] button:focus-visible{outline:0}@media(forced-colors:active){[data-order-result] button:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
 `;
 
 export function mountQuoteLock(host, markup, onAction) {

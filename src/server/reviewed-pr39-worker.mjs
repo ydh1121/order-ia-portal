@@ -1,6 +1,8 @@
 // The Worker resolves the same recorded rows through verified private asset parts.
 import {epochMetadata as published} from './r3-ui/r3-reviewed-pr39-history.gen.mjs';
 import {epochMetadata as authored} from './r3-ui/r3-reviewed-pr39-authored-history.gen.mjs';
+import {epochMetadata as pr40} from './r3-ui/r3-reviewed-pr40-history.gen.mjs';
+import {epochMetadata as pr44} from './r3-ui/r3-reviewed-pr44-history.gen.mjs';
 import {isDeliveredReviewedTarget,serveDeliveredReviewedArtifact} from './reviewed-delivery.mjs';
 
 function privateArchive(metadata){
@@ -20,4 +22,6 @@ function privateArchive(metadata){
   };
 }
 
+export const createPr40Archive=()=>privateArchive(pr40);
+export const createPr44Archive=()=>privateArchive(pr44);
 export const createPr39Archives=()=>[privateArchive(published),privateArchive(authored)];

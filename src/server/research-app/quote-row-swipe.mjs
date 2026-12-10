@@ -29,6 +29,8 @@ export function mountResearchClosedQuoteRows(root){
     if(!current||currentHeader?.getAttribute('aria-expanded')!=='true')return;
     suppress=currentHeader;let firstAction=null;
     for(const row of current.querySelectorAll('[data-saved-row]')){
+      const unlink=row.querySelector('.q4-site-unlink [data-delete-allocation]');
+      if(unlink){row.dataset.savedOpen='true';revealed.add(row);firstAction??=unlink;continue;}
       const toggle=row.querySelector('[data-saved-actions-toggle]'),action=row.querySelector('.saved-row-actions>.code1-text-action:nth-child(2)');
       if(!toggle||!action)continue;
       row.dataset.savedOpen='true';toggle.setAttribute('aria-expanded','true');revealed.add(row);firstAction??=action;

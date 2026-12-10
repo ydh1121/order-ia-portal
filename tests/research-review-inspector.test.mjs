@@ -419,3 +419,17 @@ test('pins track Web Animation geometry through completion, element resize and f
   assert.equal(w.document.querySelector('.r3-pin'),marker);assert.equal(marker.isConnected,true);
   h.api.dispose();assert.equal(disconnected,true);assert.equal(observed.size,0);assert.equal(w.document.querySelector('.r3-pin'),null);
 });
+
+
+test('current research pin mode accepts a pointer point, ignores keyboard coordinates, and cancels with Escape',t=>{
+ const {w,send,point,messages}=harness(t),veil=w.document.getElementById('r3-veil');
+ send('mode',true);
+ for(const key of ['ArrowLeft','ArrowDown','Enter',' '])veil.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+ assert.equal(messages('point').length,0);
+ assert.equal(veil.style.getPropertyValue('--x'),'');
+ assert.doesNotMatch(veil.getAttribute('aria-label'),/방향키|Enter/);
+ assert.equal(veil.tabIndex,-1);
+ veil.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+ assert.equal(messages('cancelPick').length,1);
+ assert.equal(point().instance,initial.screen);
+});

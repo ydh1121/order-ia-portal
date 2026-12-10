@@ -1,5 +1,5 @@
 import {quoteCommit, quoteFiles, quoteSourceHashes} from '../r3-product-sources.mjs';
-import {REGULAR_IANA_REFERENCE_PROVENANCE} from './regular-iana-reference.mjs';
+import {REGULAR_IANA_REFERENCE_PROVENANCE,ianaTransportExpression} from './regular-iana-reference.mjs';
 
 export const REGULAR_RESEARCH_PREFIX = '/ia/research-assets/';
 const CONTACT_PATH = 'web/contact-ui.mjs';
@@ -89,7 +89,7 @@ export function createRegularContactAdapters(environment={}) {
  const CustomEvent=document.defaultView?.CustomEvent??globalThis.CustomEvent;
  const window={};let OrderPhone,OrderEmail,OrderEmailDomain,OrderEmailUI;
  const fetcher=environment.fetcher??globalThis.fetch;
- const fetch=(url,init)=>fetcher(new URL(url=== '/ia/r3-product/assets/iana-reference.json'?'${REGULAR_RESEARCH_PREFIX}assets/iana-reference.json':url,location.origin).href,init);
+ const fetch=(url,init)=>fetcher(new URL(url=== '/ia/r3-product/assets/iana-reference.json'?${ianaTransportExpression}:url,location.origin).href,init);
  const ownedProviders=new Set(),ownedServices=new Set(),lives=new Map(),phoneOwners=new WeakMap();let mounting=null,eventOwner=null,closed=false;
  const setTimeout=(callback,delay,...args)=>{const owner=eventOwner;let timer;timer=globalThis.setTimeout(()=>{owner?.timers.delete(timer);if(!owner?.disposed)callback(...args);},delay);owner?.timers.add(timer);return timer;};
  const clearTimeout=timer=>globalThis.clearTimeout(timer);

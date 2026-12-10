@@ -194,9 +194,17 @@ test('public entry remains nonconfidential and private releases are confined to 
   const accountRows=panelStates.map(([state,stateLabel])=>({...notifications,id:'profile/'+state+'/email',
    screen:'profile',state,label:'프로필·알림·관리',stateLabel,description:profile.description,routeIds:profile.routeIds}));
   const settlements={...notifications,id:'payment-settlements/list/email',screen:'payment-settlements',label:'결제 및 정산',stateLabel:'결제 내역'};
-  expected.items.splice(notificationIndex,0,...accountRows);
+  const signupFilled=previous.items.find(row=>row.id==='signup/filled/email');
+  const notices={...signupFilled,id:'signup/notices/email',state:'notices',stateLabel:'선택 소식 안내',supplemental:true};
+  const resent={...signupOtp,id:'otp/resent/email',state:'resent',stateLabel:'재전송 완료',supplemental:true};
+  const consents=[['required','가입 · 이용약관'],['privacy','가입 · 개인정보'],['optional','가입 · 선택 동의']].map(([state,stateLabel])=>{
+   const terms=previous.items.find(row=>row.id==='terms/'+state+'/email');
+   return {...terms,id:'terms/'+state+'/signup-consent',variant:'signup-consent',variantLabel:'signup-consent',stateLabel,supplemental:true};
+  });
+  expected.items.splice(notificationIndex,0,resent,notices,...consents,...accountRows);
   expected.items.push(settlements,guest,iconLibrary,loginCode);
   for(const row of expected.items){
+   if(row.screen==='q2'&&['single','mixed','unknown'].includes(row.state))row.qaModes=[row.state==='unknown'?'simple':'detailed'];
    const widths=Object.keys(row.hashes);
    if(row.application){
     assert.ok(sealedRowsByBuild.get(deliveryBuild).has(row.id));
@@ -238,7 +246,16 @@ test('public entry remains nonconfidential and private releases are confined to 
  const priorPresentationItem=item=>item.screen==='component-library'||priorPresentationRows.has(item.id);
  // These releases were published for review. Their complete packs and
  // ordered catalogs remain addressable after the next research build is sealed.
- const publishedResearch=new Map([
+ // Keep both deployed releases and the exact PR40 source used in the independent audit.
+ const pinnedResearch=new Map([
+  ['e9de8f0b64096004138a0675b1a9ea7591aee3b09f1c3a345b98f6d6491e7e48',{
+   pack:'cedb66b9a7660e5f47727047281e0fbbc5f790062b6464229540f49a2cf0a1f3',
+   simple:'87dad1299dae21d7db03ce15e36d198c3681ca3fac43ecd7489d1fe168b6c11a',detailed:'b3b03fd81194d932f3dce9049159f420e3283c063d3d9a9f9c505656aab3b6a8'
+  }],
+  ['090bf63c79fb9720c829dcb322ec27b3e9261fd13feff9764df8312160612830',{
+   pack:'5b0a814f2b779eb0e7602c41c3d3b6b677fc62a99edafc6b9b182c6df2a7fc56',
+   simple:'79f82c04c0fb6e922c18e5597b744ae7bdb5d0b8dc38556fce6e98d241c4742a',detailed:'399589003d1634c45c0679cc31480788c195f1be41a0a5f645dace9acbc4e847'
+  }],
   ['3a12e06a85e08933b59fc281979c79827ae08a84e9398d0aa6c9477c249fd694',{
    pack:'8e8e5dc57aeb5e85b2d0fe742d410dcefca5b326ff30fdc4687172a054e56f46',
    simple:'40368fe28edb26225fcea014b97ef27ed3699f5ba4cb0fee904c0ee646766040',detailed:'39a242f4b629051ce8eb926f0e6cb509ee62464ceab2aa1c7bacdc4c0dbc5cfa'
@@ -283,6 +300,11 @@ test('public entry remains nonconfidential and private releases are confined to 
    pack:'56bbf486dccc3a2b1399ccd521a17946050d90d0d6fa20cd2fefa9672063945c',
    simple:'2b479b55c0888e5c42ae0f1aa9d9b113eb29aa83601fd05168694ae26224cd79',detailed:'97263edaaf55cf6fb0b5138b0d85249e20cfb6ff079c83a2c8d0b3a9680f7f97'
   }],
+  // QA39 introduced native account panels and preserved the original management routes.
+  ['73c526d7b6b8d404f77079e0e6aa5ff728c6016041ca042401753514a7d11038',{
+   pack:'22de291f44720a0cb21beb9c74fc78b09562598918b1edffdd39f579eb3e4650',
+   simple:'e82264284c3bea16bbb075b0571df29203146c5de0c9c856350b693a246b0b8d',detailed:'a12b3abf124f402e1c69fe50ecf9c0a013a2c1ffd67fe39675d194ab5e21c0ee'
+  }],
   // The deployed PR38 pack and both catalog modes retain the exact notification release.
   ['ff6bcb2d2ec0ab5562746c3773e0ada211006c0e4ca294de44d56c6a82a2abc5',{
    pack:'417fefde31fc6b2b9cf1165ca2ca7b0d40ddf397366454e9028c27874672cf72',
@@ -294,7 +316,7 @@ test('public entry remains nonconfidential and private releases are confined to 
    simple:'9e16aa66e0e0bfd198b4434707c4b9e3cccbaf64fc238e26b4a31e31509435b2',detailed:'3e172ca8232e7abb0e7c789fad481b413bda064eb4b9fda73321dd8b44ba6e73'
   }]
  ]);
- for(const [build,identity]of publishedResearch){
+ for(const [build,identity]of pinnedResearch){
   assert.ok(deliveryBuilds.includes(build),'retain published research build '+build);
   assert.equal(researchReleases[build].packSha256,identity.pack);
  }
@@ -307,7 +329,7 @@ test('public entry remains nonconfidential and private releases are confined to 
   const width=Object.keys(first.hashes)[0],builds=deliveryBuilds.filter(build=>reviewHash(build,first.id,width,mode)===first.hashes[width]);
   assert.equal(builds.length,1,'a retained catalog must identify one indexed delivery build');
   const build=builds[0],key=build+'/'+mode;assert.ok(!catalogBuildModes.has(key));catalogBuildModes.add(key);
-  const published=publishedResearch.get(build);
+  const published=pinnedResearch.get(build);
   if(published)assert.equal(entry.name,published[mode]+'.json');
   if(build===deliveryBuild){
    assert.equal(entry.name,qaCatalogIdentity.modes[mode].sha256+'.json');assert.deepEqual(catalog,currentCatalogs[mode]);

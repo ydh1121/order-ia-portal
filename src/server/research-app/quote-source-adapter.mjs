@@ -1,3 +1,4 @@
+import {ianaTransportExpression} from './regular-iana-reference.mjs';
 import {quoteInputMarkup} from '../quote-input-flow.mjs';
 import {quoteTemplate,quoteCommit} from '../r3-product-sources.mjs';
 import {browserFunction} from '../browser-source.mjs';
@@ -328,10 +329,18 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
     source=once(source,"$('add-line').innerHTML='<span class=\"ui-text-plus\" aria-hidden=\"true\">+</span><span>계란 추가</span>';","$('add-line').textContent='계란 추가';");
     source=once(source,"bindSavedRowActions($('page-form'));","bindSavedRowActions($('page-form'));const releaseResearchClosedQuoteRows=("+browserFunction(mountResearchClosedQuoteRows)+")($('page-form'));");
     source=once(source,"savedRowActions(itemIdentity(line),'edit','remove',line.id,'수정','삭제','sku-entry-actions')",
-      "simpleMode ? CODE1_UI.textAction('수정','edit',esc(line.id),false,esc(itemIdentity(line)+' 수정')) : savedRowActions(itemIdentity(line),'edit','remove',line.id,'수정','삭제','sku-entry-actions')");
+      "simpleMode ? '<span class=\"code1-text-actions\">' + CODE1_UI.textAction('수정','edit',esc(line.id),false,esc(itemIdentity(line)+' 수정')) + '</span>' : savedRowActions(itemIdentity(line),'edit','remove',line.id,'수정','삭제','sku-entry-actions')");
     source=once(source,"label:esc(siteName(site)),content:","label:'<span class=\"research-site-name\">'+esc(siteName(site))+'</span>'+(!q3Expanded.get(site.id)&&itemCount?' <span class=\"research-q3-tags\">'+itemCount+'개 품목</span>':''),content:");
-    source=once(source,"savedRowActions(name,'edit-allocation','delete-allocation',a.id,'수정','삭제','q4-allocation-item-actions')","savedRowActions(name,'edit-allocation','delete-allocation',a.id,'수정','해제','q4-allocation-item-actions')");
-    source=once(source,"CODE1_UI.textAction('삭제','delete-allocation',esc(a.id),false)","CODE1_UI.textAction('해제','delete-allocation',esc(a.id),false)");
+    // One explicit edit action opens the existing per-product allocation editor.
+    // Each site's unlink action keeps its native scoped confirmation.
+    source=once(source,"  const actions=saved?savedRowActions(name,'edit-allocation','delete-allocation',a.id,'수정','삭제','q4-allocation-item-actions'):`<div class=\"q4-allocation-item-actions code1-text-actions\">${CODE1_UI.textAction('설정하기','edit-allocation',esc(a.id))}${CODE1_UI.textAction('삭제','delete-allocation',esc(a.id),false)}</div>`;",
+      "  const actions='<span class=\"q4-site-unlink code1-text-actions\">'+CODE1_UI.textAction('해제','delete-allocation',esc(a.id),saved,esc(name+' 연결 해제'))+'</span>';");
+    source=once(source,"<button type=\"button\" class=\"q4-body-assignment-action ${rows.length?'':'ui-copy-action--primary'}\" data-q4-select-sites=\"${esc(key)}\">${OrderIcons.svg(rows.length?'swap':'link')}<span>${rows.length?'납품 사업장 변경':'납품 사업장 선택'}</span></button>",
+      "<div class=\"q4-item-controls\">${rows.length?`<button type=\"button\" class=\"q4-item-edit\" data-q4-edit-line=\"${esc(key)}\" data-edit-allocation=\"${esc(rows[0].id)}\">${rows.some(a=>a.modeExplicit||a.q4Review?.version==='0460')?'수정하기':'설정하기'}</button>`:''}<button type=\"button\" class=\"q4-body-assignment-action\" data-q4-select-sites=\"${esc(key)}\">${rows.length?'납품 사업장 변경':'납품 사업장 선택'}</button></div>");
+    source=once(source,"  const edit=document.querySelector(`[data-edit-allocation=\"${CSS.escape(saved.id)}\"]`);\n  if(!edit)return false;\n  edit.click();",
+      "  const edit=document.querySelector(`[data-q4-edit-line=\"${CSS.escape(saved.lineId)}\"]`);\n  if(!edit)return false;\n  q4BodySetExpanded(edit.closest('.q4-body-item'),true);openRegularQ4(saved.id,edit);");
+    source=once(source,"trigger?.dataset.q4SelectSites?`[data-q4-select-sites=\"${CSS.escape(lineId)}\"]`:",
+      "trigger?.dataset.q4SelectSites?`[data-q4-select-sites=\"${CSS.escape(lineId)}\"]`:trigger?.dataset.q4EditLine?`[data-q4-edit-line=\"${CSS.escape(lineId)}\"]`:");
     source=once(source,'<span class="q4-body-subtitle">${esc(summary)}</span>',
       '<span class="q4-body-subtitle"><span class="research-q4-tag">${new Set(rows.map(a=>a.locationId)).size}개 사업장</span><span class="research-q4-tag" data-kind="method">${esc(modeLabel)}</span></span>');
     source=once(source,"}).join('');$('q3-empty').hidden=S.locations.length>0;","}).join('');$('q3-empty').hidden=S.locations.length>0;$('q3-next').hidden=!S.locations.length;");
@@ -384,6 +393,8 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
   }
   if(path==='web/q4-review.mjs'){
     source=once(source,'export function createQ4Review({bridge}){','export function createQ4Review({bridge,researchEnvironment=null}){'+environmentBindings);
+    source=once(source," $('q4-regular-title').textContent=regularContext.line.housing+'번 · '+regularContext.line.size+' · '+state.pack+'구';",
+      " const spec=[regularContext.line.housing+'번',regularContext.line.size,state.pack+'구'];\n $('q4-regular-title').innerHTML=spec.map(value=>'<span class=\"q4-spec-badge\">'+escapeHTML(value)+'</span>').join(' ');");
     source=once(source,'window.OrderQ4Review=Object.freeze({open:',`window.OrderQ4Review=Object.freeze({destroy(){
       commitEpoch++;commitAttempt++;q4ValidationEpoch++;q4CancelNavigation();
       destroyApprovedDateFields();q4Numeric.destroy();monthlyEditor?.cancel();monthlyEditor=null;
@@ -408,7 +419,7 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
   // Keep the exact contact modules, changing only the resource address of their
   // already-validated IANA reference. No validator or input behavior is replaced.
   if(path==='web/contact-ui.mjs'){
-    source=once(source,"'/ia/r3-product/assets/iana-reference.json'","'/ia/research-assets/assets/iana-reference.json'");
+    source=once(source,"'/ia/r3-product/assets/iana-reference.json'",ianaTransportExpression);
     // A full application installs its reusable contact owner before importing
     // quote modules. Keep that owner and its active field/proof controllers.
     source=once(source,'window.OrderPhone=createOrderPhoneAdapter();','if(!(window.OrderPhone&&window.OrderEmail&&window.OrderEmailDomain&&window.OrderEmailUI)){\nwindow.OrderPhone=createOrderPhoneAdapter();');

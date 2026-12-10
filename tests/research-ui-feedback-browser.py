@@ -999,8 +999,11 @@ def existing_presentation_probe(page, capture):
     terms.locator('[data-action=terms-done]').click()
     missing_chip = terms.locator('[data-term=required]')
     expect(missing_chip).to_be_focused()
-    expect(missing_chip).to_have_css('color', 'rgb(211, 52, 67)')
-    expect(missing_chip).to_have_css('background-color', 'rgb(255, 245, 246)')
+    expect(missing_chip).to_have_attribute('aria-pressed', 'true')
+    expect(missing_chip).to_have_css('color', 'rgb(255, 255, 255)')
+    expect(missing_chip).to_have_css('background-color', 'rgb(32, 39, 43)')
+    expect(terms.locator('.check-row')).to_have_css('color', 'rgb(217, 45, 62)')
+    expect(check).to_have_css('accent-color', 'rgb(217, 45, 62)')
     expect(check).to_have_attribute('aria-invalid', 'true')
     for stage in ('privacy', 'optional'):
         expect(check).to_be_enabled()

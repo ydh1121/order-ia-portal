@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - name: Install DOM and bundler test dependencies
         run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - name: Verify canonical product source and generated account assets
@@ -32,6 +34,9 @@ jobs:
         run: node scripts/r3/build-qa-review-runtime.mjs --check
       - name: Verify research application sources and immutable release packs
         run: |
+          node scripts/r3/build-epoch-binaries.mjs --check
+          node tests/r3-pr39-reference-condition.mjs node
+          node --import ./tests/helpers/review-worker-binaries.mjs --conditions=workerd tests/r3-pr39-reference-condition.mjs worker
           node scripts/r3/build-signature-library.mjs --check
           node scripts/build-research-app.mjs --check
           node scripts/seal-research-release.mjs --check
@@ -185,6 +190,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - name: Install DOM and bundler test dependencies
         run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - uses: actions/setup-python@v5
@@ -222,6 +229,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -251,6 +260,11 @@ jobs:
         env:
           R3_BROWSER_BINARY: /usr/bin/google-chrome
         run: python tests/notification-push-browser.py
+      - name: Verify the notification header coordinates and board return path
+        if: ${{ !cancelled() && steps.research-browser-deps.outcome == 'success' }}
+        env:
+          R3_BROWSER_BINARY: /usr/bin/google-chrome
+        run: python tests/r3-notification-board-browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -274,6 +288,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -310,6 +326,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - name: Install DOM and bundler test dependencies
         run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - name: Verify canonical product source manifest
@@ -355,6 +373,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - name: Install DOM and bundler test dependencies
         run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - name: Verify canonical product source manifest
@@ -404,6 +424,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Pages runtime dependencies
+        run: npm ci --no-audit --no-fund
       - name: Install DOM and bundler test dependencies
         run: npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
       - name: Verify canonical product source manifest

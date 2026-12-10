@@ -1,10 +1,61 @@
 """Verify the selected full-board notification in native and QA panels on SQLite."""
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+
+
+def check_mobile_back_rows(page, context):
+    cases = {
+        'notifications/list': 'notifications',
+        'profile/menu': 'profile',
+        'store-purchase/qa-guest': 'store-purchase',
+        'signature/done': 'signature',
+        'passes/grid': 'passes',
+    }
+    for screen, route in cases.items():
+        query = 'view=qa-lab&screen=' + screen.replace('/', '%2F') + '%2Femail&width=390'
+        page.goto(context['url'] + '/ia?' + query)
+        frame = page.frame_locator('#frame')
+        header = frame.locator('#order-app-header')
+        expect(header).to_have_attribute('data-app-route', route)
+        back = header.locator('[data-app-back]')
+        expect(back).to_be_visible()
+        # A QA route change can leave the pointer over the next screen's back
+        # button. Inspect the unhovered layout after its arrow has settled.
+        page.mouse.move(1, 1)
+        expect(header.locator('[data-app-back]:not(:hover)')).to_be_visible()
+        chevron = back.locator('.t-learn-chevron')
+        expect(chevron).to_have_css('transform', 'matrix(1, 0, 0, 1, 0, 0)')
+        geometry = back.evaluate("""button => {
+            const header = button.parentElement;
+            const box = element => {
+                const {x, y, width, height} = element.getBoundingClientRect();
+                return [x, y, width, height];
+            };
+            return {header:box(header), button:box(button), icon:box(button.querySelector('svg'))};
+        }""")
+        assert geometry == {
+            'header': [0, 0, 390, 122], 'button': [18, 78, 44, 44], 'icon': [18, 90, 20, 20],
+        }, (screen, geometry)
+        if route == 'notifications':
+            back.hover()
+            expect(header.locator('[data-app-back]:hover')).to_be_visible()
+            expect(chevron).to_have_css('transform', 'matrix(1, 0, 0, 1, 2, 0)')
+            hovered = back.evaluate("""button => [
+                button.getBoundingClientRect().x, button.querySelector('svg').getBoundingClientRect().x
+            ]""")
+            assert hovered == [18, 16], hovered
+            print('notifications hover (button, icon)', hovered, flush=True)
+            # The intended left edge was outside the hit target when x was 44.
+            back.click(position={'x': 1, 'y': 22})
+            expect(header).to_have_attribute('data-app-route', 'onboarding')
+            expect(back).to_be_hidden()
+            expect(header).to_have_css('height', '78px')
+        print(screen, geometry, flush=True)
 
 
 def inspect_board(page, context, qa):
@@ -65,7 +116,7 @@ const env={""")
         try:
             context = json.loads(host.stdout.readline())
             with sync_playwright() as driver:
-                browser = driver.chromium.launch()
+                browser = driver.chromium.launch(executable_path=os.environ.get("R3_BROWSER_BINARY"))
                 page = browser.new_page(viewport={'width':1440,'height':1000}, reduced_motion='reduce')
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
@@ -74,6 +125,7 @@ const env={""")
                 page.locator('[name=password]').fill(context['pass'])
                 page.locator('#submit').click()
                 page.wait_for_url('**/ia?view=qa-lab**')
+                check_mobile_back_rows(page, context)
                 inspect_board(page,context,True)
                 inspect_board(page,context,False)
                 assert not errors, errors

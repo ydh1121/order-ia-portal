@@ -4,7 +4,7 @@ export const eggMarketChartCss = `
 #egg-market-chart *{box-sizing:border-box}
 #egg-market-chart [hidden]{display:none!important}
 #egg-market-chart :is(button,select){font:inherit;color:inherit;cursor:pointer}
-#egg-market-chart :is(button,select,[tabindex],summary):focus-visible{outline:2px solid #315dde;outline-offset:2px}
+#egg-market-chart :is(button,select,[tabindex],summary):focus-visible{outline:0}@media(forced-colors:active){#egg-market-chart :is(button,select,[tabindex],summary):focus-visible{outline:2px solid Highlight;outline-offset:2px}}
 #egg-market-chart .mk-shell{display:block;margin:0;padding:0}
 #egg-market-chart .mk-head{display:flex;align-items:center;justify-content:space-between;padding:18px 20px 10px 24px;background:#fff;border:0}
 #egg-market-chart .mk-head h2{margin:0;padding:0;font-size:21px;line-height:30px;letter-spacing:-.8px;font-weight:740;color:#20272b}

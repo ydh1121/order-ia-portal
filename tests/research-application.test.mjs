@@ -5,6 +5,7 @@ import {posix} from 'node:path';
 import {webcrypto} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {renderResearchApplication,researchScene,serveResearchAsset,researchAssetBase,researchArtifact,listResearchRows,isResearchRow} from '../src/server/research-app/page.mjs';
+import {regularIanaReference} from '../src/server/research-app/regular-iana-reference.mjs';
 import {catalog} from '../src/server/product-ui/catalog.gen.mjs';
 import {mvpScreens} from '../src/server/r3-qa-navigation.mjs';
 import {researchRoute} from '../src/server/research-app/routes.mjs';
@@ -894,7 +895,13 @@ test('a closed Order menu preserves a live email pin across blur, outside pointe
   input.getBoundingClientRect=()=>rect;input.getClientRects=()=>[rect];f.doc.elementFromPoint=()=>input;
   input.focus();review=await attachTestReview(f);
   const veil=f.doc.getElementById('r3-veil'),paint=()=>new Promise(resolve=>f.win.requestAnimationFrame(()=>f.win.requestAnimationFrame(resolve)));
-  const capture=()=>{review.send('mode',true);veil.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));const point=review.messages.filter(x=>x.message.type==='point').at(-1)?.message.payload;assert.ok(point);review.send('mode',false);return point;};
+  const capture=()=>{
+    review.send('mode',true);
+    const count=review.messages.filter(x=>x.message.type==='point').length;
+    veil.dispatchEvent(new f.win.MouseEvent('click',{button:0,clientX:rect.x+rect.width/2,clientY:rect.y+rect.height/2,bubbles:true,cancelable:true}));
+    const points=review.messages.filter(x=>x.message.type==='point');assert.equal(points.length,count+1);
+    review.send('mode',false);return points.at(-1).message.payload;
+  };
   const anchor=capture(),original=JSON.stringify(anchor),word=f.doc.querySelector('#order-app-header .brand-word'),text=word.firstChild;
   assert.notEqual(anchor.id,'screen');assert.equal(input.closest('.field').classList.contains('is-focused'),false);
   review.send('pins',[{id:'current-email',anchor,ordinal:1}]);await paint();
@@ -958,6 +965,9 @@ test('locked quote keeps the correct parent through signup cancellation and the 
 
 test('confirmed signup from a locked guest quote continues to verification and returns to the locked member quote',async()=>{
  const f=await setup({screen:'quote-result',state:'locked-guest'},(environment,win)=>{
+  // Exercise the frozen build's reference within its own verified lifetime.
+  // Expiry and the current service transport are exercised separately.
+  environment.regular.now=()=>Date.parse(regularIanaReference.manifest.collectedAt);
   // Resolve the test domain locally. Keep the real syntax, domain and form checks.
   environment.regular.fetcher=async(url,settings)=>{
    const request=new URL(url);

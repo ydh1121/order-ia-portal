@@ -182,7 +182,7 @@ export const passOrderCss=`
 #pass-order-dialog [data-action]:disabled{background:#edf0f4;color:#657181}
 #pass-order-dialog [data-passes]{background:#f0f3f7;color:#364454}
 #pass-order-dialog button:disabled,#pass-order-dialog select:disabled{cursor:default}
-#pass-order-dialog :focus-visible{outline:2px solid #315dde;outline-offset:2px}
+#pass-order-dialog :focus-visible{outline:0}@media(forced-colors:active){#pass-order-dialog :focus-visible{outline:2px solid Highlight;outline-offset:2px}}
 @media(max-width:360px){#pass-order-dialog{padding:16px}#pass-order-dialog .po-item{padding:10px;gap:6px}#pass-order-dialog .po-stepper button{width:36px}}
 @media(prefers-reduced-motion:no-preference){#pass-order-dialog .po-stepper{animation:po-step-in .18s ease-out}@keyframes po-step-in{from{opacity:.3;transform:scale(.88);transform-origin:right}to{opacity:1;transform:scale(1)}}}
 `;

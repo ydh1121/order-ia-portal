@@ -19,7 +19,8 @@ export function researchConfirmationCss(regularCss,buttonColors){
     choice+'{'+rule(regularCss,'.ui-transaction-action')+';border:0;background:'+buttonColors.rest+';color:'+buttonColors.ink+';white-space:nowrap}\n'+
     '@media(hover:hover){'+choice+':not(:disabled):has(~.oq-choice):hover{background:'+buttonColors.hover+'}}\n'+
     choice+':not(:has(~.oq-choice)){'+rule(regularCss,'.ui-transaction-action--primary')+'}\n'+
-    choice+':focus-visible{'+rule(regularCss,'.ui-transaction-action:focus-visible')+'}\n'+
+    choice+':focus-visible{outline:0}\n'+
+    '@media(forced-colors:active){'+choice+':focus-visible{outline:2px solid Highlight;outline-offset:2px}}\n'+
     choice+':disabled{'+rule(regularCss,'.ui-transaction-action:disabled')+'}\n';
   const roots=new Map();for(const match of regularCss.matchAll(/:root\s*\{([^{}]*)\}/g))for(const [name,value] of declarations(match[1]))if(name.startsWith('--'))roots.set(name,value);
   const tokens=new Map(),pending=[...css.matchAll(/var\((--[\w-]+)/g)].map(match=>match[1]);
@@ -71,7 +72,7 @@ export const researchQuoteCss=`
 @media(max-width:359px){#order-single #order-app-page .mf-wait{grid-template-rows:116px 364px 104px minmax(28px,1fr) 56px;min-height:max(724px,calc(100dvh - 78px));padding:0 20px 24px}#order-app-page .mf-wait>h1{height:116px;font-size:25px}#order-app-page .mf-wait-visual .mf-wait-avatar{width:240px;height:240px}#order-single [data-wait-scene] [data-banner-stack] .mf-banner{width:calc(100% - 24px);padding:0 13px;gap:8px;font-size:13px}}
 /* The back card's visible strip is already sized and centered for its label. */
 #order-single [data-order-result]:not([data-selection=""]) [data-front=false] .oq-back-label{flex-direction:column;gap:4px;align-items:center}
-#order-single [data-order-result] .oq-back-label::after{content:"";display:block;flex:none;width:13px;height:13px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13' fill='none' stroke='black' stroke-width='.9' stroke-linecap='round'%3E%3Ccircle cx='5.958' cy='5.958' r='4.333'/%3E%3Cpath d='m9.046 9.046 2.329 2.329M8.667 4.043l-2.709 2.709m0-2.709 2.709 2.709'/%3E%3C/svg%3E") center/contain no-repeat}
+#order-single [data-order-result] .oq-back-label::after{content:"";display:block;flex:none;width:13px;height:13px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0'/%3E%3C/svg%3E") center/contain no-repeat}
 #order-single [data-order-result] .oq-name,#order-single [data-order-result] .oq-back-label{font-weight:400}
 #order-single [data-order-result][data-selection=proposed] [data-kind=current] .oq-back-label{right:22.178988%;justify-content:center;padding:0;text-align:center}
 #order-single [data-order-result][data-selection=current] [data-kind=proposed] .oq-back-label{left:37.5%;justify-content:center;padding:0;text-align:center}
