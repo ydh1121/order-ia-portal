@@ -1,3 +1,4 @@
+import {activeCatalogFocusCss} from '../product-ui/selection-controls.mjs';
 import {managementCss} from './management.mjs';
 import {accountPanelStates} from './account-panel-states.mjs';
 import {signatureReceiptMarkup} from './signature-receipt.mjs';
@@ -195,7 +196,7 @@ html,body{margin:0;min-height:100%;background:#fff}body{overflow-x:clip}#order-s
 
 let foundation;
 function researchFoundation(){return foundation??=(async()=>{
-  styles??=inflate(cssGzip);const [css,panels,auth,contactCss,regularCss]=await Promise.all([styles,getProductPanelBootstrap(),getProductAuthSheetBootstrap(),regularContactPresentationCss(),inflate(quoteFiles['web/styles.css'])]);
+  styles??=inflate(cssGzip).then(activeCatalogFocusCss);const [css,panels,auth,contactCss,regularCss]=await Promise.all([styles,getProductPanelBootstrap(),getProductAuthSheetBootstrap(),regularContactPresentationCss(),inflate(quoteFiles['web/styles.css'])]);
   // The retained screen catalogue uses generic .ds .page/button rules. Its
   // styles must stop at the regular calculator, which owns its page geometry
   // and controls. Inheritance still supplies the shared font; the calculator's

@@ -34,7 +34,7 @@ test('current Google source exclusively controls decisions and provider status; 
 });
 // The shared session client scopes recoverable QA drafts to their authenticated owner.
 test('QA fixture and full template have verifiable sha256 and nonce bound script',()=>{
- assert.equal(sha256(html),'dbb30a3a93baebc95b453ba1f7ac4315ce60fed5fb6521998b56ba72093ce3a7');
+ assert.equal(sha256(html),'c7702a79761c455ebd68004ab7f821e69ce4fbcfcfbed1c9ac442f0f8df8d0bb');
  assert.equal(sha256(actualCode),'2d1b63087bc82830e64afff13359da0a5acf72a9071c4727b8abc6b0dc36fafa');
  assert.equal((html.match(/<script nonce="qa_20261017">/g)||[]).length,1);
 });

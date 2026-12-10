@@ -1,3 +1,4 @@
+import {activeCatalogFocusCss} from './product-ui/selection-controls.mjs';
 import {recoveryBootstrap,accountRecoveryCss} from './account-recovery-bootstrap.mjs';
 import {installAccountFeedback,accountFeedbackCss,accountFeedbackRuntime} from './product-ui/auth-feedback.mjs';
 import {accountPanelStates} from './research-app/account-panel-states.mjs';
@@ -16,10 +17,11 @@ import {getProductUiBootstrap} from './product-ui/bootstrap.gen.mjs';
 import {browserFunction} from './browser-source.mjs';
 import {installProductAdapter} from './product-app-adapter.mjs';
 import {brandMotionScript,brandAccountCss,sharedCoreScript,commonMotionScript,sharedTemplates} from './product-ui/assets.gen.mjs';
-import {brandPanelUiCss} from './order-engine/browser/brand-panel-ui.gen.mjs';
+import {brandPanelUiCss as retainedPanelCss} from './order-engine/browser/brand-panel-ui.gen.mjs';
 import {getProductPanelBootstrap} from './product-account-panels.mjs';
 import {getProductAuthSheetBootstrap} from './product-auth-sheet.mjs';
 import {notificationSettingsBootstrap,notificationSettingsCss} from './notification-settings-bootstrap.mjs';
+const brandPanelUiCss=activeCatalogFocusCss(retainedPanelCss);
 
 const js=value=>JSON.stringify(value).replaceAll('<','\\u003c');
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -132,7 +134,7 @@ export async function renderProductUiDocument(nonce,context,document,{reviewLibr
  const {screen,state}=document.row;
  if(['signup','otp','terms'].includes(screen))document={...document,mount:accountFeedbackRuntime(document.mount),css:(document.css||'')+accountFeedbackCss};
  if(!/^[a-f0-9]{16,128}$/.test(nonce)||!/^[-\w]{1,100}$/.test(screen)||!/^[-\w]{1,100}$/.test(state))throw Error('INVALID_PRODUCT_ROUTE');
- styles??=inflate(cssGzip);const [css,panels,authSheet]=await Promise.all([styles,getProductPanelBootstrap(),screen==='onboarding'?getProductAuthSheetBootstrap():null]);
+ styles??=inflate(cssGzip).then(activeCatalogFocusCss);const [css,panels,authSheet]=await Promise.all([styles,getProductPanelBootstrap(),screen==='onboarding'?getProductAuthSheetBootstrap():null]);
  // Authored families register their retained modules and may carry an earlier
  // global menu factory. Install the current common owner after registration,
  // before any consumer mounts, without rewriting those historical runtimes.
