@@ -213,7 +213,13 @@ export async function mountResearchApplication(config, environment) {
     if(map[destination])return navigate({screen:map[destination],state:destination==='notifications'?'notification':'default',panel:destination});
     notify('연결할 화면을 찾지 못했어요.');
   }
-  function clearPage(){pageDispose?.();sharedDispose?.();pageDispose=null;sharedDispose=null;win.ORDER_PRODUCT_UI?.dispose?.(page);page.replaceChildren();}
+  function clearPage(){
+    pageDispose?.();sharedDispose?.();pageDispose=null;sharedDispose=null;
+    win.ORDER_PRODUCT_UI?.dispose?.(page);page.replaceChildren();
+    // Workflow scenes reuse the same container as onboarding and account
+    // pages. A prior visit must not alter the next scene's style or pin path.
+    page.classList.remove('research-workflow');
+  }
   function removeDocumentChrome(scope){
     // The parent app alone owns the brand; remove the inherited page chrome at
     // this composition boundary, before mounting its original content module.

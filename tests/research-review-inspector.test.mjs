@@ -452,3 +452,19 @@ test('active pins follow unique actions after layout changes without guessing be
   const generic=capture('<button>삭제</button>','b'.repeat(64)).point();
   assert.equal(await shown(capture('<button>구매</button>'),{...pin,anchor:{...generic,artifactHash:hash}}),false);
 });
+
+test('historical pins on a shared page survive direct entry after a workflow without aliasing other layouts',async t=>{
+  const example=(classes,button='ob-login',count=1,artifact=hash)=>{
+    const markup='<main id="order-single"><section id="order-app-page" class="'+classes+'">'+
+      ('<button class="'+button+'" data-mf-go="login/empty">로그인</button>').repeat(count)+'</section></main>';
+    return harness(t,{markup,initialSession:{...initial,artifact}});
+  };
+  for(const [saved,now] of [['research-workflow',''],['','research-workflow']]){
+    const {locator,...anchor}=example(saved,'ob-login',1,oldHash).point();
+    const pin={id:'before',previous:true,origin:'current',exactOnly:true,sourceArtifactHash:oldHash,anchor:{...anchor,artifactHash:hash}};
+    for(const [h,expected] of [[example(now),1],[example('other'),0],[example(now,'ob-help'),0],[example(now,'ob-login',2),0]]){
+      h.send('pins',[pin]);await frame(h.w);
+      assert.equal(h.w.document.querySelectorAll('.r3-pin.is-previous').length,expected);
+    }
+  }
+});
