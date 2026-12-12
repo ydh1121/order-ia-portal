@@ -1055,6 +1055,9 @@ def main():
                     expect(dialog).to_have_accessible_name('이전 견적서 상세보기')
                     expect(dialog.locator('.oq-dialog-copy')).to_contain_text('2026.11.14 ~ 2026.11.21')
                     expect(dialog.locator('.oq-dialog-copy')).not_to_contain_text('가격을 표시하지 않아요')
+                    # The expired pass may repeat the two already disclosed bar amounts.
+                    shown = dialog.locator('.oq-pass-amount').all_text_contents()
+                    assert len(shown) == len(bars) and all(line.endswith(bar['price']) for line, bar in zip(shown, bars)), shown
                     assert dialog.locator('button').all_text_contents() == ['닫기', '동일한 조건']
                     settle(page)
                     detail_label = 'quote-result-expired-details-simple-390'
@@ -1068,7 +1071,7 @@ def main():
                     expect(dialog).to_have_count(0)
                     expect(opener).to_be_focused()
                     receipt.setdefault('derivedCaptures', []).append({'label':detail_label, 'from':label,
-                        'interaction':'trusted previous-quote detail click, disclosed dates only, close and return focus',
+                        'interaction':'trusted previous-quote detail click, previously disclosed amounts and dates, close and return focus',
                         'domPaint':detail_label + '.dom-paint.json', 'nativeLayout':detail_label + '.chrome-layout.json',
                         'screenshot':detail_screenshot})
                 write_json(OUT / 'receipt.json', receipt)
