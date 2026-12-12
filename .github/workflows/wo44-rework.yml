@@ -1,0 +1,125 @@
+name: Build and retain the QA44 review candidate
+on:
+  push:
+    branches: ['verify/wo44-pins-build-1212']
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'ydh1121/order-ia-portal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      candidate: ${{ steps.seal.outputs.candidate }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e1fdec19f2b55abc17bd536818c8174114778d89
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Rebuild all shipped review dependencies and retain immutable artifacts
+        id: seal
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+          SOURCE: e1fdec19f2b55abc17bd536818c8174114778d89
+          EXPECTED_TREE: 64cf7dff0ffbdc911b4cb05dd992451118878922
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          npm ci --no-audit --no-fund
+          npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+          node scripts/r3/collect-qa-assets.mjs > "$RUNNER_TEMP/qa-assets.json"
+          scripts=(scripts/r3/build-product-ui-bootstrap.mjs scripts/build-product-wallet.mjs scripts/build-notification-reader.mjs scripts/r3/build-qa-review-runtime.mjs scripts/build-research-app.mjs scripts/seal-research-release.mjs scripts/build-research-delivery.mjs scripts/build-qa-research-catalog.mjs scripts/r3/prepare-reviewed-delivery.mjs scripts/build-product-manifest.mjs)
+          for builder in "${scripts[@]}"; do node "$builder"; done
+          for builder in "${scripts[@]}"; do node "$builder" --check; done
+          git add -- src/server public/ia/research-releases
+          git diff --cached --check
+          test -z "$(git diff --cached --name-only --diff-filter=MD -- public/ia/research-releases)"
+          tree=$(git write-tree)
+          test "$tree" = "$EXPECTED_TREE"
+          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/order-ia-worker.bundle"
+          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/order-ia-worker.bundle"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Seal active QA pins, stable press feedback, restored evidence and floating shortcuts'
+          sha=$(git rev-parse HEAD)
+          target=refs/heads/verify/wo44-pins-artifacts-1212
+          old=$(git ls-remote --refs origin "$target" | cut -f1)
+          if test -n "$old"; then
+            git fetch --no-tags --depth=2 origin "$old"
+            test "$(git rev-parse "$old^{tree}")" = "$EXPECTED_TREE"
+            test "$(git rev-parse "$old^")" = "$SOURCE"
+            sha="$old"
+          else
+            git push --force-with-lease="$target:" origin "$sha:$target"
+          fi
+          echo "QA44 verified generated candidate $sha tree $tree source $SOURCE" >> "$GITHUB_STEP_SUMMARY"
+          echo "candidate=$sha" >> "$GITHUB_OUTPUT"
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: guide
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: baseline
+          ref: 8a00c695cd861bf3f4f7dc39e31adcc3333d9080
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+          ref: e1fdec19f2b55abc17bd536818c8174114778d89
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Enumerate code-defined QA identities from the exact deployed source
+        run: |
+          set -euo pipefail
+          node tools/scripts/r3/collect-review-targets.mjs baseline "$RUNNER_TEMP/rows.json"
+          node guide/.github/qa44/whole-scope.mjs baseline "$RUNNER_TEMP/rows.json" "$RUNNER_TEMP/scope.json"
+          node -e "const {coverage:c}=require(process.argv[1]); if(c.unique!==87464||c.keySetSha256!=='390d6c8c50f12750369ecab231aca441f233f8907aac628bf2575ec8a04abd55') throw Error('invalid source scope')" "$RUNNER_TEMP/scope.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa44-code-scope
+          path: ${{ runner.temp }}/scope.json
+          retention-days: 7
+  history:
+    needs: [scope,build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        part: [1,2,3,4,5,6,7,8,9,10,11,12]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: ${{ needs.build.outputs.candidate }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: baseline
+          ref: 8a00c695cd861bf3f4f7dc39e31adcc3333d9080
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa44-code-scope
+          path: ${{ runner.temp }}/qa44
+      - name: Check URL availability, exact historic bytes and original sealed renderers
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          node scripts/r3/select-reviewed-changes.mjs ../baseline . "$RUNNER_TEMP/qa44/scope.json" "$RUNNER_TEMP/history.json" "${{ matrix.part }}/12" --require-preserved
