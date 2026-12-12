@@ -1,7 +1,7 @@
 name: Build and retain the QA44 review candidate
 on:
   push:
-    branches: ['verify/qa44-candidate-build-2b']
+    branches: ['verify/qa44-candidate-build-1212']
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 502db5bd48b87899c1abc12669edceb0c15e4146
+          ref: aa5e51ff89438e8406bfef1b08a93fa1a3538b18
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -24,13 +24,17 @@ jobs:
         id: seal
         env:
           WRANGLER_SEND_METRICS: 'false'
-          SOURCE: 502db5bd48b87899c1abc12669edceb0c15e4146
-          EXPECTED_TREE: 0ec22383438e6dfad8af68ffb85998233bc4f7c4
+          SOURCE: aa5e51ff89438e8406bfef1b08a93fa1a3538b18
+          EXPECTED_TREE: 2f5d58faae148e98b443fd3ae3e3f1c32aeab1c7
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE"
           npm ci --no-audit --no-fund
           npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
+          node scripts/r3/build-signature-library.mjs
+          node scripts/r3/refresh-account-signature-identities.mjs
+          node scripts/r3/build-signature-library.mjs --check
+          node scripts/r3/refresh-account-signature-identities.mjs --check
           node scripts/r3/collect-qa-assets.mjs > "$RUNNER_TEMP/qa-assets.json"
           scripts=(scripts/r3/build-product-ui-bootstrap.mjs scripts/build-product-wallet.mjs scripts/build-notification-reader.mjs scripts/r3/build-qa-review-runtime.mjs scripts/build-research-app.mjs scripts/seal-research-release.mjs scripts/build-research-delivery.mjs scripts/build-qa-research-catalog.mjs scripts/r3/prepare-reviewed-delivery.mjs scripts/build-product-manifest.mjs)
           for builder in "${scripts[@]}"; do node "$builder"; done
@@ -39,6 +43,7 @@ jobs:
           git diff --cached --check
           test -z "$(git diff --cached --name-only --diff-filter=MD -- public/ia/research-releases)"
           tree=$(git write-tree)
+          echo "Reconstructed tree $tree"
           test "$tree" = "$EXPECTED_TREE"
           npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/order-ia-worker.bundle"
           node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/order-ia-worker.bundle"
@@ -46,7 +51,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Build the QA44 review bundle and retain issued QA versions'
           sha=$(git rev-parse HEAD)
-          target=refs/heads/verify/qa44-generated-candidate-2
+          target=refs/heads/verify/qa44-generated-candidate-1212
           old=$(git ls-remote --refs origin "$target" | cut -f1)
           if test -n "$old"; then
             git fetch --no-tags --depth=2 origin "$old"
@@ -69,12 +74,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: baseline
-          ref: d69ea08a707f45fe2310cf6ca52714477dcd78be
+          ref: ad240ad9f71e729dcb6447456b220d7c201e1454
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           path: tools
-          ref: 502db5bd48b87899c1abc12669edceb0c15e4146
+          ref: aa5e51ff89438e8406bfef1b08a93fa1a3538b18
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -84,7 +89,7 @@ jobs:
           set -euo pipefail
           node tools/scripts/r3/collect-review-targets.mjs baseline "$RUNNER_TEMP/rows.json"
           node guide/.github/qa44/whole-scope.mjs baseline "$RUNNER_TEMP/rows.json" "$RUNNER_TEMP/scope.json"
-          node -e "const {coverage:c}=require(process.argv[1]); if(c.unique!==75304||c.keySetSha256!=='3173f2ef6454f9041f68268d4e89af7c18b6ddc706ad975f605697a38162802f') throw Error('invalid source scope')" "$RUNNER_TEMP/scope.json"
+          node -e "const {coverage:c}=require(process.argv[1]); if(c.unique!==81194||c.keySetSha256!=='2344791fd6af2d8ce206249f045c167ce4fd3bbc339ce5107e21c6d0b4a51842') throw Error('invalid source scope')" "$RUNNER_TEMP/scope.json"
       - uses: actions/upload-artifact@v4
         with:
           name: qa44-code-scope
@@ -108,7 +113,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: baseline
-          ref: d69ea08a707f45fe2310cf6ca52714477dcd78be
+          ref: ad240ad9f71e729dcb6447456b220d7c201e1454
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
