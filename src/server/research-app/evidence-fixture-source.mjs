@@ -29,19 +29,21 @@ function reviewEvidence(data,controls,packets){
 // Extend only the live research fixture. Older recorded pages depend on the
 // byte identity of the shared installer, including its evidence transport.
 export function researchEvidenceFixtureSource(source){
+  // Node and the bundled Worker serialize the same installer with different
+  // spacing, quotes and arrow parameters. Reject missing or duplicate sites.
   function once(marker,replacement){
-    if(source.split(marker).length!==2)throw Error('RESEARCH_EVIDENCE_FIXTURE_SOURCE_CHANGED: '+marker);
+    if((source.match(marker)||[]).length!==1)throw Error('RESEARCH_EVIDENCE_FIXTURE_SOURCE_CHANGED: '+marker);
     source=source.replace(marker,()=>replacement);
   }
-  once(' applyData(initial.data);',` applyData(initial.data);
+  once(/\bapplyData\(\s*initial\.data\s*\);/g,`applyData(initial.data);
     const reviewEvidenceCases=(${browserFunction(reviewEvidence)})(data,controls,evidencePackets);`);
-  once(' const fixture={source,configure,',` const fixture={source,configure,
+  once(/\bconst\s+fixture\s*=\s*\{\s*source\s*,\s*configure\s*,/g,`const fixture={source,configure,
     createEvidencePreview:reviewEvidenceCases.create,hasEvidencePacket:reviewEvidenceCases.available,`);
-  once('const old=data.cases.find(c=>c.id===body.caseId);',`const old=data.cases.find(c=>c.id===body.caseId)||
+  once(/\bconst\s+old\s*=\s*data\.cases\.find\(\s*(?:c|\(c\))\s*=>\s*c\.id\s*===\s*body\.caseId\s*\);/g,`const old=data.cases.find(c=>c.id===body.caseId)||
     (body.action==='attach'?reviewEvidenceCases.find(body.caseId):undefined);`);
-  once('old.evidenceId=body.evidenceId;', 'old.evidenceId=body.evidenceId;reviewEvidenceCases.attached(old);');
-  once('item=data.cases.find(c=>c.id===caseId);','item=data.cases.find(c=>c.id===caseId)||reviewEvidenceCases.find(caseId);');
-  once("const evidenceId=nextId('qa-evidence-');",`check(signal);
+  once(/\bold\.evidenceId\s*=\s*body\.evidenceId;/g, 'old.evidenceId=body.evidenceId;reviewEvidenceCases.attached(old);');
+  once(/\bitem\s*=\s*data\.cases\.find\(\s*(?:c|\(c\))\s*=>\s*c\.id\s*===\s*caseId\s*\);/g,'item=data.cases.find(c=>c.id===caseId)||reviewEvidenceCases.find(caseId);');
+  once(/\bconst\s+evidenceId\s*=\s*nextId\(\s*(['"])qa-evidence-\1\s*\);/g,`check(signal);
     if(!data.cases.includes(item)&&!reviewEvidenceCases.find(caseId))throw aborted();
     let evidenceId;
     do{evidenceId=nextId('qa-evidence-');}while(data.cases.some(c=>c.evidenceId===evidenceId));`);
