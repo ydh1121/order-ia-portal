@@ -329,6 +329,7 @@ export const researchOnboardingCss=String.raw`
 ${onboardingGooeyCss}
 /* Keep the trigger anchored. On narrow stages make room only for the
    expanded leftmost action, including the last slide's company link. */
+#order-app-page .ob.member .pm-gooey-menu{-webkit-tap-highlight-color:transparent}
 #order-app-page .ob.member .pm-gooey-menu[inert] .pm-gooey-action{visibility:hidden!important}
 #order-app-page .ob.member:has(.step-4) .pm-gooey-menu{bottom:max(25px,env(safe-area-inset-bottom,0px))}
 #order-app-page .ob.member :is(.ob-pages,.step-4~footer button){position:relative;left:0}

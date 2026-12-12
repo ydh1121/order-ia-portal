@@ -225,6 +225,36 @@ test('research saved-row actions follow actual Q1/Q3/Q4 data without changing va
   }finally{f.close();}
 });
 
+test('detailed Q4 shows unset methods and retains an oversized monthly draft without saving it',async()=>{
+  const f=setup();try{
+    const workspace=await f.mount('detailed',{fixtureScope:true});
+    await workspace.applyScenario({screen:'q4',state:'missing'});workspace.navigate({step:'q4'});await settle();
+    const row=f.root.querySelector('.q4-body-item');
+    assert.match(row.querySelector('.research-q4-tag:last-child').textContent,/주문 방식 미설정/);
+    assert.match(row.querySelector('[data-q4-summary-fields="mode repeat"]').textContent,/주문 방식 미설정/);
+    await workspace.applyScenario({screen:'q4',state:'open'});await settle();
+    const dialog=f.root.querySelector('#q4-regular-dialog'),before=workspace.snapshot();
+    assert.equal(dialog.open,true);assert.equal(String(before.lines[0].qty),'100');
+    const enter=value=>{
+      const input=dialog.querySelector('[data-qty="0:monthly"]');
+      input.focus();input.value=value;input.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
+    };
+    enter('12345');await settle();
+    dialog.querySelector('#q4-regular-save').click();await settle();
+    assert.equal(dialog.open,true);
+    const current=()=>dialog.querySelector('[data-qty="0:monthly"]');
+    assert.equal(current().value,'12,345');assert.equal(current().getAttribute('aria-invalid'),'true');
+    const error=dialog.querySelector('#'+current().id+'-error');
+    assert.equal(error.hidden,false);assert.equal(error.classList.contains('ui-feedback-sr'),false);
+    assert.match(error.textContent,/100판/);
+    assert.deepEqual(workspace.snapshot().allocations,before.allocations);
+    enter('100');await settle();
+    assert.equal(current().getAttribute('aria-invalid'),'false');
+    assert.deepEqual(workspace.snapshot().allocations,before.allocations);
+    workspace.dispose();assert.deepEqual(f.failures,[]);
+  }finally{f.close();}
+});
+
 test('closed business and delivery headers accept horizontal swipes, preserve scrolling, and retain their original confirmation transactions',async()=>{
   const f=setup();try{
     const workspace=await f.mount('detailed',{fixtureScope:true});

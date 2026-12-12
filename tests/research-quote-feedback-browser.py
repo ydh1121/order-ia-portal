@@ -346,7 +346,7 @@ def wait_error_controls(page, width, state):
                 height: box.height, radius: css.borderTopLeftRadius, bg: css.backgroundColor,
                 fontSize: css.fontSize, fontWeight: css.fontWeight, hit: button.contains(center)};
         });
-        return {viewport: innerWidth, outline: avatar.outlineStyle, opacity: avatar.opacity,
+        return {viewport: innerWidth, viewportHeight: innerHeight, outline: avatar.outlineStyle, opacity: avatar.opacity,
             width: footer.getBoundingClientRect().width, buttons};
     }""")
     assert seen['viewport'] == width and seen['outline'] == 'none' and abs(float(seen['opacity']) - .72) < .001, seen
@@ -355,6 +355,7 @@ def wait_error_controls(page, width, state):
     assert [back['bg'], retry['bg']] == ['rgb(241, 243, 246)', 'rgb(49, 93, 230)'], seen
     assert abs(retry['x'] - back['x'] - back['width'] - 10) < .1 and abs(back['y'] - retry['y']) < .1, seen
     for button in (back, retry):
+        assert 0 <= button['y'] <= seen['viewportHeight'] - button['height'] + .1, seen
         assert button['hit'] and button['height'] >= 54 and abs(2 * button['width'] + 10 - seen['width']) < .1, seen
         assert button['radius'] == '12px' and button['fontWeight'] == '650', seen
         assert button['fontSize'] == ('16px' if width < 360 else '17px'), seen
