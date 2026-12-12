@@ -236,9 +236,19 @@ def verify_review_controls(browser, auth, origin):
     veil=other.locator("iframe").content_frame.locator("#r3-veil");veil.wait_for(state="attached")
     page.locator("#new").click();expect(veil).to_be_visible()
     veil.click(position={"x":22,"y":35})
-    page.locator("#body-text").fill("보드 다른 상태의 위치 의견")
-    with page.expect_response(lambda r:"/api/ia/r3-qa/records" in r.url and r.request.method=="POST" and r.status==200):
+    # Do not refocus with fill(). A late login autofocus used to take the
+    # first comment keystrokes even after the editor became visible.
+    note="보드 다른 상태의 위치 의견"
+    expect(page.locator("#body-text")).to_be_visible()
+    expect(page.locator("#frame")).to_have_js_property("inert",False)
+    expect(page.locator("#point-state")).to_have_text("위치 지정됨")
+    expect(page.locator("#body-text")).to_be_focused()
+    page.keyboard.insert_text(note)
+    expect(page.locator("#body-text")).to_have_value(note)
+    assert frame.locator("input,textarea").evaluate_all("((fields,text)=>fields.every(f=>!f.value.includes(text)))",note)
+    with page.expect_response(lambda r:"/api/ia/r3-qa/records" in r.url and r.request.method=="POST") as posted:
         page.locator("#save").click()
+    assert posted.value.status==200, posted.value.status
     saved=page.evaluate("""async()=>{const rows=(await(await fetch('/api/ia/r3-qa/records?release=MSG0585-R3')).json()).items;
         return rows.find(r=>r.kind==='comment' && r.data?.body==='보드 다른 상태의 위치 의견')?.data.target;}""")
     assert saved and saved["screen"]=="login" and saved["state"]==state and saved["viewport"]==390,saved
