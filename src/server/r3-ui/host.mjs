@@ -15,7 +15,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   let screens=[],current=null,artifact=null,target=null,csrf='',filter='all',session='',generation=0,cursor=0,editor=null,pending=null,storing=false,missing=new Set(),subset=null;
   let legacyAvailable=false,reviewAvailable=false,displayPins=true,wantsPoint=false,continuousPoints=false;
   let shell, commentFilter='open';
-  let detailKey='',detailPending=null,searchSnapshot=false,searchTimer=null,requestedPin=null;
+  let detailKey='',detailPending=null,snapshotRetry=null,searchSnapshot=false,searchTimer=null,requestedPin=null;
   const overrides=[],visiblePages=new Map();
   let showPreviousPins=false,pinSelection=null,pendingJump=null;
   const requestedPages=new Set(),visibleFrames=new WeakSet(),observedFrames=new WeakSet(),boardLoads=new Map();
@@ -1229,6 +1229,17 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     focusRetryAt=Date.now()+1500;
     focusRefresh=refresh(false,true).finally(()=>{focusRefresh=null;});
   }
+  // The visible pins and the open thread can reject the same stale cursor
+  // after a write. A second passive refresh used to supersede the first one,
+  // then skip rendering because the local copy already had the new revision.
+  function retryReviewSnapshot(){
+    const key=JSON.stringify([cursor,reviewMutation,reviewScope(),Boolean($('search').value.trim())]);
+    if(snapshotRetry?.key===key)return snapshotRetry.promise;
+    const work={key};
+    snapshotRetry=work;
+    work.promise=refresh().finally(()=>{if(snapshotRetry===work)snapshotRetry=null;});
+    return work.promise;
+  }
   async function refresh(first=false,passive=false){
     const snapshot=++reviewSnapshotGeneration,mutation=reviewMutation,scope=reviewScope();
     activeReads++;
@@ -1307,7 +1318,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       detailKey=key;detailPending=null;notes(subset);
     }).catch(error=>{
       if(detailPending!==work)return;
-      if(error.message==='REVIEW_SNAPSHOT_CHANGED'){clearDetails();return refresh();}
+      if(error.message==='REVIEW_SNAPSHOT_CHANGED'){clearDetails();return retryReviewSnapshot();}
       work.error=error;announceError(error);if(!drawer.hidden&&!editor)notes(subset);
     });
     return false;
@@ -1333,7 +1344,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     }).catch(error=>{
       if(visiblePages.get(key)!==page)return;
       page.controller=null;
-      if(error.message==='REVIEW_SNAPSHOT_CHANGED')void refresh(false,true);else announceError(error);
+      if(error.message==='REVIEW_SNAPSHOT_CHANGED')void retryReviewSnapshot();else announceError(error);
     });
     return page;
   }

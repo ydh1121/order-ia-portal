@@ -18,7 +18,7 @@ function identity(frame){
   const dom=new JSDOM(frame.srcdoc),text=dom.window.document.querySelector('script').textContent;dom.window.close();
   return JSON.parse(text.slice(text.lastIndexOf(')(')+2,-1));
 }
-async function harness(t,{hashes=[oldHash],unknown=false,applicationSource=false,resolved=false,previousPins=true}={}){
+async function harness(t,{hashes=[oldHash],unknown=false,applicationSource=false,resolved=false,previousPins=true,intercept}={}){
   const dom=new JSDOM(approvedShellBody(),{url:'https://order-ia-portal.pages.dev/ia?view=qa-lab&screen=onboarding%2Fguest-1%2Femail&width=390',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window;
   t.after(()=>w.close());
   w.matchMedia=()=>({matches:true,addEventListener(){},removeEventListener(){}});
@@ -37,6 +37,8 @@ async function harness(t,{hashes=[oldHash],unknown=false,applicationSource=false
   const original=JSON.stringify(events),requests=[],messages=[],signals=[];
   w.fetch=async(raw,options={})=>{
     const url=new URL(raw,w.location.href);requests.push({url:url.href,method:options.method||'GET'});
+    const stub=intercept?.(url);
+    if(stub)return stub;
     if(url.pathname==='/api/ia/auth/me')return Response.json({csrf:'fixture-csrf'});
     if(url.pathname==='/api/order/features')return Response.json({orderMenu:false});
     if(url.pathname.endsWith('/artifact')){
@@ -87,6 +89,41 @@ async function harness(t,{hashes=[oldHash],unknown=false,applicationSource=false
   const reads=()=>requests.filter(request=>new URL(request.url).searchParams.has('artifactHash'));
   return {w,dom,rows,events,original,requests,messages,signals,timers,refs,ready,snapshot,emit,reads,mainReady,select:(...args)=>context.select(...args),setActiveRecords(items){activeEvents=items;snapshotCursor++;}};
 }
+
+for(const first of ['detail','pins'])test('stale '+first+' response first: a matching summary still restores the review thread',async t=>{
+  // A locally confirmed edit already has the server revision. Both GETs
+  // still use the earlier cursor. Deliver the second 409 during the refresh.
+  const pin=Promise.withResolvers(),detail=Promise.withResolvers(),summary=Promise.withResolvers();
+  let pins=0,details=0,updates=0,started=false;
+  const intercept=url=>{
+    if(!url.pathname.endsWith('/records'))return;
+    const q=url.searchParams;
+    if(q.get('projection')==='summary'){
+      if(started&&++updates===1)return summary.promise;
+    }else if(q.get('projection')==='pins'){
+      if(++pins===1)return pin.promise;
+    }else if(q.has('view')&&++details===1)return detail.promise;
+  };
+  const h=await harness(t,{hashes:[currentHash],previousPins:false,intercept});
+  const get=id=>h.w.document.getElementById(id);
+  await until(()=>pins===1,'initial pin load');
+  h.setActiveRecords(h.events);
+  get('points').click();
+  await until(()=>details===1,'initial detail load');
+  const stale=()=>Response.json({error:'REVIEW_SNAPSHOT_CHANGED'},{status:409});
+  started=true;
+  const [one,two]=first==='pins'?[pin,detail]:[detail,pin];
+  one.resolve(stale());
+  await until(()=>updates===1,'summary started');
+  two.resolve(stale());
+  await tick();await tick();
+  summary.resolve(Response.json({items:h.events.map(r=>({...r,data:{target:r.data.target,hasAnchor:1}})),until:2,hasMore:false}));
+  await until(()=>get('notes').textContent.includes('위치 검증용'),'the visible comment must return without reopening the drawer');
+  assert.equal(updates,1,'concurrent conflicts must share a refresh');
+  assert.equal(details,2);
+  assert.equal(h.reads().length,0);
+  assert.equal(JSON.stringify(h.events),h.original);
+});
 
 test('the default host leaves historical pins unhydrated until the owner requests them',async t=>{
   const h=await harness(t,{previousPins:false});
