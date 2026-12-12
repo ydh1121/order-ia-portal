@@ -1,4 +1,3 @@
-import {calculatorQaModes,currentCalculatorQaAllowed} from './r3-ui/qa-calculator-states.mjs';
 import {signatureLibraryRuntime,signatureLibraryCss} from './signature-library.mjs';
 import {frameStyle,authoredFrameDocuments} from './r3-authored-frame.mjs';
 import {catalog, cssHash, cssGzip, previousCssGzip, previousCssHash, frames, release} from './r3-ui/catalog.gen.mjs';
@@ -85,14 +84,13 @@ export async function serveR3Artifact(request,env){
     const currentInventory=inventory.filter(row=>!isRetiredResearchRow(row));
     const items=await Promise.all((mode==='detailed'?currentInventory.filter(isResearchRow):currentInventory).map(async row=>{
       const {id,screen,state,variant,group,label,stateLabel,defaultWidth,phase,role,authoredChange,supplemental}=row;
-      const qaModes=calculatorQaModes(screen,state);
       const reference=approvedRegistry[screen];
       let contentHashes=row.hashes?await reviewHashes(row):null;
       const application=isResearchRow(row),hashes=application?Object.fromEntries(await Promise.all(approvedWidths.map(async width=>[width,await researchArtifactHash(row,width,mode)]))):await qaReviewHashes(row,contentHashes);
       // Native app pages have no earlier authored-document identity. Their
       // review identity is the sealed application build at this route/width.
       contentHashes??=hashes;
-      return {hashes,contentHashes,application,id,screen,state,variant,group,...(qaModes?{qaModes}:{}),label:screen==='admin-analytics'?'매출 현황':screen==='q2'?'Q2 구매량·현재 가격':label,stateLabel,defaultWidth,phase,role,
+      return {hashes,contentHashes,application,id,screen,state,variant,group,label:screen==='admin-analytics'?'매출 현황':screen==='q2'?'Q2 구매량·현재 가격':label,stateLabel,defaultWidth,phase,role,
         description:row.description||reference?.description||'',routeIds:reference?.routeIds||[],variantLabel:reference?.variants?.[variant]||variant,
         authoredChange:Boolean(authoredChange),supplemental:Boolean(supplemental),...(['q1','q2'].includes(screen)?{reviewHold:'hi-fi-simple-and-detailed'}:{})};
     }));
@@ -103,7 +101,7 @@ export async function serveR3Artifact(request,env){
   if(mode==='simple')q.delete('mode');
   if(['current','recorded'].includes(q.get('version'))&&approvedWidths.includes(Number(q.get('width')))&&[...q.keys()].every(key=>['id','width','version','artifactHash','mode'].includes(key))){
     const row=(await getQaSupplemental()).rows.find(row=>row.id===q.get('id'))||catalog.find(row=>row.id===q.get('id'))||researchNativeRows.find(row=>row.id===q.get('id'));
-    if(q.get('version')==='current'&&!q.has('artifactHash')&&(isRetiredResearchRow(row)||!currentCalculatorQaAllowed(row?.screen,row?.state,mode)))return json({error:'RETIRED_REVIEW_TARGET'},404);
+    if(q.get('version')==='current'&&!q.has('artifactHash')&&isRetiredResearchRow(row))return json({error:'RETIRED_REVIEW_TARGET'},404);
     if(isResearchRow(row)){
       const hash=await researchArtifactHash(row,Number(q.get('width')),mode),pinned=q.get('artifactHash');
       if(pinned===hash||!pinned&&q.get('version')==='current')return json(await researchArtifact(row,Number(q.get('width')),env,new URL(request.url).origin,mode));

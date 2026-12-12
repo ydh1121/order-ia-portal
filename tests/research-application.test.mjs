@@ -8,7 +8,7 @@ import {renderResearchApplication,researchScene,serveResearchAsset,researchAsset
 import {regularIanaReference} from '../src/server/research-app/regular-iana-reference.mjs';
 import {catalog} from '../src/server/product-ui/catalog.gen.mjs';
 import {mvpScreens} from '../src/server/r3-qa-navigation.mjs';
-import {researchRoute} from '../src/server/research-app/routes.mjs';
+import {initialResearchRoute,researchRoute} from '../src/server/research-app/routes.mjs';
 import {browserFunction} from '../src/server/browser-source.mjs';
 import {installResearchInspector} from '../src/server/research-app/review-inspector.mjs';
 import {installPinProjection} from '../src/server/r3-ui/pin-projection.mjs';
@@ -147,6 +147,39 @@ test('standalone research application retains the common header, parent and sess
   assert.ok(f.doc.querySelector('#order-app-quote #app'));assert.equal(f.doc.querySelectorAll('iframe').length,0);assert.equal(f.app.instance,instance);assert.equal(header.querySelector('svg'),brand);
   assert.equal(f.win.location.search.includes('view=research-r3'),true);assert.equal(f.doc.querySelectorAll('#order-single').length,1);assert.equal(f.doc.querySelectorAll('.order-product-brand').length,1);
   assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+
+test('a fresh customer enters quote mode without coercing QA or explicit introduction routes',()=>{
+ const buyer={persona:'buyer',actor:{authenticated:true}};
+ assert.equal(initialResearchRoute({},buyer).state,'member-4');
+ assert.equal(initialResearchRoute({screen:'onboarding',state:'member-2'},buyer).state,'member-2');
+ assert.equal(initialResearchRoute({screen:'onboarding'},null).state,'guest-1');
+ assert.equal(initialResearchRoute({screen:'onboarding'},{...buyer,persona:'guest',actor:{authenticated:false}}).state,'guest-1');
+ assert.equal(initialResearchRoute({screen:'login',state:'empty'},buyer).state,'empty');
+});
+
+test('signup dispatches only the provider and signup intent, independent of the email draft',async()=>{
+ const f=await setup(),calls=[];
+ try{
+  f.environment.auth={async perform(action,details){
+   calls.push([action,details.provider,details.purpose,Object.keys(details).sort()]);
+   return {started:true};
+  }};
+  f.doc.querySelector('#order-app-header [data-app-auth]').click();
+  await waitFor(()=>f.app.snapshot().route.screen==='signup');await settle();
+  const sheet=f.doc.querySelector('.product-auth-sheet');
+  const email=sheet.querySelector('[name=email]');email.value='incomplete';
+  for(const provider of ['naver','kakao','google']){
+   const button=sheet.querySelector('[data-action=social-'+provider+']');
+   assert.match(button.getAttribute('aria-label'),/회원가입/);
+   assert.match(button.querySelector('img').src,/^data:image\/svg\+xml;base64,/);
+   button.click();await settle();
+   assert.deepEqual(calls.at(-1),['signup-provider',provider,'signup',['provider','purpose','signal']]);
+   assert.equal(f.app.snapshot().route.screen,'signup');assert.equal(email.value,'incomplete');
+   assert.equal(sheet.querySelector('[name=required-consent]').checked,false);
+  }
+  assert.equal(calls.length,3);
  }finally{await f.close();}
 });
 

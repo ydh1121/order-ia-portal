@@ -396,10 +396,9 @@ def qa_mode_navigation_checks(open_source, receipt):
               if(body.items) return {status:response.status,rows:body.items.filter(r=>r.screen==='q2')};
               return {status:response.status,hash:body.hash,error:body.error};
             }""", params)
-        for mode, removed, expected in (
-            ('simple', ['single', 'mixed'], {'empty', 'filled', 'unknown', 'error'}),
-            ('detailed', ['unknown'], {'empty', 'filled', 'single', 'error', 'mixed'}),
-        ):
+        expected = {'empty', 'filled', 'single', 'unknown', 'error', 'mixed'}
+        restored = []
+        for mode, targets in [('simple', ['single', 'mixed']), ('detailed', ['unknown'])]:
             control = host.locator(f'#catalog button[data-module="q2"][data-quote-mode="{mode}"]')
             control.click()
             expect(control).to_have_attribute('aria-current', 'page')
@@ -409,15 +408,37 @@ def qa_mode_navigation_checks(open_source, receipt):
             catalog = request_artifact({'mode': mode})
             assert catalog['status'] == 200, catalog
             rows = {row['state']: row for row in catalog['rows']}
-            for state in removed:
+            for state in targets:
                 row = rows[state]
-                assert mode not in row['qaModes']
                 query = {'id': row['id'], 'width': '390', 'mode': mode, 'version': 'current'}
                 response = request_artifact(query)
-                assert response['status'] == 404 and response['error'] == 'RETIRED_REVIEW_TARGET', response
+                assert response['status'] == 200 and response['hash'] == row['hashes']['390'], response
+                target = host.locator(f'#state-buttons [data-state="{state}"]')
+                target.click()
+                expect(target).to_have_attribute('aria-pressed', 'true')
+                page.wait_for_expression('ORDER_RESEARCH_APP.snapshot().route.mode===' + json.dumps(mode) +
+                    '&&ORDER_RESEARCH_APP.snapshot().route.state===' + json.dumps(state) +
+                    '&&document.getElementById("order-single").__orderResearchInspector.inspect().session.artifact===' + json.dumps(response['hash']))
+                frame = host.frame_locator('#frame')
+                expect(host.locator('#live')).not_to_contain_text('불러오지 못했습니다')
+                expect(frame.locator('#section-q2')).to_have_attribute('data-open', 'true')
+                expect(frame.locator('#q2-lines fieldset')).to_have_count(1)
+                expect(frame.locator('#q2-lines [data-line-qty]')).to_have_value('1' if state == 'single' else '100')
+                expect(frame.locator('#q2-lines [data-line-price]')).to_have_value('' if state == 'unknown' else '5,000')
+                if state == 'single':
+                    expect(frame.locator('[data-simple-kind="ONCE"]')).to_have_attribute('aria-pressed', 'true')
+                if state == 'mixed':
+                    expect(frame.locator('#err-q2')).to_be_visible()
+                    assert frame.locator('#err-q2').bounding_box()['width'] > 100
+                    expect(frame.locator('#err-q2')).to_contain_text('특란')
+                    expect(frame.locator('#err-q2')).to_contain_text('상세 견적')
+                else:
+                    expect(frame.locator('#err-q2')).to_be_hidden()
                 query.update(version='recorded', artifactHash=row['hashes']['390'])
                 recorded = request_artifact(query)
                 assert recorded['status'] == 200 and recorded['hash'] == query['artifactHash'], recorded
+                restored.append({'mode': mode, 'state': state, 'artifactHash': response['hash']})
+        receipt['checks'].append({'check': 'Q2 chips mount requested current product, values and artifact', 'observed': restored})
         probe.close()
         assert observations[0]['artifactHash'] != observations[1]['artifactHash']
         assert observations[0]['footerCount'] == observations[1]['footerCount'], 'Changing calculator mode must not hide other review counts'

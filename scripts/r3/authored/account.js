@@ -9,9 +9,10 @@
   const passwordRule = '영문·숫자·특수문자를 포함해 10자 이상 입력해 주세요.';
   const spinner = '<span class="spinner" aria-hidden="true"></span><span class="sr-only">처리 중</span>';
   const interactive=api=>typeof api.interactive==='function'?api.interactive():api.interactive!==false;
-  const social=()=>'<div class="social-buttons integrated-providers" role="group" aria-label="간편 로그인">'+['kakao','naver','google'].map(provider=>{
+  const providerNames={kakao:'카카오',naver:'네이버',google:'Google'};
+  const social=(purpose='login')=>'<div class="social-buttons integrated-providers" role="group" aria-label="간편 '+(purpose==='signup'?'회원가입':'로그인')+'">'+Object.keys(providerNames).map(provider=>{
     const ref=w.ORDER_QA_PROVIDER_BUTTONS?.[provider];
-    return ref?'<button type="button" class="integrated-provider" data-action="social-'+provider+'" aria-label="'+esc(ref.label)+'"><img width="48" height="48" alt="" src="data:image/png;base64,'+ref.png+'"></button>':button(({kakao:'카카오',naver:'네이버',google:'구글'})[provider],'social-'+provider,'social '+provider);
+    return ref?'<button type="button" class="integrated-provider" data-action="social-'+provider+'" aria-label="'+esc(purpose==='signup'?providerNames[provider]+' 계정으로 회원가입':ref.label)+'"><img width="48" height="48" alt="" src="data:image/png;base64,'+ref.png+'"></button>':button(({kakao:'카카오',naver:'네이버',google:'구글'})[provider],'social-'+provider,'social '+provider);
   }).join('')+'</div>';
   const success=(title,body,action='login')=>`<div class="empty"><div class="success-mark">${icon('check')}</div><h2>${title}</h2><p>${body}</p>${button('계속하기',action)}</div>`;
   const meter=(level=0)=>`<div class="password-meter" data-level="${level}" aria-label="비밀번호 강도 예시"><div class="liquid-segments">${[1,2,3,4].map(i=>`<i class="${i<=level?'filled':''}"><b></b><em aria-hidden="true"></em></i>`).join('')}</div><p class="meter-label" aria-live="polite">${meterText[level]}</p></div>`;
@@ -234,10 +235,27 @@
       const timer=setTimeout(()=>exitSheet(root,api,close,c.signal),api.reduced?.()?250:780);
       c.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
     }
+    const signupForm=root.querySelector('[data-submit-action="submit-signup"]');
+    if(signupForm&&state!=='loading'&&!signupForm.querySelector('.integrated-providers')){
+      signupForm.insertAdjacentHTML('beforeend','<div class="auth-separator"><span>또는</span></div>'+social('signup'));
+    }
+    let choosingProvider=false;
+    async function chooseProvider(provider){
+      if(!Object.hasOwn(providerNames,provider)||choosingProvider)return;
+      const name=providerNames[provider];
+      if(!signupForm){api.toast?.(name+' 로그인을 선택했어요.');return;}
+      choosingProvider=true;
+      try{
+        const result=await api.beginProviderSignup?.(provider,c.signal);
+        if(!c.signal.aborted&&result?.started!==true)api.toast?.(name+' 회원가입이 아직 연결되지 않았어요.');
+      }catch{
+        if(!c.signal.aborted)api.toast?.(name+' 회원가입을 시작하지 못했어요. 다시 시도해 주세요.');
+      }finally{choosingProvider=false;}
+    }
     root.addEventListener('click',e=>{
       const a=e.target.closest('[data-action]')?.dataset.action;
       if(a==='close-sheet')close();
-      if(a?.startsWith('social-'))api.toast?.(`${{'social-kakao':'카카오','social-naver':'네이버','social-google':'구글'}[a]} 로그인을 선택했어요.`);
+      if(a?.startsWith('social-'))chooseProvider(a.slice(7));
       if(a==='login')navigate(api,'login','empty','[name=email]');
       if(a==='signup')navigate(api,'signup','empty','[name=email]');
       if(a==='reset-password')navigate(api,'password','request','[name=email]');

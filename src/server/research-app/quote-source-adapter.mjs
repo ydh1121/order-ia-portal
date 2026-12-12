@@ -88,15 +88,25 @@ const researchBridge=Object.freeze({
     if(screen==='quote-review'||screen==='review')screen=simpleMode?'q2':'q4';
     if(!['q1','q2','q3','q4'].includes(screen))throw Error('QUOTE_SCENARIO_SCREEN');
     if(document.querySelector('dialog[open]')||!guardPendingEdits('scenario'))return {ok:false,status:'SCENARIO_REMOUNT_REQUIRED'};
-    let candidate=payload;
+    let candidate=payload,q2Notice='';
     if(!candidate){
       candidate={...blank(),allocationRevision:0,open:screen};
       const noSpec=screen==='q1'&&['before','error'].includes(state)||screen==='q2'&&state==='empty';
       if(!noSpec){
         const line={...empty(),housing:'1',size:'대란',pack:'30',qty:screen==='q2'&&state==='error'?'':'100',price:screen==='q2'&&state==='error'?'':'5000',qtyUnit:'tray'};
         candidate.lines=[line];candidate.current=line.id;
-        if(screen==='q2'&&state==='mixed'&&!simpleMode)candidate.lines.push({...empty(),housing:'2',size:'특란',pack:'10',qty:'',price:'',qtyUnit:'pack'});
+        if(screen==='q2'&&state==='mixed'){
+          const other={...empty(),housing:'2',size:'특란',pack:'10',qty:'',price:'',qtyUnit:'pack'};
+          if(simpleMode){
+            // Exercise the actual simple-mode boundary without persisting an invalid second SKU.
+            const attempt=inspectSimpleQuote({...candidate,lines:[line,other]});
+            if(!attempt.stages.q2.issues.includes('SINGLE_SKU_REQUIRED'))throw Error('SIMPLE_QUOTE_CONTRACT_CHANGED');
+            q2Notice=itemIdentity(other)+'도 함께 구매하시려면 상세 견적에서 두 규격을 입력해 주세요.';
+          }else candidate.lines.push(other);
+        }
+        if(screen==='q2'&&state==='unknown'&&!simpleMode)line.price='';
         if(simpleMode){
+          if(screen==='q2'&&state==='single'){line.qty='1';candidate.simpleQuote.orderKind='ONCE';}
           if(screen!=='q3'){
             candidate.simpleQuote.sharedRegionSelection=regionSelection('1100000000','1111000000');
             candidate.simpleQuote.sharedRegion='서울특별시 종로구';
@@ -119,6 +129,7 @@ const researchBridge=Object.freeze({
     if(!restored.ok||researchDisposed)return restored;
     if(!show('form',false))return {ok:false,status:'SCENARIO_NAVIGATION_BLOCKED'};
     changeOpen(screen);
+    if(q2Notice)err('err-q2',q2Notice,false,true);
     if(screen==='q3'&&simpleMode)$('section-q3').dispatchEvent(new Event('order-q3-account-ready'));
     if(screen==='q1'&&state==='edit')document.querySelector('[data-edit]')?.click();
     if(screen==='q3'&&['open','incomplete','long-name'].includes(state)&&!simpleMode)editSite(S.locations[0]?.id);
@@ -295,7 +306,10 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
 
     // Carry the validation intent through the regular helper and pick handler.
     // Both verdicts own their copy, and unrelated SKU errors use the same helper.
-    source=once(source,"const err=(id,message)=>{const node=$(id);if(!node)return;","const err=(id,message,missingChoices=false)=>{const node=$(id);if(!node)return;if(id==='err-q1')node.toggleAttribute('data-missing-choices',Boolean(message&&missingChoices));");
+    source=once(source,"const err=(id,message)=>{const node=$(id);if(!node)return;",`const err=(id,message,missingChoices=false,showNotice=false)=>{
+      const node=$(id);if(!node)return;
+      if(id==='err-q1')node.toggleAttribute('data-missing-choices',Boolean(message&&missingChoices));
+      if(id==='err-q2'&&researchEnvironment?.fixtureScope)node.classList.toggle('ui-feedback-sr',!showNotice);`);
     source=once(source,"if(id==='err-q1'&&message.includes('난각번호'))","if(id==='err-q1'&&$(id).hasAttribute('data-missing-choices'))");
     source=once(source,"!note.hidden&&note.textContent.includes('난각번호')","!note.hidden&&note.hasAttribute('data-missing-choices')");
     source=once(source,"err('err-q1','난각번호·계란 크기·포장을 모두 선택해 주세요.');","err('err-q1','난각번호·계란 크기·포장을 모두 선택해 주세요.',true);");

@@ -126,6 +126,12 @@ export async function mountResearchApplication(config, environment) {
       const destination=screen==='onboarding'&&route.kind==='auth'&&authenticated()&&authReturn?authReturn:screen==='onboarding'&&route.kind==='auth'&&route.parent?.screen!=='onboarding'?route.parent:{screen,state,...options};
       return navigate(destination);
     },
+    beginProviderSignup(provider,signal){
+      // Provider entry precedes email signup. Neither form credentials nor a
+      // positive entry acknowledgement may establish a local login session.
+      if(route.screen!=='signup'||signal.aborted||!['naver','kakao','google'].includes(provider))return;
+      return environment.auth?.perform?.('signup-provider',{provider,purpose:'signup',signal});
+    },
     localState,toast:notify,performAction,demoSuccess(){notify('연결된 서비스의 응답을 확인하지 못했어요.');return Promise.resolve({confirmed:false,error:'SERVICE_UNCONNECTED'});}};
   const originalBrandContext=win.ORDER_BRAND_ACCOUNT_CONTEXT||{};
   const panelTitles={'account-settings':'계정 설정','saved-quote':'내 견적','delivery-schedule':'납품 일정',passes:'오더 패스'};

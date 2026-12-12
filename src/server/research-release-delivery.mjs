@@ -3,7 +3,7 @@
 import {deliveryBuild,deliveryManifests} from './research-delivery-identity.gen.mjs';
 import {researchReleases} from './research-release-runtime-index.gen.mjs';
 import {researchBuild} from './research-app/assets.gen.mjs';
-import {researchRoute} from './research-app/routes.mjs';
+import {initialResearchRoute} from './research-app/routes.mjs';
 import {RESEARCH_RELEASE_WIDTHS,renderResearchReleaseApplication,researchReviewIdentity,researchReviewMode} from './research-app/release-store.mjs';
 
 export {deliveryBuild};
@@ -106,13 +106,14 @@ export async function renderDeliveryApplication(nonce,parameters,env,origin,labC
   // Historical routes belong to the sealed application; current redirects
   // (including retired QA screens) must not change an original source pin.
   const input=Object.fromEntries(['screen','state','variant','mode'].map(key=>[key,parameters.get(key)]));
-  const route=current?researchRoute(input):input;
+  const accountRun=current&&parameters.get('version')!=='recorded'&&parameters.get('inspect')!=='1'?labContext:null;
+  const route=current?initialResearchRoute(input,accountRun):input;
   if(current)for(const key of ['screen','state','variant','mode'])target.set(key,route[key]);
   const version=current&&parameters.get('version')!=='recorded'?'current':'recorded';
   const shell=route.screen&&route.state&&route.variant?await projectedShell(route,env,origin,build):await readDeliveryShell(build,env,origin);
   return renderResearchReleaseApplication(shell,nonce,target,{
     inspectionVersion:version,currentBuild:researchBuild.digest,
-    accountRun:version==='current'&&parameters.get('inspect')!=='1'?labContext:null
+    accountRun
   });
 }
 
