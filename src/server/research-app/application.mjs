@@ -117,6 +117,12 @@ export async function mountResearchApplication(config, environment) {
   }
   const api={readQuotePreview:readLockedResult,mode:'product',interactive:true,adapter,readMarketChart:(query,options)=>environment.priceWorkspace.readChart(query,options),variant:'email',get screen(){return route.screen;},get reviewScenario(){return fixtureSelecting;},get brandAccount(){return win.ORDER_BRAND_ACCOUNT_CONTEXT;},applicationHeader:{element:header,get menu(){return brandMenu;},subscribe(listener){brandListeners.add(listener);if(brandMenu)listener(brandMenu.inspect());return()=>brandListeners.delete(listener);}},signal,
     reduced:()=>win.matchMedia('(prefers-reduced-motion: reduce)').matches,select:(screen,state,options={})=>{
+      // Only the isolated result examples seed calculator examples. A real
+      // issued receipt returns through its own workspace and draft guard.
+      if(route.screen==='quote-result'&&page.querySelector('[data-review-result]')&&
+        (screen==='q1'&&state==='before'||screen==='q2'&&state==='filled')){
+        return navigate({screen,state,mode:route.mode},{scenario:true});
+      }
       if(route.screen==='quote-result'&&isQuoteLock(route.state)&&(screen==='signup'||screen==='business')){
         return startQuoteVerification(screen==='signup'?'signup':'verify','preview');
       }
@@ -125,6 +131,12 @@ export async function mountResearchApplication(config, environment) {
       }
       const destination=screen==='onboarding'&&route.kind==='auth'&&authenticated()&&authReturn?authReturn:screen==='onboarding'&&route.kind==='auth'&&route.parent?.screen!=='onboarding'?route.parent:{screen,state,...options};
       return navigate(destination);
+    },
+    beginProviderSignup(provider,signal){
+      // Provider entry precedes email signup. Neither form credentials nor a
+      // positive entry acknowledgement may establish a local login session.
+      if(route.screen!=='signup'||signal.aborted||!['naver','kakao','google'].includes(provider))return;
+      return environment.auth?.perform?.('signup-provider',{provider,purpose:'signup',signal});
     },
     localState,toast:notify,performAction,demoSuccess(){notify('연결된 서비스의 응답을 확인하지 못했어요.');return Promise.resolve({confirmed:false,error:'SERVICE_UNCONNECTED'});}};
   const originalBrandContext=win.ORDER_BRAND_ACCOUNT_CONTEXT||{};
@@ -252,15 +264,21 @@ export async function mountResearchApplication(config, environment) {
     pricing.hidden=true;
     if(QUOTE_ROUTES.has(next.screen)){
       clearPage();page.hidden=true;quote.hidden=false;
-      const scenarioFixtureScope=!restartQuote&&(reviewSelecting||Boolean(config.inspect&&!pageRoute));
+      const scenarioFixtureScope=!restartQuote&&(fixtureSelecting||Boolean(config.inspect&&!pageRoute));
       // A confirmed mode copy keeps its existing repository. Only an explicit
       // review selection applies fixture values over a freshly mounted draft.
       const fixtureScope=scenarioFixtureScope||(!restartQuote&&quoteFixtureScope===true);
-      if(workspace&&(workspace.mode!==next.mode||reviewSelecting||restartQuote||fixtureScope&&!workspace.fixtureScope)){workspace.dispose();workspace=null;quote.replaceChildren();}
+      if(workspace&&(workspace.mode!==next.mode||fixtureSelecting||restartQuote||fixtureScope&&!workspace.fixtureScope)){workspace.dispose();workspace=null;quote.replaceChildren();}
       if(!workspace)workspace=await mountResearchQuote(quote,{mode:next.mode,step:next.screen==='quote-review'?'review':next.screen,namespace:environment.namespace||'research',fixtureScope,
         services:{regular:services,adapter,context,repository,fetcher:environment.quoteFetch||environment.fetcher||win.fetch.bind(win),addressService:services.addressService,quoteProvider:environment.quoteProvider,onAuthRequest:action=>startQuoteVerification(action,'workspace')},
         onNavigate:change=>{if(change.type==='back')return back.click();if(change.type==='mode')return navigate({screen:'q1',mode:change.mode},{quoteFixtureScope:fixtureScope});if(change.type==='application')return navigate(change);if(change.type==='quote'&&change.page==='home')return navigate({screen:'onboarding',state:authenticated()?'member-4':'guest-4'});if(change.type==='quote'&&change.page==='result'){markWorkspaceResult(route.mode);updateLocation(true);emit();}},
-        onState:state=>{if(!navigating&&QUOTE_ROUTES.has(route.screen)&&state.step&&state.step!==route.screen){route=researchRoute({screen:state.step,mode:route.mode},route);updateLocation(true);emit();}},signal});
+        onState:state=>{
+          if(state.issuedReturn&&route.screen==='quote-result'&&route.kind==='quote'){
+            const url=new URL(win.location.href);url.searchParams.delete('quote');
+            win.history.replaceState(win.history.state,'',url);
+            pageRoute=route=researchRoute({screen:state.step,mode:route.mode},route);updateLocation(true);emit();
+          }else if(!navigating&&QUOTE_ROUTES.has(route.screen)&&state.step&&state.step!==route.screen){route=researchRoute({screen:state.step,mode:route.mode},route);updateLocation(true);emit();}
+        },signal});
       else await workspace.navigate({step:next.screen==='quote-review'?'review':next.screen});
       if(scenarioFixtureScope&&workspace.applyScenario)await workspace.applyScenario({screen:next.screen,state:next.state});
       pageRoute=next;return;
@@ -360,7 +378,7 @@ export async function mountResearchApplication(config, environment) {
       const returned=target.screen==='onboarding'?{...target,state:target.state.replace(/^guest-/,'member-')}:target;
       authSheet?.close?.({immediate:true});authReturn=null;closedAuthReview=true;route=next;
       await mountPage(returned,sequence);if(sequence!==epoch||disposed)return false;
-      refreshBrand();back.hidden=hideHeaderBack(returned);header.dataset.appRoute=returned.screen;
+      refreshBrand();syncHeader(returned);
       if(history)updateLocation(replace);emit();return true;
     }
     closedAuthReview=false;
@@ -405,10 +423,13 @@ export async function mountResearchApplication(config, environment) {
     if(sequence!==epoch||disposed)return false;
     if(route.kind!=='auth')authReturn=null;
     if(route.kind!=='auth'&&route.screen!=='business')quoteVerification=null;
-    back.hidden=hideHeaderBack(route);header.dataset.appRoute=route.screen;
+    syncHeader(route);
     if(history)updateLocation(replace,requested.screen==='simple-r3'?'simple':requested.screen==='detailed-r3'?'detailed':null);
     emit();return true;
     }finally{navigating--;fixtureSelecting=priorFixtureSelecting;}
+  }
+  function syncHeader(current){
+    back.hidden=hideHeaderBack(current);header.dataset.appRoute=current.screen;
   }
   function hideHeaderBack(current){
     return current.kind==='quote'||['onboarding','quote-result'].includes(current.screen)||
@@ -425,8 +446,11 @@ export async function mountResearchApplication(config, environment) {
     // legacy handlers still reading input.value must not receive a split DOM.
     if(started&&!navigating&&!disposed&&!closedAuthReview&&route.kind==='auth'){
       const current=authSheet?.inspect();
-      if(!current?.open){authReturn=null;quoteVerification=null;route=researchRoute(route.parent||pageRoute);updateLocation(true);emit();}
-      else if(current.screen!==route.screen||current.state!==route.state){route={...route,screen:current.screen,state:current.state};updateLocation(true);emit();}
+      if(current?.open&&current.screen===route.screen&&current.state===route.state)return;
+      // The sheet can dismiss itself (gesture, Escape or backdrop) without navigate().
+      if(current?.open)route={...route,screen:current.screen,state:current.state};
+      else {authReturn=null;quoteVerification=null;route=researchRoute(route.parent||pageRoute);}
+      syncHeader(route);updateLocation(true);emit();
     }
   }
   const observer=new win.MutationObserver(mountFields);observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['data-auth-screen','data-auth-state']});mountFields();

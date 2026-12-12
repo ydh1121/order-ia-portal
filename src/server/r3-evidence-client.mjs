@@ -56,8 +56,8 @@ export function createEvidenceEditor({container,caseId,kind,csrf,onReceipt,onErr
   if(evidenceId){settings.append(btn('연결된 증빙 열기',async()=>{try{const r=await fetcher(endpoint+'&id='+encodeURIComponent(evidenceId),{cache:'no-store'});if(!r.ok||r.headers.get('Content-Type')!==packetType)throw Error();const arr=new Uint8Array(await r.arrayBuffer());if(disposed)return;clear();decode(arr);}catch{onError('증빙을 열 수 없습니다.');}}));}
   if(!readOnly){file.type='file';file.accept='application/pdf,image/png,image/jpeg';file.multiple=kind!=='business';const label=el('label',file.multiple?'증빙 파일 선택 (여러 개 가능)':'사업자등록증 파일 선택');label.append(file);hint.textContent='제3자의 개인정보는 가려 주세요. 드래그하거나 숫자로 영역을 선택할 수 있습니다.';
     if(kind==='reprice')signOff=signaturePad();
-    const confirmed=el('input');confirmed.type='checkbox';const accept=el('label','가림 처리한 모든 페이지를 확인했습니다.');accept.prepend(confirmed);
-    const save=btn('가림 처리본 제출',async()=>{if(busy||(!working.length&&!sealed&&!uploaded)||!confirmed.checked)return;busy=true;save.disabled=true;file.disabled=true;try{const submit=async()=>{if(!sealed&&!uploaded){
+    const confirmed=el('input');confirmed.type='checkbox';const accept=el('label','가림 처리한 모든 페이지를 확인했습니다.');accept.className='check-row';accept.prepend(confirmed);
+    const save=btn('가림 처리본 제출',async()=>{if(busy||(!working.length&&!sealed&&!uploaded)||!confirmed.checked)return;busy=true;save.disabled=true;file.disabled=confirmed.disabled=true;try{const submit=async()=>{if(!sealed&&!uploaded){
       if(signOff&&working.length>=8)throw Error('서명과 함께 제출할 자료는 최대 7쪽입니다.');
       const signature=signOff?.page();const original=signature?encode():null;if(signature)working.push(signature);try{sealed=encode();}finally{if(signature)working.pop();}
       if(signature){const hex=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');submission={kind:'evidence',consentVersion:'masked-evidence-v1',documentDigest:await hex(original),signatureDigest:await hex(sealed.subarray(original.length))};}
@@ -71,7 +71,7 @@ export function createEvidenceEditor({container,caseId,kind,csrf,onReceipt,onErr
     // Retain the upload receipt for a linking retry, without sending any pixels a second time.
     if(await onReceipt(uploaded,save)){uploaded=null;confirmed.checked=false;}else throw Error('자료는 저장됐지만 신청 접수가 완료되지 않았어요. 다시 제출해 주세요.');
     };if(motion)await motion.run(save,submit,{labels:{pending:'자료와 서명 제출 중',success:'접수 완료',error:'제출 실패'}});else await submit();
-    }catch(e){onError(e.message);}finally{busy=false;if(!disposed){save.disabled=false;file.disabled=false;}}});
+    }catch(e){onError(e.message);}finally{busy=false;if(!disposed){save.disabled=false;file.disabled=confirmed.disabled=false;}}});
     const loadFiles=async files=>{const gen=++generation;sealed=null;uploaded=null;submission=null;signOff?.reset();clear();confirmed.checked=false;save.disabled=true;if(files.length>8||files.reduce((n,f)=>n+f.size,0)>20*1024*1024){file.value='';return onError('파일 수 또는 전체 크기를 줄여 주세요.');}try{for(const f of files){if(!alive(gen))return;await addFile(f,gen);}if(alive(gen)&&working.length>8)throw Error('최대 8쪽을 선택해 주세요.');}catch(e){if(alive(gen)){clear();onError('파일을 열 수 없습니다. 파일 형식과 크기를 확인해 주세요.');}}finally{if(alive(gen)){save.disabled=false;file.value='';}}};
     file.onchange=()=>loadFiles([...file.files]);
     settings.append(label,hint,accept,save);if(initialFiles.length){const selected=[...initialFiles];initialFiles=[];queueMicrotask(()=>loadFiles(selected));}

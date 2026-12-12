@@ -471,7 +471,12 @@ test('issued and expiry dates appear together only when disclosed on the regular
    dialog.querySelector('button:last-child').click();assert.equal(host.querySelector('dialog'),null);
   }
   assert.deepEqual(actions,Array(5).fill('same'),'the previous quote action retains the caller’s conditions handler');
+  view.show({state:'expired',issued,end,historyGraph:{state:'offer',proposed:'11940000'}});
+  host.querySelector('.oq-expired-details').click();
+  const ticket=host.querySelector('.oq-previous-pass');
+  assert.match(ticket.textContent,/11,940,000 원/);
   view.show({state:'unverified'});assert.equal(host.querySelector('.oq-expired-details').hidden,true);
+  assert.equal(ticket.textContent,'','a detached ticket retains no historical prices after relocking');
   view.clear();const scene=await researchScene('quote-result','expired');
   w.eval(scene.mount);const dispose=w.ORDER_DESIGN_MODULES.find(r=>r.id==='quote-result').mount(root,'expired',{select(){}});
   assert.equal(host.querySelector('.oq-note').textContent,'견적 유효기간\n2026.11.14 ~ 2026.11.21');
@@ -536,5 +541,35 @@ test('disposing a focused simple Q3 site count releases its blur validator befor
     assert.equal(f.root.querySelector('#site-editor-dialog').open,true);
     detailed.dispose();
     assert.deepEqual(f.failures,[]);
+  }finally{f.close();}
+});
+
+test('New from an issued receipt asks before resetting a saved draft and Cancel preserves it',async()=>{
+  const f=setup();
+  try{
+    f.services.context={actor:{authenticated:true},endpoints:{price:'/api/ia/r3-price'}};
+    f.services.adapter={ready:Promise.resolve(),async priceRequest(){
+      return {id:'repeat-example',status:'EXPIRED',expiresAt:'2024-01-01T00:00:00.000Z'};
+    }};
+    const workspace=await f.mount();
+    for(const [field,value] of [['housing','1'],['size','대란'],['pack','30']])f.root.querySelector('[data-pick="'+field+'"][data-value="'+value+'"]').click();
+    await idle(workspace);assert.equal((await workspace.save()).ok,true);
+    const draft=JSON.stringify(workspace.snapshot().lines);
+    assert.equal(workspace.snapshot().lines.length,1);
+    for(const action of ['cancel','confirm']){
+      f.dom.reconfigure({url:'https://research.example/ia?view=research-r3&quote=repeat-example'});
+      await workspace.navigate({page:'result'});await settle();
+      f.root.querySelector('#receipt .oq-primary').click();
+      f.root.querySelector('#receipt .oq-dialog[open] .oq-choice').click();
+      await settle();
+      const dialog=f.root.querySelector('#reset-input-confirm');
+      assert.equal(dialog.open,true);
+      assert.equal(JSON.stringify(workspace.snapshot().lines),draft);
+      dialog.querySelector('[data-reset-'+action+']').click();
+      await idle(workspace);await until(()=>!dialog.open);
+      assert.equal(workspace.inspect().step,'q1');
+      assert.equal(JSON.stringify(workspace.snapshot().lines),action==='cancel'?draft:'[]');
+    }
+    workspace.dispose();
   }finally{f.close();}
 });

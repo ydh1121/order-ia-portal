@@ -1,4 +1,4 @@
-// The real notification button and its actions share one filtered SVG surface.
+// The button and its actions use independent discs over one shadow.
 export const onboardingGooeyCss = `
 .ob .pm-gooey-menu {
   --pm-gooey-ink: #fff;
@@ -9,6 +9,8 @@ export const onboardingGooeyCss = `
   fill: var(--pm-gooey-surface);
   filter: drop-shadow(0 3px 8px #20272b24);
 }
+/* Keep the speed-dial springs, without bridging neighboring circles. */
+.ob .pm-gooey-menu .pm-gooey-surface > g { filter:none }
 .ob .pm-gooey-menu > .pm-gooey-trigger,
 .ob .pm-gooey-menu .pm-gooey-action { color: var(--pm-gooey-ink); }
 .ob .pm-gooey-menu .quick-unread:not(.t-badge),

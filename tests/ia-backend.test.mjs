@@ -156,8 +156,20 @@ test('public entry remains nonconfidential and private releases are confined to 
  const productRows=supplementalRows.filter(row=>productIds.has(row.id));
  assert.equal(boards.length,30);
  assert.deepEqual(new Set(productRows.map(row=>row.id)),productIds);
- const refreshedAuthoredRows=[authoredCatalog.find(row=>row.id==='common/default/email'),...boards,...productRows];
+ // OTP and integrated login share the updated account source. Their six
+ // scenario aliases carry the parent's content identity and their own route hash.
+ const accountSources=authoredCatalog.filter(row=>['accountFeedback','integratedLogin','termsNotice'].includes(row.runtimeFamily));
+ assert.equal(accountSources.length,34);
+ const refreshedAuthoredRows=[authoredCatalog.find(row=>row.id==='common/default/email'),...accountSources,...boards,...productRows];
  const refreshedHashes=new Map(await Promise.all(refreshedAuthoredRows.map(async row=>[row.id,await reviewHashes(row)])));
+ for(const [alias,parent] of [
+  ['otp/empty/login-code','otp/empty/email'],['otp/resent/email','otp/empty/email'],
+  ['signup/notices/email','signup/filled/email'],
+  ...['required','privacy','optional'].map(state=>['terms/'+state+'/signup-consent','terms/'+state+'/email'])
+ ]){
+  assert.ok(refreshedHashes.has(parent));
+  refreshedHashes.set(alias,refreshedHashes.get(parent));
+ }
  const priceSourceHashes=new Map(await Promise.all(supplementalRows.filter(row=>row.screen==='price-workspace').map(async row=>[row.id,await reviewHashes(row)])));
  assert.equal(priceSourceHashes.size,9);
  const pr30Catalogs={};
@@ -204,7 +216,6 @@ test('public entry remains nonconfidential and private releases are confined to 
   expected.items.splice(notificationIndex,0,resent,notices,...consents,...accountRows);
   expected.items.push(settlements,guest,iconLibrary,loginCode);
   for(const row of expected.items){
-   if(row.screen==='q2'&&['single','mixed','unknown'].includes(row.state))row.qaModes=[row.state==='unknown'?'simple':'detailed'];
    const widths=Object.keys(row.hashes);
    if(row.application){
     assert.ok(sealedRowsByBuild.get(deliveryBuild).has(row.id));
@@ -299,6 +310,11 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['4c644efb57ac8902e6281772d65e1bcace6e3ec0f0ba0de93503587f79d34118',{
    pack:'56bbf486dccc3a2b1399ccd521a17946050d90d0d6fa20cd2fefa9672063945c',
    simple:'2b479b55c0888e5c42ae0f1aa9d9b113eb29aa83601fd05168694ae26224cd79',detailed:'97263edaaf55cf6fb0b5138b0d85249e20cfb6ff079c83a2c8d0b3a9680f7f97'
+  }],
+  // Preserve QA44's original Q2 mode restrictions on recorded artifact identities.
+  ['7921420bebfaec63ec717048b77e653a9489fe82a1836af868aaa83d7a1584fd',{
+   pack:'dfa4779cf516d8dd0d62c1945c14f91d811d6fcefd72629fca35add547f69ab4',
+   simple:'8501e46de5f533fa60d71e590da313289b63d90ee5032f6b6d4004c766a06660',detailed:'0bc97059232a97ef7bda85a570f70250305a8669b88208c9b63066a8a9c25489'
   }],
   // QA39 introduced native account panels and preserved the original management routes.
   ['73c526d7b6b8d404f77079e0e6aa5ff728c6016041ca042401753514a7d11038',{

@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {createHash,webcrypto} from 'node:crypto';
 import {signatureReceiptSvg} from '../src/server/research-app/signature-receipt.mjs';
 import {installProductWorkflowMotion,productWorkflowMotionCss} from '../src/server/product-workflow-motion.mjs';
+import {mountSelectionControls} from '../src/server/product-ui/selection-controls.mjs';
 import {createEvidenceEditor} from '../src/server/r3-evidence-client.mjs';
 import {installResearchWorkflowPolish} from '../src/server/research-app/workflow-polish.mjs';
 import {installQaFixtureAdapter} from '../src/server/r3-ui/qa-fixture-adapter.mjs';
@@ -112,11 +113,12 @@ test('business entry keeps native values and selection while focused prompts and
   next.click();await until(()=>v.root.querySelector('.research-evidence-settings'));assert.equal(originalUpload.isConnected,false);assert.ok(v.root.querySelector('.research-evidence-page.business-page'));assert.equal(v.root.querySelector('input[type=file]').multiple,false);assert.equal(v.root.querySelector('.wf-signature'),null);
 });
 for(const state of ['document','verified'])test('business/'+state+' preview separates verification from working document upload',async t=>{
-  const v=await setup(t),source=await researchScene('business',state,'email');v.w.ORDER_DESIGN_MODULES=[];v.w.eval(source.mount);
+  const v=await setup(t),source=await researchScene('business',state,'email');v.owned.push(mountSelectionControls(v.w.document));v.w.ORDER_DESIGN_MODULES=[];v.w.eval(source.mount);
   const module=v.w.ORDER_DESIGN_MODULES.find(row=>row.id==='business');v.root.innerHTML=source.html;
   const before=v.adapter.fixture.inspect().data.cases,dispose=module.mount(v.root,state,{screen:'business',reviewScenario:true,adapter:v.adapter,motion:v.motion,reduced:()=>true,toast(){},select(){}});
   if(state==='verified'){assert.equal(v.root.querySelector('.business-fields').hidden,true);assert.equal(v.root.querySelector('.document-section').hidden,true);assert.ok(v.root.querySelector('[data-business-confirmed]'));button(v.root,'사업자등록증 제출').click();}
-  await until(()=>v.root.querySelector('.research-evidence-settings'));assert.equal(v.root.querySelector('.business-fields'),null);assert.equal(v.root.querySelector('[data-action=verify-business]'),null);assert.equal(v.root.querySelector('input[type=file]').multiple,false);assert.equal(v.adapter.fixture.inspect().calls.filter(call=>call.method==='POST').length,0);dispose();assert.deepEqual(v.adapter.fixture.inspect().data.cases,before);
+  await until(()=>v.root.querySelector('.research-evidence-settings .check-row.order-choice-row input[type=checkbox]+.order-choice-mark svg'));
+  assert.equal(v.root.querySelector('.business-fields'),null);assert.equal(v.root.querySelector('[data-action=verify-business]'),null);assert.equal(v.root.querySelector('input[type=file]').multiple,false);assert.equal(v.adapter.fixture.inspect().calls.filter(call=>call.method==='POST').length,0);dispose();assert.deepEqual(v.adapter.fixture.inspect().data.cases,before);
 });
 test('unavailable business inspection has two-line guidance and retries entry without the unrelated case link or premature upload',async t=>{
   const v=await setup(t),source=await researchScene('business','unavailable','email'),navigation=[];v.w.ORDER_DESIGN_MODULES=[];v.w.eval(source.mount);const module=v.w.ORDER_DESIGN_MODULES.find(row=>row.id==='business');v.root.innerHTML=source.html;v.owned.push(module.mount(v.root,'unavailable',{adapter:v.adapter,motion:v.motion,reduced:()=>true,toast(){},select:(...args)=>navigation.push(args)}));
@@ -204,11 +206,18 @@ test('a new file selection preserves synchronous count and aggregate-size errors
 });
 
 for(const [screen,states]of [['proof',['empty','selected','oversize','format','checking','blocked','error','ready']],['signature',['empty','drawn','missing','processing','done']]])for(const state of states)test('explicit '+screen+'/'+state+' review uses the real editor without a submission or changed case',async t=>{
-  const v=await setup(t),before=JSON.stringify(v.adapter.fixture.inspect().data.cases),source=await researchScene(screen,state,'email');v.w.ORDER_DESIGN_MODULES=[];v.w.eval(source.mount);const module=v.w.ORDER_DESIGN_MODULES.find(row=>row.id===screen);v.root.innerHTML=source.html;v.owned.push(module.mount(v.root,state,{screen,reviewScenario:true,adapter:v.adapter,motion:v.motion,reduced:()=>true,toast(){},select(){}}));
+  const v=await setup(t),before=JSON.stringify(v.adapter.fixture.inspect().data.cases),source=await researchScene(screen,state,'email');v.w.ORDER_DESIGN_MODULES=[];v.w.eval(source.mount);const module=v.w.ORDER_DESIGN_MODULES.find(row=>row.id===screen);v.owned.push(mountSelectionControls(v.w.document));v.root.innerHTML=source.html;v.owned.push(module.mount(v.root,state,{screen,reviewScenario:true,adapter:v.adapter,motion:v.motion,reduced:()=>true,toast(){},select(){}}));
   await until(()=>v.root.querySelector('.research-evidence-page')?.dataset.reviewReady==='true',screen+'/'+state+' review ready');
   const panel=v.root.querySelector('.research-evidence-page'),settings=panel.querySelector('.research-evidence-settings');assert.equal(panel.dataset.reviewScenario,screen+'/'+state);assert.equal(panel.dataset.success,undefined);assert.equal(panel.dataset.reviewOnly,'true');assert.ok(settings);
   if(screen==='proof'&&['oversize','format','blocked','error'].includes(state)){assert.equal(panel.querySelector('.wf-status').dataset.error,'true');assert.match(panel.querySelector('.wf-status').textContent,/다시/);}
   if(screen==='proof'&&['selected','checking','ready'].includes(state))assert.equal(settings.querySelectorAll('.research-evidence-pages canvas').length,1);
+  if(screen==='signature'&&state!=='done'){
+    const input=settings.querySelector('.check-row.order-choice-row input[type=checkbox]');
+    assert.ok(input.nextElementSibling.matches('.order-choice-mark'));
+    assert.equal(input.disabled,state==='processing');
+    if(state==='processing')assert.equal(input.checked,true);
+    else if(state!=='missing'){const initial=input.checked;input.click();assert.equal(input.checked,!initial);input.click();assert.equal(input.checked,initial);}
+  }
   if(screen==='signature'&&state==='missing'){assert.equal(settings.querySelector('.wf-signature').getAttribute('aria-invalid'),'true');assert.ok(settings.querySelector('[data-workflow-error] svg'));}
   if(screen==='signature'&&['drawn','processing'].includes(state))assert.equal(settings.querySelector('.wf-signature').dataset.ink,'true');
   if(state==='processing'||state==='checking')assert.equal(button(settings,'가림 처리본 제출')?.getAttribute('aria-busy')||settings.querySelector('button[aria-busy=true]')?.getAttribute('aria-busy'),'true');

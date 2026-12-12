@@ -96,7 +96,65 @@ export function mountPassPaletteShortcut(root,signal){
 /** Adapt the preserved renderer at its data and acknowledgement seams. All
  * deck, search, cut confirmation and card navigation keep their original owners. */
 const once=(source,before,after)=>{if(source.split(before).length!==2)throw Error('RESEARCH_PASS_SOURCE_CHANGED:'+before.slice(0,80));return source.replace(before,after);};
+// A display-only pass imprint. No customer details, claim token or redemption
+// endpoint are encoded. Interleaved 2 of 5 uses one pair of digits per ten runs.
+export function passMarks(id){
+  if(!id)return '';
+  let hash=0;
+  for(const c of String(id))hash=(hash*31+c.codePointAt(0))%1000000;
+  const digits=String(hash).padStart(6,'0');
+  const itf=['11221','21112','12112','22111','11212','21211','12211','11122','21121','12121'];
+  let runs='1111';
+  for(let pair=0;pair<6;pair+=2){
+    for(let index=0;index<5;index++)runs+=itf[digits[pair]][index]+itf[digits[pair+1]][index];
+  }
+  runs+='211';
+  let bars='',x=69;
+  for(let i=0;i<runs.length;i++){
+    const width=Number(runs[i]);
+    if(i%2===0)bars+='M'+x+' 2h'+width+'v16h-'+width+'Z';
+    x+=width;
+  }
+  return '<svg class="pass-marks" viewBox="0 0 129 20" width="129" height="20" style="display:block;max-width:100%;flex:none;margin:0 0 10px" role="img" aria-label="order.ooo · 계란 · 오더 패스 바코드">'+
+    '<text data-pass-logo x="0" y="15" fill="#191f28" font-size="15" font-weight="850" letter-spacing="-.65">Order.</text>'+
+    '<g data-pass-material="egg"><path fill="#ffae00" d="M53 2c-3 0-6 6-6 10a6 6 0 0 0 12 0c0-4-3-10-6-10Z"/><path d="M52 6q-2 2-2 5" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></g>'+
+    '<path data-pass-barcode fill="#20272b" d="'+bars+'"/></svg>';
+}
+
+export function researchDeliveryPassSource(source){
+  const container="if($('[data-pass-card]')){";
+  const fill="setStatus($('[data-delivery-status]'),'저장된 주문의 납품 정보입니다.');";
+  source=once(source,container,container+`
+      const style=document.createElement('style');
+      style.textContent=\`
+        #order-single .qa-pass-flip{display:grid;grid-template-columns:minmax(0,1fr)}
+        #order-single .qa-pass-flip>.qa-pass-face{grid-area:1/1;position:relative;inset:auto;box-sizing:border-box;width:100%;height:auto;min-width:0;max-height:none;padding:22px;display:flex;flex-direction:column;overflow:clip;gap:12px}
+        #order-single .qa-pass-face[aria-hidden=true]{pointer-events:none}
+        #order-single .qa-pass-face :is(p,h2,dl,dd,.pass-marks){margin:0}
+        #order-single .qa-pass-face .pass-perforation{position:static;margin:0}
+        #order-single .qa-pass-face dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;font-size:14px;line-height:1.5}
+        #order-single .qa-pass-face dd{overflow-wrap:anywhere;text-align:right}
+        #order-single .qa-pass-face dt{color:#52616f}
+        #order-single .qa-pass-face>.btn{margin-top:auto}
+        #order-single .qa-pass-face>.row{flex-wrap:wrap}
+        #order-single .qa-pass-face .pass-state{font-size:12px}
+        #order-single .qa-pass-flip .qa-pass-face>.btn{border:0;border-radius:12px;background:#fff;color:#315de6}
+        #order-single .qa-pass-face .pass-marks{margin:0!important}
+        @media(prefers-reduced-motion:reduce){#order-single .qa-pass-face{transition:none}}
+      \`;
+      $('[data-pass-card]').append(style);`);
+  source=once(source,'status:order.status,target:order.target',
+    "status:({AWAITING_CASH:'입금 대기',AWAITING_CARD:'결제 대기',PAID:'결제 완료',DISPATCHED:'배송 중',RECEIVED:'수령 확인',CANCELLED:'취소'})[order.status]||'상태 확인',target:order.target");
+  return once(source,fill,fill+`
+        const imprint=(${browserFunction(passMarks)})(order.id);
+        for(const face of all('.qa-pass-face'))face.insertAdjacentHTML('afterbegin',imprint);`);
+}
+
 export function researchPassesSource(source){
+  source=once(source,'function passCard(p,index){','const passMarks='+browserFunction(passMarks)+';\nfunction passCard(p,index){');
+  source=once(source,'</strong><div class="pass-perforation">','</strong>${passMarks(p.id)}<div class="pass-perforation">');
+  source=once(source,'<p>${p.date}</p><div class="pass-perforation">','<p>${p.date}</p>${passMarks(p.id)}<div class="pass-perforation">');
+
   source=once(source,'${esc(text)} ${icon(\'close\',14)}</button>',
     '<span class="pass-tag-label">${esc(text)}</span>${icon(\'close\',16)}</button>');
   source=once(source,'지난 견적은 가격이 달라질 수 있어요. 새 견적을 확인해 주세요.',
@@ -150,7 +208,7 @@ let sites=siteChoices();`);
   // Keep the pass silhouette visible while each card's own text geometry is
   // loading. The existing brand mark is the same one used by the empty pass.
   source=once(source,'aria-label="오더 패스 불러오는 중">${passes.map(passCard).join(\'\')}</div>',
-    'aria-label="오더 패스 불러오는 중">${passes.map((pass,index)=>passCard(pass,index).replace(\'<div class="pass-perforation">\',\'<span class="loading-ticket-brand" aria-hidden="true">\'+brandDots()+\'</span><div class="pass-perforation">\')).join(\'\')}</div><style>.pass-loading .order-pass{position:relative}.pass-loading .order-pass[data-r3-skeleton=pending]>.loading-ticket-brand{opacity:1!important}.pass-loading .loading-ticket-brand{position:absolute;inset:0;display:grid;place-items:center;z-index:6;pointer-events:none}.pass-loading .loading-ticket-brand .pass-dots{display:flex;gap:5px}.pass-loading .loading-ticket-brand .pass-dots i{display:block;width:14px;height:14px;border-radius:50%;background:#d3d9e1}</style>');
+    'aria-label="오더 패스 불러오는 중">${passes.map((pass,index)=>passCard(pass,index).replace(\'<div class="pass-perforation">\',\'<span class="loading-ticket-brand" aria-hidden="true">\'+brandDots()+\'</span><div class="pass-perforation">\')).join(\'\')}</div><style>.pass-loading .pass-marks{display:none!important}.pass-loading .order-pass{position:relative}.pass-loading .order-pass[data-r3-skeleton=pending]>.loading-ticket-brand{opacity:1!important}.pass-loading .loading-ticket-brand{position:absolute;inset:0;display:grid;place-items:center;z-index:6;pointer-events:none}.pass-loading .loading-ticket-brand .pass-dots{display:flex;gap:5px}.pass-loading .loading-ticket-brand .pass-dots i{display:block;width:14px;height:14px;border-radius:50%;background:#d3d9e1}</style>');
   source=once(source,"if(s==='loading'&&stage){const skeleton=w.ORDER_COMMON_MOTION?.skeleton(stage);signal.addEventListener('abort',()=>skeleton?.destroy(),{once:true});return()=>controller.abort();}",
     "if(s==='loading'&&stage){const skeletons=[...stage.querySelectorAll('.order-pass')].map(card=>w.ORDER_COMMON_MOTION?.skeleton(card));signal.addEventListener('abort',()=>{for(const skeleton of skeletons)skeleton?.destroy();},{once:true});return()=>controller.abort();}");
   source=once(source,"root.addEventListener('click',e=>{\n    const b=e.target.closest('button'),card=e.target.closest('[data-pass-id]');","root.addEventListener('click',async e=>{\n    const b=e.target.closest('button'),card=e.target.closest('[data-pass-id]');");

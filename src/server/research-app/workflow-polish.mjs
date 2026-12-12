@@ -5,7 +5,7 @@ export const researchWorkflowPolishCss=String.raw`
 .ds .business-page .field.shows-message .inline-field-state{font-size:16px}
 .research-workflow .wf-panel{border:0;padding:0;margin:16px auto}.research-workflow .wf-panel>h2{margin-bottom:24px}
 .research-workflow .wf-panel.research-evidence-page{box-sizing:border-box;max-width:520px;width:100%;margin:0 auto;padding:24px;min-width:0;background:transparent;border-radius:0}.research-evidence-page>h2{font-size:28px;line-height:1.35;letter-spacing:-.7px;margin:8px 0 24px;font-weight:700}.research-evidence-page>.proof-purpose{padding:16px 18px;background:var(--surface,#f7f8fa);border-radius:16px;margin-bottom:24px}.research-evidence-page>.proof-purpose h3{font-size:15px;line-height:1.5;margin:0 0 8px}.research-evidence-page>.proof-purpose ul{padding-inline-start:18px;margin:0;font-size:14px;line-height:1.65}.research-evidence-page>.wf-field{margin:0 0 12px}.research-evidence-page .memo-meter{display:flex;gap:12px;align-items:center;justify-content:flex-end;margin:6px 0 24px;font-size:12px;color:var(--muted,#6b7684);font-variant-numeric:tabular-nums}.research-evidence-page .memo-meter progress{accent-color:var(--blue,#315de6);height:6px;width:80px}.research-evidence-page .memo-meter output{white-space:nowrap}.research-evidence-page>.wf-status{font-size:13px;color:var(--muted,#6b7684);margin:12px 0;overflow-wrap:anywhere}.research-evidence-page>.wf-status:empty{display:none}.research-evidence-page>.wf-button{width:100%;min-height:52px;margin:8px 0}
-.research-evidence-settings{border:0;padding:0;margin:0;display:grid;gap:20px;min-width:0}.research-evidence-settings>legend{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.research-evidence-settings>p{font-size:13px;line-height:1.65;margin:0;color:var(--muted,#6b7684)}.research-evidence-settings>.research-evidence-pages{margin:0}.research-evidence-settings>label:not(.research-file-drop):not(.wf-field){display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.6}.research-evidence-settings>label>input[type=checkbox]{flex:none;width:18px;height:18px;margin:2px 0;accent-color:var(--blue,#315de6)}.research-evidence-settings>button{min-height:52px;border:0;border-radius:14px;padding:12px 20px;background:var(--blue,#315de6);color:white;font:inherit;font-size:15px;font-weight:600;line-height:1.4}.research-evidence-settings>button:disabled{opacity:.5}.research-evidence-settings>.wf-signature{border:0;padding:0;margin:4px 0}.research-evidence-settings>.wf-signature>legend{font-size:16px;font-weight:650;padding:0 0 10px}.research-evidence-settings .wf-signature>.wf-field,.research-evidence-settings .wf-signature>button.btn{margin-top:12px}.research-evidence-settings .wf-signature canvas{box-sizing:border-box;display:block;max-width:100%;border-radius:16px;background:var(--surface,#f7f8fa)}.research-file-drop .research-file-input{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%)}.research-file-drop:focus-within{outline:2px solid var(--blue,#315de6);outline-offset:3px}.research-file-drop>strong{font-size:16px;line-height:1.5}.research-workflow .business-message.info>span{white-space:pre-line}.research-workflow .opening-date>button{min-height:64px;font-size:15px;font-weight:400;line-height:24px;color:var(--muted,#6b7684)}.research-workflow .opening-date>button output{color:inherit;font:inherit}.research-business-number-mask{position:absolute;inset:0;box-sizing:border-box;pointer-events:none;white-space:pre;color:var(--muted,#8b95a1);overflow:hidden}.research-business-number-mask>[data-entered]{visibility:hidden}.research-workflow input[name=business-number]{font-variant-numeric:tabular-nums}
+.research-evidence-settings{border:0;padding:0;margin:0;display:grid;gap:20px;min-width:0}.research-evidence-settings>legend{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.research-evidence-settings>p{font-size:13px;line-height:1.65;margin:0;color:var(--muted,#6b7684)}.research-evidence-settings>.research-evidence-pages{margin:0}.research-evidence-settings>label:not(.research-file-drop):not(.wf-field){display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.6}.research-evidence-settings>button{min-height:52px;border:0;border-radius:14px;padding:12px 20px;background:var(--blue,#315de6);color:white;font:inherit;font-size:15px;font-weight:600;line-height:1.4}.research-evidence-settings>button:disabled{opacity:.5}.research-evidence-settings>.wf-signature{border:0;padding:0;margin:4px 0}.research-evidence-settings>.wf-signature>legend{font-size:16px;font-weight:650;padding:0 0 10px}.research-evidence-settings .wf-signature>.wf-field,.research-evidence-settings .wf-signature>button.btn{margin-top:12px}.research-evidence-settings .wf-signature canvas{box-sizing:border-box;display:block;max-width:100%;border-radius:16px;background:var(--surface,#f7f8fa)}.research-file-drop .research-file-input{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%)}.research-file-drop:focus-within{outline:2px solid var(--blue,#315de6);outline-offset:3px}.research-file-drop>strong{font-size:16px;line-height:1.5}.research-workflow .business-message.info>span{white-space:pre-line}.research-workflow .opening-date>button{min-height:64px;font-size:15px;font-weight:400;line-height:24px;color:var(--muted,#6b7684)}.research-workflow .opening-date>button output{color:inherit;font:inherit}.research-business-number-mask{position:absolute;inset:0;box-sizing:border-box;pointer-events:none;white-space:pre;color:var(--muted,#8b95a1);overflow:hidden}.research-business-number-mask>[data-entered]{visibility:hidden}.research-workflow input[name=business-number]{font-variant-numeric:tabular-nums}
 .research-workflow .wf-business-result{display:flex;align-items:center;gap:10px}.research-business-verified{display:flex;align-items:center;gap:12px;color:#18845a}.research-business-verified svg{width:32px;height:32px;flex:none}.research-business-manual{padding:18px;border-radius:16px;background:#f2f5fa;line-height:1.6}.research-business-manual p{margin:8px 0 0}
 .research-workflow .research-field-error{display:flex;align-items:center;gap:6px;margin:8px 0;color:#b52e43;font-size:13px}.research-field-error svg{width:18px;height:18px;flex:none}.research-workflow .wf-signature[aria-invalid=true]{outline:none;border-color:#cfd5df;box-shadow:none}.research-workflow .wf-signature.is-shaking{animation:research-workflow-shake 280ms both}.research-workflow [data-workflow-invalid].is-shaking{animation:research-workflow-shake 280ms both}
 @keyframes research-workflow-shake{0%,100%{transform:translateX(0);animation-timing-function:cubic-bezier(.22,1,.36,1)}28.57%{transform:translateX(6px);animation-timing-function:cubic-bezier(.22,1,.36,1)}57.14%{transform:translateX(-6px);animation-timing-function:cubic-bezier(.22,1,.36,1)}78.57%{transform:translateX(4px);animation-timing-function:cubic-bezier(.22,1,.36,1)}}
@@ -33,7 +33,7 @@ export const researchWorkflowPolishCss=String.raw`
 .signature-page .research-evidence-settings>.wf-signature.research-signature{position:relative;gap:8px;margin:0}.signature-page .signature-label h3{font-size:20px;line-height:28px;font-weight:700}.signature-page .signature-label>.btn{min-height:44px;padding-inline:10px}
 .signature-page .research-signature-pad,.signature-page .research-signature-pad canvas{border-radius:18px}.research-signature-pad canvas{touch-action:none}.research-signature-pad>.wf-sign-placeholder{pointer-events:none}.wf-signature[data-ink=true] .research-signature-pad>.wf-sign-placeholder{visibility:hidden}
 .signature-page .research-signature-alternative:not([open]){position:absolute;inset:0 0 auto;height:0;pointer-events:none}.signature-page .research-signature-alternative>summary{pointer-events:auto}.signature-page .research-signature-alternative>summary{position:absolute;top:0;right:84px;min-height:44px}.signature-page .research-signature-alternative[open]>.wf-field{margin:0}
-.ds .signature-page .research-evidence-settings>label.check-row{box-sizing:border-box;min-height:48px;margin:16px 0 0;padding:8px 0;align-items:center;gap:11px;font-size:13px}.ds .signature-page .check-row>input[type=checkbox]{width:21px;height:21px;margin:0 0 0 4px}
+.ds .signature-page .research-evidence-settings>label.check-row{box-sizing:border-box;min-height:48px;margin:16px 0 0;padding:8px 0;align-items:center;gap:11px;font-size:13px}
 .signature-page .research-evidence-editor{position:relative}.signature-page .research-evidence-settings{padding-bottom:96px}
 .ds .signature-page .research-evidence-settings>button[data-evidence-submit]{position:absolute;inset:auto 0 20px;margin:0}
 .research-evidence-page .research-workflow-receipt{flex:1;min-height:0;width:100%;box-sizing:border-box}
@@ -99,6 +99,14 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
   const el=(tag,text,className)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
   const icon=(type)=>{if(type==='alert'){const holder=doc.createElement('span');holder.innerHTML=win.QAUI.icon('alert',18);return holder.firstElementChild;}const n=doc.createElementNS('http://www.w3.org/2000/svg','svg');n.setAttribute('viewBox','0 0 24 24');n.setAttribute('fill','none');n.setAttribute('stroke','currentColor');n.setAttribute('stroke-width','1.8');n.setAttribute('aria-hidden','true');n.innerHTML=type==='upload'?'<path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/>':'<circle cx="12" cy="12" r="10"/><path d="m7 12 3 3 7-7"/>';return n;};
   const lifecycle=(signal)=>{const controller=new win.AbortController();let done=false;const work=[];const dispose=()=>{if(done)return;done=true;controller.abort();signal?.removeEventListener('abort',dispose);for(const fn of work.reverse())fn();active.delete(dispose);};active.add(dispose);signal?.addEventListener('abort',dispose,{once:true});if(signal?.aborted)dispose();return {signal:controller.signal,add:fn=>work.push(fn),dispose};};
+  // A confirmed operation can replace the entire form. Keep its terminal face
+  // visible through the real width/check animations, never an artificial timer.
+  function finishFace(button){
+    const pill=button?.querySelector('.r3-motion-pill');
+    const animations=(pill?.getAnimations?.({subtree:true})||[]).filter(animation=>
+      animation.playState==='running'&&animation.effect?.getTiming?.().iterations!==Infinity);
+    if(animations.length)return Promise.allSettled(animations.map(animation=>animation.finished));
+  }
   function error(field,message){
     if(!field)return;const target=field.closest('.wf-signature,.field')||field.parentElement;
     if(field.closest('.business-fields .input-shell')&&win.QAUI?.setFieldError){
@@ -183,7 +191,10 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       if(invalid.length){e.preventDefault();e.stopImmediatePropagation();for(const [name,message] of invalid)error(root.querySelector('[name="'+name+'"]'),message);root.querySelector('[name="'+invalid[0][0]+'"]')?.focus();return;}
       outcome=null;if(fields){fields.hidden=false;fields.inert=false;for(const input of fields.querySelectorAll('input,button'))input.disabled=false;}manual?.remove();manual=null;
     },{capture:true,signal:life.signal});
-    const motion=api.motion?Object.create(api.motion):null;if(motion)motion.run=(button,task,settings={})=>api.motion.run(button,task,{...settings,labels:{...settings.labels,success:'확인 완료'}});
+    const motion=api.motion?Object.create(api.motion):null;
+    if(motion)motion.run=(button,task,settings={})=>api.motion.run(button,task,{
+      ...settings,labels:{...settings.labels,success:'확인 완료'}
+    }).finally(()=>finishFace(button));
     const base=originals.mountBusiness.call(this,root,{...options,signal:life.signal,api:{...api,adapter:proxy,...(motion?{motion}:{})}});
     let evidencePolish;
     root.querySelector('[data-action=business-next]')?.addEventListener('click',()=>win.queueMicrotask(()=>{if(root.querySelector('.wf-panel')){root.__orderSelectedFiles=[];evidencePolish??=polishEvidence(root,{kind:'business',api});}}),{signal:life.signal});
@@ -233,7 +244,9 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       status.textContent=state==='blocked'?'이 파일은 차단됐어요. 다른 파일을 다시 올려주세요.':'파일을 올리지 못했어요. 다시 올려주세요.';status.dataset.error='true';file.setAttribute('aria-invalid','true');file.addEventListener('change',()=>file.removeAttribute('aria-invalid'),{once:true,signal:life.signal});finish();return true;
     }
     const pending=label=>{
-      const control=screen==='proof'?settings.querySelector('.research-proof-next'):save;if(!control)return;file.disabled=true;
+      const control=screen==='proof'?settings.querySelector('.research-proof-next'):save;if(!control)return;
+      control.disabled=file.disabled=true;
+      const confirm=settings.querySelector(':scope > label>input[type=checkbox]');if(confirm)confirm.disabled=true;
       if(api.motion)api.motion.run(control,()=>new Promise((resolve,reject)=>{const abort=()=>reject(new win.DOMException('Review scenario ended','AbortError'));if(life.signal.aborted)abort();else life.signal.addEventListener('abort',abort,{once:true});}),{labels:{pending:label}}).catch(()=>{});
       else{control.replaceChildren(el('span',undefined,'spinner'));control.setAttribute('aria-busy','true');control.setAttribute('aria-label',label);control.disabled=true;}
     };
@@ -267,7 +280,7 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     root.classList.add('research-workflow');const panel=root.querySelector('.wf-panel'),heading=panel?.querySelector('h2');if(!panel)return ()=>{};
     panel.classList.add('page','research-evidence-page',options.kind==='business'?'business-page':options.api?.screen==='signature'?'signature-page':'proof-page');
     if(heading&&options.kind!=='business')heading.textContent=options.api?.screen==='signature'?'서명이 필요해요':'거래내역 증빙';
-    const select=panel.querySelector(':scope > .wf-field select'),start=panel.querySelector(':scope > .wf-button'),life=lifecycle(options.signal);let opened=false,reviewApplied=false,presentation;
+    const select=panel.querySelector(':scope > .wf-field select'),start=panel.querySelector(':scope > .wf-button'),life=lifecycle(options.signal);let opened=false,reviewApplied=false,presentation,showingReceipt=false;
     function preparePresentation(){
       if(presentation||options.kind==='business')return;
       const settings=panel.querySelector('.research-evidence-settings'),upload=settings?.querySelector('.research-file-drop'),pages=settings?.querySelector('.research-evidence-pages'),signature=settings?.querySelector('.wf-signature'),consent=settings?.querySelector(':scope > label>input[type=checkbox]')?.parentElement,save=settings?.querySelector('[data-evidence-submit]');
@@ -277,7 +290,7 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       settings.parentElement.classList.add('research-evidence-editor');save.textContent='제출하기';save.classList.add('btn','primary');edit.type=next.type='button';
       const filesRow=el('div',undefined,'row'),filesLabel=el('span','제출 자료','muted'),documents=el('div',undefined,'research-signature-documents'),count=el('strong'),siteRow=el('div',undefined,'row'),site=el('strong');
       filesLabel.append(doc.createTextNode(' '),edit);documents.append(count);filesRow.append(filesLabel,documents);siteRow.append(el('span','사업장','muted'),site);galleryHead.append(filesRow,el('div',undefined,'divider'),siteRow);pages.before(galleryHead);
-      consent.classList.add('check-row');for(const node of consent.childNodes)if(node.nodeType===3)node.textContent='제출 자료와 서명 내용을 확인했어요.';
+      for(const node of consent.childNodes)if(node.nodeType===3)node.textContent='제출 자료와 서명 내용을 확인했어요.';
       if(memo)signature.before(memo);if(meter)signature.before(meter);settings.append(next);
       let step=options.api?.screen==='signature'?'signature':'proof',hasDocuments=Boolean(pages.querySelector('canvas')),fileCount=0;
       const render=()=>{
@@ -325,14 +338,23 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
         for(const node of [panel.querySelector('.proof-purpose'),panel.querySelector('[name=document-memo]')?.closest('.wf-field'),panel.querySelector('.memo-meter')])if(node)node.hidden=true;
       }else if(ready){preparePresentation();presentation?.render();}
       if(ready&&!reviewApplied)reviewApplied=evidenceReviewState(panel,options,life);
-      if(panel.dataset.success==='true'){
-        evidenceReceipt(panel,options.kind);const receipt=panel.querySelector('.research-workflow-receipt');
-        if(options.kind==='business'&&typeof options.api?.returnToLockedQuote==='function'&&receipt&&!receipt.querySelector('[data-return-to-quote]')){
-          const back=el('button','견적으로 돌아가기','btn primary');back.type='button';back.dataset.returnToQuote='';back.addEventListener('click',options.api.returnToLockedQuote,{signal:life.signal});receipt.append(back);
-        }
+      if(panel.dataset.success==='true'&&!showingReceipt){
+        const submit=panel.querySelector('[data-evidence-submit]');
+        // The attachment acknowledgement precedes the async button's event.
+        if(submit?.dataset.asyncPhase==='pending')return;
+        showingReceipt=true;
+        const reveal=()=>{
+          if(life.signal.aborted||panel.dataset.success!=='true')return;
+          evidenceReceipt(panel,options.kind);const receipt=panel.querySelector('.research-workflow-receipt');
+          if(options.kind==='business'&&typeof options.api?.returnToLockedQuote==='function'&&receipt&&!receipt.querySelector('[data-return-to-quote]')){
+            const back=el('button','견적으로 돌아가기','btn primary');back.type='button';back.dataset.returnToQuote='';back.addEventListener('click',options.api.returnToLockedQuote,{signal:life.signal});receipt.append(back);
+          }
+        };
+        const transition=finishFace(submit);
+        if(transition)transition.then(reveal);else reveal();
       }
     };
-    const observer=new win.MutationObserver(enhance);observer.observe(panel,{subtree:true,childList:true,attributes:true,attributeFilter:['data-success','data-error','data-evidence-business']});life.add(()=>observer.disconnect());enhance();return life.dispose;
+    const observer=new win.MutationObserver(enhance);observer.observe(panel,{subtree:true,childList:true,attributes:true,attributeFilter:['data-success','data-error','data-evidence-business','data-async-phase']});life.add(()=>observer.disconnect());enhance();return life.dispose;
   }
   workflow.mountEvidence=function(root,options={}){const base=originals.mountEvidence.call(this,root,options),life=lifecycle(options.signal);life.add(polishEvidence(root,options));life.add(()=>base?.destroy?.());return {destroy:life.dispose};};
   win.ORDER_EVIDENCE_EDITOR=function(options){

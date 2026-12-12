@@ -35,15 +35,26 @@ const expiredResultDetailsSource=String.raw`
     if(model?.state!=='expired'||dialog?.open)return;
     dialog=node('dialog','dialog',stage);
     dialog.setAttribute('aria-label','이전 견적서 상세보기');
-    text(node('p','dialog-title',dialog),'이전 견적서');
-    text(node('p','dialog-copy',dialog),note.textContent);
+    dialog.dataset.kind='previous';
+    const ticket=node('article','previous-pass',dialog);
+    text(node('b','pass-status',ticket),'오더 패스 · 만료');
+    // Reuse only what the authorized history graph has already disclosed.
+    for(const {button,name,priceValue} of Object.values(series)){
+      if(!button.hidden&&priceValue.textContent)text(node('p','pass-amount',ticket),name.textContent+' '+priceValue.textContent+' 원');
+    }
+    text(node('p','dialog-copy',ticket),note.textContent);
     for(const [kind,label] of [['close','닫기'],['same','동일한 조건']]){
       const button=node('button','choice',dialog);button.type='button';text(button,label);
       button.onclick=()=>{dialog.close();if(kind==='same')options.onAction?.('same');};
     }
     const own=dialog;
-    own.addEventListener('close',()=>{own.remove();if(dialog===own)dialog=null;},{once:true});
+    own.addEventListener('close',()=>{ticket.textContent='';own.remove();if(dialog===own)dialog=null;},{once:true});
     showResearchDialog(own);
+  }
+  function clearExpiredDetails(){
+    if(dialog?.dataset.kind!=='previous')return;
+    dialog.querySelector('.oq-previous-pass').textContent='';
+    dialog.close();
   }
 `;
 
@@ -88,15 +99,25 @@ const researchBridge=Object.freeze({
     if(screen==='quote-review'||screen==='review')screen=simpleMode?'q2':'q4';
     if(!['q1','q2','q3','q4'].includes(screen))throw Error('QUOTE_SCENARIO_SCREEN');
     if(document.querySelector('dialog[open]')||!guardPendingEdits('scenario'))return {ok:false,status:'SCENARIO_REMOUNT_REQUIRED'};
-    let candidate=payload;
+    let candidate=payload,q2Notice='';
     if(!candidate){
       candidate={...blank(),allocationRevision:0,open:screen};
       const noSpec=screen==='q1'&&['before','error'].includes(state)||screen==='q2'&&state==='empty';
       if(!noSpec){
         const line={...empty(),housing:'1',size:'대란',pack:'30',qty:screen==='q2'&&state==='error'?'':'100',price:screen==='q2'&&state==='error'?'':'5000',qtyUnit:'tray'};
         candidate.lines=[line];candidate.current=line.id;
-        if(screen==='q2'&&state==='mixed'&&!simpleMode)candidate.lines.push({...empty(),housing:'2',size:'특란',pack:'10',qty:'',price:'',qtyUnit:'pack'});
+        if(screen==='q2'&&state==='mixed'){
+          const other={...empty(),housing:'2',size:'특란',pack:'10',qty:'',price:'',qtyUnit:'pack'};
+          if(simpleMode){
+            // Exercise the actual simple-mode boundary without persisting an invalid second SKU.
+            const attempt=inspectSimpleQuote({...candidate,lines:[line,other]});
+            if(!attempt.stages.q2.issues.includes('SINGLE_SKU_REQUIRED'))throw Error('SIMPLE_QUOTE_CONTRACT_CHANGED');
+            q2Notice=itemIdentity(other)+'도 함께 구매하시려면 상세 견적에서 두 규격을 입력해 주세요.';
+          }else candidate.lines.push(other);
+        }
+        if(screen==='q2'&&state==='unknown'&&!simpleMode)line.price='';
         if(simpleMode){
+          if(screen==='q2'&&state==='single'){line.qty='1';candidate.simpleQuote.orderKind='ONCE';}
           if(screen!=='q3'){
             candidate.simpleQuote.sharedRegionSelection=regionSelection('1100000000','1111000000');
             candidate.simpleQuote.sharedRegion='서울특별시 종로구';
@@ -119,6 +140,7 @@ const researchBridge=Object.freeze({
     if(!restored.ok||researchDisposed)return restored;
     if(!show('form',false))return {ok:false,status:'SCENARIO_NAVIGATION_BLOCKED'};
     changeOpen(screen);
+    if(q2Notice)err('err-q2',q2Notice,false,true);
     if(screen==='q3'&&simpleMode)$('section-q3').dispatchEvent(new Event('order-q3-account-ready'));
     if(screen==='q1'&&state==='edit')document.querySelector('[data-edit]')?.click();
     if(screen==='q3'&&['open','incomplete','long-name'].includes(state)&&!simpleMode)editSite(S.locations[0]?.id);
@@ -180,25 +202,54 @@ export function researchQuoteResultSource(source){
   source=once(source,"button.onclick = () => select(selection === kind ? null : kind);",
     "expiry.setAttribute('role','timer'); expiry.setAttribute('aria-live','off');\n    button.onclick = () => select(selection === kind ? null : kind);");
   source=once(source,"text(s.priceUnit,formatted?'원':''); text(s.detailUnit,formatted?'원':'');","text(s.priceUnit,formatted?' 원':''); text(s.detailUnit,formatted?' 원':'');");
-  source=once(source,"    model=m;","    if(prior!==m && (!prior || prior.state!==m.state || prior.end!==m.end))heading.querySelectorAll('.oq-swap-previous').forEach(el=>el.remove());\n    model=m;");
-  source=once(source,"    host.replaceChildren(); delete host.dataset.state;","    heading.querySelectorAll('.oq-swap-previous').forEach(el=>el.remove());host.replaceChildren(); delete host.dataset.state;");
+  // Keep the graph and the exact money reel on one decelerating timeline.
+  source=once(source,"const fractionDone=Math.min(1000000,Math.max(0,Math.round((t-start)*1000000/460)));",
+    `const elapsed=Math.min(1,Math.max(0,(t-start)/460));
+      const fractionDone=Math.round((1-(1-elapsed)**2)*1000000);`);
+  source=once(source,"reducedMotion:()=>!motion()}));","reducedMotion:()=>!motion()||stage.dataset.state==='expired'}));");
+  source=once(source,"      if(action)action.setLabel(choice[1]);",`      if(m.state==='expired')action?.reset?.();
+      if(action)action.setLabel(choice[1]);`);
+  source=once(source,"  text(guide,'그래프를 눌러 상세 가격을 확인하세요');",`  text(guide,'눌러서 상세 가격 보기');
+  guide.setAttribute('aria-label','그래프를 눌러 상세 가격을 확인하세요');`);
+  source=once(source,"    const freshGraph=",`    guide.style.setProperty('--offer-level',series.proposed.button.style.getPropertyValue('--level'));
+    const freshGraph=`);
+  // A route echo can render exactly the same selection during the exit phase.
+  // Reuse the in-flight transition, but cancel it on reversal or disposal.
+  source=once(source,"  const meta = node('div','meta',stage);",`  const swaps=new Map();
+  function cancelSwap(line){
+    const pending=swaps.get(line);
+    if(!pending)return;
+    swaps.delete(line);
+    pending.animation.cancel();
+  }
+  function swapLine(line,next,animate,echo){
+    if(echo&&swaps.get(line)?.value===next)return;
+    cancelSwap(line);
+    if(!animate||!line.animate||!line.textContent||!next||line.textContent===next){
+      text(line,next);return;
+    }
+    const rest={opacity:1,transform:'translateY(0)',filter:'blur(0px)'};
+    const off=y=>({opacity:0,transform:'translateY('+y+'px)',filter:'blur(2px)'});
+    const timing={duration:150,easing:'ease-in-out'};
+    const pending={value:next,animation:line.animate([rest,off(-4)],{...timing,fill:'forwards'})};
+    swaps.set(line,pending);
+    pending.animation.onfinish=()=>{
+      if(swaps.get(line)!==pending)return;
+      pending.animation.cancel();
+      text(line,next);
+      pending.animation=line.animate([off(4),rest],timing);
+      pending.animation.onfinish=()=>{if(swaps.get(line)===pending)swaps.delete(line);};
+    };
+  }
+  const meta = node('div','meta',stage);`);
+  source=once(source,"    detailRequest++; stop(); for(const action","    clearExpiredDetails();detailRequest++; stop(); for(const action");
+  source=once(source,"    model=m;","    clearExpiredDetails();model=m;");
+  source=once(source,"    host.replaceChildren(); delete host.dataset.state;","    cancelSwap(lead);cancelSwap(ending);host.replaceChildren(); delete host.dataset.state;");
   source=once(source,"    const currentSelected=selection==='current';",`    const currentSelected=selection==='current';
-    const oldLines=[lead.textContent,ending.textContent];`);
-  source=once(source,"    if (switched && !reduced && heading.animate) heading.animate([{opacity:0,transform:'translateY(.3em)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'});",`    if(switched && !reduced){
-      [lead,ending].forEach((line,index)=>{
-        line.getAnimations?.().forEach(animation=>animation.cancel());
-        if(oldLines[index]===line.textContent||!line.animate)return;
-        const timing={duration:230,delay:index*35,easing:'cubic-bezier(.22,.72,.22,1)',fill:'backwards'};
-        if(oldLines[index]){
-          const previous=node('span','swap-previous',heading);
-          previous.setAttribute('aria-hidden','true');text(previous,oldLines[index]);
-          previous.classList.add(line.className);previous.style.top=line.offsetTop+'px';
-          const out=previous.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-.46em)'}],timing);
-          out.onfinish=out.oncancel=()=>previous.remove();
-        }
-        line.animate([{opacity:0,transform:'translateY(.42em)'},{opacity:1,transform:'translateY(0)'}],timing);
-      });
-    }`);
+    const setHeading=(line,next)=>swapLine(line,next,switched&&!reduced,same&&selection===lastSelected&&!reduced);`);
+  source=once(source,"    text(lead,numeric ?", "    setHeading(lead,numeric ?");
+  source=once(source,"    text(ending,numeric?", "    setHeading(ending,numeric?");
+  source=once(source,"    if (switched && !reduced && heading.animate) heading.animate([{opacity:0,transform:'translateY(.3em)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'});","");
   source=once(source,"  function tick() {",`  stage.addEventListener('click',event=>{
     if(selection && !event.target.closest('button, a, input, select, textarea, dialog, [role="button"]'))select(null);
   });
@@ -256,8 +307,24 @@ export function getResearchQuoteSource(path,source){
   if(typeof source!=='string')throw TypeError('RESEARCH_QUOTE_SOURCE_REQUIRED');
   if(path==='web/quote-result-screen.mjs')return researchQuoteResultSource(source);
   if(path==='web/app.mjs'){
-    source=once(source," return projectIssuedQuoteResult(data);"," const view=projectIssuedQuoteResult(data);return view.state==='expired'&&data.historyGraph?{...view,historyGraph:data.historyGraph}:view;");
+    // A missing/foreign ID is deliberately indistinguishable (403). Only a
+    // successful, complete, authorized response can report zero offers.
+    source=once(source," return projectIssuedQuoteResult(data);",` const view=projectIssuedQuoteResult(data);
+ if(view.state==='unavailable'&&data.status==='ISSUED'&&Date.parse(data.issuedAt)<Date.parse(data.expiresAt)
+    &&data.response?.status==='OK'&&data.response.completion==='COMPLETE'&&Array.isArray(data.response.quotes)&&!data.response.quotes.length)return {state:'no-offer'};
+ return view.state==='expired'&&data.historyGraph?{...view,historyGraph:data.historyGraph}:view;`);
     source=once(source,"'/quote?id='+encodeURIComponent(id)","'/quote?id='+encodeURIComponent(id)+'&history=graph'");
+    // Leave the issued URL before editing. Never overwrite an unrelated draft
+    // merely because the customer chose New from the comparison dialog.
+    source=once(source,"   if(issuedId()){const url=new URL(location.href);url.searchParams.delete('quote');history.replaceState(history.state,'',url);}",`   const leaving=issuedId();
+   if(leaving&&!researchEnvironment){const url=new URL(location.href);url.searchParams.delete('quote');history.replaceState(history.state,'',url);}`);
+    source=once(source,"   if(action==='new')moveToInputStage('q1');",`   if(action==='new'){
+     moveToInputStage('q1');
+     const hasInput=S.lines.length||S.locations.length||S.allocations.length||editing.housing||editing.size||editing.pack
+       ||(simpleMode&&JSON.stringify(S.simpleQuote)!==JSON.stringify(blankSimpleQuote()));
+     if(hasInput)$('reset-input').click();
+   }
+   if(leaving)researchEnvironment?.notify?.({page:'form',step:S.open,issuedReturn:true});`);
 
     // A locked result receives only the server's coarse presentation model.
     source=once(source,"const resultScreen=mountQuoteResult($('receipt'),{",`const resultHost=$('receipt');
@@ -295,7 +362,10 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
 
     // Carry the validation intent through the regular helper and pick handler.
     // Both verdicts own their copy, and unrelated SKU errors use the same helper.
-    source=once(source,"const err=(id,message)=>{const node=$(id);if(!node)return;","const err=(id,message,missingChoices=false)=>{const node=$(id);if(!node)return;if(id==='err-q1')node.toggleAttribute('data-missing-choices',Boolean(message&&missingChoices));");
+    source=once(source,"const err=(id,message)=>{const node=$(id);if(!node)return;",`const err=(id,message,missingChoices=false,showNotice=false)=>{
+      const node=$(id);if(!node)return;
+      if(id==='err-q1')node.toggleAttribute('data-missing-choices',Boolean(message&&missingChoices));
+      if(id==='err-q2'&&researchEnvironment?.fixtureScope)node.classList.toggle('ui-feedback-sr',!showNotice);`);
     source=once(source,"if(id==='err-q1'&&message.includes('난각번호'))","if(id==='err-q1'&&$(id).hasAttribute('data-missing-choices'))");
     source=once(source,"!note.hidden&&note.textContent.includes('난각번호')","!note.hidden&&note.hasAttribute('data-missing-choices')");
     source=once(source,"err('err-q1','난각번호·계란 크기·포장을 모두 선택해 주세요.');","err('err-q1','난각번호·계란 크기·포장을 모두 선택해 주세요.',true);");

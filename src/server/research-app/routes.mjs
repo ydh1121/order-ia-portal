@@ -6,6 +6,15 @@ export const ACCOUNT_PANELS = Object.freeze({
   profile:'profile.personal', 'account-settings':'profile.account', 'store-settings':'manage.business',
   'saved-quote':'manage.quotes', 'delivery-schedule':'manage.delivery',
 });
+// Only use a server-issued customer session for a fresh entry. Explicit
+// introduction links and read-only QA/recorded scenarios retain their state.
+export function initialResearchRoute(input,accountRun){
+  const customer=accountRun?.persona==='buyer'&&accountRun.actor?.authenticated===true;
+  if(customer&&(!input.screen||input.screen==='onboarding')&&(!input.state||input.state==='default')){
+    return researchRoute({...input,state:'member-4'});
+  }
+  return researchRoute(input);
+}
 export function researchRoute(input={}, previous={}) {
   if (typeof input==='string') input={screen:input};
   let screen=input.screen||'onboarding', state=input.state||'default';

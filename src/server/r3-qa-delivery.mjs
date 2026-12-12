@@ -1,4 +1,3 @@
-import {currentCalculatorQaAllowed} from './r3-ui/qa-calculator-states.mjs';
 import {researchBuild} from './research-app/assets.gen.mjs';
 import {qaCatalogIdentity} from './r3-qa-catalog-identity.gen.mjs';
 import {readPublicationReceipt} from './r3-qa-publication-receipt.mjs';
@@ -50,10 +49,6 @@ export async function serveDeliveredQaArtifact(request,env){
     }
     const id=q.get('id'),width=Number(q.get('width')),version=q.get('version'),pinned=q.get('artifactHash');
     const validQuery=RESEARCH_RELEASE_WIDTHS.includes(width)&&[...q.keys()].every(key=>supportedKeys.has(key));
-    if(validQuery&&version==='current'&&!pinned){
-      const [screen,state]=id.split('/');
-      if(!currentCalculatorQaAllowed(screen,state,mode))return json({error:'RETIRED_REVIEW_TARGET'},404);
-    }
     if(validQuery&&version==='previous'&&mode==='simple'){
       const {previousAuthoredArtifact}=await import('./r3-previous-artifact.mjs');
       const previous=await previousAuthoredArtifact(id,width,pinned);

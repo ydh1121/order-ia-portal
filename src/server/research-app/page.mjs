@@ -25,7 +25,7 @@ import {getResearchQuoteSource,getResearchQuoteMarkup,getResearchQuoteStyleSourc
 import {adminIconMenu,adminIconRow,adminIconMarkup,adminIconCss,installAdminIconUsage} from './admin-icon-usage.mjs';
 import {installReviewQuoteLock,mountQuoteLock,quoteLockCss,quoteLockMarkup} from './quote-preview.mjs';
 import {createResearchEnvironment} from './environment.mjs';
-import {researchRoute} from './routes.mjs';
+import {initialResearchRoute} from './routes.mjs';
 import {calculatorButtonColors} from '../product-ui/calculator-controls.mjs';
 import {researchQuoteCss,researchConfirmationCss} from './quote-style.mjs';
 import {researchAssets,researchBuild} from './assets.gen.mjs';
@@ -216,10 +216,10 @@ export async function renderResearchApplication(nonce,parameters=new URLSearchPa
   if(!current||env!==undefined&&hasResearchRelease(build)){
     const saved=hasResearchRelease(build)?await readResearchRelease(build,env,origin):null;if(!saved)throw Object.assign(Error('RESEARCH_BUILD_NOT_FOUND'),{status:404});
     const target=new URLSearchParams(parameters);
-    if(current){const route=researchRoute(Object.fromEntries(['screen','state','variant','mode'].map(key=>[key,parameters.get(key)])));for(const key of ['screen','state','variant','mode'])target.set(key,route[key]);}
+    if(current){const route=initialResearchRoute(Object.fromEntries(['screen','state','variant','mode'].map(key=>[key,parameters.get(key)])),accountRun);for(const key of ['screen','state','variant','mode'])target.set(key,route[key]);}
     return renderResearchReleaseApplication(saved,nonce,target,{inspectionVersion:current&&parameters.get('version')!=='recorded'?'current':'recorded',currentBuild:researchBuild.digest,accountRun});
   }
-  const initial=researchRoute(Object.fromEntries(['screen','state','variant','mode'].map(key=>[key,parameters.get(key)])));
+  const initial=initialResearchRoute(Object.fromEntries(['screen','state','variant','mode'].map(key=>[key,parameters.get(key)])),accountRun);
   const inspect=parameters.get('inspect')==='1',channel=parameters.get('channel'),artifact=parameters.get('artifact'),width=Number(parameters.get('width')||390);
   if(inspect){
     const id=[initial.screen,initial.state,initial.variant].join('/'),row=(await listResearchRows()).find(value=>value.id===id);

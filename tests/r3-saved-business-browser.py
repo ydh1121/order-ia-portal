@@ -1,6 +1,6 @@
 """Account address book and both real Q3 forms, using independently signed fixtures."""
 from pathlib import Path
-import json, os, shutil, subprocess
+import json, os, re, shutil, subprocess
 from playwright.sync_api import expect, sync_playwright
 
 evidence=Path('artifacts/saved-businesses')
@@ -9,15 +9,82 @@ host=subprocess.Popen(['node','tests/r3-business-browser-host.mjs','--first-pric
 base=host.stdout.readline().strip()
 assert base.startswith('http://127.0.0.1:')
 errors=[]
-def q3(quote,mode):
+def q3(quote,mode,origin=base):
     with quote.expect_response(lambda r:r.url.endswith('/api/ia/r3-role/businesses') and r.request.method=='GET') as address_book:
-        quote.goto(base+'/ia?view='+mode+'-r3#/form')
+        quote.goto(origin+'/ia?view='+mode+'-r3#/form')
         expect(quote.locator('html')).to_have_attribute('data-storage-ready','true')
         stage=quote.locator('#section-q3 > .accordion-trigger')
         if stage.get_attribute('aria-expanded')!='true':
             stage.click()
     assert address_book.value.ok
     return quote.locator('.r3-saved-business-actions')
+
+def add_business(page,name,leaf,count):
+    form=page.locator('#business-form')
+    expect(form).to_be_hidden()
+    add=page.get_by_role('button',name='사업장 추가',exact=True)
+    add.click()
+    expect(form).to_be_visible()
+    expect(add).to_be_hidden()
+    for field,value in [('name',name),('road','시험 소재지'),('detail','2층'),('contactName','시험 담당자'),('contactPhone','01000000000'),('dropoff','입구 오른쪽')]:
+        page.locator('#business-'+field).fill(value)
+    page.locator('#region-root').select_option(label='서울특별시')
+    page.locator('#region-leaf').select_option(label=leaf)
+    with page.expect_response(lambda r:r.url.endswith('/api/ia/r3-role/businesses') and r.request.method=='POST') as saved:
+        page.get_by_role('button',name='저장',exact=True).click()
+    assert saved.value.status==200
+    expect(page.locator('#business-status')).to_have_text('사업장을 저장했습니다.')
+    expect(form).to_be_hidden()
+    expect(add).to_be_visible()
+    expect(page.locator('#business-count')).to_have_text(str(count)+'개')
+
+def check_saved_regions(browser):
+    # A new browser context can still restore the signed buyer's previous draft.
+    # Use a separate account database for each address book so neither has a quote yet.
+    observed={}
+    for multiple in (False,True):
+        fixture=subprocess.Popen(['node','tests/r3-business-browser-host.mjs','--first-price'],stdout=subprocess.PIPE,text=True)
+        try:
+            origin=fixture.stdout.readline().strip()
+            assert origin.startswith('http://127.0.0.1:')
+            context=browser.new_context(viewport={'width':390,'height':844},reduced_motion='reduce',extra_http_headers={'x-test-subject':'unassigned'})
+            quote=context.new_page()
+            quote.on('pageerror',lambda error:errors.append(str(error)))
+            quote.goto(origin+'/ia?view=businesses-r3')
+            expect(quote.locator('#business-count')).to_have_text('0개')
+            add_business(quote,'시험 마포구','마포구',1)
+            if multiple:
+                add_business(quote,'시험 강남구','강남구',2)
+            row=q3(quote,'simple',origin)
+            picker=row.get_by_role('button',name='저장된 사업장 추가',exact=True)
+            expect(picker).to_be_visible()
+            fields=quote.locator('#section-q3 [data-region-query="leaf"]:visible')
+            count=quote.locator('#simple-site-count')
+            different=quote.locator('#simple-regions-differ')
+            expect(fields).to_have_value('종로구' if multiple else '마포구')
+            expect(count).to_have_value('1')
+            expect(different).not_to_be_checked()
+            observed['multipleDefault' if multiple else 'singleDefault']=fields.input_value()
+            if multiple:
+                different.check()
+                expect(count).to_have_value('2')
+                expect(fields).to_have_count(2)
+                observed['expanded']=fields.evaluate_all('nodes=>nodes.map(node=>node.value).sort()')
+                assert observed['expanded']==['강남구','마포구']
+                picker.click()
+                dialog=quote.get_by_role('dialog',name='저장된 사업장',exact=True)
+                dialog.get_by_role('checkbox',name=re.compile('시험 강남구')).check()
+                dialog.get_by_role('button',name='불러오기',exact=True).click()
+                expect(dialog).not_to_be_visible()
+                expect(count).to_have_value('1')
+                expect(different).not_to_be_checked()
+                expect(fields).to_have_value('강남구')
+                observed['picked']=fields.input_value()
+            context.close()
+        finally:
+            fixture.terminate()
+            fixture.wait(timeout=5)
+    return observed
 
 def site_fields(quote):
     dialog=quote.locator('#site-editor-dialog')
@@ -69,23 +136,7 @@ try:
                 empty.screenshot(path=evidence/'detailed-q3-new-form.png')
                 site_fields(empty)
             empty.close()
-        form=page.locator('#business-form')
-        expect(form).to_be_hidden()
-        add=page.get_by_role('button',name='사업장 추가',exact=True)
-        add.click()
-        expect(form).to_be_visible()
-        expect(add).to_be_hidden()
-        for field,value in [('name','자동검사 사업장'),('road','시험 소재지'),('detail','2층'),('contactName','시험 담당자'),('contactPhone','01000000000'),('dropoff','입구 오른쪽')]:
-            page.locator('#business-'+field).fill(value)
-        page.locator('#region-root').select_option(label='서울특별시')
-        page.locator('#region-leaf').select_option(label='종로구')
-        with page.expect_response(lambda r:r.url.endswith('/api/ia/r3-role/businesses') and r.request.method=='POST') as saved:
-            page.get_by_role('button',name='저장',exact=True).click()
-        assert saved.value.status==200
-        expect(page.locator('#business-status')).to_have_text('사업장을 저장했습니다.')
-        expect(form).to_be_hidden()
-        expect(add).to_be_visible()
-        expect(page.locator('#business-count')).to_have_text('1개')
+        add_business(page,'자동검사 사업장','종로구',1)
         page.reload()
         expect(page.locator('.business-card')).to_contain_text('자동검사 사업장')
         page.screenshot(path=evidence/'business-directory-desktop.png')
@@ -127,8 +178,9 @@ try:
             quote.screenshot(path=evidence/(mode+'-q3.png'))
             results.append({'mode':mode,'width':width,'accountLoad':True,'durableAfterReload':True,'commercialGrant':False})
             quote.close()
+        regional_defaults=check_saved_regions(browser)
         assert not errors,errors
-        (evidence/'receipt.json').write_text(json.dumps({'environment':'signed SQLite fixture; no production records','accountIsolation':True,'routes':results,'pageErrors':errors},ensure_ascii=False,indent=2))
+        (evidence/'receipt.json').write_text(json.dumps({'environment':'signed SQLite fixture; no production records','accountIsolation':True,'routes':results,'regionalDefaults':regional_defaults,'pageErrors':errors},ensure_ascii=False,indent=2))
         browser.close()
 finally:
     host.terminate();host.wait(timeout=5)

@@ -96,7 +96,47 @@ export function researchOrderMenuCss(regularCss, {toolbarOnly=false}={}){
 /* Match the canonical direct-child geometry after moving the same node into
    the one native button. The word's x/y, size and font never animate. */
 #order-single .order-product-brand.obm-brand .research-order-trigger>.brand-word{position:relative;top:2.5234375px;display:block;box-sizing:border-box;flex:none;width:auto;height:25px;margin:0;font:inherit;line-height:25px;letter-spacing:inherit}
-#order-single .order-product-brand.obm-brand .research-order-trigger>.brand-word>.brand-dot{position:absolute;left:70.625px;top:0;margin:0;line-height:inherit;letter-spacing:0}
+/* Hold the guest silhouette while the login sheet owns the paused header.
+   Session permissions are already updated. No animation runs under the sheet. */
+#order-single #order-app-header .obm-brand[data-arrival-pending]{gap:0}
+#order-single #order-app-header .obm-brand[data-arrival-pending] .obm-trigger{margin-inline-start:0}
+#order-single #order-app-header .obm-brand[data-arrival-pending] .research-order-arrow{display:none}
+#order-single #order-app-header .order-product-brand.obm-brand[data-arrival-pending] .brand-word{margin-inline-end:9px}
+#order-single #order-app-header .obm-brand[data-arrival-pending] .brand-dot{width:9px;opacity:1}
+/* 2009013511 — independent rendering of the public Pro gradient text
+   preview. Paint inside the retained letters only, leaving the menu glyph,
+   fading period and hit area untouched. */
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+  @supports (background-clip:text){
+    #order-single #order-app-header .obm-brand[data-authenticated=true]:not([data-arrival-pending],[data-motion-reduced=true]) .research-order-trigger>.brand-word{
+      background-image:
+        radial-gradient(ellipse at 36% 48%,#1769ec 1%,transparent 29%),
+        radial-gradient(ellipse at 65% 38%,#7044e3 2%,transparent 33%),
+        radial-gradient(ellipse at 44% 66%,#029ca6 2%,transparent 26%),
+        radial-gradient(ellipse at 65% 54%,#da4074 1%,transparent 31%),
+        radial-gradient(ellipse at 54% 52%,#ec7330 1%,transparent 32%),
+        radial-gradient(ellipse at 37% 52%,#245ddd 1%,transparent 34%),
+        radial-gradient(ellipse at 44% 35%,#8949cc 1%,transparent 30%),
+        linear-gradient(110deg,#315de6,#7446da);
+      background-size:180% 180%,180% 180%,180% 180%,180% 180%,180% 180%,180% 180%,180% 180%,100% 100%;
+      background-clip:text;color:transparent;
+      animation:order-letter-orbit 4s linear infinite,order-letter-hue 5s ease-in-out infinite
+    }
+    #order-single #order-app-header .obm-brand[data-authenticated=true][data-motion-paused=true] .research-order-trigger>.brand-word{animation-play-state:paused}
+    #order-single #order-app-header .obm-brand[data-authenticated=true] .brand-dot{color:#191f28}
+  }
+}
+@keyframes order-letter-orbit{
+  0%,100%{background-position:0 0,100% 50%,0 50%,100% 100%,0 100%,50% 0,50% 100%,0 0}
+  25%{background-position:100% 0,0 50%,100% 50%,0 100%,0 0,50% 100%,50% 0,0 0}
+  50%{background-position:100% 100%,50% 0,50% 100%,0 0,100% 0,100% 50%,0 50%,0 0}
+  75%{background-position:0 100%,100% 50%,0 50%,100% 0,100% 100%,50% 0,50% 100%,0 0}
+}
+@keyframes order-letter-hue{
+  from{filter:hue-rotate(0deg) saturate(1.3)}
+  to{filter:hue-rotate(-360deg) saturate(1.3)}
+}
+#order-single .order-product-brand.obm-brand .research-order-trigger>.brand-word>.brand-dot{position:absolute;left:71px;top:-.015625px;height:24px;margin:0;line-height:inherit;letter-spacing:0}
 #order-single .research-order-arrow{position:relative;top:1.5234375px;display:block;flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 ${panel}{${rule('#order-mode-menu')};z-index:80;box-sizing:border-box;width:max-content;border:0;overflow:hidden;${token('--type-body')};${bodyFont};letter-spacing:normal}
 ${row}{${rule('#order-mode-menu button')};display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;white-space:nowrap;cursor:pointer}

@@ -396,10 +396,9 @@ def qa_mode_navigation_checks(open_source, receipt):
               if(body.items) return {status:response.status,rows:body.items.filter(r=>r.screen==='q2')};
               return {status:response.status,hash:body.hash,error:body.error};
             }""", params)
-        for mode, removed, expected in (
-            ('simple', ['single', 'mixed'], {'empty', 'filled', 'unknown', 'error'}),
-            ('detailed', ['unknown'], {'empty', 'filled', 'single', 'error', 'mixed'}),
-        ):
+        expected = {'empty', 'filled', 'single', 'unknown', 'error', 'mixed'}
+        restored = []
+        for mode, targets in [('simple', ['single', 'mixed']), ('detailed', ['unknown'])]:
             control = host.locator(f'#catalog button[data-module="q2"][data-quote-mode="{mode}"]')
             control.click()
             expect(control).to_have_attribute('aria-current', 'page')
@@ -409,15 +408,37 @@ def qa_mode_navigation_checks(open_source, receipt):
             catalog = request_artifact({'mode': mode})
             assert catalog['status'] == 200, catalog
             rows = {row['state']: row for row in catalog['rows']}
-            for state in removed:
+            for state in targets:
                 row = rows[state]
-                assert mode not in row['qaModes']
                 query = {'id': row['id'], 'width': '390', 'mode': mode, 'version': 'current'}
                 response = request_artifact(query)
-                assert response['status'] == 404 and response['error'] == 'RETIRED_REVIEW_TARGET', response
+                assert response['status'] == 200 and response['hash'] == row['hashes']['390'], response
+                target = host.locator(f'#state-buttons [data-state="{state}"]')
+                target.click()
+                expect(target).to_have_attribute('aria-pressed', 'true')
+                page.wait_for_expression('ORDER_RESEARCH_APP.snapshot().route.mode===' + json.dumps(mode) +
+                    '&&ORDER_RESEARCH_APP.snapshot().route.state===' + json.dumps(state) +
+                    '&&document.getElementById("order-single").__orderResearchInspector.inspect().session.artifact===' + json.dumps(response['hash']))
+                frame = host.frame_locator('#frame')
+                expect(host.locator('#live')).not_to_contain_text('불러오지 못했습니다')
+                expect(frame.locator('#section-q2')).to_have_attribute('data-open', 'true')
+                expect(frame.locator('#q2-lines fieldset')).to_have_count(1)
+                expect(frame.locator('#q2-lines [data-line-qty]')).to_have_value('1' if state == 'single' else '100')
+                expect(frame.locator('#q2-lines [data-line-price]')).to_have_value('' if state == 'unknown' else '5,000')
+                if state == 'single':
+                    expect(frame.locator('[data-simple-kind="ONCE"]')).to_have_attribute('aria-pressed', 'true')
+                if state == 'mixed':
+                    expect(frame.locator('#err-q2')).to_be_visible()
+                    assert frame.locator('#err-q2').bounding_box()['width'] > 100
+                    expect(frame.locator('#err-q2')).to_contain_text('특란')
+                    expect(frame.locator('#err-q2')).to_contain_text('상세 견적')
+                else:
+                    expect(frame.locator('#err-q2')).to_be_hidden()
                 query.update(version='recorded', artifactHash=row['hashes']['390'])
                 recorded = request_artifact(query)
                 assert recorded['status'] == 200 and recorded['hash'] == query['artifactHash'], recorded
+                restored.append({'mode': mode, 'state': state, 'artifactHash': response['hash']})
+        receipt['checks'].append({'check': 'Q2 chips mount requested current product, values and artifact', 'observed': restored})
         probe.close()
         assert observations[0]['artifactHash'] != observations[1]['artifactHash']
         assert observations[0]['footerCount'] == observations[1]['footerCount'], 'Changing calculator mode must not hide other review counts'
@@ -459,6 +480,13 @@ def core_checks(open_source, receipt):
     for mode, helper in [('simple', '계란 규격을 선택해 주세요.'), ('detailed', '계란 제품을 한 개 이상 선택해 주세요.')]:
         page, identity, _ = open_source('q1', 'before', mode, 390)
         try:
+            if page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
+                egg_choice = page.locator('[data-pick=size][data-value="왕란"]')
+                egg_choice.hover()
+                expect(egg_choice).to_have_css('background-color', 'rgb(231, 236, 243)')
+                expect(egg_choice).to_have_attribute('aria-pressed', 'false')
+                page.mouse.move(0, 0)
+                expect(egg_choice).to_have_css('background-color', 'rgb(241, 243, 246)')
             page.locator('#to-result').click()
             expect(page.locator('#err-q1')).to_have_text(helper)
             assert_q1_error_header(page)
@@ -469,7 +497,7 @@ def core_checks(open_source, receipt):
             housing = page.locator('[data-pick=housing][aria-pressed=true]')
             expect(housing).to_have_css('border-top-width', '0px')
             if page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
-                expect(housing).to_have_css('background-color', 'rgb(40, 79, 189)')
+                expect(housing).to_have_css('background-color', 'rgb(49, 93, 222)')
                 page.mouse.move(0, 0)
             expect(housing).to_have_css('background-color', 'rgb(49, 93, 222)')
             expect(housing).to_have_css('color', 'rgb(255, 255, 255)')
@@ -589,6 +617,19 @@ def check_q4_order_fields(open_source, receipt):
                 const css=getComputedStyle(rail), button=getComputedStyle(rail.firstElementChild);
                 return [css.backgroundColor, css.paddingLeft, css.columnGap, button.borderTopLeftRadius, button.minHeight];
             }""")
+            if mode == 'simple' and page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
+                fixed = rail.locator('[data-simple-kind=FIXED]')
+                fixed.hover()
+                expect(fixed).to_have_attribute('aria-pressed', 'false')
+                expect(fixed).to_have_css('background-color', 'rgb(231, 236, 243)')
+                fixed.click()
+                expect(fixed).to_have_css('background-color', 'rgb(49, 93, 222)')
+                page.mouse.move(0, 0)
+                expect(rail.locator('[aria-pressed=true]')).to_have_attribute('data-simple-kind', 'FIXED')
+                expect(page.locator('#section-q4 .period-trigger')).to_be_visible()
+                rail.locator('[data-simple-kind=ONCE]').click()
+                expect(rail.locator('[aria-pressed=true]')).to_have_attribute('data-simple-kind', 'ONCE')
+                expect(page.locator('#section-q4 .period-trigger')).to_be_hidden()
             if mode == 'detailed':
                 pair = page.locator('.qa-order-quantity-pair').first
                 measure = pair.evaluate("""row=>{
@@ -1014,6 +1055,9 @@ def main():
                     expect(dialog).to_have_accessible_name('이전 견적서 상세보기')
                     expect(dialog.locator('.oq-dialog-copy')).to_contain_text('2026.11.14 ~ 2026.11.21')
                     expect(dialog.locator('.oq-dialog-copy')).not_to_contain_text('가격을 표시하지 않아요')
+                    # The expired pass may repeat the two already disclosed bar amounts.
+                    shown = dialog.locator('.oq-pass-amount').all_text_contents()
+                    assert len(shown) == len(bars) and all(line.endswith(bar['price']) for line, bar in zip(shown, bars)), shown
                     assert dialog.locator('button').all_text_contents() == ['닫기', '동일한 조건']
                     settle(page)
                     detail_label = 'quote-result-expired-details-simple-390'
@@ -1027,7 +1071,7 @@ def main():
                     expect(dialog).to_have_count(0)
                     expect(opener).to_be_focused()
                     receipt.setdefault('derivedCaptures', []).append({'label':detail_label, 'from':label,
-                        'interaction':'trusted previous-quote detail click, disclosed dates only, close and return focus',
+                        'interaction':'trusted previous-quote detail click, previously disclosed amounts and dates, close and return focus',
                         'domPaint':detail_label + '.dom-paint.json', 'nativeLayout':detail_label + '.chrome-layout.json',
                         'screenshot':detail_screenshot})
                 write_json(OUT / 'receipt.json', receipt)

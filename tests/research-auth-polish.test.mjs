@@ -157,6 +157,7 @@ test('signup success shows its response deadline and inbox advice, and cancels i
 test('required consent highlights its contents without a group border and optional opt-out submits false',async t=>{
   let resolve;const f=await setup(t,{performAction:()=>new Promise(done=>{resolve=done;})});await f.open('signup','terms');
   const row=f.sheet().querySelector('.consent-error .check-row');
+  assert.equal(row.querySelector('[name=required-consent]').getAttribute('aria-invalid'),'true');
   assert.equal(f.w.getComputedStyle(row).outline,'none');assert.equal(f.w.getComputedStyle(row).boxShadow,'none');
   assert.match(f.sheet().querySelector('[name=marketing-consent]').closest('label').textContent,/마케팅 수신 동의/);
   f.type('[name=email]','case@example.com');f.type('[name=password]','Test-pass-123!');f.type('[name=password-confirm]','Test-pass-123!');
@@ -164,6 +165,7 @@ test('required consent highlights its contents without a group border and option
   f.sheet().querySelector('[data-action=submit-signup]').click();await flush();
   const prompt=f.sheet().querySelector('[data-opt-choice]');assert.equal(prompt.hidden,false);assert.equal(f.calls.length,0);
   assert.equal(f.sheet().querySelector('.consent-block').classList.contains('consent-error'),false);
+  assert.equal(required.getAttribute('aria-invalid'),'false');
   prompt.querySelector('[data-action=skip-notices]').click();await flush();
   assert.equal(f.calls.length,1);assert.equal(f.calls[0].marketing,false);assert.equal(f.sheet().querySelector('[name=marketing-consent]').checked,false);
   resolve({confirmed:false,error:'AUTH_PROVIDER_UNAVAILABLE'});await flush();assert.equal(f.sheet().dataset.authState,'terms');assert.equal(f.sheet().querySelector('.auth-complete'),null);
@@ -179,8 +181,12 @@ test('a pending real request masks the displayed password without clearing value
   assert.equal(f.calls[0].emailReadOnly,false,'the real action must observe the original editable input and start contact validation before the visual pending lock');
   assert.equal(email.closest('.input-shell').querySelector('.auth-pending-placeholder').textContent,'case@example.com');
   assert.equal(password.closest('.input-shell').querySelector('.auth-pending-placeholder').textContent,'•'.repeat(15));
-  assert.equal(f.w.getComputedStyle(button).color,'rgba(0, 0, 0, 0)');
-  resolve({confirmed:false});await flush();assert.equal(button.getAttribute('aria-busy'),null);assert.equal(email.readOnly,false);assert.equal(password.readOnly,false);
+  assert.equal(button.dataset.asyncPhase,'pending');
+  assert.equal(button.querySelectorAll('.r3-motion-pill > .r3-motion-glyph').length,1);
+  assert.equal(button.querySelector('.r3-motion-original').textContent,'로그인');
+  resolve({confirmed:false});await new Promise(resolve=>setImmediate(resolve));assert.equal(button.getAttribute('aria-busy'),null);assert.equal(email.readOnly,false);assert.equal(password.readOnly,false);
+  assert.equal(button.dataset.asyncPhase,'error');assert.equal(button.querySelector('.r3-motion-glyph path'),null);
+  await f.advance(1500);assert.equal(button.getAttribute('aria-busy'),null);assert.equal(button.dataset.asyncPhase,undefined);
   assert.equal(f.sheet().querySelector('.auth-pending-placeholder'),null);assert.equal(password.value,'NativeOnly!2026');assert.equal(f.sheet().dataset.authState,'empty');
 });
 
@@ -260,7 +266,7 @@ test('terms read the published sections, retain the signup draft and advance thr
   assert.equal(f.sheet().querySelector('[name=email]').value,'draft@example.com');assert.equal(f.sheet().querySelector('[name=password]').value,'Saved-pass-123!');assert.equal(f.sheet().querySelector('[name=required-consent]').checked,true);
 });
 
-test('signup success uses the actual Check path, has no continue control, and opens quote-mode selection',async t=>{
+test('signup success uses the actual Check path, has no continue control, and returns to its introduction step',async t=>{
   const f=await setup(t,{state:'guest-3'});await f.open('otp','verified');
   assert.equal(f.sheet().querySelector('h2').textContent,'회원가입이 완료됐어요');assert.equal(f.sheet().querySelector('.sheet-title'),null);
   assert.equal(f.sheet().querySelector('.auth-complete button'),null);assert.equal(f.sheet().querySelector('.sheet-close'),null);
@@ -270,12 +276,34 @@ test('signup success uses the actual Check path, has no continue control, and op
   const entry=f.w.getComputedStyle(path.closest('.success-mark')).animation;
   for(const timing of ['fade 550ms','turn 550ms','blur 500ms','rise 450ms'])assert.ok(entry.includes(timing),entry);
   assert.match(f.w.getComputedStyle(path).animation,/draw 550ms .* 80ms/);
-  await f.advance(250);assert.equal(f.sheet(),null);assert.deepEqual(f.navigation,[['onboarding','member-4']]);
+  await f.advance(250);assert.equal(f.sheet(),null);assert.deepEqual(f.navigation,[['onboarding','member-3']]);
 });
 
 test('login success keeps the caller introduction step independently of the signup destination',async t=>{
   const f=await setup(t,{state:'guest-3'});await f.open('login','success');await f.advance(250);
   assert.equal(f.sheet(),null);assert.deepEqual(f.navigation,[['onboarding','member-3']]);
+});
+
+test('OTP backtracking leaves a caret and typing replaces the previous digit',async t=>{
+  const f=await setup(t);await f.open('otp','empty');
+  const digits=[...f.sheet().querySelectorAll('.otp-digit')];
+  function type(digit){
+    const input=f.w.document.activeElement;
+    input.value+=digit;
+    input.dispatchEvent(new f.w.InputEvent('input',{bubbles:true,inputType:'insertText',data:digit}));
+  }
+  function press(key){f.w.document.activeElement.dispatchEvent(new f.w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));}
+  digits[0].focus();type('1');type('2');press('Backspace');
+  assert.equal(f.w.document.activeElement,digits[1]);
+  assert.equal(digits[1].selectionStart,digits[1].selectionEnd);
+  type('5');assert.equal(f.w.document.activeElement,digits[2]);
+  assert.equal(digits.map(d=>d.value).join(''),'15');
+  assert.equal([...f.sheet().querySelectorAll('.auth-otp-glyph')].map(g=>g.textContent).join(''),'15');
+  press('ArrowLeft');assert.equal(digits[1].selectionStart,digits[1].selectionEnd);
+  press('Delete');assert.equal(digits[1].selectionStart,0);
+  press('Backspace');assert.equal(digits[1].selectionStart,1);
+  press('ArrowRight');assert.equal(f.w.document.activeElement,digits[2]);
+  assert.equal(f.calls.length,0);
 });
 
 test('OTP keeps native six-digit paste and error behavior while the original digit spring runs without claiming verification',async t=>{
@@ -335,7 +363,7 @@ test('verified OTP merges its boxes only after confirmation and then enters the 
   f.sheet().querySelector('[data-action=verify-otp]').click();await flush();assert.equal(f.sheet().querySelector('[data-auth-otp-confirmed]'),null);
   resolve({confirmed:true});await flush();assert.ok(f.sheet().querySelector('[data-auth-otp-confirmed]'));
   assert.equal(Number(f.sheet().querySelector('.auth-otp-success').style.opacity),1);assert.equal(f.sheet().dataset.authState,'empty');
-  await f.advance(160);assert.equal(f.sheet().dataset.authState,'verified');await f.advance(250);assert.equal(f.sheet(),null);assert.deepEqual(f.navigation,[['onboarding','member-4']]);
+  await f.advance(160);assert.equal(f.sheet().dataset.authState,'verified');await f.advance(250);assert.equal(f.sheet(),null);assert.deepEqual(f.navigation,[['onboarding','member-2']]);
 });
 
 test('ordinary entries cannot open a completion or acquire a simulated authentication deadline',async t=>{
@@ -363,6 +391,21 @@ test('the limited login opens three real recovery choices and an unavailable del
     assert.equal(sheet.dataset.authState,'request');assert.equal(sheet.querySelector('.auth-complete'),null);
     assert.match(sheet.querySelector('[data-auth-feedback]').textContent,/아직 연결되지/);
   }
+});
+
+test('recovery distinguishes explicit unknown account replies from transport failures',async t=>{
+  let reply={confirmed:false,reason:'email_unknown'};
+  const f=await setup(t,{performAction:async()=>reply});
+  const sheet=await f.open('password','request'),submit=sheet.querySelector('[data-action=send-reset]');
+  sheet.querySelector('[value=send-login-code]').click();
+  const email=f.type('[name=email]','unknown@example.com');
+  submit.click();await flush();
+  assert.match(email.closest('.field').textContent,/등록된 이메일 정보가 없어요/);
+  assert.equal(email.value,'unknown@example.com');
+  reply={confirmed:false,error:'SERVICE_UNAVAILABLE'};f.type('[name=email]','member@example.com');
+  submit.click();await flush();
+  assert.match(sheet.querySelector('[data-auth-feedback]').textContent,/요청을 완료하지 못했어요/);
+  assert.equal(sheet.querySelector('.otp-digit'),null);
 });
 
 test('login-code delivery requires its own challenge and verification before login can finish',async t=>{

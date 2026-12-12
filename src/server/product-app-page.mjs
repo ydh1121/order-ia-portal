@@ -92,7 +92,11 @@ function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,pan
 export async function renderProductApplication(nonce,context,screen='store-purchase',state='default',variant='email',componentVariant=null){
  if(!/^[a-f0-9]{16,128}$/.test(nonce)||!/^[-\w]{1,100}$/.test(screen)||!/^[-\w]{1,100}$/.test(state))throw Error('INVALID_PRODUCT_ROUTE');
  if(context.actor?.authenticated===false&&!['onboarding','login','signup','otp','password','terms','common','drawer'].includes(screen)){screen='login';state='empty';}
- if(screen==='onboarding'){const step=/-([1-4])$/.exec(state)?.[1]||'1';state=(context.actor?.authenticated===false?'guest':'member')+'-'+step;}
+ if(screen==='onboarding'){
+   const firstCustomerStep=context.actor?.authenticated===true&&(!context.persona||context.persona==='buyer')?'4':'1';
+   const step=/-([1-4])$/.exec(state)?.[1]||firstCustomerStep;
+   state=(context.actor?.authenticated===false?'guest':'member')+'-'+step;
+ }
  // Authentication completion is never selected by a URL or a historical state.
  if(['login','signup','otp'].includes(screen)&&!['empty','error','closed'].includes(state))state='empty';
  if(screen==='password'&&['success','done','sent','complete'].includes(state))state='request';

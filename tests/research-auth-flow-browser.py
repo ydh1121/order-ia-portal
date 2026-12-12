@@ -1,0 +1,256 @@
+"""Loopback-only auth regressions. No product credentials, mail or provider redirects."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+CHROME = os.getenv("R3_BROWSER_BINARY") or shutil.which("google-chrome") or shutil.which("chromium")
+# Mount the real controls, contact validator and router with just the network
+# boundary replaced. The domain reference clock is local to validation.
+COLLECTED_AT = subprocess.check_output(
+    ["node", "--input-type=module", "-e", "import {regularIanaReference as r} from './src/server/research-app/regular-iana-reference.mjs';console.log(r.manifest.collectedAt)"],
+    cwd=ROOT, text=True,
+).strip()
+FIXTURE = """
+let factory;
+Object.defineProperty(window, 'ORDER_CREATE_RESEARCH_ENV', {
+  configurable:true,
+  set(value){factory=value;},
+  get(){return config=>{
+    const env=factory(config);
+    env.regular.now=()=>Date.parse('__COLLECTED_AT__');
+    env.regular.dns={provider:'cloudflare',retries:0};
+    env.regular.fetcher=async(url,settings)=>{
+      const request=new URL(url,location.href);
+      if(request.pathname!=='/dns-query')return window.fetch(url,settings);
+      const name=request.searchParams.get('name'),kind=request.searchParams.get('type');
+      const type={MX:15,A:1,AAAA:28}[kind],data={MX:'10 mail.example.com.',A:'192.0.2.10',AAAA:'2001:db8::10'}[kind];
+      return Response.json({Status:0,Question:[{name,type}],Answer:[{name,type,data,TTL:60}]});
+    };
+    window.actions=[];
+    env.auth={async perform(action,detail){
+      actions.push([action,detail.provider||null]);
+      if(action==='signup-provider')return {started:true};
+      if(action==='submit-login')return new Promise(resolve=>{
+        window.finishLogin=()=>resolve({confirmed:false,error:'SERVICE_UNAVAILABLE'});
+      });
+      if(action==='send-login-code'){
+        const email=detail.root.querySelector('[name=email]').value;
+        return email==='member11@example.com'?{confirmed:true,challengeId:'isolated',otpExpiresAt:Date.now()+90000}:
+          {confirmed:false,reason:'email_unknown'};
+      }
+      if(action==='verify-login-code'){
+        const code=[...detail.root.querySelectorAll('.otp-digit')].map(d=>d.value).join('');
+        return {confirmed:detail.challengeId==='isolated'&&code==='678901'};
+      }
+      throw Error('Unexpected simulated operation');
+    }};
+    return env;
+  };}
+});
+""".replace("__COLLECTED_AT__", COLLECTED_AT)
+
+
+def verify(context, origin):
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda error: errors.append(error))
+
+    def open_screen(screen, state):
+        page.goto(f"{origin}/ia?view=research-r3&screen={screen}&state={state}")
+        expect(page.locator('html')).to_have_attribute('data-product-screen', screen)
+        expect(page.locator('html')).to_have_attribute('data-product-state', state)
+
+    def button(action):
+        return page.locator(f'.product-auth-sheet [data-action="{action}"]')
+
+    sheet = page.locator('.product-auth-sheet')
+    page.add_init_script(script=FIXTURE)
+    open_screen('otp', 'empty')
+    digit = sheet.locator('.otp-digit')
+    digit.first.click()
+    page.keyboard.type('12')
+    page.keyboard.press('Backspace')
+    expect(digit.nth(1)).to_be_focused()
+    assert digit.nth(1).evaluate('el=>[el.selectionStart,el.selectionEnd]') == [1, 1]
+    page.keyboard.type('5')
+    expect(digit.nth(1)).to_have_value('5')
+    expect(digit.nth(2)).to_be_focused()
+    page.keyboard.press('ArrowLeft')
+    page.keyboard.press('Delete')
+    expect(digit.nth(1)).to_have_value('')
+    page.keyboard.press('ArrowLeft')
+    page.keyboard.press('Backspace')
+    expect(digit.first).to_have_value('')
+    # Keep the user's clipboard untouched by sending a synthetic paste event.
+    digit.nth(2).evaluate("""el=>{const clipboardData=new DataTransfer();clipboardData.setData('text','012345');
+        el.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}))}""")
+    assert digit.evaluate_all("els=>els.map(el=>el.value).join('')") == "012345"
+    expect(sheet.locator('.auth-otp-glyph')).to_have_text(list('012345'))
+    assert page.evaluate("actions") == []
+
+    open_screen('onboarding', 'guest-2')
+    header = page.locator('#order-app-header')
+    for dismiss in ('escape', 'drag'):
+        page.locator('.ob-login').click()
+        expect(header).to_have_attribute('data-app-route', 'login')
+        if dismiss == 'escape':
+            page.keyboard.press('Escape')
+        else:
+            handle = sheet.locator('.sheet-handle')
+            handle.hover()
+            box = handle.bounding_box()
+            x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x, y + 320, steps=14)
+            page.mouse.up()
+        expect(sheet).to_have_count(0)
+        expect(header).to_have_attribute('data-app-route', 'onboarding')
+        expect(header.locator('[data-app-back]')).to_be_hidden()
+        assert header.bounding_box()['height'] == page.locator('.ob-main').bounding_box()['y'] == 78
+
+    header.locator('[data-app-auth]').click()
+    for provider in ['naver', 'kakao', 'google']:
+        button('social-' + provider).click()
+    assert page.evaluate('actions') == [['signup-provider', p] for p in ['naver', 'kakao', 'google']]
+    # Observe actual layout during policy loading and after animation cleanup.
+    page.evaluate("""()=>{
+      window.samples=[];
+      const read=()=>{
+        const s=document.querySelector('.product-auth-sheet .auth-sheet'), g=s.querySelector('.terms-page');
+        samples.push([s.getBoundingClientRect().height,g?.getBoundingClientRect().x]);
+        if(!window.stopSampling && samples.length<160)requestAnimationFrame(read);
+      };read();
+    }""")
+    button('open-terms').click()
+    expect(sheet).to_have_attribute('data-auth-screen', 'terms')
+    expect(sheet.locator('.terms-body')).to_have_attribute('aria-busy', 'false')
+    page.wait_for_timeout(650)
+    frames = page.evaluate('()=>{window.stopSampling=true;return samples}')
+    heights = [h for h, _ in frames]
+    positions = [x for _, x in frames if x is not None]
+    assert len(set(positions)) > 2 and positions[0] > positions[-1], frames
+    assert all(min(heights[0], heights[-1]) - 1 <= h <= max(heights[0], heights[-1]) + 1 for h in heights), frames
+    print('terms', len(heights), 'frames, height', heights[0], heights[-1], 'x', positions[0], positions[-1])
+
+    open_screen('login', 'empty')
+    email = sheet.locator('[name=email]')
+    email.fill('pending11@example.com')
+    sheet.locator('[name=password]').fill('Simulated-entry-11!')
+    button('submit-login').click()
+    expect(sheet.locator('.auth-pending-placeholder').first).to_have_text('pending11@example.com')
+    page.wait_for_timeout(450)
+    assert page.evaluate("actions") == [['submit-login', None]]
+    expect(sheet.locator('.auth-pending-placeholder').first).to_be_visible()
+    page.evaluate("finishLogin()")
+    expect(email).to_be_editable()
+
+    open_screen('onboarding', 'guest-3')
+    page.locator('.ob-login').click()
+    button('reset-password').click()
+    sheet.locator('[name=recovery-method][value=send-login-code]').check()
+    email.fill('bad')
+    button('send-reset').click()
+    expect(sheet.locator('.field').first).to_contain_text('이메일 양식을 확인해 주세요')
+    assert page.evaluate("actions") == []
+    email.fill('unknown11@example.com')
+    button('send-reset').click()
+    expect(sheet.locator('.field').first).to_contain_text('등록된 이메일 정보가 없어요')
+    email.fill('member11@example.com')
+    button('send-reset').click()
+    digit.first.click()
+    page.keyboard.type('678901')
+    button('verify-otp').click()
+    expect(header).to_have_attribute('data-app-route', 'onboarding')
+    expect(page.locator('html')).to_have_attribute('data-product-state', 'member-3')
+    assert page.evaluate('actions.map(([action])=>action)') == ['send-login-code', 'send-login-code', 'verify-login-code']
+    assert not errors, errors
+    print('PASS OTP, sheet dismissal, signup entry, terms, pending email, recovery code', page.evaluate('ORDER_RESEARCH_APP.build'))
+
+
+def verify_returns(context, origin):
+    # Each tab starts with fresh research fixture state. Review completions
+    # authorize only a presentation transition, never a provider session.
+    for action, target in [('signup', {'screen': 'otp', 'state': 'verified'}),
+                           ('login', {'screen': 'login', 'state': 'success'})]:
+        for step in range(1, 5):
+            tab = context.new_page()
+            tab.goto(f'{origin}/ia?view=research-r3&screen=onboarding&state=guest-{step}')
+            expect(tab.locator('html')).to_have_attribute('data-product-state', f'guest-{step}')
+            tab.locator('#order-app-header [data-app-auth]' if action == 'signup' else '.ob-login').click()
+            expect(tab.locator('.product-auth-sheet')).to_have_attribute('data-auth-screen', action)
+            tab.evaluate("target=>ORDER_RESEARCH_APP.inspectRoute(target)", target)
+            expect(tab.locator('#order-app-header')).to_have_attribute('data-app-route', 'onboarding')
+            expect(tab.locator('html')).to_have_attribute('data-product-state', f'member-{step}')
+            expect(tab.locator('.product-auth-sheet')).to_have_count(0)
+            tab.close()
+    print('PASS 4 signup and 4 login introduction returns')
+
+
+def verify_customer_entry(browser):
+    lab = subprocess.Popen(['node', 'tests/product-lab-browser-host.mjs'], cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    try:
+        origin = lab.stdout.readline().strip()
+        assert origin.startswith('http://127.0.0.1:')
+        # The outer owner creates an isolated run. Only the run-bound actor
+        # is supplied to the product and research entry points.
+        context = browser.new_context(viewport={'width': 1440, 'height': 1000}, reduced_motion='reduce')
+        home = context.new_page()
+        home.goto(origin + '/__lab-test-session')
+        home.locator('#live-create').click()
+        home.locator('#live-dialog input').fill('고객 첫 소개 화면')
+        home.get_by_role('button', name='생성', exact=True).click()
+        expect(home.locator('#live-dialog')).to_be_hidden()
+        expect(home.locator('#live-run')).not_to_have_value('')
+        run = home.locator('#live-run').input_value()
+        for role, explicit, expected, title in [
+            ('buyer', '', 'member-4', '견적 모드를'),
+            ('buyer', '&state=member-2', 'member-2', '최저가에'),
+            ('guest', '', 'guest-1', '우리 사업장에 맞는'),
+        ]:
+            for view in ['research-r3', 'product-r3']:
+                tab = context.new_page()
+                tab.set_viewport_size({'width': 390, 'height': 844})
+                tab.goto(f'{origin}/ia?view={view}&screen=onboarding&labRun={run}&persona={role}{explicit}')
+                expect(tab.locator('.ob-main')).to_contain_text(title)
+                if view == 'research-r3':
+                    expect(tab.locator('html')).to_have_attribute('data-product-state', expected)
+                    assert tab.evaluate('ORDER_RESEARCH_APP.snapshot().environment') == 'research-lab'
+                assert tab.evaluate("""()=>{
+                  const c=window.ORDER_APP_CONTEXT||JSON.parse(document.querySelector('#order-app-config').textContent).accountRun;
+                  return [c.persona,c.actor.authenticated]
+                }""") == [role, role == 'buyer']
+                tab.close()
+        context.close()
+        print('PASS fresh buyer, explicit buyer and fresh guest on both entry points')
+    finally:
+        lab.terminate()
+        lab.wait()
+
+
+host = subprocess.Popen(['node', 'tests/r3-browser-host.mjs'], cwd=ROOT, stdout=subprocess.PIPE, text=True)
+try:
+    cfg = json.loads(host.stdout.readline())
+    assert cfg['url'].startswith('http://127.0.0.1:')
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=CHROME)
+        context = browser.new_context(viewport={'width': 390, 'height': 844}, reduced_motion='no-preference')
+        login = context.new_page()
+        login.goto(cfg['url'] + '/ia?view=qa-lab')
+        login.locator('input[name=email]').fill(cfg['email'])
+        login.locator('input[name=password]').fill(cfg['pass'])
+        login.locator('#submit').click()
+        login.wait_for_url('**/ia?view=qa-lab**')
+        login.close()
+        verify(context, cfg['url'])
+        verify_returns(context, cfg['url'])
+        context.close()
+        verify_customer_entry(browser)
+        browser.close()
+finally:
+    host.terminate()
+    host.wait()

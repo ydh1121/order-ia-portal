@@ -99,7 +99,17 @@ export function createResearchQuoteEnvironment(root,{mode,services={},onNavigate
     const view=target.searchParams.get('view');
     if(['simple-r3','detailed-r3'].includes(view))return onNavigate({type:'mode',mode:view==='simple-r3'?'simple':'detailed',page:page||'form'});
     if(view==='roles-r3')return onNavigate({type:'application',screen:target.searchParams.get('menu')==='delivery'?'delivery-request':target.searchParams.get('menu')==='business'?'business':'role-consult',quote:target.searchParams.get('quote')});
-    if(view==='pricing-r3')return onNavigate({type:'application',screen:'quote-result',quote:target.searchParams.get('quote')});
+    if(view==='pricing-r3'){
+      // A signed lab receipt has a real repeat-input endpoint. Preserve its
+      // run and persona instead of routing the buyer back to the same result.
+      const current=new URL(window.location.href),id=current.searchParams.get('quote');
+      if(!fixtureScope&&context.mode==='lab'&&current.searchParams.has('labRun')&&id&&target.searchParams.get('quote')===id){
+        current.searchParams.set('view','pricing-r3');
+        for(const name of ['screen','state','variant','mode','build','inspect'])current.searchParams.delete(name);
+        current.hash='quote';return window.location.assign(current.href);
+      }
+      return onNavigate({type:'application',screen:'quote-result',quote:target.searchParams.get('quote')});
+    }
     if(['home','form','result'].includes(page)){hash='#/'+page;return onNavigate({type:'quote',mode,page});}
     throw new Error('APPLICATION_NAVIGATION_UNHANDLED');
   };

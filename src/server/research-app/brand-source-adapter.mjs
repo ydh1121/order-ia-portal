@@ -88,6 +88,27 @@ export function researchBrandSource(original) {
   source = once(source,
     "      delete slider.dataset.obmDragging;const from=pages.pop(),to=pages.at(-1);from.abort.abort();from.dispose?.();pageTransition(from,to,true,true,true,progress);return;",
     "      if(researchLeaveGuards([pages.at(-1)]).length){delete slider.dataset.obmDragging;settlePages();void requestBack();return;}\n      delete slider.dataset.obmDragging;const from=pages.pop(),to=pages.at(-1);from.abort.abort();from.dispose?.();pageTransition(from,to,true,true,true,progress);return;");
+  // Auth may complete while the sheet owns the background pause. Store
+  // only the latest origin. The first resume consumes it once, before idle.
+  source = once(source, '  function setAuthenticated(value,{animate:shouldAnimate=true}={}){',
+    '  let pendingArrival=null;\n  function setAuthenticated(value,{animate:shouldAnimate=true}={}){');
+  source = once(source, '    if(changed)cancelArrival();','    if(changed){pendingArrival=null;delete brand.dataset.arrivalPending;cancelArrival();}');
+  source = once(source, '    if(changed&&shouldAnimate)arrival({left:before.left,top:before.top},next);',`
+    if(changed&&shouldAnimate){
+      const origin={left:before.left,top:before.top};
+      if(paused&&next&&!reduced()){pendingArrival=origin;brand.dataset.arrivalPending='true';}
+      else arrival(origin,next);
+    }`);
+  source = once(source, '  function resume(){paused=false;delete brand.dataset.motionPaused;trigger.disabled=false;restoreIdle();}',`  function resume(){
+    if(destroyed||!paused)return;
+    paused=false;delete brand.dataset.motionPaused;trigger.disabled=false;
+    const origin=pendingArrival;pendingArrival=null;delete brand.dataset.arrivalPending;
+    if(!origin||!authenticated||!arrival(origin))restoreIdle();
+  }`);
+  // The member period has zero width at rest. Keep its painted box through
+  // the fade, then relinquish it without changing the retained word width.
+  source = once(source, "const fade=period?.animate?.([{opacity:next?1:0},{opacity:next?0:1}],{duration:300,fill:'both'});",
+    "const fade=period?.animate?.([{width:'9px',opacity:next?1:0},{width:'9px',opacity:next?0:1}],{duration:300});");
   source = once(source, '  function destroy(){\n    if(destroyed)return;', '  function destroy(){\n    if(destroyed)return;researchDestroying=true;');
   source = once(source, 'const api={setAuthenticated,setUnread,update,open,close,back:pop,show:push,pause,resume,arrival,destroy,inspect,trigger,panel};',
     'const api={setAuthenticated,setUnread,update,open,close,requestClose,requestBack,back:pop,show:push,pause,resume,arrival,destroy,inspect,trigger,panel};');

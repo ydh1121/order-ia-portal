@@ -69,13 +69,23 @@ export const retainedControlFocusCss = `
 export const selectionControlsCss = `
 :root{--order-choice-size:20px;--order-choice-target:44px;--order-control-neutral:#617387;--order-control-active:#315de6;--order-control-error:#d33443;--order-control-disabled:#8b95a1}
 label.order-choice-row{position:relative;align-items:center;cursor:pointer}
-label.order-choice-row:not(.q4-check-row){display:flex}
+label.order-choice-row:not(.q4-check-row):not([hidden]){display:flex}
 label.order-choice-row:has(input:disabled){cursor:default}
 label.order-choice-row>.order-choice-mark{
   display:inline-grid;box-sizing:border-box;place-items:center;align-self:center;
   width:var(--order-choice-size);height:var(--order-choice-size);flex:0 0 var(--order-choice-size);
   border:1.5px solid var(--order-control-neutral);border-radius:5px;background:#fff;color:#fff;
   pointer-events:none;transition:background-color 150ms ease-out,border-color 150ms ease-out
+}
+/* Chromium snaps a CSS border to device pixels. Paint the inside stroke at
+   twice the size at 1x, keeping the shared 20px box and real input untouched. */
+@media (resolution:1dppx){
+  label.order-choice-row>input[type=checkbox]+.order-choice-mark{position:relative}
+  label.order-choice-row>input[type=checkbox]+.order-choice-mark::after{
+    content:"";position:absolute;left:50%;top:50%;box-sizing:border-box;
+    width:calc(2 * var(--order-choice-size));height:calc(2 * var(--order-choice-size));
+    transform:translate(-50%,-50%) scale(.5);border:3px solid;border-color:inherit;border-radius:10px;
+  }
 }
 label.order-choice-row>input:is([type=checkbox],[type=radio]){
   position:absolute;opacity:0;width:var(--order-choice-size);height:var(--order-choice-size);

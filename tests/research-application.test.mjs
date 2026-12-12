@@ -8,7 +8,7 @@ import {renderResearchApplication,researchScene,serveResearchAsset,researchAsset
 import {regularIanaReference} from '../src/server/research-app/regular-iana-reference.mjs';
 import {catalog} from '../src/server/product-ui/catalog.gen.mjs';
 import {mvpScreens} from '../src/server/r3-qa-navigation.mjs';
-import {researchRoute} from '../src/server/research-app/routes.mjs';
+import {initialResearchRoute,researchRoute} from '../src/server/research-app/routes.mjs';
 import {browserFunction} from '../src/server/browser-source.mjs';
 import {installResearchInspector} from '../src/server/research-app/review-inspector.mjs';
 import {installPinProjection} from '../src/server/r3-ui/pin-projection.mjs';
@@ -150,6 +150,39 @@ test('standalone research application retains the common header, parent and sess
  }finally{await f.close();}
 });
 
+test('a fresh customer enters quote mode without coercing QA or explicit introduction routes',()=>{
+ const buyer={persona:'buyer',actor:{authenticated:true}};
+ assert.equal(initialResearchRoute({},buyer).state,'member-4');
+ assert.equal(initialResearchRoute({screen:'onboarding',state:'member-2'},buyer).state,'member-2');
+ assert.equal(initialResearchRoute({screen:'onboarding'},null).state,'guest-1');
+ assert.equal(initialResearchRoute({screen:'onboarding'},{...buyer,persona:'guest',actor:{authenticated:false}}).state,'guest-1');
+ assert.equal(initialResearchRoute({screen:'login',state:'empty'},buyer).state,'empty');
+});
+
+test('signup dispatches only the provider and signup intent, independent of the email draft',async()=>{
+ const f=await setup(),calls=[];
+ try{
+  f.environment.auth={async perform(action,details){
+   calls.push([action,details.provider,details.purpose,Object.keys(details).sort()]);
+   return {started:true};
+  }};
+  f.doc.querySelector('#order-app-header [data-app-auth]').click();
+  await waitFor(()=>f.app.snapshot().route.screen==='signup');await settle();
+  const sheet=f.doc.querySelector('.product-auth-sheet');
+  const email=sheet.querySelector('[name=email]');email.value='incomplete';
+  for(const provider of ['naver','kakao','google']){
+   const button=sheet.querySelector('[data-action=social-'+provider+']');
+   assert.match(button.getAttribute('aria-label'),/회원가입/);
+   assert.match(button.querySelector('img').src,/^data:image\/svg\+xml;base64,/);
+   button.click();await settle();
+   assert.deepEqual(calls.at(-1),['signup-provider',provider,'signup',['provider','purpose','signal']]);
+   assert.equal(f.app.snapshot().route.screen,'signup');assert.equal(email.value,'incomplete');
+   assert.equal(sheet.querySelector('[name=required-consent]').checked,false);
+  }
+  assert.equal(calls.length,3);
+ }finally{await f.close();}
+});
+
 test('actual introduction and auth controls retain email focus through regular mounting and Escape resumes the same app',async()=>{
  const f=await setup();try{
   const header=f.doc.getElementById('order-app-header'),brand=header.querySelector('svg'),instance=f.app.instance;
@@ -168,6 +201,7 @@ test('actual introduction and auth controls retain email focus through regular m
   f.doc.activeElement.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
   await waitFor(()=>!f.doc.querySelector('.product-auth-sheet')&&f.app.snapshot().route.screen==='onboarding');
   assert.equal(f.app.snapshot().route.state,'guest-3');assert.equal(f.doc.activeElement,opener);
+  assert.equal(header.dataset.appRoute,'onboarding');assert.equal(header.querySelector('[data-app-back]').hidden,true);
   click('#order-app-page [data-mf-intro="4"]');await waitFor(()=>f.app.snapshot().route.state==='guest-4');
   click('#order-app-page [data-mf-go="simple-r3/"]');await waitFor(()=>f.app.snapshot().route.screen==='q1');
   await waitFor(()=>f.doc.querySelector('#order-app-quote #app'));
@@ -687,7 +721,7 @@ test('the actual Gooey pass action opens real passes over its parent and direct 
   assert.equal(f.app.snapshot().route.panel,'manage.research.passes.grid');assert.equal(f.app.snapshot().route.parent.screen,'onboarding');
   assert.equal(f.app.snapshot().route.parent.state,'member-1');assert.equal(f.doc.querySelector('#order-app-page .ob'),parent);
   assert.equal(f.doc.getElementById('order-app-header'),header);assert.equal(header.querySelector('svg'),brand);assert.equal(f.app.instance,instance);
-  assert.ok(panel.querySelector('.pass-stage [data-pass-id]'));assert.equal(panel.querySelector('[data-open-quote-draft]'),null);
+  assert.ok(panel.querySelector('.pass-stage [data-pass-id] .pass-marks [data-pass-barcode]'));assert.equal(panel.querySelector('[data-open-quote-draft]'),null);
   panel.querySelector('[data-view="deck"]').click();assert.equal(panel.querySelector('[data-view="deck"]').getAttribute('aria-pressed'),'true');
   const purchases=await f.app.adapter.request('/purchases'),roles=await f.app.adapter.roleRequest('/workspace');
   const passTotal=purchases.items.length+roles.quotes.filter(item=>!purchases.items.some(purchase=>purchase.quoteId===item.id)).length;
@@ -1057,4 +1091,61 @@ test('the admin navigation opens the icon index and its real usage-state links',
     assert.deepEqual([...lock.querySelectorAll('a')].map(a=>new URL(a.href).searchParams.get('screen')),['quote-result/locked/email','quote-result/locked-guest/email']);
     assert.deepEqual(f.failures,[]);
   }finally{await f.close();}
+});
+
+test('a complete authorized zero-offer snapshot uses the recoverable error page, never the 403 lock',async()=>{
+ const {signedWorkspace,issueExampleQuote}=await import('./r3-business-identities.fixture.mjs');
+ const fixture=signedWorkspace(),id=await issueExampleQuote(fixture);
+ // An immutable, isolated zero-offer record exercises the normal API reader.
+ // This is not a claim that every current pricing policy can issue such a row.
+ const row=fixture.db.prepare('SELECT * FROM r3_price_quote WHERE id=?').get(id);
+ const result=JSON.parse(row.result_json);
+ result.quotes=[];result.coverage.validQuoteCount=0;
+ const fields=Object.keys(row);
+ fixture.db.prepare('INSERT INTO r3_price_quote('+fields.join(',')+') VALUES('+fields.map(()=>'?').join(',')+')')
+   .run(...Object.values({...row,id:'zero-result',request_key:'empty-result-key',result_json:JSON.stringify(result)}));
+ const f=await setup({screen:'quote-result',state:'saving'},(environment,win)=>{
+   win.history.replaceState(null,'','/ia?view=research-r3&screen=quote-result&state=saving&quote=zero-result');
+   const create=environment.createAdapter;
+   environment.createAdapter=async options=>{
+     const adapter=await create(options);
+     adapter.priceRequest=async path=>{
+       assert.equal(path,'/quote?id=zero-result&history=graph');
+       const response=await fixture.request('buyer','/api/ia/r3-price'+path);
+       assert.equal(response.status,200);return response.json();
+     };
+     return adapter;
+   };
+ });
+ try{
+   const receipt=f.doc.querySelector('#order-app-quote #receipt');
+   await waitFor(()=>receipt.querySelector('[data-state=no-offer]'));
+   assert.match(receipt.textContent,/길을 잃으셨나요/);
+   assert.equal(receipt.querySelectorAll('.oq-series:not([hidden])').length,0);
+   receipt.querySelector('[data-action=back]').click();await settle();
+   assert.equal(f.app.snapshot().route.screen,'q1');
+   assert.equal(new URL(f.win.location.href).searchParams.has('quote'),false);
+   assert.equal(f.doc.querySelector('#page-form').hidden,false);
+ }finally{await f.close();fixture.db.close();}
+});
+
+test('retained Quick menu refreshes destinations for supplier and campaign and marks both delivery faces',async()=>{
+ const f=await setup();try{
+  const inspect=async persona=>{await f.app.inspectRoute({screen:'onboarding',state:'member-3',fixture:{persona}});await settle();};
+  const actions=()=>Array.from(f.doc.querySelectorAll('.pm-gooey-action'),b=>b.dataset.productGooeyAction);
+  await inspect('buyer');const trigger=f.doc.querySelector('.pm-gooey-trigger');
+  assert.ok(trigger.querySelector('[data-order-pass-icon]'));
+  assert.deepEqual(actions(),['order-pass','market-price','pass-order']);
+  await inspect('supplier');assert.equal(f.doc.querySelector('.pm-gooey-trigger'),trigger);
+  assert.deepEqual(actions(),['delivery-request','market-price']);
+  await inspect('campaign');assert.deepEqual(actions(),['delivery-request','market-price']);
+  trigger.click();f.doc.querySelector('[data-product-gooey-action=delivery-request]').click();
+  await waitFor(()=>f.doc.querySelector('.qa-pass-back [data-pass-barcode]'));
+  const flip=f.doc.querySelector('[data-pass-card]');
+  assert.match(flip.querySelector('[data-pass-target]').textContent,/공동구매/);
+  for(const selector of ['[data-pass-logo]','[data-pass-material=egg]','[data-pass-barcode]'])assert.equal(flip.querySelectorAll(selector).length,2);
+  flip.querySelector('.qa-pass-front [data-qa-flip]').click();assert.equal(flip.dataset.face,'back');
+  flip.querySelector('.qa-pass-back [data-qa-flip]').click();assert.equal(flip.dataset.face,'front');
+  assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
 });

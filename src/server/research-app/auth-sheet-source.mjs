@@ -37,7 +37,6 @@ export function researchAuthSheetSource(source){
   result=replaceSyntax(result,/function\s+clearView\s*\(\s*\)\s*\{\s*viewEpoch\s*\+\+\s*;/g,'function clearView(){viewEpoch++;disposePolish?.();disposePolish=null;');
   result=replaceSyntax(result,/const\s+viewApi\s*=\s*\{\s*\.\.\.api\s*,\s*screen\s*:\s*id\s*,/g,"const viewApi={...api,authState:window.ORDER_RESEARCH_AUTH_POLISH.state(api,id,next),performAction:typeof api.performAction==='function'?(...args)=>window.ORDER_RESEARCH_AUTH_POLISH.performAction(api,holder,...args):undefined,screen:id,");
   result=replaceSyntax(result,/namespace\s*\(\s*scene\s*,\s*id\s*\)\s*;/g,'namespace(scene,id);disposePolish=window.ORDER_RESEARCH_AUTH_POLISH.mount(holder,viewApi);');
-  result=replaceSyntax(result,/\(\s*\)\s*=>\s*api\.select\(\s*(['"])onboarding\1\s*,\s*(['"])member-\2\s*\+\s*originState\.slice\(\s*-1\s*\)\s*\)/g,"()=>api.select('onboarding',id==='otp'&&next==='verified'?'member-4':'member-'+originState.slice(-1))");
   result=replaceOne(result,"if(!signal?.aborted&&result?.confirmed===true)callback?.();","if(!signal?.aborted&&result?.confirmed===true)return w.ORDER_RESEARCH_AUTH_POLISH.finish(btn,callback,signal);");
 
   result=replaceOne(result,'비밀번호를 확인해 주세요.','비밀번호가 틀렸어요.');

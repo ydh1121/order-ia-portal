@@ -1,6 +1,6 @@
 import {researchQuoteResultSource} from './quote-source-adapter.mjs';
 import {researchOnboardingSource} from './onboarding-polish.mjs';
-import {researchPassesSource} from './passes-source.mjs';
+import {researchPassesSource,researchDeliveryPassSource} from './passes-source.mjs';
 import {researchBusinessClassificationSource} from './business-classification-source.mjs';
 
 /** Composition seams only. Released renderers, event bodies and motions stay
@@ -12,6 +12,7 @@ export function researchBusinessFieldCopy(source){
     .replaceAll('사업자등록증의 상호를 확인해 주세요.','사업자등록증의 상호를 확인해 주세요');
 }
 export function researchSceneSource(screen,source){
+  if(screen==='product')source=researchDeliveryPassSource(source);
   if(screen==='onboarding'){
     source=once(source,'const brandMenu=w.mountBrandAccountMenu?.(brand,','const brandMenu=api.applicationHeader?.menu||w.mountBrandAccountMenu?.(brand,');
     source=once(source,'brandMenu?.destroy();ctl.abort();','if(!api.applicationHeader)brandMenu?.destroy();ctl.abort();');

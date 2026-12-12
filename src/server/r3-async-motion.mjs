@@ -1,9 +1,10 @@
 // Interaction adapted from DesignBookmark's Loading to success and transitions.dev's
 // Skeleton loader and reveal. Request promises determine all terminal states.
 export const asyncMotionCss = `
-[data-async-phase]{position:relative;isolation:isolate;box-sizing:border-box}
+[data-async-phase],button[data-async-source]{position:relative;isolation:isolate;box-sizing:border-box}
+.primary[data-async-phase]:disabled{opacity:1!important}
 [data-async-phase]>.r3-motion-original{visibility:hidden}
-[data-async-phase]>.r3-motion-face{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;border-radius:inherit}
+[data-async-source]>.r3-motion-face{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;border-radius:inherit}
 [data-async-phase]{background:transparent!important;border-color:transparent!important}
 .r3-motion-pill{position:absolute;inset:0;margin:auto;display:flex;align-items:center;justify-content:center;gap:.35em;
  width:100%;height:100%;border:1px solid var(--r3-motion-border);border-radius:inherit;background:var(--r3-motion-fill);
@@ -12,18 +13,23 @@ export const asyncMotionCss = `
 .r3-motion-glyph{width:1.1em;height:1.1em;flex:none;display:block}
 [data-async-phase=pending] .r3-motion-glyph{border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:r3-async-spin .72s linear infinite}
 [data-async-phase=pending] .r3-motion-word{display:none}
-/* Major actions use one pending face. The button keeps its hit area and its
-   original content; the consultation review specimen uses the same geometry. */
-.primary[data-async-phase=pending] .r3-motion-pill,.ds .functional-drawer .btn[data-action=request-booking]:has(>.spinner)::before{
+/* Live and preselected busy states share a 52px face within the original hit target. */
+.primary[data-async-phase=pending] .r3-motion-pill,.ds :is(.functional-drawer .btn[data-action=request-booking],.auth-sheet .btn.primary,.business-page .btn.primary):has(>.spinner)::before{
  box-sizing:border-box;width:min(100%,52px,var(--r3-motion-height,52px));height:min(52px,var(--r3-motion-height,52px));
- border:0;border-radius:50%;background:var(--order-control-active,#315de6);color:white
+ border:0;border-radius:26px;background:var(--order-control-active,#315de6);color:white
 }
-.ds .functional-drawer .btn[data-action=request-booking]:has(>.spinner){position:relative;display:grid;place-items:center;padding:0;background:transparent;border-color:transparent;color:white;opacity:1}
-.ds .functional-drawer .btn[data-action=request-booking]:has(>.spinner)::before{content:'';position:absolute;inset:0;margin:auto;pointer-events:none}
-.primary[data-async-phase=pending] .r3-motion-glyph,.ds .functional-drawer .btn[data-action=request-booking]>.spinner{
- position:relative;box-sizing:border-box;width:30px;height:30px;margin:0;border:2px solid currentColor;border-right-color:transparent;border-radius:50%
+.ds :is(.functional-drawer .btn[data-action=request-booking],.auth-sheet .btn.primary,.business-page .btn.primary):has(>.spinner){position:relative;display:grid;place-items:center;padding:0;background:transparent;border-color:transparent;color:white;opacity:1}
+.ds :is(.functional-drawer .btn[data-action=request-booking],.auth-sheet .btn.primary,.business-page .btn.primary):has(>.spinner)::before{content:'';position:absolute;inset:0;margin:auto;pointer-events:none}
+.primary[data-async-phase=pending] .r3-motion-glyph,.ds :is(.functional-drawer .btn[data-action=request-booking],.auth-sheet .btn.primary,.business-page .btn.primary)>.spinner{
+ position:relative;box-sizing:border-box;width:30px;height:30px;margin:0;color:white;border:2px solid currentColor;border-right-color:transparent;border-radius:50%
 }
 .primary[data-async-phase=pending] .r3-motion-glyph{max-width:65%;max-height:65%}
+.ds :is(.auth-sheet,.business-page,.functional-drawer) .btn.primary>.spinner{animation:r3-async-spin .72s linear infinite}
+.primary[data-async-phase=success] .r3-motion-glyph{width:22px;height:22px;border:0;transform:none;animation:r3-check-arrive 450ms cubic-bezier(.22,1,.36,1) both}
+.primary[data-async-phase=success] .r3-motion-glyph svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.primary[data-async-phase=success] .r3-motion-glyph path{stroke-dasharray:1;animation:r3-check-stroke 550ms cubic-bezier(.22,1,.36,1) 80ms both}
+@keyframes r3-check-arrive{from{opacity:0;filter:blur(5px);transform:translateY(14px) rotate(80deg)}to{opacity:1;filter:none;transform:none}}
+@keyframes r3-check-stroke{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 [data-async-phase=success] .r3-motion-glyph{width:.95em;height:.55em;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-.12em) rotate(-45deg);animation:r3-async-check var(--duration-very-slow,500ms) var(--ease-smooth-out,ease-out)}
 [data-async-phase=error] .r3-motion-glyph{border-radius:50%;border:1.5px solid currentColor;text-align:center;line-height:1;font-size:.85em}
 @keyframes r3-async-spin{to{transform:rotate(1turn)}}
@@ -34,9 +40,9 @@ export const asyncMotionCss = `
    Empty regions announce loading; no fabricated text positions are painted. */
 @keyframes r3-async-pulse{50%{filter:brightness(.975)}}
 @keyframes r3-async-reveal{from{opacity:1;filter:blur(0)}to{opacity:0;filter:blur(var(--reveal-blur,2px))}}
-[data-r3-motion-paused] .r3-motion-glyph,[data-r3-motion-paused] [data-async-region]::before,[data-r3-motion-paused][data-async-region]::before{animation-play-state:paused!important}
+[data-r3-motion-paused] .r3-motion-glyph path,[data-r3-motion-paused] .r3-motion-glyph,[data-r3-motion-paused] [data-async-region]::before,[data-r3-motion-paused][data-async-region]::before{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){
- .r3-motion-pill,.r3-motion-glyph,[data-async-region]::before{animation:none!important;transition:none!important}
+ .ds :is(.auth-sheet,.business-page,.functional-drawer) .btn.primary>.spinner,.r3-motion-pill,.r3-motion-glyph,.r3-motion-glyph path,[data-async-region]::before{animation:none!important;transition:none!important}
  [data-async-region=success]::before{display:none}
 }
 `;
@@ -75,6 +81,13 @@ export function mountAsyncMotion(root,{source='server'}={}){
    button.dataset.asyncPhase=phase;button.dataset.asyncSource=source;
    button.setAttribute('aria-label',labels[phase]);record.word.textContent=labels[phase];
    record.glyph.textContent=phase==='error'?'!':'';
+   if(phase==='success'&&button.classList.contains('primary')){
+    // Same Lucide Check and draw/turn timing as the confirmed auth sheet.
+    const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');
+    const path=doc.createElementNS(svg.namespaceURI,'path');
+    svg.setAttribute('viewBox','0 0 24 24');path.setAttribute('d','M5 13l4 4L19 7');path.setAttribute('pathLength','1');
+    svg.append(path);record.glyph.append(svg);
+   }
   }
   if(region){region.dataset.asyncRegion=phase;region.dataset.asyncSource=source;region.setAttribute('aria-busy',String(phase==='pending'));if(phase!=='pending')record.skeleton?.finish(phase);}
   key.setAttribute('aria-busy',String(phase==='pending'));
@@ -91,7 +104,7 @@ export function mountAsyncMotion(root,{source='server'}={}){
   const controller=new win.AbortController();
   const requestId=opts.requestId||'r3-'+(++counter);
   const labels={pending:'처리 중',success:'완료',error:'실패',...opts.labels};
-  const aria={label:button?.getAttribute('aria-label'),busy:key.getAttribute('aria-busy'),regionBusy:region?.getAttribute('aria-busy')};
+  const aria={label:button?.getAttribute('aria-label'),busy:opts.releaseBusy?null:key.getAttribute('aria-busy'),regionBusy:region?.getAttribute('aria-busy')};
   const record={button,region,key,controller,requestId,labels,aria,pending:true};
   if(region)record.skeleton=win.ORDER_COMMON_MOTION?.skeleton(region,{shapeSelector:opts.shapeSelector});
   if(button){
@@ -106,7 +119,7 @@ export function mountAsyncMotion(root,{source='server'}={}){
    record.word=span();record.word.className='r3-motion-word';pill.append(record.glyph,record.word);record.face.append(pill);
    button.append(record.original,record.face);
    // The original width is measured before the pending state contracts the face.
-   void pill.offsetWidth;
+   button.dataset.asyncSource=source;void pill.offsetWidth;
   }
   active.set(key,record);
   record.promise=Promise.resolve().then(()=>{
@@ -114,6 +127,8 @@ export function mountAsyncMotion(root,{source='server'}={}){
    return task({signal:controller.signal,requestId});
   }).then(result=>{
    if(controller.signal.aborted)throw new win.DOMException('Superseded','AbortError');
+   // Account actions return a structured rejection for inline error handling.
+   if(opts.confirmed&&!opts.confirmed(result)){notify(record,'error');return result;}
    if(result&&result.ok===false)throw Object.assign(new Error('REQUEST_FAILED'),{response:result});
    notify(record,'success');return result;
   }).catch(error=>{if(!controller.signal.aborted)notify(record,'error');throw error;}).finally(()=>{
