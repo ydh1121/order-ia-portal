@@ -63,7 +63,9 @@ export function researchAuthSheetSource(source){
   result=result.replaceAll("meetsPasswordRule(p.value)?'':passwordRule", "meetsPasswordRule(p.value)?'':p.value&&Array.from(p.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':passwordRule");
   result=result.replaceAll('영문·숫자·특수문자를 포함해 10자 이상 입력해 주세요.','영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요.')
     .replaceAll('이메일 양식을 확인해 주세요.','이메일 양식을 확인해 주세요')
-    .replaceAll('입력한 비밀번호가 달라요.','비밀번호를 입력해 주세요')
+    // The static empty confirmation fixture uses the requested prompt.
+    // A non-empty conflicting value must keep the original mismatch message.
+    .replaceAll("s==='mismatch'?'입력한 비밀번호가 달라요.'", "s==='mismatch'?'비밀번호를 입력해 주세요'")
     .replaceAll('비밀번호를 한 번 더 입력해 주세요.','비밀번호를 입력해 주세요')
     .replace('[선택] 시세 변동 알림·소식·혜택 받기','[선택] 시세 변동 알림·소식·혜택 받기 (마케팅 수신 동의)')
     .replace('계란 시세가 바뀌면 알려드려요. 시세 변동 알림을 받으실까요?','계란 시세가 바뀔 때 꼭 필요한 소식만 알려드려요. 알림을 끄면 시세 변동은 직접 확인하셔야 해요. 받아보실까요?');

@@ -104,6 +104,11 @@ test('password, unknown-email and mismatch errors distinguish the actual invalid
   const email=f.sheet().querySelector('[name=email]');password=f.sheet().querySelector('[name=password]');
   assert.equal(password.getAttribute('aria-invalid'),'false');assert.equal(email.getAttribute('aria-invalid'),'true');
   assert.match(email.closest('.field').querySelector('.inline-field-state').textContent,/등록된 이메일 정보가 없어요/);
+  f.controller.open('signup','empty');
+  f.type('[name=password]','One-pass-123!');
+  f.type('[name=password-confirm]','Two-pass-123!');
+  f.sheet().querySelector('[data-action=submit-signup]').click();await flush();
+  assert.match(f.sheet().querySelector('[name=password-confirm]').closest('.field').querySelector('.inline-field-state').textContent,/입력한 비밀번호가 달라요/);
   f.controller.open('signup','mismatch');
   const confirm=f.sheet().querySelector('[name=password-confirm]');
   assert.match(confirm.closest('.field').querySelector('.inline-field-state').textContent,/비밀번호를 입력해 주세요/);

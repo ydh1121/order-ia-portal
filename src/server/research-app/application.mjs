@@ -14,7 +14,7 @@ import {mountResearchScenePanel} from './scene-panels.mjs';
 import {mountResearchDrawer} from './drawer.mjs';
 import {createResearchQuoteRepository} from './quote-repository.mjs';
 import {mountResearchSavedQuotePanel} from './saved-quote-panel.mjs';
-import {mountResearchArrowMotion} from './interaction-polish.mjs';
+import {mountResearchArrowMotion,mountResearchTouchPress} from './interaction-polish.mjs';
 import {mountResearchNotifications} from './notifications.mjs';
 import {installResearchWorkflowPolish} from './workflow-polish.mjs';
 import {mountResearchListFilter} from './toolbar-select.mjs';
@@ -30,6 +30,7 @@ export async function mountResearchApplication(config, environment) {
   const header=doc.getElementById('order-app-header'), page=doc.getElementById('order-app-page'), quote=doc.getElementById('order-app-quote'), pricing=doc.getElementById('order-app-pricing');
   const status=doc.getElementById('order-app-status'), modules=new Map(), scenePromises=new Map(), fields=new Map(), brandListeners=new Set();
   const arrowMotion=mountResearchArrowMotion(doc,{signal});
+  mountResearchTouchPress(doc,signal);
   const workflowPolish=installResearchWorkflowPolish(win),releasePasses=installResearchPasses(win,environment.bindToolbarMenu);
   let route=researchRoute(config.initial), pageRoute=null, epoch=0, pageDispose=null, sharedDispose=null, workspace=null, priceWorkspace=null, brandMenu=null, authSheet=null, drawerDispose=null, disposed=false,started=false,reviewSelecting=false,fixtureSelecting=false,navigating=0,activeAccountPanel=null,authReturn=null;
   const isQuoteLock=state=>state==='locked'||state==='locked-guest';
@@ -169,7 +170,12 @@ export async function mountResearchApplication(config, environment) {
       if(researchAccountPanelIds.includes(args.id))return mountResearchAccountPanel({...args,adapter,services,bindToolbarMenu:environment.bindToolbarMenu,beforeSwitch:()=>!doc.querySelector('dialog[open]')&&(!workspace||workspace.canLeave())&&(!priceWorkspace||priceWorkspace.canLeave()&&!priceWorkspace.snapshot().model?.dirty),onNavigate:navigate,setUnread:count=>brandMenu?.setUnread(count)});
       if(args.id==='manage.business')return mountResearchBusinessPanel({...args,adapter,services,onNavigate:navigate,loadModule:environment.loadBusinessModule,initialState:route.screen==='store-settings'?route.state:'list',businessId:reviewSelecting||config.inspect?adapter.fixture?.inspect().data.businesses.find(item=>item.id==='qa-business-01')?.id:undefined});
       const target=panelRoute(args.id);
-      if(target?.screen==='saved-quote')return mountResearchSavedQuotePanel({...args,repository,onOpenDraft:async record=>{if(!await navigate({screen:'q1',mode:record.mode},{restartQuote:true}))return {ok:false,status:'NAVIGATION_CANCELLED'};return record.hasInput?workspace.restoreDraft(record):{ok:true};}});
+      if(target?.screen==='saved-quote')return mountResearchSavedQuotePanel({...args,repository,onOpenDraft:async record=>{
+        // Starting a saved Q2–Q4 at Q1 changes the checkpoint during initial sync.
+        const screen=record.hasInput&&/^q[1-4]$/.test(record.data?.open)?record.data.open:'q1';
+        if(!await navigate({screen,mode:record.mode},{restartQuote:true}))return {ok:false,status:'NAVIGATION_CANCELLED'};
+        return record.hasInput?workspace.restoreDraft(record):{ok:true};
+      }});
       if(target)return renderScenePanel(args,target);
       return originalBrandContext.renderPanel?.(args);
     }};
@@ -413,10 +419,17 @@ export async function mountResearchApplication(config, environment) {
         authSheet?.close?.({immediate:true});brandMenu?.close?.({immediate:true});
         // Both entry paths open the same working booking controller. Keep the
         // named consultation route so existing review state links still match.
+        // The connected consultation sheet replaces its own hidden trigger.
+        // Only return focus to an actual result CTA on the retained parent.
+        const opener=doc.activeElement?.closest('.oq-actions [data-action="consult"]');
         const owner=next.screen==='consultation'?{...next,screen:'drawer',state:'booking'}:next;
         const scene=await loadScene(owner);if(sequence!==epoch)return false;
         drawerDispose=mountResearchDrawer({container:root,scene,module:scene.module||modules.get('drawer'),api,signal,
-          onClose:()=>navigate(parent,{replace:true})});
+          onClose:async()=>{
+            const closed=await navigate(parent,{replace:true});
+            if(closed&&opener?.isConnected)opener.focus({preventScroll:true});
+            return closed;
+          }});
       }
     }else{
       authSheet?.close?.({immediate:true});brandMenu?.close?.({immediate:true});

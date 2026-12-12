@@ -481,6 +481,35 @@ test('result recompare keeps the native modal and gives initial focus only to an
  }
 });
 
+test('result consultation and recompare stay non-magnetic after the delivery slot is reused',async()=>{
+ const {researchScene}=await import('../src/server/research-app/page.mjs');
+ const dom=new JSDOM('<main><div data-review-result></div></main>',{runScripts:'outside-only',pretendToBeVisual:true});
+ const w=dom.window,root=w.document.querySelector('main'),actions=[];
+ w.matchMedia=()=>({matches:true});
+ w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+ w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
+ try{
+   const scene=await researchScene('quote-result','saving');
+   w.eval(scene.mount);
+   const dispose=w.ORDER_DESIGN_MODULES.find(r=>r.id==='quote-result').mount(root,'saving',{select:(...args)=>actions.push(args)});
+   const button=name=>root.querySelector('.oq-actions [data-action='+name+']');
+   const select=state=>root.dispatchEvent(new w.CustomEvent('r3-result-state',{detail:{state}}));
+   const slot=button('recompare');
+   assert.equal(root.querySelector('.oq-actions [data-magnetic-action]'),null);
+   select('new-detail');
+   assert.equal(button('delivery'),slot);
+   assert.ok(slot.hasAttribute('data-magnetic-action'));
+   select('saving');
+   assert.equal(button('recompare'),slot);
+   assert.equal(root.querySelector('.oq-actions [data-magnetic-action],.oq-actions [data-magnetic-label]'),null);
+   button('consult').click();
+   assert.deepEqual(actions,[['role-consult','']]);
+   slot.click();
+   assert.equal(root.querySelectorAll('.oq-dialog[open]').length,1);
+   dispose();
+ }finally{dom.window.close();}
+});
+
 test('issued and expiry dates appear together only when disclosed on the regular and review result screens',async()=>{
  const {researchScene}=await import('../src/server/research-app/page.mjs');
  const dom=new JSDOM('<main><div data-review-result></div></main>',{runScripts:'outside-only',pretendToBeVisual:true});

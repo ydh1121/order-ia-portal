@@ -135,7 +135,7 @@ export const managementCss = `
 .mgmt-page .mgmt-facts dd,.mgmt-summary .mgmt-facts dd{word-break:keep-all}
 #order-single .mgmt-summary .mgmt-facts{display:grid;grid-template-columns:minmax(0,1fr);width:100%}
 #order-single .mgmt-summary .mgmt-facts>div,#order-single .mgmt-page .mgmt-facts>div{min-width:0}
-@media(max-width:560px){#order-single .mgmt-page .mgmt-facts{display:grid;grid-template-columns:minmax(0,1fr)}}
+#order-single .mgmt-page .mgmt-facts{display:grid;grid-template-columns:minmax(0,1fr)}
 #order-app-page .mf-inline-tabs [aria-current=page]{color:var(--blue,#315de6);font-weight:700;box-shadow:inset 0 -2px currentColor}
 .mgmt-actions{display:flex;justify-content:flex-end;padding:8px 0 12px}.mgmt-actions button{min-height:44px}.mgmt-status{font-size:14px;color:#526579;margin:12px 0}
 .mgmt-summary{display:grid;gap:6px}.mgmt-summary p{margin:4px 0}.mgmt-summary .mgmt-facts{background:none;padding:5px 0}

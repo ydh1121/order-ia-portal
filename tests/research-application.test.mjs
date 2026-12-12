@@ -1164,3 +1164,29 @@ test('retained Quick menu refreshes destinations for supplier and campaign and m
   assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
+
+test('resuming a same-tab saved quote preserves the selected stage and does not report an unrelated edit',async()=>{
+ const f=await setup();try{
+  await f.app.inspectRoute({screen:'onboarding',state:'member-4'});
+  const open=async()=>{
+   await f.app.navigate({screen:'saved-quote',state:'list'});
+   const trigger='[data-open-quote-draft="simple"]';
+   await waitFor(()=>f.doc.querySelector(trigger));
+   const previous=f.doc.querySelector('.r3-draft-status');
+   f.doc.querySelector(trigger).click();
+   await waitFor(()=>!previous?.isConnected&&f.doc.querySelector('.r3-draft-status[data-state="saved"]'));
+  };
+  await open();
+  for(const [name,value] of [['housing','2'],['size','특란'],['pack','30']]){
+   f.doc.querySelector('[data-pick="'+name+'"][data-value="'+value+'"]').click();await settle();
+  }
+  await waitFor(()=>f.app.snapshot().quote?.lines?.length===1);
+  await waitFor(()=>Object.keys(f.win.localStorage).some(key=>key.includes('quote_sync')&&JSON.parse(f.win.localStorage.getItem(key)).data?.lines?.length));
+  await f.app.navigate({screen:'store-home',state:'normal'});
+  await open();await settle();
+  assert.equal(f.app.snapshot().route.screen,'q2');
+  assert.equal(f.app.snapshot().quote.lines[0].qtyUnit,'tray');
+  assert.equal(f.doc.querySelector('.r3-draft-status').dataset.state,'saved');
+  assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});

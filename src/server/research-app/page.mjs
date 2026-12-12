@@ -71,7 +71,12 @@ const accountRows=Object.entries(accountPanelStates).filter(([state])=>!catalog.
 const consentTermsRows=['required','privacy','optional'].map(state=>({...catalog.find(r=>r.screen==='terms'&&r.state===state&&r.variant==='email'),id:'terms/'+state+'/signup-consent',variant:'signup-consent',stateLabel:({required:'가입 · 이용약관',privacy:'가입 · 개인정보',optional:'가입 · 선택 동의'})[state],supplemental:true}));
 const noticesRow={...catalog.find(r=>r.id==='signup/filled/email'),id:'signup/notices/email',state:'notices',stateLabel:'선택 소식 안내',supplemental:true};
 const resentRow={...catalog.find(r=>r.id==='otp/empty/email'),id:'otp/resent/email',state:'resent',stateLabel:'재전송 완료',supplemental:true};
-export const researchNativeRows=Object.freeze([resentRow,noticesRow,...consentTermsRows,...accountRows,notificationRow,...managementRows,guestLockRow,adminIconRow,codeLoginRow]);
+// The same business document editor is reachable with and without an
+// attachment. Only explicit QA inspection supplies a synthetic document.
+const documentRows=[['document-upload','등록증 첨부'],['document-mask','등록증 가림 편집'],['document-sites','사업장별 등록증']].map(([state,stateLabel])=>({
+  ...catalog.find(row=>row.id==='business/document/email'),id:'business/'+state+'/email',state,stateLabel,supplemental:true
+}));
+export const researchNativeRows=Object.freeze([...documentRows,resentRow,noticesRow,...consentTermsRows,...accountRows,notificationRow,...managementRows,guestLockRow,adminIconRow,codeLoginRow]);
 let runtimeSources;
 async function researchRuntime(family){
   if(family==='researchAdminIcons')return '('+browserFunction(installAdminIconUsage)+')();';
@@ -97,6 +102,10 @@ export async function listResearchAssetPaths(){
 }
 
 export async function researchScene(screen,state='default',variant='email'){
+  if(screen==='business'&&variant==='email'){
+    const row=documentRows.find(item=>item.state===state);
+    if(row)return {...await researchScene('business','document','email'),row};
+  }
   if(screen==='signup'&&state==='notices'&&variant==='email')return {...await researchScene('signup','filled','email'),row:noticesRow};
   if(screen==='otp'&&state==='resent'&&variant==='email')return {...await researchScene('otp','empty','email'),row:resentRow};
   if(screen==='terms'&&variant==='signup-consent'){const row=consentTermsRows.find(r=>r.state===state);if(row)return {...await researchScene('terms',state,'email'),row};}

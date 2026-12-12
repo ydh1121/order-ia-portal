@@ -332,6 +332,12 @@ ${onboardingGooeyCss}
 #order-app-page .ob.member .pm-gooey-menu{-webkit-tap-highlight-color:transparent}
 #order-app-page .ob.member .pm-gooey-menu[inert] .pm-gooey-action{visibility:hidden!important}
 #order-app-page .ob.member:has(.step-4) .pm-gooey-menu{bottom:max(25px,env(safe-area-inset-bottom,0px))}
+/* The last slide's default 525px stage extends past a 568px phone below
+   the 78px header. Keep 177px below the cards for the fan and safe area. */
+@media(max-height:620px){
+  #order-app-page .ob.member .ob-stage:has(.step-4){max-height:calc(100dvh - 78px)}
+  #order-app-page .ob.member .ob-mode.card{max-height:max(150px,calc(100dvh - 416px))}
+}
 #order-app-page .ob.member :is(.ob-pages,.step-4~footer button){position:relative;left:0}
 #order-app-page .ob.member .ob-stage:has(.pm-gooey-menu[data-open=true]) :is(.ob-pages,.step-4~footer button){left:min(0px,calc(50% - 200px))}
 @media(prefers-reduced-motion:no-preference){

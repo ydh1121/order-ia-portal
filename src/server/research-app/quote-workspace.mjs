@@ -223,7 +223,14 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
     await app.boot();if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');
     releaseModePresentation=mountResearchQuoteModePresentation(content,environment);
     modules.mountSavedBusinessPicker?.(app,environment);
-    const sync=fixtureScope?null:modules.mountQuoteDraftSync?.(app,environment);
+    // Reload expands omitted quantity units. Compare the same default on
+    // both sides of the research mirror without altering stored records.
+    const bridge=app.quoteDraftBridge;
+    const sync=fixtureScope?null:modules.mountQuoteDraftSync?.({quoteDraftBridge:{...bridge,project(value){
+      const draft=bridge.project(value);
+      return {...draft,lines:draft.lines.map(line=>line.qtyUnit==null&&['10','20','30'].includes(line.pack)
+        ?{...line,qtyUnit:line.pack==='30'?'tray':'pack'}:line)};
+    }}},environment);
     let disposed=false;
     const notify=()=>{if(!disposed)onState({...app.researchBridge.inspect(),snapshot:app.researchBridge.snapshot()});};
     const navigate=options=>{const result=app.researchBridge.navigate(options);notify();return result;};

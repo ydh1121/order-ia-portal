@@ -14,7 +14,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {cssGzip} from '../src/server/product-ui/catalog.gen.mjs';
 import {sharedCoreScript} from '../src/server/product-ui/assets.gen.mjs';
-import {researchScene} from '../src/server/research-app/page.mjs';
+import {researchScene,listResearchRows} from '../src/server/research-app/page.mjs';
 import {mountResearchDrawer,mountConsultationPassDetail} from '../src/server/research-app/drawer.mjs';
 const {JSDOM,VirtualConsole}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
@@ -70,6 +70,11 @@ test('completed business form gives the evidence editor sole ownership of its st
   await tick();
   assert.equal(overwritten, false, 'business observer rewrote the evidence editor status');
   assert.notEqual(status.textContent, previousScreenMessage);
+  await until(() => editor.querySelector('[data-evidence-submit]'));
+  assert.match(editor.querySelector('.research-evidence-settings > p').textContent, /가릴 영역의 범위를 지정/);
+  editor.querySelector('[data-evidence-submit]').click();
+  assert.match(status.textContent, /사업자등록증을 첨부/);
+  assert.equal(editor.querySelector('input[type=file]').getAttribute('aria-invalid'), 'true');
   assert.equal(v.root.querySelector('[data-business-confirmed]'), null);
 });
 test('an invalid provider response retains the manual business evidence path',async t=>{
@@ -112,10 +117,26 @@ test('business entry keeps native values and selection while focused prompts and
   const next=v.root.querySelector('[data-action=business-next]');assert.equal(next.hidden,true);v.root.querySelector('[data-action=verify-business]').click();await until(()=>v.root.dataset.businessVerificationId);await tick();assert.equal(next.hidden,false);assert.equal(next.textContent,'사업자등록증 제출');assert.equal(originalUpload.hidden,true);
   next.click();await until(()=>v.root.querySelector('.research-evidence-settings'));assert.equal(originalUpload.isConnected,false);assert.ok(v.root.querySelector('.research-evidence-page.business-page'));assert.equal(v.root.querySelector('input[type=file]').multiple,false);assert.equal(v.root.querySelector('.wf-signature'),null);
 });
-for(const state of ['document','verified'])test('business/'+state+' preview separates verification from working document upload',async t=>{
+test('document previews use distinct review URLs and retain the business document editor',async()=>{
+  const rows=await listResearchRows();
+  for(const state of ['document-upload','document-mask','document-sites']){
+    const id='business/'+state+'/email',scene=await researchScene('business',state);
+    assert.equal(rows.filter(row=>row.id===id).length,1);
+    assert.equal(scene.row.id,id);assert.equal(scene.row.state,state);
+    assert.equal(scene.mount,(await researchScene('business','document')).mount);
+  }
+});
+for(const state of ['document','verified','document-sites'])test('business/'+state+' preview separates verification from working document upload',async t=>{
   const v=await setup(t),source=await researchScene('business',state,'email');v.owned.push(mountSelectionControls(v.w.document));v.w.ORDER_DESIGN_MODULES=[];v.w.eval(source.mount);
   const module=v.w.ORDER_DESIGN_MODULES.find(row=>row.id==='business');v.root.innerHTML=source.html;
   const before=v.adapter.fixture.inspect().data.cases,dispose=module.mount(v.root,state,{screen:'business',reviewScenario:true,adapter:v.adapter,motion:v.motion,reduced:()=>true,toast(){},select(){}});
+  if(state==='document-sites'){
+    assert.equal(v.root.querySelector('input[type=file]'),null);
+    assert.ok(button(v.root,'오더 종로점'));button(v.root,'오더 성수점').click();
+    await until(()=>v.root.querySelector('.research-evidence-settings'));
+    assert.match(v.root.textContent,/오더 성수점/);
+    assert.ok(v.adapter.fixture.inspect().data.cases.some(row=>row.site_id==='qa-site-seongsu'&&row.context.businessName==='오더 성수점'));
+  }
   if(state==='verified'){assert.equal(v.root.querySelector('.business-fields').hidden,true);assert.equal(v.root.querySelector('.document-section').hidden,true);assert.ok(v.root.querySelector('[data-business-confirmed]'));button(v.root,'사업자등록증 제출').click();}
   await until(()=>v.root.querySelector('.research-evidence-settings .check-row.order-choice-row input[type=checkbox]+.order-choice-mark svg'));
   assert.equal(v.root.querySelector('.business-fields'),null);assert.equal(v.root.querySelector('[data-action=verify-business]'),null);assert.equal(v.root.querySelector('input[type=file]').multiple,false);assert.equal(v.adapter.fixture.inspect().calls.filter(call=>call.method==='POST').length,0);dispose();assert.deepEqual(v.adapter.fixture.inspect().data.cases,before);
@@ -248,7 +269,7 @@ test('real evidence canvases become editable gallery pages and are zeroed on dis
   const v=await setup(t),errors=[];let uploads=0;const dispose=v.w.ORDER_EVIDENCE_EDITOR({container:v.root,caseId:'qa-reprice-case',kind:'reprice',csrf:'qa',onError:message=>errors.push(message),onReceipt:()=>true,fetcher:()=>{uploads++;assert.fail('preview does not upload');}});v.owned.push(dispose);
   const file=v.root.querySelector('input[type=file]'),bytes=Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,4,0,0,0,4]);
   Object.defineProperty(file,'files',{value:[{size:24,type:'image/png',name:'safe.png',arrayBuffer:async()=>bytes.buffer}],configurable:true});file.dispatchEvent(new v.w.Event('change',{bubbles:true}));await until(()=>v.root.querySelector('.research-evidence-pages canvas'));
-  const canvas=v.root.querySelector('.research-evidence-pages canvas'),section=canvas.parentElement;assert.equal(v.root.querySelectorAll('canvas').length,2,'one document canvas and one signature canvas only');canvas.click();const dialog=v.root.querySelector('dialog');assert.equal(dialog.open,true);assert.equal(dialog.querySelector('canvas'),canvas);button(dialog,'가림 편집').click();assert.equal(dialog.dataset.editing,'true');assert.equal(dialog.querySelector('details').hidden,false);button(dialog,'가림 저장').click();button(dialog,'확대').click();assert.equal(dialog.querySelector('.research-evidence-viewport').dataset.zoom,'true');button(dialog,'닫기').click();assert.equal(canvas.parentElement,section);assert.equal(dialog.open,false);
+  const canvas=v.root.querySelector('.research-evidence-pages canvas'),section=canvas.parentElement;assert.equal(v.root.querySelectorAll('canvas').length,2,'one document canvas and one signature canvas only');canvas.click();const dialog=v.root.querySelector('dialog');assert.equal(dialog.open,true);assert.equal(dialog.querySelector('canvas'),canvas);button(dialog,'가림 편집').click();assert.equal(dialog.dataset.editing,'true');assert.equal(dialog.querySelector('input[type=number]'),null);assert.match(dialog.querySelector('.research-mask-tip').textContent,/드래그/);button(dialog,'가림 저장').click();button(dialog,'확대').click();assert.equal(dialog.querySelector('.research-evidence-viewport').dataset.zoom,'true');button(dialog,'닫기').click();assert.equal(canvas.parentElement,section);assert.equal(dialog.open,false);
   canvas.click();dispose();assert.equal(canvas.width,0);assert.equal(canvas.height,0);assert.equal(v.root.querySelector('dialog'),null);assert.equal(uploads,0);assert.deepEqual(errors,[]);
 });
 test('evidence headings and completion text follow the actual attach acknowledgement, with preserved upload retry',async t=>{

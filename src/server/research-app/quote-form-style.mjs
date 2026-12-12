@@ -15,6 +15,7 @@ export const researchQuoteFormCss=`
 #order-app-quote [data-research-quote]:not(.ui-modal-locked):not(.ui-modal-body-locked){overflow:visible}
 [data-research-quote] .main{width:min(calc(100% - 48px),var(--max));margin:0 auto;padding-bottom:40px}
 [data-research-quote] #form-back{display:none}
+#order-app-quote [data-research-quote] .r3-draft-status:is([data-state=loading],[data-state=ready],[data-state=saving],[data-state=saved])>.ui-field-error{color:#526579}
 /* C622's recorded pin identifies this duplicate switch. The application header
  * still invokes the original bound trigger and its opt-in save/copy dialog. */
 #order-app-quote [data-research-quote] #page-form>.nav,#order-app-quote [data-research-quote] #quote-mode-switch{display:none}
@@ -130,6 +131,10 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 /* Reserve five digits + a thousands separator before focusing. Field width
  * can still expand with the regular, grouped 12-digit editor. */
 #order-app-quote [data-research-quote] .q4-regular-dialog .ui-egg-number>input[data-qty]{--ui-egg-min-ch:6.5}
+/* The regular min/max pair sets its own 2ch clamp. Reserve room before
+ * the first digit so a narrow row wraps before editing, not mid-entry. */
+#order-app-quote [data-research-quote] .q4-regular-dialog .qa-var-range .ui-egg-number>input[data-qty]{min-width:calc(var(--ui-egg-min-ch)*1ch)}
+#order-app-quote [data-research-quote] .q4-regular-dialog .qa-var-range .qa-inline-error[data-quantity-error]{contain:inline-size}
 #order-app-quote [data-research-quote] .q4-regular-dialog .qa-inline-error[data-quantity-error]{overflow-wrap:anywhere;word-break:keep-all;line-height:1.5}
 @supports(grid-template-rows:subgrid){
   #order-app-quote [data-research-quote] .qa-order-quantity-pair>.qa-field{display:grid;grid-row:span 3;grid-template-rows:subgrid;min-width:0}

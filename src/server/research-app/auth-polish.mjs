@@ -20,6 +20,7 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row{display:flex;align-items:center;gap:8px;line-height:1.5}
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row input{flex:0 0 auto;accent-color:var(--blue)}
 .ds .product-auth-sheet .auth-sheet .consent-error .check-row:first-child{outline:none;border:0;box-shadow:none;padding-right:0;color:var(--danger,#d33443)}
+.ds .product-auth-sheet .auth-sheet .consent-error .check-row:has([name=marketing-consent]){color:var(--ink,#191f28)}
 .ds .product-auth-sheet .auth-sheet .consent-error .check-row:first-child::after{content:none}
 .ds .product-auth-sheet .auth-sheet .consent-error .check-row:first-child input{accent-color:var(--danger,#d33443)}
 .ds .product-auth-sheet .auth-sheet .consent-error .check-row:first-child [data-action=open-terms]{color:inherit}

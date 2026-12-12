@@ -180,6 +180,11 @@ const researchBridge=Object.freeze({
 
 /** The regular and review routes render the same expiry note from disclosed dates. */
 export function researchQuoteResultSource(source){
+  // The result footer reuses both buttons as the selected offer changes.
+  // Restore native text when a previously animated slot becomes a plain CTA.
+  source=once(source,"      const action=bindAction(b,i?'var(--blue)':'#f1f3f6');",`      const plain=choice[0]==='consult'||choice[0]==='recompare';
+      if(plain&&actionMotions.has(b)){actionMotions.get(b).destroy();actionMotions.delete(b);}
+      const action=plain?null:bindAction(b,i?'var(--blue)':'#f1f3f6');`);
   const expiryGraph="function asExpired(m){return {state:'expired',issued:m.issued,end:m.end,historyGraph:{state:m.state,current:m.current,proposed:m.proposed}};}";
   source=once(source,"  function tick() {",expiryGraph+"\n  function tick() {");
   source=once(source,"show({state:'expired',issued:model.issued,end:model.end});","show(asExpired(model));");
@@ -307,6 +312,10 @@ export function getResearchQuoteSource(path,source){
   if(typeof source!=='string')throw TypeError('RESEARCH_QUOTE_SOURCE_REQUIRED');
   if(path==='web/quote-result-screen.mjs')return researchQuoteResultSource(source);
   if(path==='web/app.mjs'){
+    // Keep the application's glyph animation. The old quote editor also
+    // translated the input itself on every key, including masked fields.
+    source=once(source,'function animateEntry(input,deleting){',`function animateEntry(input,deleting){
+ if(input?.closest?.('[data-research-quote]'))return;`);
     // A missing/foreign ID is deliberately indistinguishable (403). Only a
     // successful, complete, authorized response can report zero offers.
     source=once(source," return projectIssuedQuoteResult(data);",` const view=projectIssuedQuoteResult(data);
