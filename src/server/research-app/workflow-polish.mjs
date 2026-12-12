@@ -99,6 +99,14 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
   const el=(tag,text,className)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
   const icon=(type)=>{if(type==='alert'){const holder=doc.createElement('span');holder.innerHTML=win.QAUI.icon('alert',18);return holder.firstElementChild;}const n=doc.createElementNS('http://www.w3.org/2000/svg','svg');n.setAttribute('viewBox','0 0 24 24');n.setAttribute('fill','none');n.setAttribute('stroke','currentColor');n.setAttribute('stroke-width','1.8');n.setAttribute('aria-hidden','true');n.innerHTML=type==='upload'?'<path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/>':'<circle cx="12" cy="12" r="10"/><path d="m7 12 3 3 7-7"/>';return n;};
   const lifecycle=(signal)=>{const controller=new win.AbortController();let done=false;const work=[];const dispose=()=>{if(done)return;done=true;controller.abort();signal?.removeEventListener('abort',dispose);for(const fn of work.reverse())fn();active.delete(dispose);};active.add(dispose);signal?.addEventListener('abort',dispose,{once:true});if(signal?.aborted)dispose();return {signal:controller.signal,add:fn=>work.push(fn),dispose};};
+  // A confirmed operation can replace the entire form. Keep its terminal face
+  // visible through the real width/check animations, never an artificial timer.
+  function finishFace(button){
+    const pill=button?.querySelector('.r3-motion-pill');
+    const animations=(pill?.getAnimations?.({subtree:true})||[]).filter(animation=>
+      animation.playState==='running'&&animation.effect?.getTiming?.().iterations!==Infinity);
+    if(animations.length)return Promise.allSettled(animations.map(animation=>animation.finished));
+  }
   function error(field,message){
     if(!field)return;const target=field.closest('.wf-signature,.field')||field.parentElement;
     if(field.closest('.business-fields .input-shell')&&win.QAUI?.setFieldError){
@@ -183,7 +191,10 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       if(invalid.length){e.preventDefault();e.stopImmediatePropagation();for(const [name,message] of invalid)error(root.querySelector('[name="'+name+'"]'),message);root.querySelector('[name="'+invalid[0][0]+'"]')?.focus();return;}
       outcome=null;if(fields){fields.hidden=false;fields.inert=false;for(const input of fields.querySelectorAll('input,button'))input.disabled=false;}manual?.remove();manual=null;
     },{capture:true,signal:life.signal});
-    const motion=api.motion?Object.create(api.motion):null;if(motion)motion.run=(button,task,settings={})=>api.motion.run(button,task,{...settings,labels:{...settings.labels,success:'확인 완료'}});
+    const motion=api.motion?Object.create(api.motion):null;
+    if(motion)motion.run=(button,task,settings={})=>api.motion.run(button,task,{
+      ...settings,labels:{...settings.labels,success:'확인 완료'}
+    }).finally(()=>finishFace(button));
     const base=originals.mountBusiness.call(this,root,{...options,signal:life.signal,api:{...api,adapter:proxy,...(motion?{motion}:{})}});
     let evidencePolish;
     root.querySelector('[data-action=business-next]')?.addEventListener('click',()=>win.queueMicrotask(()=>{if(root.querySelector('.wf-panel')){root.__orderSelectedFiles=[];evidencePolish??=polishEvidence(root,{kind:'business',api});}}),{signal:life.signal});
@@ -269,7 +280,7 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     root.classList.add('research-workflow');const panel=root.querySelector('.wf-panel'),heading=panel?.querySelector('h2');if(!panel)return ()=>{};
     panel.classList.add('page','research-evidence-page',options.kind==='business'?'business-page':options.api?.screen==='signature'?'signature-page':'proof-page');
     if(heading&&options.kind!=='business')heading.textContent=options.api?.screen==='signature'?'서명이 필요해요':'거래내역 증빙';
-    const select=panel.querySelector(':scope > .wf-field select'),start=panel.querySelector(':scope > .wf-button'),life=lifecycle(options.signal);let opened=false,reviewApplied=false,presentation;
+    const select=panel.querySelector(':scope > .wf-field select'),start=panel.querySelector(':scope > .wf-button'),life=lifecycle(options.signal);let opened=false,reviewApplied=false,presentation,showingReceipt=false;
     function preparePresentation(){
       if(presentation||options.kind==='business')return;
       const settings=panel.querySelector('.research-evidence-settings'),upload=settings?.querySelector('.research-file-drop'),pages=settings?.querySelector('.research-evidence-pages'),signature=settings?.querySelector('.wf-signature'),consent=settings?.querySelector(':scope > label>input[type=checkbox]')?.parentElement,save=settings?.querySelector('[data-evidence-submit]');
@@ -327,14 +338,23 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
         for(const node of [panel.querySelector('.proof-purpose'),panel.querySelector('[name=document-memo]')?.closest('.wf-field'),panel.querySelector('.memo-meter')])if(node)node.hidden=true;
       }else if(ready){preparePresentation();presentation?.render();}
       if(ready&&!reviewApplied)reviewApplied=evidenceReviewState(panel,options,life);
-      if(panel.dataset.success==='true'){
-        evidenceReceipt(panel,options.kind);const receipt=panel.querySelector('.research-workflow-receipt');
-        if(options.kind==='business'&&typeof options.api?.returnToLockedQuote==='function'&&receipt&&!receipt.querySelector('[data-return-to-quote]')){
-          const back=el('button','견적으로 돌아가기','btn primary');back.type='button';back.dataset.returnToQuote='';back.addEventListener('click',options.api.returnToLockedQuote,{signal:life.signal});receipt.append(back);
-        }
+      if(panel.dataset.success==='true'&&!showingReceipt){
+        const submit=panel.querySelector('[data-evidence-submit]');
+        // The attachment acknowledgement precedes the async button's event.
+        if(submit?.dataset.asyncPhase==='pending')return;
+        showingReceipt=true;
+        const reveal=()=>{
+          if(life.signal.aborted||panel.dataset.success!=='true')return;
+          evidenceReceipt(panel,options.kind);const receipt=panel.querySelector('.research-workflow-receipt');
+          if(options.kind==='business'&&typeof options.api?.returnToLockedQuote==='function'&&receipt&&!receipt.querySelector('[data-return-to-quote]')){
+            const back=el('button','견적으로 돌아가기','btn primary');back.type='button';back.dataset.returnToQuote='';back.addEventListener('click',options.api.returnToLockedQuote,{signal:life.signal});receipt.append(back);
+          }
+        };
+        const transition=finishFace(submit);
+        if(transition)transition.then(reveal);else reveal();
       }
     };
-    const observer=new win.MutationObserver(enhance);observer.observe(panel,{subtree:true,childList:true,attributes:true,attributeFilter:['data-success','data-error','data-evidence-business']});life.add(()=>observer.disconnect());enhance();return life.dispose;
+    const observer=new win.MutationObserver(enhance);observer.observe(panel,{subtree:true,childList:true,attributes:true,attributeFilter:['data-success','data-error','data-evidence-business','data-async-phase']});life.add(()=>observer.disconnect());enhance();return life.dispose;
   }
   workflow.mountEvidence=function(root,options={}){const base=originals.mountEvidence.call(this,root,options),life=lifecycle(options.signal);life.add(polishEvidence(root,options));life.add(()=>base?.destroy?.());return {destroy:life.dispose};};
   win.ORDER_EVIDENCE_EDITOR=function(options){
