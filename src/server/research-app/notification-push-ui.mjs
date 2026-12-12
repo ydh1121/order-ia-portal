@@ -1,6 +1,9 @@
+import {createCommonControlPaint} from '../r3-common-motion.mjs';
+
 /** One browser-device control for the product and research notification panel.
  * Research/lab contexts never touch permission, subscription or device storage. */
-export function mountNotificationPush({container, adapter, signal,standalone=false} = {}) {
+const previewDeviceByAdapter = new WeakMap();
+export function mountNotificationPush({container, adapter, signal,standalone=false,inline=false} = {}) {
   if (!container?.ownerDocument || typeof adapter?.request !== 'function') throw TypeError('NOTIFICATION_PUSH_CONTEXT');
   const document = container.ownerDocument, window = document.defaultView, controller = new AbortController();
   const root = document.createElement('section'); root.className = 'research-notification-push'; root.dataset.notificationPush = '';
@@ -9,9 +12,21 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
   const status = document.createElement('p'); status.className = 'research-notifications-status'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'research-notifications-more'; toggle.dataset.notificationPushToggle = '';
   const reload = document.createElement('button'); reload.type = 'button'; reload.className = 'research-notifications-retry'; reload.textContent = '다시 확인'; reload.hidden = true;
-  if(standalone){toggle.setAttribute('role','switch');toggle.setAttribute('aria-label','알림 받기');root.append(toggle,note,status,reload);}else root.append(title, note, toggle, status, reload); container.append(root);
+  const switchLabel = inline ? '이 기기 알림' : '알림 받기';
+  const switchControl = inline || standalone;
+  if(inline){toggle.className='research-notification-preference';toggle.dataset.notificationDevice='';}
+  if(switchControl){
+    toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',switchLabel);
+    toggle.append(switchLabel,createCommonControlPaint(document).switchTrack());root.append(toggle,note,status,reload);
+  }
+  else root.append(title, note, toggle, status, reload);
+  container.append(root);
   let disposed = false, pending = false, configuration = null, subscription = null, currentId = null, retry = null, resetBinding = false, cleanupPending = false;
   const product = adapter.context?.mode === 'product' && adapter.context?.actor?.authenticated !== false;
+  // Device previews are scoped to this application and its current actor.
+  // They never grant permission, persist consent or touch browser registration.
+  const preview = switchControl && adapter.context?.mode !== 'product' && adapter.context?.actor?.authenticated === true;
+  const actor = adapter.context?.actor?.id;
   const supported = product && window.isSecureContext === true && 'Notification' in window && 'PushManager' in window && Boolean(window.navigator.serviceWorker);
   const cacheKey = 'order.notification-device.' + (adapter.context?.actor?.id || '');
   const alive = () => !disposed && !controller.signal.aborted && root.parentNode === container;
@@ -23,10 +38,16 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
   function render() {
     const saved = ownRegistration(), bound = saved?.active === true, active = bound && Boolean(subscription) && supported && window.Notification.permission==='granted' && saved.keyCurrent !== false && (!saved.expiresAt || saved.expiresAt > Date.now());
     root.dataset.pushState = !product ? 'review' : active ? 'registered' : window.Notification?.permission === 'denied' ? 'denied' : configuration?.available ? 'off' : 'unavailable';
-    toggle.textContent = resetBinding ? '이 기기 연결 다시 설정' : bound ? active ? '이 기기 알림 끄기' : '이 기기 연결 해제' : retry?.action === 'unsubscribe' ? '연결 해제 다시 시도' : '이 기기 알림 켜기';
-    toggle.disabled = pending || cleanupPending || !product || (!bound && retry?.action !== 'unsubscribe' && (!supported || !configuration?.available || window.Notification?.permission === 'denied'));
-    if(standalone){toggle.textContent='알림 받기';toggle.setAttribute('aria-checked',String(active));}else toggle.setAttribute('aria-pressed', String(active)); reload.disabled = pending;
-    note.textContent = !product ? '검토 화면에서는 실제 기기 알림을 등록하지 않아요.' : !supported ? '이 브라우저에서는 기기 알림을 지원하지 않아요. 오더 안에서 알림을 확인할 수 있어요.' :
+    if(!switchControl)toggle.textContent = resetBinding ? '이 기기 연결 다시 설정' : bound ? active ? '이 기기 알림 끄기' : '이 기기 연결 해제' : retry?.action === 'unsubscribe' ? '연결 해제 다시 시도' : '이 기기 알림 켜기';
+    const blocked = !bound && retry?.action !== 'unsubscribe' && (!supported || !configuration?.available || window.Notification?.permission === 'denied');
+    toggle.disabled = pending || cleanupPending || (!preview && (!product || blocked));
+    if(switchControl){
+      const checked = preview ? previewDeviceByAdapter.has(adapter) && previewDeviceByAdapter.get(adapter) === actor : active;
+      toggle.setAttribute('aria-checked',String(checked));toggle.dataset.on=String(checked);
+    }else toggle.setAttribute('aria-pressed', String(active));
+    reload.disabled = pending;
+    note.hidden = !product;
+    note.textContent = !product ? '' : !supported ? '이 브라우저에서는 기기 알림을 지원하지 않아요. 오더 안에서 알림을 확인할 수 있어요.' :
       window.Notification.permission === 'denied' ? '브라우저 설정에서 오더의 알림을 허용해 주세요. 저장된 연결은 여기에서 해제할 수 있어요.' :
       !configuration?.available ? '기기 알림 연결을 준비 중이에요. 오더 안의 알림과 수신 설정은 계속 사용할 수 있어요.' :
       bound && !active ? '이 기기의 알림 연결을 다시 설정해야 해요. 연결을 해제한 뒤 다시 켜주세요.' :
@@ -134,7 +155,13 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
       }
     } finally {if (alive()) busy(false);}
   }
-  const click = () => {void change();}, refresh = async () => {
+  const click = () => {
+    if (!preview) {void change();return;}
+    if (!alive() || actor !== adapter.context?.actor?.id || adapter.context?.actor?.authenticated !== true) return;
+    if (toggle.getAttribute('aria-checked') === 'true') previewDeviceByAdapter.delete(adapter);
+    else previewDeviceByAdapter.set(adapter,actor);
+    render();
+  }, refresh = async () => {
     if(!cleanupPending){void load();return;}
     if(pending||!alive())return;
     busy(true);

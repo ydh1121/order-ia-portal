@@ -56,7 +56,12 @@ const idle=async workspace=>{for(let i=0;i<100&&workspace.inspect().pending;i++)
 const until=async predicate=>{for(let i=0;i<100&&!predicate();i++)await new Promise(resolve=>setTimeout(resolve,5));assert.ok(predicate());};
 
 test('research endpoint keeps sealed business modules exact and fails closed on changed integration seams',()=>{
-  for(const path of ['web/simple-quote-contract.mjs','web/quantity-contract.mjs','web/cadence-contract.mjs','web/q4-validation.mjs','web/address-contract.mjs','web/quote-result.mjs'])assert.equal(getResearchQuoteSource(path,served(path)),served(path),path);
+  const file='web/simple-quote-contract.mjs',originalContract=served(file);
+  const projected=getResearchQuoteSource(file,originalContract);
+  // The single-region scalar is the only changed predicate. Per-site records,
+  // calculations, validation and legacy migration stay byte-identical.
+  assert.equal(projected.replace(String.raw`&&!(value.regionsDiffer===false&&typeof value.siteCount==='string'&&/^[1-9]\d{2,4}$/.test(value.siteCount))`,''),originalContract);
+  for(const path of ['web/quantity-contract.mjs','web/cadence-contract.mjs','web/q4-validation.mjs','web/address-contract.mjs','web/quote-result.mjs'])assert.equal(getResearchQuoteSource(path,served(path)),served(path),path);
   const original=served('web/app.mjs'),adapted=getResearchQuoteSource('web/app.mjs',original);
   for(const [from,to]of [['function simpleVerdict()','const buyerTotal='],['function complete(','function changeOpen('],['function finishAddress()','$(\'start\').onclick=']]){
     const begin=original.indexOf(from),end=original.indexOf(to,begin);assert.ok(begin>=0&&end>begin,from);assert.ok(adapted.includes(original.slice(begin,end)),from);
@@ -216,6 +221,36 @@ test('research saved-row actions follow actual Q1/Q3/Q4 data without changing va
     assert.equal(f.root.querySelector('#q3-next').hidden,true);assert.equal(f.root.querySelector('#q4-next'),null);
     assert.equal(workspace.snapshot().lines[0].id,before.lines[0].id);assert.equal(workspace.snapshot().lines[0].qty,before.lines[0].qty);
     assert.equal(workspace.inspect().validation.valid,false,'hiding completion buttons cannot validate missing business/allocation data');
+    workspace.dispose();assert.deepEqual(f.failures,[]);
+  }finally{f.close();}
+});
+
+test('detailed Q4 shows unset methods and retains an oversized monthly draft without saving it',async()=>{
+  const f=setup();try{
+    const workspace=await f.mount('detailed',{fixtureScope:true});
+    await workspace.applyScenario({screen:'q4',state:'missing'});workspace.navigate({step:'q4'});await settle();
+    const row=f.root.querySelector('.q4-body-item');
+    assert.match(row.querySelector('.research-q4-tag:last-child').textContent,/주문 방식 미설정/);
+    assert.match(row.querySelector('[data-q4-summary-fields="mode repeat"]').textContent,/주문 방식 미설정/);
+    await workspace.applyScenario({screen:'q4',state:'open'});await settle();
+    const dialog=f.root.querySelector('#q4-regular-dialog'),before=workspace.snapshot();
+    assert.equal(dialog.open,true);assert.equal(String(before.lines[0].qty),'100');
+    const enter=value=>{
+      const input=dialog.querySelector('[data-qty="0:monthly"]');
+      input.focus();input.value=value;input.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
+    };
+    enter('12345');await settle();
+    dialog.querySelector('#q4-regular-save').click();await settle();
+    assert.equal(dialog.open,true);
+    const current=()=>dialog.querySelector('[data-qty="0:monthly"]');
+    assert.equal(current().value,'12,345');assert.equal(current().getAttribute('aria-invalid'),'true');
+    const error=dialog.querySelector('#'+current().id+'-error');
+    assert.equal(error.hidden,false);assert.equal(error.classList.contains('ui-feedback-sr'),false);
+    assert.match(error.textContent,/100판/);
+    assert.deepEqual(workspace.snapshot().allocations,before.allocations);
+    enter('100');await settle();
+    assert.equal(current().getAttribute('aria-invalid'),'false');
+    assert.deepEqual(workspace.snapshot().allocations,before.allocations);
     workspace.dispose();assert.deepEqual(f.failures,[]);
   }finally{f.close();}
 });
@@ -446,6 +481,35 @@ test('result recompare keeps the native modal and gives initial focus only to an
  }
 });
 
+test('result consultation and recompare stay non-magnetic after the delivery slot is reused',async()=>{
+ const {researchScene}=await import('../src/server/research-app/page.mjs');
+ const dom=new JSDOM('<main><div data-review-result></div></main>',{runScripts:'outside-only',pretendToBeVisual:true});
+ const w=dom.window,root=w.document.querySelector('main'),actions=[];
+ w.matchMedia=()=>({matches:true});
+ w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+ w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
+ try{
+   const scene=await researchScene('quote-result','saving');
+   w.eval(scene.mount);
+   const dispose=w.ORDER_DESIGN_MODULES.find(r=>r.id==='quote-result').mount(root,'saving',{select:(...args)=>actions.push(args)});
+   const button=name=>root.querySelector('.oq-actions [data-action='+name+']');
+   const select=state=>root.dispatchEvent(new w.CustomEvent('r3-result-state',{detail:{state}}));
+   const slot=button('recompare');
+   assert.equal(root.querySelector('.oq-actions [data-magnetic-action]'),null);
+   select('new-detail');
+   assert.equal(button('delivery'),slot);
+   assert.ok(slot.hasAttribute('data-magnetic-action'));
+   select('saving');
+   assert.equal(button('recompare'),slot);
+   assert.equal(root.querySelector('.oq-actions [data-magnetic-action],.oq-actions [data-magnetic-label]'),null);
+   button('consult').click();
+   assert.deepEqual(actions,[['role-consult','']]);
+   slot.click();
+   assert.equal(root.querySelectorAll('.oq-dialog[open]').length,1);
+   dispose();
+ }finally{dom.window.close();}
+});
+
 test('issued and expiry dates appear together only when disclosed on the regular and review result screens',async()=>{
  const {researchScene}=await import('../src/server/research-app/page.mjs');
  const dom=new JSDOM('<main><div data-review-result></div></main>',{runScripts:'outside-only',pretendToBeVisual:true});
@@ -524,6 +588,31 @@ test('issued result gate uses the live actor and re-reads the same quote after v
   }finally{f.close();}
 });
 
+test('shared-region site counts accept five digits without creating unbounded address rows',async()=>{
+  const f=setup();
+  try{
+    const workspace=await f.mount('simple',{step:'q3'});
+    const input=f.root.querySelector('#simple-site-count'),different=f.root.querySelector('#simple-regions-differ');
+    input.focus();
+    for(const value of ['1','10','100','1000','10000']){
+      input.value=value;
+      input.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:'0'}));
+      await idle(workspace);
+    }
+    input.blur();await idle(workspace);
+    assert.equal(input.value,'10,000');
+    assert.equal(input.getAttribute('aria-invalid'),'false');
+    assert.equal(f.root.querySelectorAll('[data-simple-site-region-host]').length,0);
+    different.click();
+    assert.equal(different.checked,false);
+    assert.match(f.root.querySelector('#err-q3').textContent,/500/);
+    assert.equal(input.value,'10,000');
+    f.root.querySelector('#add-site').click();await idle(workspace);
+    assert.equal(input.value,'10,001');
+    assert.deepEqual(f.failures,[]);
+    workspace.dispose();
+  }finally{f.close();}
+});
 test('disposing a focused simple Q3 site count releases its blur validator before a detailed remount',async()=>{
   const f=setup();
   try{

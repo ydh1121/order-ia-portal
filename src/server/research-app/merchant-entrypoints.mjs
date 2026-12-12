@@ -62,3 +62,81 @@ export function mountMerchantEntry(page,route,{adapter,navigate}) {
   }).catch(error=>{if(!signal.aborted)date.textContent=adapter.message?.(error)||'납품 일정을 불러오지 못했어요.';});
   return dispose;
 }
+
+// These legacy scenes have authored links but no registered workflow. Reuse
+// their destinations without inventing a submission or changing the actor.
+const supplierEntries = {
+  'supplier-home':'normal','supplier-products':'list','supplier-prices':'empty',
+  'supplier-capacity':'week','supplier-shipments':'packing','supplier-settlements':'summary',
+  'supplier-feed':'list','supplier-status':'received'
+};
+const supplierLinks = {
+  'supplier-intro':{apply:'supplier-apply/empty',status:'supplier-status/received'},
+  'supplier-apply':{'submitted-next':'supplier-status/received'},
+  'supplier-status':{apply:'supplier-apply/filled',home:'supplier-home/normal'},
+  'supplier-home':{retry:'supplier-home/normal',detail:'supplier-shipments/list'},
+  'supplier-products':{edit:'supplier-products/edit',list:'supplier-products/list'},
+  'supplier-capacity':{edit:'supplier-capacity/edit',week:'supplier-capacity/week'},
+  'supplier-feed':{upload:'supplier-feed/upload'},
+  'supplier-settlements':{detail:'supplier-settlements/detail',dispute:'supplier-settlements/dispute',summary:'supplier-settlements/summary'},
+  'supplier-shipments':{list:'supplier-shipments/list',damage:'supplier-shipments/damage'}
+};
+export function mountReadOnlyLinks(page,{screen,state},{navigate}){
+  const isSupplier=Object.hasOwn(supplierEntries,screen)||Object.hasOwn(supplierLinks,screen);
+  if(!isSupplier&&!['help-center','price-policy','session-access'].includes(screen))return;
+  const doc=page.ownerDocument,life=new doc.defaultView.AbortController(),signal=life.signal;
+  const navigateTo=path=>{
+    const [screen,state]=path.split('/');
+    return navigate({screen,state});
+  };
+  if(screen==='session-access'&&state==='draft'){
+    // A sample volume is not the user's draft. Show the actual saved choices.
+    page.querySelector('.mf-contract-summary')?.remove();
+    const resume=page.querySelector('[data-mf-go="quote-review/normal"]');
+    if(resume){resume.dataset.mfGo='saved-quote/list';resume.textContent='저장한 견적 보기';}
+  }
+  for(const link of page.querySelectorAll('[data-mf-go],[data-mf-state]')){
+    if(screen==='help-center'&&link.dataset.mfGo==='proof/empty'){
+      // Transaction evidence is not an attachment for a support request.
+      link.disabled=true;continue;
+    }
+    const target=link.dataset.mfGo||screen+'/'+link.dataset.mfState;
+    if(target===screen+'/'+state){link.setAttribute('aria-current','page');continue;}
+    link.addEventListener('click',()=>navigateTo(target),{signal});
+  }
+  for(const b of page.querySelectorAll('[data-mf-choice]')){
+    b.addEventListener('click',()=>{
+      for(const item of b.parentElement.querySelectorAll('[data-mf-choice]')){
+        item.classList.toggle('active',item===b);item.setAttribute('aria-pressed',String(item===b));
+      }
+    },{signal});
+  }
+  for(const form of page.querySelectorAll('form'))form.addEventListener('submit',event=>event.preventDefault(),{signal});
+  for(const b of page.querySelectorAll('[data-op-route]')){
+    const dest=b.dataset.opRoute;
+    if(Object.hasOwn(supplierEntries,dest))b.addEventListener('click',()=>navigate({screen:dest,state:supplierEntries[dest]}),{signal});
+  }
+  for(const b of page.querySelectorAll('button[data-action]')){
+    const action=b.dataset.action,link=supplierLinks[screen]?.[action];
+    if(link&&link!==screen+'/'+state)b.addEventListener('click',()=>navigateTo(link),{signal});
+    else if(action==='collapse'||action==='submenu'){
+      b.addEventListener('click',()=>{
+        const open=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',String(open));
+        if(action==='submenu')b.nextElementSibling.hidden=!open;
+        else{
+          b.closest('.ops-page').classList.toggle('collapsed',!open);
+          b.setAttribute('aria-label',open?'메뉴 접기':'메뉴 펼치기');
+        }
+      },{signal});
+    }else b.disabled=true;
+  }
+  const unavailable=page.querySelectorAll('button[data-mf-action="validate"],button[data-action^="submit-"],button[data-action="save-draft"]');
+  if(unavailable.length){
+    const note=doc.createElement('p');note.className='mgmt-status';note.setAttribute('role','status');
+    note.textContent=screen==='help-center'?'지금은 문의를 접수할 수 없어요.':'지금은 변경 내용을 저장하거나 제출할 수 없어요.';
+    const footer=unavailable[0].closest('footer')||unavailable[0];
+    footer.before(note);
+    for(const b of unavailable)b.disabled=true;
+  }
+  return ()=>life.abort();
+}

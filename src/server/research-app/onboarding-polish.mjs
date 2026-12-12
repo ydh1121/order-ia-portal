@@ -9,10 +9,143 @@ const section=(source,start,end,replacement)=>{
   return source.slice(0,from)+replacement+source.slice(to);
 };
 
-export function researchOnboardingMarkup(html){return html.replace('<h2>사업자 정보</h2>','');}
+// Project the current research fan into the existing speed dial. Prior
+// publications and the shared bell, roles, destinations and dismissal stay intact.
+export function researchGooeySource(source){
+  // 44px discs on one arc. 3 at ~8/45/82 degrees (57px chords),
+  // 2 at ~20/70 degrees (68px chord) so the shorter dial is less spread.
+  source=once(source,'const destinations=[[-82,-20],[-22,-82],[-82,-82]];',
+    'const destinations=available.length===3?[[-88,-12],[-63,-63],[-12,-88]]:[[-76,-28],[-28,-76]];');
+  source=once(source,'b.dataset.productGooeyAction=action.id;', 'b.dataset.productGooeyAction=action.id;b.title=action.label;');
+  // The account popover belongs to the app shell outside the scene root.
+  // Restore focus only for a pass opened from this dial, never an outside click.
+  source=once(source,"ctx.on(b,'click',e=>{if(!open||trigger.disabled||group.inert)return;e.stopPropagation();setOpen(false);action.run();});",
+    "ctx.on(b,'click',e=>{if(!open||trigger.disabled||group.inert)return;e.stopPropagation();setOpen(false);fromPass=action.id==='order-pass';action.run();});");
+  source=once(source,'    const syncOverlay=()=>{\n      const blocked=[...root.querySelectorAll(',`    const owner=root.closest('#order-single')||root;
+    let fromPass=false;
+    const syncOverlay=()=>{
+      const wasBlocked=group.inert;
+      const blocked=[...owner.querySelectorAll(`);
+  source=once(source,'if(win.MutationObserver){const observer=new win.MutationObserver(syncOverlay);observer.observe(root,',
+    'if(win.MutationObserver){const observer=new win.MutationObserver(syncOverlay);observer.observe(owner,');
+  source=once(source,"if(blocked){if(group.getAttribute('aria-hidden')",`if(wasBlocked&&!blocked&&fromPass){
+        fromPass=false;
+        if(doc.activeElement?.matches('.obm-trigger'))trigger.focus({preventScroll:true});
+      }
+      if(blocked){if(group.getAttribute('aria-hidden')`);
+  // One damped radial progress keeps angle, SVG surface, label and hit area in
+  // sync even when toggled mid-flight. Each reversal keeps the current radius.
+  source=section(source,'      return {button:b,blob,x:spring(0,320,22)', '    function setOpen(next,focus=false){',`      return {button:b,blob,destination:destinations[i]};
+    });
+    const spread=spring(0,720,52);
+    const kick=loop(ctx,()=>[spread],()=>{
+      const progress=clamp(spread.x,0,1);
+      for(const {button,blob,destination:[dx,dy]} of items){
+        const x=dx*progress,y=dy*progress;
+        button.style.transform='translate('+x.toFixed(2)+'px,'+y.toFixed(2)+'px) scale('+progress.toFixed(4)+')';
+        button.style.opacity=String(clamp(progress*2,0,1));
+        button.style.visibility=open||progress>0?'visible':'hidden';
+        button.style.pointerEvents=open&&progress>=.75?'auto':'none';
+        blob.setAttribute('cx',(23+x).toFixed(2));blob.setAttribute('cy',(23+y).toFixed(2));blob.setAttribute('r',(22*progress).toFixed(3));
+      }
+    });
+`);
+  return section(source,'      items.forEach((item,i)=>{item.x.t=open?', '      kick();if(focus)trigger.focus',`      spread.t=open?1:0;spread.v=0;
+      for(const {button} of items){
+        button.tabIndex=open?0:-1;button.inert=!open;
+        if(open)button.style.visibility='visible';else button.style.pointerEvents='none';
+      }
+`);
+}
+
+export function researchOnboardingMarkup(html){
+  return html.replace('<h2>사업자 정보</h2>','').replaceAll('<dd>등록 필요</dd>','<dd>미등록</dd>');
+}
+
+// Apply the research motion to the existing material and label. Keep the
+// authored hit area and native activation (including Space and Enter).
+function introductionButtons(source){
+  source=section(source,'  function lean(e){','  function setLabel(value){',`  function lean(e){
+    if(button.disabled||pressed||button.dataset.magneticAction==='pull'||e.pointerType==='touch'||quiet())return;
+    coords(e);stopAnimations();surface.style.transform='';label.style.transform=shift(px*5,py*5);
+    button.dataset.magneticAction='hover';
+  }
+  function down(e){
+    if(button.disabled||pressed||button.dataset.magneticAction==='pull'||quiet())return;
+    if(e.type==='keydown'){
+      if(e.repeat||e.isComposing||e.defaultPrevented||![' ','Enter'].includes(e.key))return;
+      px=py=0;pressId=e.key;
+    }else{
+      if(e.button!==0||e.isPrimary===false)return;
+      coords(e);pressId=e.pointerId;
+    }
+    const a=view.getComputedStyle(surface).transform,b=view.getComputedStyle(label).transform;
+    stopAnimations();pressed=true;
+    surface.style.transform='scale(.98)';label.style.transform=shift(px*8,py*8,.86);
+    surfaceAnim=surface.animate?.([{transform:a},{transform:surface.style.transform}],{duration:90,easing:'ease-out'});
+    labelAnim=label.animate?.([{transform:b},{transform:label.style.transform}],{duration:90,easing:'ease-out'});
+    button.dataset.magneticAction='pressed';
+  }
+  function release(e){
+    if(pressed){
+      if((e.key??e.pointerId)!==pressId)return;
+    }else if(button.dataset.magneticAction!=='hover'||e.type!=='pointerleave')return;
+    const a=view.getComputedStyle(surface).transform,b=view.getComputedStyle(label).transform;
+    const remaining=pressed?Math.max(0,90-(surfaceAnim?.currentTime??90)):0;
+    reset();
+    if(!quiet()){
+      // A quick tap can finish before the first paint. Finish the *same*
+      // compression before restoring the surface, even in that case.
+      const frames=[{transform:a}];
+      if(remaining)frames.push({transform:'scale(.98)',offset:remaining/(remaining+150)});
+      frames.push({transform:'none'});
+      surfaceAnim=surface.animate?.(frames,{duration:remaining+150,easing:'ease-out'});
+      labelAnim=label.animate?.([{transform:b},{transform:'none'}],{duration:175,easing:'ease-out'});
+    }
+  }
+  // F02, Magnetic Pull #2. Aim for the finger, fade out at the point
+  // of contact, then spring the same accessible label back to center.
+  function activateLogin(e,open){
+    if(button.dataset.magneticAction==='pull')return;
+    if(quiet()||!label.animate){open();return;}
+    if(pressed)release({key:pressId});
+    if(e.detail)coords(e);else px=py=0;
+    const rect=button.getBoundingClientRect(),x=px*(rect.width/2-12),y=py*(rect.height/2-8);
+    const current=view.getComputedStyle(label).transform;
+    labelAnim?.cancel();button.dataset.magneticAction='pull';
+    labelAnim=label.animate([
+      {transform:current,opacity:1,easing:'cubic-bezier(.4,0,.8,.4)'},
+      {transform:shift(x*.85,y*.85,.38),opacity:.8,offset:.29},
+      {transform:shift(x,y,.06),opacity:0,offset:.38,easing:'cubic-bezier(.18,.62,.32,1)'},
+      {transform:shift(-x*.09,-y*.09,1.09),opacity:1,offset:.77,easing:'ease-out'},
+      {transform:'none',opacity:1}
+    ],{duration:350});
+    labelAnim.finished.then(()=>{
+      if(button.dataset.magneticAction!=='pull')return;
+      reset();open();
+    },()=>{});
+  }
+`);
+  source=once(source,"  button.addEventListener('pointermove',lean,opts);",`  button.addEventListener('keydown',down,opts);button.addEventListener('keyup',release,opts);
+  button.addEventListener('pointermove',lean,opts);`);
+  source=once(source,'const control={setLabel,reset,destroy(){','const control={activateLogin,setLabel,reset,destroy(){');
+  return once(source,"        const [target,s]=b.dataset.mfGo.split('/');",`        const [target,s]=b.dataset.mfGo.split('/');
+        if(b.classList.contains('ob-login')&&magnetic?.activateLogin){
+          magnetic.activateLogin(e,()=>{if(!ctl.signal.aborted&&b.isConnected)api.select(target,s);});
+          return;
+        }`);
+}
 
 export function researchOnboardingSource(source){
+  source=introductionButtons(source);
   source=onboardingMarketChartSource(onboardingCardResizeSource(source));
+  // Slides 1–3 replace the CTA tray, unlike the 3↔4 member morph. Restore
+  // the corresponding control so another arrow key still reaches the scene.
+  source=once(source,'      const restore=main.contains(document.activeElement);',`      const restore=main.contains(document.activeElement);
+      const trayIndex=[...stage.querySelectorAll('.ob-tasks button')].indexOf(document.activeElement);`);
+  source=once(source,'      if(focusedMode||restore)(focusedMode||main).focus({preventScroll:true});',`      if(focusedMode||restore)(focusedMode||main).focus({preventScroll:true});
+      else if(trayIndex>=0)nextTray.querySelectorAll('button')[trayIndex]?.focus({preventScroll:true});`);
+  source=once(source,'<dd>등록 필요</dd>','<dd>미등록</dd>');
   // The login label and the primary inline CTA own the magnetic interaction.
   // Member 2 and the two mode cards keep only their non-magnetic feedback.
   source=once(source,"      if(prefix==='guest'&&step===4)return null;","      if(prefix==='member'&&(step===2||step===4))return null;");
@@ -150,7 +283,7 @@ export const researchOnboardingCss=String.raw`
 #order-single #order-app-header .obm-brand .obm-trigger:is(:hover,:active){background:transparent;box-shadow:none}
 #order-app-page .ob{isolation:auto}
 @media(hover:hover) and (pointer:fine){
-  #order-app-page .ob :is(.ob-login,.ob-mode.detail):hover>[data-magnetic-material]{background-color:var(--action-hover-blue)!important}
+  #order-app-page .ob :is(.ob-login,.ob-mode.detail):hover>[data-magnetic-material]{background-color:var(--action-hover-blue)!important;border-color:var(--action-hover-blue)!important}
 }
 #order-app-page .ob.footer-open .ob-stage>:not(header){filter:none;transform:none;border-radius:0}
 #order-app-page .ob .ob-shade{position:fixed;inset:0;z-index:100;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgb(22 29 36 / 35%);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);overflow:hidden}
@@ -170,6 +303,16 @@ export const researchOnboardingCss=String.raw`
 #order-app-page .ob .ob-art-caption small{margin-top:0}
 #order-app-page .ob .ob-mode.card:active{transform:none}
 @media(max-height:720px){#order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3){grid-template-rows:151px minmax(268px,1fr) 54px}#order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-copy{padding-top:20px}#order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-visual{padding-top:12px}#order-app-page .ob .ob-art{height:170px}}
+/* Preserve the 5px dots and 25px spring. The visible dot isn't the hit area. */
+#order-app-page .ob .ob-pages{padding-inline:6px}
+#order-app-page .ob .ob-pages button:not([aria-current]){width:24px}
+/* A compact phone still needs the entire login or mode tray in view. */
+@media(max-height:605px){
+  #order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3){grid-template-rows:145px minmax(217px,1fr) 48px}
+  #order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-copy{padding-top:14px}
+  #order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-pages{margin-top:0}
+  #order-app-page .ob .ob-art{height:121px}
+}
 #order-app-page .ob.member .step-2 .ob-art-caption small{font-size:10px}
 #order-app-page .ob.member .ob-tasks .ob-mode.simple{border-width:2px}
 #order-app-page .ob.member .ob-mode.card.simple{border-width:3px}
@@ -177,9 +320,48 @@ export const researchOnboardingCss=String.raw`
 #order-app-page .ob.member .ob-mode.card [data-intro-icon=search]{width:52px;height:60px;stroke-width:2.5}
 #order-app-page .ob.member .ob-mode.card span:not(:has(svg,span)){position:relative;top:2px}
 #order-app-page .ob.member .ob-mode.card [data-intro-icon=file-search]{width:60px;height:60px}
-#order-app-page .ob.guest .ob-mode.card{cursor:default}
-#order-app-page .ob.member .ob-mode.card{cursor:pointer}
+#order-app-page .ob .ob-mode.card:not(:disabled,[aria-disabled=true]){cursor:pointer}
+#order-app-page .ob.guest .ob-mode.card.needs-login:not(:disabled,[aria-disabled=true]){color:#20272a}
+@media(hover:hover) and (pointer:fine){
+  #order-app-page .ob.guest .ob-mode.card.simple:not(:disabled,[aria-disabled=true]):hover{background:var(--action-hover-blue);border-color:var(--action-hover-blue)}
+  #order-app-page .ob.guest .ob-mode.card.needs-login:not(:disabled,[aria-disabled=true]):hover{background:#e7ecf3;border-color:#e7ecf3}
+}
 ${onboardingGooeyCss}
+/* Keep the trigger anchored. On narrow stages make room only for the
+   expanded leftmost action, including the last slide's company link. */
+#order-app-page .ob.member .pm-gooey-menu{-webkit-tap-highlight-color:transparent}
+#order-app-page .ob.member .pm-gooey-menu[inert] .pm-gooey-action{visibility:hidden!important}
+#order-app-page .ob.member:has(.step-4) .pm-gooey-menu{bottom:max(25px,env(safe-area-inset-bottom,0px))}
+/* The last slide's default 525px stage extends past a 568px phone below
+   the 78px header. Keep 177px below the cards for the fan and safe area. */
+@media(max-height:620px){
+  #order-app-page .ob.member .ob-stage:has(.step-4){max-height:calc(100dvh - 78px)}
+  #order-app-page .ob.member .ob-mode.card{max-height:max(150px,calc(100dvh - 416px))}
+}
+#order-app-page .ob.member :is(.ob-pages,.step-4~footer button){position:relative;left:0}
+#order-app-page .ob.member .ob-stage:has(.pm-gooey-menu[data-open=true]) :is(.ob-pages,.step-4~footer button){left:min(0px,calc(50% - 200px))}
+@media(prefers-reduced-motion:no-preference){
+  #order-app-page .ob.member :is(.ob-pages,.step-4~footer button){transition:left 160ms cubic-bezier(.22,1,.36,1)}
+}
+
+/* Short phones have less room than the fan above the pager. Let only the
+   decorative egg yield space, keeping the caption and actions legible. */
+@media(max-width:500px){
+  #order-app-page .ob.member .ob-illustration{max-height:calc(100% + 14px);--fan-room:80px}
+  #order-app-page .ob.member .ob-art{min-height:0}
+  #order-app-page .ob.member .ob-art-caption{flex:none}
+  #order-app-page .ob.member .ob-stage:has(.pm-gooey-menu[data-open=true]) .ob-illustration{max-height:calc(100% - var(--fan-room))}
+}
+@media(max-width:500px) and (max-height:720px){
+  #order-app-page .ob.member .ob-illustration{--fan-room:116px}
+}
+@media(max-width:500px) and (max-height:605px){
+  #order-app-page .ob.member .ob-stage:has(.pm-gooey-menu[data-open=true]) .ob-art{opacity:0}
+}
+@media(max-width:500px) and (prefers-reduced-motion:no-preference){
+  #order-app-page .ob.member .ob-art{transition:opacity 100ms}
+  #order-app-page .ob.member .ob-illustration{transition:max-height 150ms cubic-bezier(.22,1,.36,1)}
+}
 /* Transitions.dev 03-notification-badge. The badge owns its pop; the bell stays still. */
 #order-single{--badge-slide-dur:260ms;--badge-pop-dur:500ms;--badge-pop-close-dur:180ms;--badge-fade-dur:400ms;--badge-fade-close-dur:180ms;--badge-blur:2px;--badge-offset-x:-8.2px;--badge-offset-y:12.4px;--badge-slide-ease:cubic-bezier(0.22,1,0.36,1);--badge-pop-ease:cubic-bezier(0.34,1.36,0.64,1);--badge-close-ease:cubic-bezier(0.4,0,0.2,1)}
 @keyframes t-badge-slide-in {

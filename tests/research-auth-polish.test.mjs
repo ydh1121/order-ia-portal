@@ -104,6 +104,11 @@ test('password, unknown-email and mismatch errors distinguish the actual invalid
   const email=f.sheet().querySelector('[name=email]');password=f.sheet().querySelector('[name=password]');
   assert.equal(password.getAttribute('aria-invalid'),'false');assert.equal(email.getAttribute('aria-invalid'),'true');
   assert.match(email.closest('.field').querySelector('.inline-field-state').textContent,/등록된 이메일 정보가 없어요/);
+  f.controller.open('signup','empty');
+  f.type('[name=password]','One-pass-123!');
+  f.type('[name=password-confirm]','Two-pass-123!');
+  f.sheet().querySelector('[data-action=submit-signup]').click();await flush();
+  assert.match(f.sheet().querySelector('[name=password-confirm]').closest('.field').querySelector('.inline-field-state').textContent,/입력한 비밀번호가 달라요/);
   f.controller.open('signup','mismatch');
   const confirm=f.sheet().querySelector('[name=password-confirm]');
   assert.match(confirm.closest('.field').querySelector('.inline-field-state').textContent,/비밀번호를 입력해 주세요/);
@@ -129,6 +134,16 @@ test('explicit limited fixture counts down and releases the CTA without inventin
   await f.advance(1000);assert.equal(submit.disabled,false);assert.equal(submit.textContent,'로그인');
   assert.equal(f.w.ORDER_RESEARCH_AUTH_POLISH.state({reviewScenario:false},'login','limited'),undefined);
   const supplied={retryAt:123456,failedAttempts:2};assert.equal(f.w.ORDER_RESEARCH_AUTH_POLISH.state({reviewScenario:true,authState:supplied},'login','limited'),supplied);
+});
+
+test('an incomplete OTP gives a visible correction before any request and clears it on edit',async t=>{
+  const f=await setup(t),sheet=await f.open('otp','partial'),status=sheet.querySelector('.otp-action-status');
+  sheet.querySelector('[data-action=verify-otp]').click();
+  assert.match(status.textContent,/6자리/);
+  const box=sheet.querySelectorAll('.otp-digit')[3];
+  assert.equal(f.w.document.activeElement,box);
+  box.value='4';box.dispatchEvent(new f.w.InputEvent('input',{bubbles:true,inputType:'insertText',data:'4'}));
+  assert.equal(status.textContent,'');assert.equal(f.calls.length,0);
 });
 
 test('OTP countdown expires all digits and verify while keeping resend available without a group border',async t=>{

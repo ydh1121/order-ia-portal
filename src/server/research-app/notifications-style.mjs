@@ -1,8 +1,6 @@
 export const researchNotificationsCss = `
-.account-login-summary{display:grid;gap:4px;margin:0 0 16px}.account-login-summary dt{color:#526176;font-size:12px}.account-login-summary dd{margin:0;font-weight:650;overflow-wrap:anywhere}
+#order-single .research-account-panel .account-login-summary{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:0 0 16px}.account-login-summary dt{color:#526176;font-size:12px}#order-single .research-account-panel .account-login-summary dd{margin:0;min-width:0;text-align:left;font-weight:650;overflow-wrap:anywhere}
 .research-notification-push [role=switch]{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;color:inherit;border:0;background:transparent}
-.research-notification-push [role=switch]::after{content:'';width:36px;height:22px;border-radius:20px;background:radial-gradient(circle at 11px 11px,white 7px,transparent 8px),#a3adb9}
-.research-notification-push [role=switch][aria-checked=true]::after{background:radial-gradient(circle at 25px 11px,white 7px,transparent 8px),#335de6}
 
 .research-notifications{color:var(--obm-text,#191c20);min-width:0}
 .research-notifications[data-notifications-mode="full"]{max-width:720px;margin:0 auto;padding:20px 20px 40px}
@@ -11,6 +9,12 @@ export const researchNotificationsCss = `
 .research-notifications-heading[hidden]{display:none}
 .research-notifications-title{margin:0;font-size:24px;font-weight:700;line-height:1.35}
 .research-notification-filter{position:relative;display:block;flex:0 0 100px;min-width:0;margin:0;font-size:13px;color:var(--obm-text,#191c20)}
+.research-notification-chips{display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media(min-width:620px){.research-notification-chips{grid-template-columns:repeat(8,minmax(0,1fr))}}
+.research-notification-chips .research-notification-chip{display:block;margin:0;min-width:0;min-height:40px;padding:8px 4px;border:0;border-radius:20px;box-shadow:none;background:#f2f4f7;color:#344054;font:inherit;font-size:14px;line-height:20px;font-weight:600;cursor:pointer}
+@media(hover:hover){.research-notification-chips .research-notification-chip:hover{background:#e4e7ec}}
+.research-notification-chips .research-notification-chip[aria-pressed=true]{background:var(--blue,#315de6);color:#fff}
+@media(forced-colors:active){.research-notification-chips .research-notification-chip[aria-pressed=true]{border:2px solid Highlight}}
 .research-notification-list{list-style:none;margin:0;padding:0;display:grid;gap:0}
 .research-notification-list>li{margin:0;padding:0;min-width:0}
 .research-notifications .research-notification-item{display:grid;grid-template-rows:auto auto;gap:6px;width:100%;min-height:0;padding:15px 0;margin:0;border:0;border-radius:0;box-shadow:none;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
@@ -50,10 +54,14 @@ export const researchNotificationsCss = `
 .research-notification-switch input:focus-visible+.r3-switch-track{outline:0}@media(forced-colors:active){.research-notification-switch input:focus-visible+.r3-switch-track{outline:2px solid Highlight;outline-offset:2px}}
 .research-notification-switch input:disabled{cursor:progress}
 .research-notification-switch input:disabled+.r3-switch-track{opacity:.65}
-.research-notification-switch .r3-switch-thumb{transition:translate var(--toggle-track,140ms) ease-out}
+.research-notification-switch .r3-switch-thumb,.research-notification-push .r3-switch-thumb{transition:translate var(--toggle-track,140ms) ease-out}
 .research-notification-preferences-note{margin:12px 0 0;font-size:12px;line-height:1.6;color:var(--obm-muted,#697078)}
 .research-notification-preference-actions{display:flex;gap:8px}
 .research-notification-push{margin-top:18px;padding-top:16px;border-top:1px solid var(--obm-separator,#e9e9e5)}
+.research-notification-preferences .research-notification-push:has([data-notification-device]){margin-top:0;padding-top:0;border-top:0}
+.research-notification-preferences:has([data-notification-device]) fieldset{margin-bottom:0}
+.research-notification-push [data-notification-device]{width:100%;padding:0;margin:0;border:0;background:none;font:inherit;color:inherit;font-size:14px;line-height:1.5;cursor:pointer}
+.research-notification-push [data-notification-device]:disabled{cursor:default}
 .research-notification-push h3{margin:0;font-size:14px;font-weight:600;line-height:24px}
 .research-notification-push .research-notifications-more:disabled{opacity:.55;cursor:default}
 /* The list uses the shared 78px brand row and 44px global back row.
@@ -61,5 +69,5 @@ export const researchNotificationsCss = `
 #order-single:has(.research-notifications[data-notifications-mode="full"]:is([data-notification-view="detail"],[data-notification-view="notice"],[data-notification-view="board"])) #order-app-header[data-app-route="notifications"]{height:78px;padding-bottom:0}
 #order-single:has(.research-notifications[data-notifications-mode="full"]:is([data-notification-view="detail"],[data-notification-view="notice"],[data-notification-view="board"])) #order-app-header[data-app-route="notifications"] [data-app-back]{display:none}
 @media(hover:hover){.research-notification-item:hover .research-notification-title{text-decoration:underline;text-underline-offset:3px}.research-notifications-more:hover,.research-notifications-retry:hover{filter:brightness(.97)}}
-@media(prefers-reduced-motion:reduce){.research-notification-switch .r3-switch-thumb{transition:none}}
+@media(prefers-reduced-motion:reduce){.research-notification-switch .r3-switch-thumb,.research-notification-push .r3-switch-thumb{transition:none}}
 `;

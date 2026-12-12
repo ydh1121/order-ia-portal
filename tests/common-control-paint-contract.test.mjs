@@ -35,13 +35,18 @@ test('one paint change reaches persisted button and native preference switches a
   const preferences = mountNotificationPreferences({container:f.document.querySelector('main'), adapter:{request:async () => ({revision:0, updatedAt:null, preferences:{price:false,news:false,benefits:false}})}});
   f.cleanups.push(preferences); await preferences.ready;
   const tracks = [...f.document.querySelectorAll('.r3-switch-track')];
-  assert.equal(tracks.length, 4);
+  // The persisted switch and three preferences now share the track with
+  // the device switch. The device is not a fourth category preference.
+  const device = f.document.querySelector('main button[role="switch"][aria-label="이 기기 알림"]');
+  assert.ok(device);
+  assert.equal(device.querySelectorAll('.r3-switch-track').length, 1);
+  assert.equal(tracks.length, 5);
   assert.ok(tracks.every(track => track.dataset.sharedPaintProof === 'switch'));
   assert.ok(tracks.every(track => track.getAttribute('aria-hidden') === 'true' && track.children.length === 1 && track.firstElementChild.className === 'r3-switch-thumb'));
   assert.deepEqual(tracks.map(track => {
     const outer = f.window.getComputedStyle(track), thumb = f.window.getComputedStyle(track.firstElementChild);
     return [outer.width, outer.height, thumb.width, thumb.height];
-  }), Array.from({length:4}, () => ['36px','22px','16px','16px']));
+  }), Array.from({length:5}, () => ['36px','22px','16px','16px']));
   assert.equal(button.getAttribute('role'), 'switch');
   assert.deepEqual([...f.document.querySelectorAll('input')].map(input => [input.type,input.name,input.getAttribute('role')]), [['checkbox','price','switch'],['checkbox','news','switch'],['checkbox','benefits','switch']]);
 });

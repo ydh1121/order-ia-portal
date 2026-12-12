@@ -131,6 +131,12 @@ export const managementCss = `
 .mgmt-row>summary strong{margin-right:auto;overflow-wrap:anywhere;font-size:15px}.mgmt-badge{background:#edf2ff;color:#2c4fbb;border-radius:20px;padding:4px 9px;font-size:12px;white-space:nowrap}
 .mgmt-facts{display:grid;gap:9px;padding:14px;margin:0;background:#f5f7fa;border-radius:12px;font-size:13px;line-height:1.45}
 .mgmt-facts>div{display:flex;gap:12px;align-items:baseline;justify-content:space-between}.mgmt-facts dt{color:#526579}.mgmt-facts dd{margin:0;font-weight:650;text-align:right;overflow-wrap:anywhere;min-width:0}
+.mgmt-page .mgmt-facts dt,.mgmt-summary .mgmt-facts dt{flex:none;white-space:nowrap}
+.mgmt-page .mgmt-facts dd,.mgmt-summary .mgmt-facts dd{word-break:keep-all}
+#order-single .mgmt-summary .mgmt-facts{display:grid;grid-template-columns:minmax(0,1fr);width:100%}
+#order-single .mgmt-summary .mgmt-facts>div,#order-single .mgmt-page .mgmt-facts>div{min-width:0}
+#order-single .mgmt-page .mgmt-facts{display:grid;grid-template-columns:minmax(0,1fr)}
+#order-app-page .mf-inline-tabs [aria-current=page]{color:var(--blue,#315de6);font-weight:700;box-shadow:inset 0 -2px currentColor}
 .mgmt-actions{display:flex;justify-content:flex-end;padding:8px 0 12px}.mgmt-actions button{min-height:44px}.mgmt-status{font-size:14px;color:#526579;margin:12px 0}
 .mgmt-summary{display:grid;gap:6px}.mgmt-summary p{margin:4px 0}.mgmt-summary .mgmt-facts{background:none;padding:5px 0}
 .mgmt-business.product-panel-body{display:block;width:min(100%,680px);box-sizing:border-box;margin-inline:auto;padding:20px 20px 48px;overflow:visible;color:var(--text,#172433)}

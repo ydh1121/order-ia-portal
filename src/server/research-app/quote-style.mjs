@@ -70,6 +70,19 @@ export const researchQuoteCss=`
 @keyframes research-wait-banner-enter{from{transform:translateX(-50%) translateY(32px) scale(.97);opacity:0}to{transform:translateX(-50%) translateY(calc(var(--layer,0) * -12px)) scale(calc(1 - var(--layer,0) * .06));opacity:var(--banner-depth-opacity)}}
 @media(min-width:768px){#order-single #order-app-page .mf-wait{grid-template-rows:128px 364px 104px minmax(28px,1fr) 56px;min-height:max(746px,calc(100dvh - 78px));padding-bottom:46px}#order-app-page .mf-wait>h1{height:128px}}
 @media(max-width:359px){#order-single #order-app-page .mf-wait{grid-template-rows:116px 364px 104px minmax(28px,1fr) 56px;min-height:max(724px,calc(100dvh - 78px));padding:0 20px 24px}#order-app-page .mf-wait>h1{height:116px;font-size:25px}#order-app-page .mf-wait-visual .mf-wait-avatar{width:240px;height:240px}#order-single [data-wait-scene] [data-banner-stack] .mf-banner{width:calc(100% - 24px);padding:0 13px;gap:8px;font-size:13px}}
+/* Error scenes have the 122px back header and no banner stack. Give their
+ * illustration the flexible row, keeping both recovery controls in view. */
+#order-single #order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]){
+  min-height:calc(100dvh - 122px);grid-template-rows:auto minmax(112px,1fr) auto minmax(16px,auto) auto;
+  padding-bottom:max(24px,env(safe-area-inset-bottom));align-content:normal
+}
+#order-app-page .mf-wait:is([data-phase=offline],[data-phase=error])>h1{height:auto;padding-top:clamp(12px,4dvh,42px)}
+#order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]) .mf-wait-visual{height:auto}
+#order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]) .mf-wait-avatar.is-error{
+  inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(256px,100%);height:min(256px,100%)
+}
+#order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]) .mf-wait-message{height:auto;min-height:3em}
+#order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]) .mf-actions{height:auto;min-height:56px}
 /* The back card's visible strip is already sized and centered for its label. */
 #order-single [data-order-result]:not([data-selection=""]) [data-front=false] .oq-back-label{flex-direction:column;gap:4px;align-items:center}
 #order-single [data-order-result] .oq-back-label::after{content:"";display:block;flex:none;width:13px;height:13px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0'/%3E%3C/svg%3E") center/contain no-repeat}

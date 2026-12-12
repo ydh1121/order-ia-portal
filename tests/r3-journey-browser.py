@@ -214,25 +214,48 @@ def check_motion(page, origin):
     assert all(item['currentReels']==0 for item in graph),graph
     assert any(item['proposedReels']>0 and item['turn'] for item in animated),animated
     expect(proposed.locator('.oq-price-reel')).to_have_count(0)
-    action=view.locator('button[data-action=recompare]')
-    material=action.locator('[data-magnetic-material]')
-    label=action.locator('[data-magnetic-label]')
-    x,y=frame_pointer_position(page,action,{'x':105,'y':25})
-    fixed=action.evaluate('b=>JSON.stringify(b.getBoundingClientRect().toJSON())')
-    fixed_material=material.evaluate('s=>JSON.stringify(s.getBoundingClientRect().toJSON())')
-    page.mouse.move(x,y);expect(action).to_have_attribute('data-magnetic-action','hover')
-    # QA c51be820 keeps the button body still while its contents respond to hover.
-    # Check the rendered surface as well as the hit target; the previous assertion
-    # incorrectly required the rejected material-following-pointer behavior.
-    expect(material).to_have_css('transform','none')
-    expect(label).not_to_have_css('transform','none')
-    assert material.evaluate('s=>JSON.stringify(s.getBoundingClientRect().toJSON())')==fixed_material
-    assert action.evaluate('b=>JSON.stringify(b.getBoundingClientRect().toJSON())')==fixed
-    page.mouse.down();expect(action).to_have_attribute('data-magnetic-action','pressed')
-    expect(material).to_have_css('transform','matrix(0.98, 0, 0, 0.98, 0, 0)')
-    assert material.bounding_box()['width']<json.loads(fixed_material)['width']
-    expect(action).to_have_css('border-top-color','rgba(0, 0, 0, 0)')
-    assert action.evaluate('b=>JSON.stringify(b.getBoundingClientRect().toJSON())')==fixed
+    # QA 931 (75c24822-2b23-4f20-8c9b-d8225c6f7b5c): both labels stay
+    # stationary on hover. The entire button, not a magnetic child, presses.
+    actions = [
+        ('consult', '상담 예약', 'rgb(241, 243, 246)', 'rgb(231, 236, 243)'),
+        ('recompare', '다시 비교하기', 'rgb(49, 93, 230)', 'rgb(40, 79, 189)'),
+    ]
+    def button_geometry(button):
+        return button.evaluate("""el => {
+            const box = el.getBoundingClientRect(), range = document.createRange();
+            range.selectNodeContents(el);
+            const text = range.getBoundingClientRect();
+            return [box.x, box.y, box.width, box.height, text.x, text.y, text.width, text.height];
+        }""")
+
+    observed = {}
+    for key, name, rest, hover in actions:
+        action = view.locator('.oq-actions button[data-action=' + key + ']')
+        expect(action).to_have_accessible_name(name)
+        expect(action).not_to_have_attribute('data-magnetic-action', re.compile('.*'))
+        expect(action.locator('[data-magnetic-material],[data-magnetic-label]')).to_have_count(0)
+        page.mouse.move(1, 1)
+        x, y = frame_pointer_position(page, action, {'x': 105, 'y': 25})
+        expect(action).to_have_css('background-color', rest)
+        initial = button_geometry(action)
+        assert initial[6] > 0 and initial[7] > 0, initial
+        page.mouse.move(x, y)
+        expect(action).to_have_css('background-color', hover)
+        expect(action).to_have_css('cursor', 'pointer')
+        assert button_geometry(action) == initial, (key, initial, button_geometry(action))
+        page.mouse.down()
+        expect(action).to_have_css('scale', '0.98')
+        held = button_geometry(action)
+        assert abs(held[2] - initial[2] * .98) < .1, (key, initial, held)
+        observed[key] = {'stationaryLabel': True, 'rest': rest, 'hover': hover,
+                         'restWidth': initial[2], 'pressedWidth': held[2]}
+        if key == 'consult':
+            page.mouse.move(1, 1)
+            page.mouse.up()
+            expect(action).to_have_css('scale', 'none')
+            expect(action).to_have_css('background-color', rest)
+            expect(view).to_have_attribute('data-state', 'saving')
+    # Release on recompare to exercise the actual CTA and its native dialog.
     page.mouse.up();expect(view.locator('dialog[open]')).to_have_count(1)
     dialog=view.locator('dialog[open]')
     expect(dialog).to_have_accessible_name('동일한 조건으로 다시 비교하겠어요?')
@@ -244,17 +267,35 @@ def check_motion(page, origin):
     dialog.get_by_role('button',name='새로운 견적',exact=True).press('Escape')
     expect(view.locator('dialog[open]')).to_have_count(0)
     expect(view).to_have_attribute('data-state','saving')
-    x,y=frame_pointer_position(page,action,{'x':100,'y':28})
-    touch=page.context.new_cdp_session(page)
+    expect(action).to_have_css('scale', 'none')
+    page.mouse.move(1, 1)
+    touch = page.context.new_cdp_session(page)
     try:
-        touch.send('Emulation.setTouchEmulationEnabled',{'enabled':True})
-        touch.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
-        expect(action).to_have_attribute('data-magnetic-action','pressed')
-        touch.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
-        expect(action).to_have_attribute('data-magnetic-action','rest')
-        expect(view.locator('dialog[open]')).to_have_count(0)
+        touch.send('Emulation.setTouchEmulationEnabled', {'enabled': True})
+        for key, name, rest, _ in actions:
+            action = view.locator('.oq-actions button[data-action=' + key + ']')
+            x, y = frame_pointer_position(page, action, {'x': 100, 'y': 28})
+            point = {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]}
+            touch.send('Input.dispatchTouchEvent', point)
+            expect(action).to_have_attribute('data-touch-pressed', '')
+            expect(action).to_have_css('scale', '0.98')
+            touch.send('Input.dispatchTouchEvent', {'type': 'touchCancel', 'touchPoints': []})
+            expect(action).not_to_have_attribute('data-touch-pressed', '')
+            expect(action).to_have_css('scale', 'none')
+            expect(action).to_have_css('background-color', rest)
+            expect(view.locator('dialog[open]')).to_have_count(0)
+            observed[key]['touchCancelled'] = True
+        touch.send('Input.dispatchTouchEvent', point)
+        expect(action).to_have_css('scale', '0.98')
+        touch.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+        expect(action).to_have_css('scale', 'none')
+        expect(dialog).to_have_accessible_name('동일한 조건으로 다시 비교하겠어요?')
+        dialog.get_by_role('button', name='동일한 조건', exact=True).press('Escape')
+        expect(dialog).to_have_count(0)
+        observed['recompare']['touchReleaseOpenedDialog'] = True
     finally:
-        touch.send('Emulation.setTouchEmulationEnabled',{'enabled':False});touch.detach()
+        touch.send('Emulation.setTouchEmulationEnabled', {'enabled': False})
+        touch.detach()
     # The identical graph button grows into the card while the fresh-detail data loads.
     token=proposed.evaluate("el=>{window.__originalGraph=el;return el.getBoundingClientRect().width}")
     frame_click(page,proposed)
@@ -279,8 +320,7 @@ def check_motion(page, origin):
         (Path(path)/'result-motion.json').write_text(json.dumps({
             'environment':'protected QA frame, Chromium, isolated design amounts',
             'currentStaticAndProposedGrowing':animated, 'sameGraphButtonRetained':True,
-            'magneticAction':{'stationaryHoverMaterial':True,'responsiveHoverContent':True,
-                              'pressedMaterialScale':0.98,'outerBorderTransparent':True,'fixedHitTarget':True},
+            'quoteActions':observed,
             'countdownObserved':[before,remaining],'textSwapSelection':'current'
         },ensure_ascii=False,indent=2))
 

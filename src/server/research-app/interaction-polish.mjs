@@ -45,17 +45,48 @@ export function mountResearchArrowMotion(document, {signal} = {}) {
 
 // Choices share the press motion, but own their rest, hover and selected colors.
 // Only filled primary actions darken on hover.
-const activeAction='#order-single :is(.btn,.ob.member .ob-mode,.ob-login,.stage-submit,.ui-choice,.ui-transaction-action,.code1-text-action,.oq-actions button,.research-q2-lock button,#page-form .primary):not(:disabled,[aria-disabled=true],[data-magnetic-action])';
-const blueAction='#order-single :is(.btn.primary,.ob-login,.ob.member .ob-mode.detail,.stage-submit,.ui-transaction-action--primary,#page-form .primary):not(:disabled,[aria-disabled=true])';
+const activeAction='#order-single :is(.btn,.ob.member .ob-mode,.ob.guest .ob-mode.card,.ob-login,.stage-submit,.ui-choice,.q4-item-controls button,.ui-transaction-action,.code1-text-action,.oq-actions button,.research-q2-lock button,#page-form .primary):not(:disabled,[aria-disabled=true],[data-magnetic-action])';
+const blueAction='#order-single :is(.btn.primary,.oq-actions .oq-primary[data-action=recompare],.ob-login,.ob.member .ob-mode.detail,.stage-submit,.ui-transaction-action--primary,#page-form .primary):not(:disabled,[aria-disabled=true])';
+// Some touch engines synthesize :active only after touchend. Use the same
+// press rule from first contact, without changing native activation or scroll.
+export function mountResearchTouchPress(document, signal) {
+  const view = document.defaultView, options = {capture:true, passive:true, signal};
+  let held = null;
+  function clear() {
+    held?.button.removeAttribute('data-touch-pressed');
+    held = null;
+  }
+  document.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'touch' || !event.isPrimary || event.button !== 0) return;
+    clear();
+    const button = event.target.closest?.('button');
+    if (!button?.matches(activeAction) || button.closest('[inert]')) return;
+    held = {button, pointerId:event.pointerId};
+    button.setAttribute('data-touch-pressed','');
+  }, options);
+  document.addEventListener('pointermove', event => {
+    if (held?.pointerId !== event.pointerId) return;
+    const {left, top, right, bottom} = held.button.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) clear();
+  }, options);
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+    document.addEventListener(type, event => {if (held?.pointerId === event.pointerId) clear();}, options);
+  }
+  view.addEventListener('blur', clear, {signal});
+  document.addEventListener('visibilitychange', clear, {signal});
+  signal.addEventListener('abort', clear, {once:true});
+}
+
 export const researchInteractionCss = String.raw`
 #order-single{--action-hover-blue:#284fbd}
 @media(hover:hover) and (pointer:fine){
   ${blueAction}:hover{background-color:var(--action-hover-blue);color:white}
+  #order-single .oq-actions .oq-secondary[data-action=consult]:not(:disabled,[aria-disabled=true]):hover{background-color:#e7ecf3}
   #order-single .ob.member .ob-mode.simple:not(:disabled,[aria-disabled=true]):hover{border-color:var(--action-hover-blue)}
 }
 @media(prefers-reduced-motion:no-preference){
   ${activeAction}{transition-property:scale,background-color,color,border-color;transition-duration:150ms}
-  ${activeAction}:not(.ob-mode.card):active{scale:.98;transform:none}
+  ${activeAction}:not(.ob.member .ob-mode.card):is(:active,[data-touch-pressed]){scale:.98;transform:none}
 }
 /* Transitions.dev 24-learn-more-hover, pinned add5b467b13be16664d10fd888330ce2f3288b07.
    Existing semantic tokens are reused; only this product root supplies defaults. */

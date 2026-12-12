@@ -134,7 +134,9 @@ def check_guest_cards(page, screens):
     receipts = []
     for index in range(2):
         card = cards.nth(index)
-        expect(card).to_have_css("cursor", "default")
+        # Both choices are actionable. The detailed route first opens login.
+        expect(card).to_be_enabled()
+        expect(card).to_have_css("cursor", "pointer")
         x, y = frame_pointer_position(page, frame.locator("#order-app-header"))
         page.mouse.move(x, y)
         size = card.evaluate("el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height})")
@@ -176,6 +178,8 @@ def check_guest_cards(page, screens):
         receipt = card.evaluate("""el=>new Promise(resolve=>{
             function read(){if(window.__guestCard.done)resolve(window.__guestCard);else requestAnimationFrame(read);}read();
         })""")
+        hover = {"search": "rgb(40, 79, 189)", "file-search": "rgb(231, 236, 243)"}
+        expect(card).to_have_css("background-color", hover[receipt["icon"]])
         assert not receipt["reduced"] and not receipt["magneticOwner"] and receipt["magneticChildren"] == 0, receipt
         assert receipt["sameNodes"] and len(receipt["moves"]) >= 3, receipt
         assert all(event["trusted"] and event["pointer"] == "mouse" for event in receipt["moves"]), receipt

@@ -83,9 +83,9 @@ export function installPassCollection(win=window,bindToolbarMenu,{adjustRows,sou
           }
           .ds .passes-page .expired-reminder{z-index:2}
           .ds .passes-page .pass-toolbar{
-            display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:center;gap:12px;margin:12px 0
+            display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:12px 0
           }
-          .ds .passes-page .pass-toolbar>.order-pass-sort{display:flex;align-items:center;gap:8px;min-width:0}
+          .ds .passes-page .pass-toolbar>.order-pass-sort{display:flex;flex:1 1 144px;align-items:center;gap:8px;min-width:0;white-space:nowrap}
           .ds .passes-page .order-toolbar-field{width:132px;max-width:100%}
           .ds .passes-page .pass-view{display:inline-flex;flex:none;width:auto;align-items:center}
           .ds .passes-page .pass-view button{width:44px;min-height:44px;padding:0}
@@ -103,7 +103,9 @@ export function installPassCollection(win=window,bindToolbarMenu,{adjustRows,sou
           #order-single .passes-page h1{margin:0;font-family:inherit;font-size:20px;font-weight:700;line-height:1.4;letter-spacing:-.035em}
           .ds .passes-page .collection-search{background:#f2f4f6;border-radius:12px;padding-inline:14px}
           .ds .passes-page .collection-search>summary{min-height:48px;font-size:14px;font-weight:600;gap:8px;color:#455362}
-          .ds .passes-page .pass-toolbar{margin:12px 0;gap:8px}
+          /* The account panel already supplies a heading and horizontal inset. */
+          #order-single .obm-panel .passes-page{padding:8px 0 16px}
+          #order-single .obm-panel .passes-page .page-title:not(:has(button,a)){display:none}
           .ds .passes-page .order-pass-sort{font-size:13px;color:#52616f}
           .ds .passes-page .pass-view{border:0;border-radius:12px;padding:3px;background:#f2f4f6}
           .ds .passes-page .pass-view button{border:0;border-radius:9px;background:transparent;color:#576675}
@@ -114,8 +116,8 @@ export function installPassCollection(win=window,bindToolbarMenu,{adjustRows,sou
           .ds .passes-page .order-pass>.row:first-child{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:5px 8px;align-items:center}
           .ds .passes-page .order-pass .pass-state{font-size:11px;line-height:17px;font-weight:600;padding:2px 7px;border-radius:6px}
           .ds .passes-page .order-pass .pass-date{font-size:11px;line-height:17px;color:#52616f;white-space:nowrap}
-          .ds .passes-page .order-pass h2{margin:14px 0 3px;font-size:16px;line-height:1.4;letter-spacing:-.035em}
-          .ds .passes-page .order-pass>p{font-size:13px;line-height:1.45;margin:0;color:#52616f;overflow-wrap:anywhere}
+          .ds .passes-page .order-pass h2{margin:14px 0 3px;font-size:16px;line-height:1.4;letter-spacing:-.035em;word-break:keep-all;overflow-wrap:anywhere}
+          .ds .passes-page .order-pass>p{font-size:13px;line-height:1.45;margin:0;color:#52616f;word-break:keep-all;overflow-wrap:anywhere}
           .ds .passes-page .order-pass .pass-quantity{margin:5px 0 14px;font-size:21px;line-height:1.3;letter-spacing:-.035em}
           .ds .passes-page .order-pass .pass-perforation{position:static;inset:auto;margin:auto 0 0;border:0;border-top:1px dashed #ccd4de}
           .ds .passes-page .order-pass>.row:last-child{position:static;inset:auto}

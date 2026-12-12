@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
+import {researchGooeySource} from '../src/server/research-app/onboarding-polish.mjs';
+import {getProductUiBootstrap} from '../src/server/product-ui/bootstrap.gen.mjs';
 import {installProductUiRegistry} from '../src/server/product-ui/bootstrap.mjs';
 import {installProductAdminMotion,productAdminMotionCss} from '../src/server/product-admin-motion.mjs';
 const {JSDOM}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
@@ -116,4 +118,49 @@ test('an existing notification control keeps authored layout and returns after m
  assert.equal(f.root.style.cssText,original.root);assert.equal(page.style.cssText,original.page);assert.equal(f.container.style.cssText,original.container);assert.deepEqual(bellState(f.trigger),original.trigger);
  const remounted=f.api.mountGooey(f.root,actions(),{trigger:f.trigger,container:f.container,reduced:true});
  assert.equal(f.root.querySelectorAll('[data-product-gooey]').length,1);f.trigger.click();assert.equal(f.trigger.getAttribute('aria-expanded'),'true');remounted.destroy();
+});
+
+test('research dial stays on one arc through reversals, with one owner and no closed hit targets',t=>{
+ const source=getProductUiBootstrap().script;
+ for(const count of [2,3]){
+  const dom=new JSDOM('<main id="order-single"><section><nav><button>알림</button></nav></section><div class="obm-panel" hidden></div></main>',{pretendToBeVisual:true,runScripts:'outside-only'});
+  const w=dom.window,root=w.document.querySelector('section'),container=root.querySelector('nav'),trigger=container.querySelector('button');
+  t.after(()=>w.close());
+  let time=0,frame=null,reduced=false;
+  w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});
+  w.requestAnimationFrame=fn=>{frame=fn;return 1;};w.cancelAnimationFrame=()=>{frame=null;};
+  w.eval(researchGooeySource(source));
+  const run=[],list=actions(id=>run.push(id));
+  if(count===3)list.push({id:'pass-order',label:'주문',icon:icons[0],run:()=>run.push('pass-order')});
+  const motion=w.ORDER_ADMIN_MOTION.mountGooey(root,list,{trigger,container,reduced:()=>reduced});
+  const buttons=[...root.querySelectorAll('.pm-gooey-action')],circles=[...root.querySelectorAll('g circle')].slice(1);
+  const distance=()=>buttons.map(b=>b.style.transform?Math.hypot(...translation(b)):0);
+  const advance=(opening,limit)=>{
+   for(let i=0;frame&&i<limit;i++){
+    const prev=distance()[0],tick=frame;frame=null;tick(time+=16);
+    const radii=distance();
+    assert.ok(Math.max(...radii)-Math.min(...radii)<.4);
+    assert.ok(opening?radii[0]>=prev:radii[0]<=prev);
+    buttons.forEach((button,i)=>{
+     const [x,y]=translation(button);
+     assert.ok(Math.abs(x+23-Number(circles[i].getAttribute('cx')))<.01);
+     assert.ok(Math.abs(y+23-Number(circles[i].getAttribute('cy')))<.01);
+    });
+   }
+  };
+  trigger.click();advance(true,5);const middle=distance()[0];assert.ok(middle>0&&middle<80);
+  trigger.click();advance(false,2);assert.ok(distance()[0]<middle);
+  trigger.click();advance(true,60);
+  const arc=buttons.map(translation);
+  assert.deepEqual(arc,count===3?[[-88,-12],[-63,-63],[-12,-88]]:[[-76,-28],[-28,-76]]);
+  for(let i=1;i<count;i++)assert.ok(Math.hypot(arc[i][0]-arc[i-1][0],arc[i][1]-arc[i-1][1])>55);
+  assert.equal(frame,null);
+  trigger.click();advance(false,60);
+  for(const b of buttons){assert.equal(b.style.visibility,'hidden');assert.equal(b.style.pointerEvents,'none');assert.equal(b.inert,true);assert.equal(b.tabIndex,-1);b.click();}
+  assert.deepEqual(run,[]);
+  reduced=true;trigger.click();assert.deepEqual(buttons.map(translation),arc);assert.equal(frame,null);
+  buttons[0].click();buttons[0].click();assert.deepEqual(run,['order-pass']);
+  motion.destroy();
+ }
+ assert.equal(getProductUiBootstrap().script,source);
 });

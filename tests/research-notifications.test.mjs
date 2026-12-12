@@ -68,7 +68,7 @@ test('notification controls keep unique native identities across preview, full p
     f.container.querySelector('[data-action="research-notification-back"]').click();
     assert.deepEqual([...f.container.querySelectorAll('[data-notification-id]')].map(row=>row.id),previewIds,'list return must preserve stored location identities');
     assert.equal(f.dom.window.document.activeElement.id,previewIds[0]);
-    const filter=full.querySelector('[data-notification-filter]');filter.dispatchEvent(new f.dom.window.Event('change',{bubbles:true}));
+    full.querySelector('[data-notification-filter=other]').click();full.querySelector('[data-notification-filter=all]').click();
     assert.deepEqual([...full.querySelectorAll('[data-notification-id]')].map(row=>row.id),fullIds,'an ordinary list repaint must not regenerate identities');
     assert.equal(f.calls.filter(call=>call.body).length,1,'only the explicit notification open marks its own message read');
   } finally {disposeFull();f.close();}
@@ -79,7 +79,7 @@ test('full page progressively reveals messages and opens a full body before conf
   const f = fixture(items, {mode: 'full'});
   try {
     await f.dispose.ready;
-    assert.equal(f.container.querySelector('h1').textContent, '알림');
+    assert.equal(f.container.querySelector('h1'), null);
     assert.equal(f.container.querySelectorAll('[data-notification-id]').length, 20);
     f.container.querySelector('[data-action="research-more-notifications"]').click();
     assert.equal(f.container.querySelectorAll('[data-notification-id]').length, 40);
@@ -121,17 +121,18 @@ test('full inbox filters declared message types and existing purchase events wit
   try {
     await f.dispose.ready;
     const heading=f.container.querySelector('.research-notifications-heading');
-    assert.equal(heading.querySelector('h1').textContent,'알림');assert.ok(heading.querySelector('[data-notification-filter]'));
-    assert.equal(heading.querySelector('.research-notification-filter span'),null,'the visible 종류 label is removed while the select retains its accessible name');
-    const arrow=heading.querySelector('.order-toolbar-chevron');
-    assert.equal(arrow.getAttribute('aria-hidden'),'true');
-    assert.deepEqual([...arrow.querySelectorAll('path')].map(path=>path.getAttribute('d')),['M6 4L10 8','M10 8L6 12']);
+    assert.equal(heading.querySelector('h1,select,[role=combobox]'),null);
+    const filter=key=>heading.querySelector('[data-notification-filter="'+key+'"]');
+    assert.equal(heading.querySelector('[role=group]').getAttribute('aria-label'),'알림 종류');
+    assert.deepEqual([...heading.querySelectorAll('button')].map(chip=>chip.textContent),['전체','주문','견적','배송','시세','소식','혜택','기타']);
     assert.equal(notificationCategory({title: '배송 완료'}), 'other');
-    const select = f.container.querySelector('[data-notification-filter]'); select.value = 'price'; select.dispatchEvent(new f.dom.window.Event('change', {bubbles: true}));
+    filter('price').click();assert.equal(f.dom.window.document.activeElement,filter('price'));
+    assert.equal(filter('price').getAttribute('aria-pressed'),'true');
+    assert.equal(filter('all').getAttribute('aria-pressed'),'false');
     assert.deepEqual([...f.container.querySelectorAll('[data-notification-id]')].map(row => row.dataset.notificationId), ['notice-0']);
-    let filter = f.container.querySelector('[data-notification-filter]'); filter.value = 'delivery'; filter.dispatchEvent(new f.dom.window.Event('change', {bubbles: true}));
+    filter('delivery').click();
     assert.deepEqual([...f.container.querySelectorAll('[data-notification-id]')].map(row => row.dataset.notificationId), ['notice-1']);
-    filter = f.container.querySelector('[data-notification-filter]'); filter.value = 'benefit'; filter.dispatchEvent(new f.dom.window.Event('change', {bubbles: true}));
+    filter('benefit').click();
     assert.match(f.container.textContent, /혜택 알림이 없어요/); assert.equal(f.calls.filter(call => call.body).length, 0);
     assert.deepEqual(f.unread, [4]);
   } finally {f.close();}

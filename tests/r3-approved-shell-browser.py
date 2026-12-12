@@ -139,7 +139,8 @@ def compare(name, original, candidate, drawer, mode):
         else:
             require(len(entries)==2 and entries[0]["states"]==entries[1]["states"]==candidate["navStateCounts"].get(module),f"{module} mode entries must preserve the original state inventory")
     state_counts = candidate["navStateCounts"]
-    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and sum(state_counts.values())==555,"expected 553 retained QA39 states and two new signup/OTP states")
+    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and sum(state_counts.values())==558,"expected 555 prior states and three additional document previews")
+    require(state_counts.get("business")==11,"business must retain all eight previous states and add upload, mask and site selection")
     require(state_counts.get("signup")==8 and state_counts.get("otp")==7 and state_counts.get("terms")==4,"consent variants reuse existing terms while notices and resend add a state")
     require(candidate["navGroups"]==["mvp","future"],"MVP and future accordions missing")
     require(candidate["bodyOverflow"] <= 1, f"document horizontal overflow {candidate['bodyOverflow']}px")

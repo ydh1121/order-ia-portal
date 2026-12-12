@@ -52,6 +52,62 @@ def check_touch(page):
         session.detach()
 
 
+def check_intro_actions(page):
+    # Real Space down/up on the guest login. Its magnetic material is the
+    # only compressed layer. Native keyboard activation still opens one sheet.
+    select(page, 'guest-1')
+    login = page.locator('.ob-login')
+    login.focus()
+    for key, state in [('ArrowRight', 'guest-2'), ('ArrowLeft', 'guest-1')]:
+        page.keyboard.press(key)
+        expect(page.locator('html')).to_have_attribute('data-product-state', state)
+        expect(login).to_be_focused()
+    page.keyboard.down('Space')
+    expect(login).to_have_attribute('data-magnetic-action', 'pressed')
+    expect(login).to_have_css('scale', 'none')
+    wait_for_expression(page, """new DOMMatrix(getComputedStyle(document.querySelector(
+        '.ob-login [data-magnetic-material]')).transform).a < 1""")
+    login.evaluate("""button=>{
+      const label=button.querySelector('[data-magnetic-label]');
+      window.__introTrace={clicks:0};
+      button.addEventListener('click',()=>{++__introTrace.clicks;});
+      window.addEventListener('click',()=>{
+        const frames=label.getAnimations().flatMap(a=>a.effect.getKeyframes());
+        __introTrace.pulled=frames.some(f=>Number(f.opacity)===0);
+      },{once:true});
+    }""")
+    page.keyboard.up('Space')
+    expect(page.locator('.product-auth-sheet')).to_have_count(1)
+    assert page.evaluate('__introTrace.clicks===1 && __introTrace.pulled')
+    page.keyboard.press('Escape')
+    expect(login).to_be_focused()
+    expect(login).to_have_attribute('data-magnetic-action', 'rest')
+    expect(login.locator('[data-magnetic-label]')).to_have_css('transform', 'none')
+
+    # These guest cards are both actionable, even though detailed quotes
+    # lead to login first. Neither owns the magnetic hover.
+    select(page, 'guest-4')
+    for mode in ('detail', 'simple'):
+        card = page.locator('.ob-mode.card.' + mode)
+        expect(card).to_have_css('cursor', 'pointer')
+        expect(card.locator('[data-magnetic-material]')).to_have_count(0)
+        card.hover()
+        if page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
+            expect(card).to_have_css('background-color', 'rgb(40, 79, 189)' if mode == 'simple' else 'rgb(231, 236, 243)')
+        page.mouse.down()
+        expect(card).to_have_css('scale', '0.98')
+        page.mouse.up()
+        if mode == 'detail':
+            expect(page.locator('.product-auth-sheet')).to_have_count(1)
+            page.keyboard.press('Escape')
+        else:
+            expect(page.locator('html')).to_have_attribute('data-product-screen', 'q1')
+            assert page.evaluate('ORDER_RESEARCH_APP.snapshot().route.mode') == 'simple'
+            page.go_back()
+        expect(card).to_be_focused()
+        expect(card).to_have_css('scale', 'none')
+
+
 def check_login(page):
     select(page, 'guest-2')
     login = page.locator('.ob-login')
@@ -133,6 +189,7 @@ def main():
             page.locator('input[name=password]').fill(config['pass'])
             page.locator('#submit').click()
             expect(page.locator('.ob-login')).to_be_visible()
+            check_intro_actions(page)
             check_login(page)
             check_cta(page)
             check_touch(page)

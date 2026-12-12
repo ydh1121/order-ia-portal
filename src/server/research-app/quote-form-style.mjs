@@ -15,6 +15,7 @@ export const researchQuoteFormCss=`
 #order-app-quote [data-research-quote]:not(.ui-modal-locked):not(.ui-modal-body-locked){overflow:visible}
 [data-research-quote] .main{width:min(calc(100% - 48px),var(--max));margin:0 auto;padding-bottom:40px}
 [data-research-quote] #form-back{display:none}
+#order-app-quote [data-research-quote] .r3-draft-status:is([data-state=loading],[data-state=ready],[data-state=saving],[data-state=saved])>.ui-field-error{color:#526579}
 /* C622's recorded pin identifies this duplicate switch. The application header
  * still invokes the original bound trigger and its opt-in save/copy dialog. */
 #order-app-quote [data-research-quote] #page-form>.nav,#order-app-quote [data-research-quote] #quote-mode-switch{display:none}
@@ -25,12 +26,20 @@ export const researchQuoteFormCss=`
 #order-app-quote [data-research-quote] #page-form>.stack{gap:12px}
 /* The regular calculator uses #page-form, not the retained .qa-quote shell.
  * Keep the card state, validation, text field and keyboard navigation intact. */
+#order-app-quote [data-research-quote] .simple-count-field #simple-site-count{width:7ch;min-width:7ch;--ui-egg-min-ch:7}
+#order-app-quote [data-research-quote] #site-editor .ui-input-control{transition-property:background-color;transform:none}
+#order-app-quote [data-research-quote] :is(#err-q2,#err-q3):not([hidden]){display:block;margin:10px 0 0;line-height:1.5;color:var(--ui-danger,#b42332);word-break:keep-all}
 @media(forced-colors:none){
-  #order-app-quote [data-research-quote] #page-form button:focus-visible{outline:0;outline-offset:0}
+  #order-app-quote [data-research-quote] #site-editor .ui-input-control:focus{outline:none;border-color:var(--order-blue,#315de6)}
+  #order-app-quote [data-research-quote] #site-editor .ui-input-control[aria-invalid=true]{border-color:var(--order-control-error,#d33443)}
+  #order-app-quote [data-research-quote] :is(#page-form,dialog) button:focus-visible{outline:0;outline-offset:0}
 }
 @media(forced-colors:active){
-  #order-app-quote [data-research-quote] #page-form button:focus-visible{outline:2px solid Highlight;outline-offset:2px}
+  #order-app-quote [data-research-quote] :is(#page-form,dialog) button:focus-visible{outline:2px solid Highlight;outline-offset:2px}
 }
+/* Keep the filled primary treatment on touch and keyboard press too.
+ * The regular continuation control's pale :active is for outline buttons. */
+#order-app-quote [data-research-quote] #page-form .stage-submit:not(:disabled):active{background-color:var(--action-hover-blue);color:white}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc{border:0;border-radius:14px;background:#fff;box-shadow:0 2px 12px rgb(23 33 47 / 7%),0 1px 3px rgb(23 33 47 / 4%)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-open=true]{box-shadow:0 4px 18px rgb(23 33 47 / 9%),0 1px 4px rgb(23 33 47 / 4%)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc>.accordion-trigger{min-height:var(--stage-header-min,3.25rem);padding:.78rem .9rem;border:0;background:transparent;column-gap:10px}
@@ -51,7 +60,9 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] .sku-editor .pick[aria-invalid=true]{border:0;background:#fff0f2;color:#b42332;outline-color:var(--ui-danger,#d92d48);box-shadow:none}
 #order-app-quote [data-research-quote] .sku-editor .pick[aria-invalid=true] .q1-egg{fill:currentColor}
 #order-app-quote [data-research-quote] #site-editor .ui-phone-shell{cursor:text}
-#order-app-quote [data-research-quote] #site-store-phone{min-inline-size:calc(4ch + 2px)}
+/* Both contact numbers use the same parser. Reserve four digits even while
+ * the representative prefix is still being entered, before the split. */
+#order-app-quote [data-research-quote] #site-editor .ui-phone-shell:is([data-phone-kind=national],[data-phone-kind=unknown])>.ui-phone-part:first-child{min-inline-size:calc(4ch + 2px)}
 #order-app-quote [data-research-quote] .sku-editor .ui-field-title[data-order-invalid=true]{color:var(--ui-danger,#d92d48)}
 #order-app-quote [data-research-quote] #add-controls>.add-row,#order-app-quote [data-research-quote] #section-q3 .add-row{display:block;width:100%;padding-inline:0}
 #order-app-quote [data-research-quote] #add-line,#order-app-quote [data-research-quote] #add-site{display:flex;align-items:center;justify-content:center;width:100%;min-height:60px;border:1px dashed #cbd3de;border-radius:10px;background:transparent;color:var(--text-secondary,#576579);font-size:var(--type-body,14px);font-weight:600;cursor:pointer}
@@ -104,11 +115,27 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] .q4-item-controls{display:flex;align-items:stretch;gap:8px;padding-bottom:12px}
 #order-app-quote [data-research-quote] .q4-item-controls button{box-sizing:border-box;flex:1 1 0;min-width:0;min-height:44px;margin:0;padding:8px;border:0;border-radius:10px;background:var(--calc-choice-surface,#f1f3f6);color:var(--text-primary,#20272a);font:inherit;font-size:var(--type-small);font-weight:600;display:inline-flex;align-items:center;justify-content:center;text-align:center;word-break:keep-all;cursor:pointer}
 #order-app-quote [data-research-quote] .q4-item-controls .q4-item-edit{background:var(--calc-selected,#315dde);color:white}
+@media(hover:hover) and (pointer:fine){
+  #order-app-quote [data-research-quote] .q4-item-controls .q4-item-edit:hover{background:var(--action-hover-blue)}
+  #order-app-quote [data-research-quote] .q4-item-controls .q4-body-assignment-action:hover{background:#e7ecf3}
+}
+@media(prefers-reduced-motion:no-preference){
+  #order-app-quote [data-research-quote] .q4-item-controls button{transition:scale 150ms,background-color 150ms}
+  #order-app-quote [data-research-quote] .q4-item-controls button:active{scale:.98}
+}
 #order-app-quote [data-research-quote] .q4-site-unlink{flex:none}
 #order-app-quote [data-research-quote] #q4-regular-title :is(.ui-badge-label,.q4-spec-badge){display:inline-flex;align-items:center}
 #order-app-quote [data-research-quote] #q4-regular-title .ui-badge-label{flex-wrap:wrap;gap:4px}
 #order-app-quote [data-research-quote] #q4-regular-title .q4-spec-badge{padding:3px 7px;border-radius:6px;background:#e8edf3;color:var(--text-primary,#20272a);font-size:var(--type-small);white-space:nowrap}
 #order-app-quote [data-research-quote] .q4-regular-dialog .qa-order-quantity-pair{align-items:start}
+/* Reserve five digits + a thousands separator before focusing. Field width
+ * can still expand with the regular, grouped 12-digit editor. */
+#order-app-quote [data-research-quote] .q4-regular-dialog .ui-egg-number>input[data-qty]{--ui-egg-min-ch:6.5}
+/* The regular min/max pair sets its own 2ch clamp. Reserve room before
+ * the first digit so a narrow row wraps before editing, not mid-entry. */
+#order-app-quote [data-research-quote] .q4-regular-dialog .qa-var-range .ui-egg-number>input[data-qty]{min-width:calc(var(--ui-egg-min-ch)*1ch)}
+#order-app-quote [data-research-quote] .q4-regular-dialog .qa-var-range .qa-inline-error[data-quantity-error]{contain:inline-size}
+#order-app-quote [data-research-quote] .q4-regular-dialog .qa-inline-error[data-quantity-error]{overflow-wrap:anywhere;word-break:keep-all;line-height:1.5}
 @supports(grid-template-rows:subgrid){
   #order-app-quote [data-research-quote] .qa-order-quantity-pair>.qa-field{display:grid;grid-row:span 3;grid-template-rows:subgrid;min-width:0}
   #order-app-quote [data-research-quote] .qa-order-quantity-pair :is(.ui-egg-number,.qa-computed-output){grid-row:2;align-self:baseline}

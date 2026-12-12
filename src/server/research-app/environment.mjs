@@ -69,7 +69,7 @@ export function createResearchEnvironment(config, installFixture, installAdapter
         const issued={...scope,businessName:pass.site,issued_at:pass.date.replaceAll('.','-'),expires_at:'2099-12-31T00:00:00.000Z'};
         const workspace={businesses:[{...scope,businessName:pass.site}],products:[],quotes:[
           {...issued,id:pass.id,productName:pass.lines.map(line=>line[0]).join(' · '),reviewPassId:pass.id},
-          {...issued,id:'qa-existing-quote',productName:'QA 검토용 발급 견적',serviceDate:'2026-11-21'}
+          {...issued,id:'qa-existing-quote',productName:'계란 납품 견적',serviceDate:'2026-11-21'}
         ]};
         session.reviewConsultationWorkspace=workspace;
         owner.addEventListener('abort',()=>{if(session.reviewConsultationWorkspace===workspace)delete session.reviewConsultationWorkspace;},{once:true});

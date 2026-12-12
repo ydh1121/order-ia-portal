@@ -732,7 +732,7 @@ def pass_shortcut_probe(page):
 
     previous = details.element_handle()
     select(page, 'notifications', 'list')
-    expect(page.locator('#order-notification-kind-trigger')).to_be_visible()
+    expect(page.locator('[data-notification-filter="all"]')).to_be_visible()
     header.press('Control+k')
     expect(header).to_be_focused()
     assert not previous.evaluate('node=>node.isConnected')

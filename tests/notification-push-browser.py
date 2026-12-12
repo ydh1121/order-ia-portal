@@ -72,9 +72,13 @@ def main():
                     s['visible'] and s['width'] >= 32 and s['height'] >= 18 and s['thumbWidth'] >= 12
                     and s['background'] not in ['transparent', 'rgba(0, 0, 0, 0)']
                     for s in before['switches']), before['switches']
-                assert before['state'] is None and before['deviceReads'] == 0 and before['storage'] == 0
-                assert not any(call['path'] == '/notification-push' for call in before['calls'])
-                expect(page.get_by_role('switch')).to_have_count(3)
+                if mode == 'qa-fixture':
+                    assert before['state'] == 'review' and before['deviceReads'] == 0 and before['storage'] == 0
+                    assert not any(call['path'] == '/notification-push' for call in before['calls'])
+                else:
+                    assert not any(call['path'] == '/notification-push' and call['body'] for call in before['calls'])
+                expect(page.get_by_role('switch')).to_have_count(4)
+                expect(page.get_by_role('switch', name='이 기기 알림', exact=True)).to_be_visible()
                 page.screenshot(path=str(OUT / (mode + '-initial.png')), full_page=True)
                 if mode == 'product':
                     page.locator('[data-notification-preference=price]').check()
@@ -91,8 +95,7 @@ def main():
                     connected_price = next(s for s in changed['switches'] if s['name'] == 'price')
                     assert connected_price['checked'] and connected_price['thumbOffset'] > initial_price['thumbOffset'] + 8
                     assert connected_price['background'] != initial_price['background']
-                page.get_by_role('button', name='이 기기 알림', exact=True).click()
-                expect(page.locator('main')).to_have_attribute('data-panel','notifications.device')
+                expect(page.locator('main')).to_have_attribute('data-panel','notifications')
                 if mode == 'product':
                     expect(toggle).to_be_enabled()
                     expect(toggle).to_have_attribute('aria-checked','false')
@@ -112,17 +115,18 @@ def main():
                     assert disconnected['permission'] == 1 and disconnected['unsubscribe'] == 1
                     writes = [row['body'] for row in disconnected['calls'] if row['path'] == '/notification-push' and row['body']]
                     assert [row['action'] for row in writes] == ['subscribe', 'unsubscribe']
-                    page.get_by_role('button',name='이전',exact=True).click()
                     expect(page.locator('[data-notification-preference=price]')).to_be_checked()
                     receipt['screens'][mode] = {'before': before, 'preferencesSaved': changed, 'connected': connected, 'disconnected': disconnected}
                 else:
-                    expect(toggle).to_be_disabled()
+                    expect(toggle).to_be_enabled()
+                    toggle.click()
+                    expect(toggle).to_have_attribute('aria-checked','true')
+                    toggle.click()
                     expect(toggle).to_have_attribute('aria-checked','false')
                     device = snapshot(page)
                     assert device['state'] == 'review' and device['storage'] == 0 and device['deviceReads'] == 0
                     assert device['permission'] == 0 and device['subscribe'] == 0
                     assert not any(row['path'] == '/notification-push' for row in device['calls'])
-                    page.get_by_role('button',name='이전',exact=True).click()
                     expect(page.locator('[data-notification-preference]')).to_have_count(3)
                     receipt['screens'][mode] = {'before': before, 'device': device}
                 assert not unexpected, unexpected

@@ -346,7 +346,7 @@ def wait_error_controls(page, width, state):
                 height: box.height, radius: css.borderTopLeftRadius, bg: css.backgroundColor,
                 fontSize: css.fontSize, fontWeight: css.fontWeight, hit: button.contains(center)};
         });
-        return {viewport: innerWidth, outline: avatar.outlineStyle, opacity: avatar.opacity,
+        return {viewport: innerWidth, viewportHeight: innerHeight, outline: avatar.outlineStyle, opacity: avatar.opacity,
             width: footer.getBoundingClientRect().width, buttons};
     }""")
     assert seen['viewport'] == width and seen['outline'] == 'none' and abs(float(seen['opacity']) - .72) < .001, seen
@@ -355,6 +355,7 @@ def wait_error_controls(page, width, state):
     assert [back['bg'], retry['bg']] == ['rgb(241, 243, 246)', 'rgb(49, 93, 230)'], seen
     assert abs(retry['x'] - back['x'] - back['width'] - 10) < .1 and abs(back['y'] - retry['y']) < .1, seen
     for button in (back, retry):
+        assert 0 <= button['y'] <= seen['viewportHeight'] - button['height'] + .1, seen
         assert button['hit'] and button['height'] >= 54 and abs(2 * button['width'] + 10 - seen['width']) < .1, seen
         assert button['radius'] == '12px' and button['fontWeight'] == '650', seen
         assert button['fontSize'] == ('16px' if width < 360 else '17px'), seen
@@ -612,6 +613,17 @@ def check_quote_phone(open_source, receipt):
         shell.click(position=position)
         expect(second).to_be_focused()
         assert second.evaluate('input => input.selectionStart') == 4
+        # The required contact field and optional store field share the parser
+        # but their prefix widths used to differ. Check after losing focus too.
+        contact = page.locator('#site-contact-phone')
+        contact.click()
+        contact.press('Control+a')
+        contact.press_sequentially('15881234')
+        page.locator('#site-contact-phone-part2').press('Tab')
+        expect(contact).to_have_value('1588')
+        expect(page.locator('#site-contact-phone-part2')).to_have_value('1234')
+        expect(page.locator('#site-contact-phone-part3')).to_be_hidden()
+        assert contact.evaluate('input => input.scrollWidth <= input.clientWidth + 1')
         receipt['checks'].append({'check': 'Q3 whole phone field entry, representative number and suffix caret'})
     finally:
         page.close()
