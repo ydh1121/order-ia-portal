@@ -213,7 +213,13 @@ test('public entry remains nonconfidential and private releases are confined to 
    const terms=previous.items.find(row=>row.id==='terms/'+state+'/email');
    return {...terms,id:'terms/'+state+'/signup-consent',variant:'signup-consent',variantLabel:'signup-consent',stateLabel,supplemental:true};
   });
-  expected.items.splice(notificationIndex,0,resent,notices,...consents,...accountRows);
+  // These three previews use the authored business/document content. Each
+  // state must still resolve a different sealed review URL at every width.
+  const documentSource=previous.items.find(row=>row.id==='business/document/email');
+  const documentPreviews=[['document-upload','등록증 첨부'],['document-mask','등록증 가림 편집'],['document-sites','사업장별 등록증']].map(([state,stateLabel])=>({
+   ...documentSource,id:'business/'+state+'/email',state,stateLabel,supplemental:true
+  }));
+  expected.items.splice(notificationIndex,0,...documentPreviews,resent,notices,...consents,...accountRows);
   expected.items.push(settlements,guest,iconLibrary,loginCode);
   for(const row of expected.items){
    const widths=Object.keys(row.hashes);
