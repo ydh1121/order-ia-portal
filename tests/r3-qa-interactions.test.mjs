@@ -132,7 +132,7 @@ async function hostHarness({initialRecords=[],legacyItems=[],recordPage=null,leg
       const scope=url.searchParams.get('scope'),projection=url.searchParams.get('projection'),view=url.searchParams.get('view');
       const page=recordPage?await recordPage({since:Number(url.searchParams.get('since')||0),limit:Number(url.searchParams.get('limit')||150),scope,projection,view,records}):{items:records,nextCursor:records.length,hasMore:false};
       if(page instanceof Response)return page;
-      const items=page.items.filter(r=>!view||viewKey(r.data.target)===view).filter(r=>projection!=='pins'||r.kind==='comment'&&r.data.target.artifactHash===url.searchParams.get('hash')&&r.data.anchor)
+      const items=page.items.filter(r=>!view||viewKey(r.data.target)===view).filter(r=>projection!=='pins'||r.kind==='comment'&&(url.searchParams.get('include')==='prior'||r.data.target.artifactHash===url.searchParams.get('hash'))&&r.data.anchor)
         .map(r=>projectRecord(r,projection));
       return response({...page,until:page.until??Number(url.searchParams.get('until')??records.length),items});
     }
@@ -266,7 +266,7 @@ test('the host restores both imported and prior-version pin sources without rewr
   const h=await hostHarness({initialRecords:[old,current,removed,otherWidth,otherState,closed],legacyItems:[imported]}),{w,messages,emit,writes}=h;
   try{
     await until(()=>messages.filter(m=>m.type==='pins').at(-1)?.payload.some(p=>p.id==='current-pin'));
-    assert.deepEqual(Array.from(messages.filter(m=>m.type==='pins').at(-1).payload,p=>p.id),['current-pin']);
+    assert.deepEqual(Array.from(messages.filter(m=>m.type==='pins').at(-1).payload,p=>p.id),['prior-pin','current-pin']);
     const earlier=w.document.querySelector('#show-previous-pins');earlier.checked=true;earlier.onchange();
     await until(()=>messages.filter(m=>m.type==='pins').at(-1)?.payload.some(p=>p.id==='legacy:imported-pin'));
     const displayed=()=>messages.filter(m=>m.type==='pins').at(-1).payload;
@@ -493,7 +493,10 @@ test('explicit current reopen restores the same thread in the list, pins and bad
     assert.equal(feedbackCard(w,source.id).dataset.feedbackStatus,'recheck');
     assert.equal(w.document.getElementById('open-total').textContent,'1');
     assert.equal(w.document.querySelector('#state-buttons [data-state=empty] small').textContent,'1');
-    assert.deepEqual(Array.from(messages.filter(m=>m.type==='pins').at(-1).payload,p=>p.id),[]);
+    const active=messages.filter(m=>m.type==='pins').at(-1).payload;
+    assert.deepEqual(Array.from(active,p=>p.id),[source.id]);
+    assert.equal(active[0].exactOnly,true);
+    assert.equal(active[0].sourceArtifactHash,source.data.target.artifactHash);
     const earlier=w.document.getElementById('show-previous-pins');earlier.checked=true;earlier.onchange();
     await until(()=>messages.filter(m=>m.type==='pins').at(-1).payload.some(p=>p.id===source.id));
     assert.deepEqual(Array.from(messages.filter(m=>m.type==='pins').at(-1).payload,p=>p.id),[source.id]);
