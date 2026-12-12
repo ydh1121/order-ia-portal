@@ -21,7 +21,8 @@ test('the QA menu covers the complete pinned state inventory without copying rev
   const pinnedSupplemental=(await getQaSupplemental()).rows.filter(row=>row.supplemental).map(row=>row.id);
   const panelIds=['profile-menu','account','personal','connections','notification-detail','device','manage','delivery-summary','payment-summary'].map(state=>'profile/'+state+'/email');
   const signupIds=['otp/resent/email','signup/notices/email','terms/required/signup-consent','terms/privacy/signup-consent','terms/optional/signup-consent'];
-  const nativeIds=[...signupIds,...panelIds,'notifications/list/email','payment-settlements/list/email',
+  const documentIds=['document-upload','document-mask','document-sites'].map(state=>'business/'+state+'/email');
+  const nativeIds=[...documentIds,...signupIds,...panelIds,'notifications/list/email','payment-settlements/list/email',
     'quote-result/locked-guest/email','admin-icon-library/list/email','otp/empty/login-code'];
   assert.equal(new Set(list.items.map(row=>row.id)).size,list.items.length,'each destination appears only once');
   assert.deepEqual(list.items.slice(-nativeIds.length).map(row=>row.id),nativeIds);
