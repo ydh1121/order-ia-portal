@@ -219,10 +219,13 @@ def check_auth_overlay_motion(page, origin, width):
             el.addEventListener('click',event=>{
                 const receipt=window.__authOverlayMotion,start=performance.now(),animations=new Set();
                 receipt.trusted=event.isTrusted;
-                let originalSheet=null;
+                let originalSheet=null,enteredAt=null;
                 function sample(phase){
                     const sheet=root.querySelector('.product-auth-sheet .auth-sheet');
-                    if(sheet&&!originalSheet)originalSheet=sheet;
+                    if(sheet&&!originalSheet){
+                        originalSheet=sheet;enteredAt=performance.now();
+                    }
+                    const label=el.querySelector('[data-magnetic-label]');
                     const style=sheet&&getComputedStyle(sheet),rect=sheet?.getBoundingClientRect();
                     const active=sheet?[...sheet.getAnimations()].map(animation=>{
                         animations.add(animation);
@@ -231,6 +234,8 @@ def check_auth_overlay_motion(page, origin, width):
                             transform:animation.effect.getKeyframes().some(key=>'transform' in key)};
                     }):[];
                     receipt.samples.push({phase,elapsed:performance.now()-start,present:Boolean(sheet),
+                        openerConnected:el.isConnected,pull:el.dataset.magneticAction==='pull',
+                        labelOpacity:label?Number(getComputedStyle(label).opacity):null,
                         count:root.querySelectorAll('.product-auth-sheet .auth-sheet').length,
                         sameSheet:sheet===originalSheet,
                         sameIntro:before.document===document&&before.root===document.getElementById('order-single')&&
@@ -241,7 +246,9 @@ def check_auth_overlay_motion(page, origin, width):
                         transition:style?.transitionProperty,transform:style?.transform,
                         focused:Boolean(sheet?.contains(document.activeElement)),viewport:innerHeight,active});
                     receipt.seenAnimations=animations.size;
-                    if(performance.now()-start>=720){receipt.done=true;return;}
+                    // Login completes its own pull before opening. Observe the full
+                    // 720 ms entrance from the first sheet frame, including any later gaps.
+                    if(enteredAt!==null&&performance.now()-enteredAt>=720){receipt.done=true;return;}
                     requestAnimationFrame(()=>sample('frame'));
                 }
                 // Capture schedules the next rendered frame; the click's bubble
@@ -264,8 +271,18 @@ def check_auth_overlay_motion(page, origin, width):
                         'source':'private QA browser fixture; trusted physical opener; unmodified normal motion'})
         trace = out / f'auth-overlay-{screen}-{width}.json'
         trace.write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-        samples = receipt['samples']
+        timeline = receipt['samples']
+        start = next(i for i, sample in enumerate(timeline) if sample['present'])
+        lead, samples = timeline[:start], timeline[start:]
         assert receipt['trusted'] and len(samples) >= 6, str(trace)
+        if screen == 'login':
+            assert lead and samples[0]['elapsed'] < 900, str(trace)
+            assert all(s['pull'] and s['sameIntro'] and s['openerConnected'] and s['count'] == 0
+                       for s in lead), str(trace)
+            assert min(s['labelOpacity'] for s in lead) < .65, str(trace)
+            assert not samples[0]['pull'] and samples[0]['labelOpacity'] == 1, str(trace)
+        else:
+            assert not lead, str(trace)
         assert all(sample['present'] and sample['count'] == 1 and sample['sameSheet'] and sample['sameIntro']
                    for sample in samples), str(trace)
         assert all(sample['opacity'] == 1 and sample['display'] != 'none' and sample['visibility'] == 'visible'
