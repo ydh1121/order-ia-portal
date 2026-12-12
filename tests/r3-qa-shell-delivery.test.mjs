@@ -39,7 +39,9 @@ test('the approved QA shell renders its original HTML without loading the catalo
   const priorHtml=beforeBoardFocus.join(nonce);
   assert.equal(createHash('sha256').update(priorHtml).digest('hex'),'07d8c0e042ab4ce036ce4fe3f4f0906a14f1e087655dac56b2f48917e80cfe72');
   assert.equal(html.slice(0,html.indexOf('<script')),priorHtml.slice(0,priorHtml.indexOf('<script')));
-  assert.equal(createHash('sha256').update(html).digest('hex'),'6232783f36f097c426ddde5cd0f019afb5f8e94876c749a4becabb7589eaa569');
+  const beforeCarry=await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','bd38a561439a2ab76d3185cadd86fe27d9ec9e1a67908d50a03db5712167d4bb');
+  assert.equal(createHash('sha256').update(beforeCarry.join(nonce)).digest('hex'),'6232783f36f097c426ddde5cd0f019afb5f8e94876c749a4becabb7589eaa569');
+  assert.equal(createHash('sha256').update(html).digest('hex'),'e1c6ef4e0b23a9fab2c9951554babab2bff280086b7224686d98e60e4a0986d0');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);
 });

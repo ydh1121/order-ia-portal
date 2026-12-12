@@ -121,7 +121,6 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 }
 @media(prefers-reduced-motion:no-preference){
   #order-app-quote [data-research-quote] .q4-item-controls button{transition:scale 150ms,background-color 150ms}
-  #order-app-quote [data-research-quote] .q4-item-controls button:active{scale:.98}
 }
 #order-app-quote [data-research-quote] .q4-site-unlink{flex:none}
 #order-app-quote [data-research-quote] #q4-regular-title :is(.ui-badge-label,.q4-spec-badge){display:inline-flex;align-items:center}

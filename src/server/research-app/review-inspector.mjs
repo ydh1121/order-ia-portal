@@ -22,7 +22,7 @@ export function installResearchInspector(initialSession,options={}) {
   const session={},parentOrigin=location.origin;
   const allowed=new Set(['mode','pins','pin-sources','pin-view','visible','restore','motionScenario']);
   const fields=['id','data-action','data-mf-go','data-mf-state','data-op-route','name','for','role','aria-label','class'];
-  const anchors=new Map(),pinButtons=new Map();let elementIds=new WeakMap();
+  const anchors=new Map(),pinButtons=new Map(),controls=new Map();let elementIds=new WeakMap(),controlKeys=new WeakMap();
   const annotation=node=>node?.nodeType===1&&Boolean(node.closest('[data-research-annotation]'));
   const annotationMutation=record=>annotation(record.target)||[...record.addedNodes,...record.removedNodes].length>0&&[...record.addedNodes,...record.removedNodes].every(annotation);
   const modalOrder=new Map();let modalSerial=0,pickFocus=null;
@@ -103,10 +103,31 @@ export function installResearchInspector(initialSession,options={}) {
   }
   addEventListener('message',gate,true);
   function hash(value){let h=2166136261;for(const c of value)h=Math.imul(h^c.charCodeAt(0),16777619);return(h>>>0).toString(36);}
+  // A new pin can follow a unique control through a style or wrapper change.
+  // Store a fingerprint of identifiers only, never field values or page text.
+  function controlKey(el){
+    const names=['id','data-action','data-mf-go','data-mf-state','data-op-route','name','for','aria-label'];
+    const values=names.map(name=>el.getAttribute(name)||'');
+    if(!values.some(Boolean))return null;
+    const key=JSON.stringify([el.localName,...values]);
+    return 'k-'+hash(key)+'-'+hash([...key].reverse().join(''));
+  }
+  function lookupPin(anchor){
+    if(dirty)index();
+    if(anchor.locator){
+      const control=controls.get(anchor.locator);
+      return control&&elementIds.get(control);
+    }
+    const el=anchors.get(anchor.id);
+    return el&&el!==root&&el.closest('[id]:not(#order-single,#order-app-page,#order-app-quote,#order-app-header),[data-action],[data-mf-go],[data-mf-state],[data-op-route],[name],[for],[aria-label]')?anchor.id:null;
+  }
   function index(){
+    controls.clear();controlKeys=new WeakMap();
     anchors.clear();elementIds=new WeakMap();const paths=new WeakMap(),focusPaths=new WeakMap(),buckets=new Map(),primary=new Map();
     for(const el of root.querySelectorAll('*')){
       if(annotation(el)||el.parentElement?.closest('svg')||['STYLE','SCRIPT','META'].includes(el.tagName))continue;
+      const key=controlKey(el);
+      if(key){controls.set(key,controls.has(key)?null:el);controlKeys.set(el,key);}
       const values=[el.localName,...fields.map(name=>el.getAttribute(name)||'')],fingerprints=new Set([values.join('|')]);
       // Auth inputs may finish mounting before or after native autofocus. The
       // product's known field focus class must not invalidate an already saved
@@ -214,6 +235,8 @@ export function installResearchInspector(initialSession,options={}) {
     let under;try{under=document.elementFromPoint(x,y);}finally{veil.style.pointerEvents='';markers.style.visibility='';}
     const id=identity(under),el=anchors.get(id),rect=el.getBoundingClientRect(),unit=n=>Math.max(0,Math.min(1,n));
     const anchor={id,instance:session.screen,x:unit((x-rect.left)/Math.max(1,rect.width)),y:unit((y-rect.top)/Math.max(1,rect.height)),viewport:{width:innerWidth,height:innerHeight},scale:window.visualViewport?.scale||1,scroll:safeScroll(),layers:visibleLayers(),artifactHash:session.artifact,...modeFields(session)};
+    const key=controlKeys.get(el);
+    if(key&&controls.get(key)===el)anchor.locator=key;
     send('point',anchor);
   }
   // Only the annotation veil consumes pointer input while the reviewer is
@@ -274,7 +297,7 @@ export function installResearchInspector(initialSession,options={}) {
     const states=Array.isArray(options.authStates)?options.authStates.slice():[];
     if(['login','signup','otp','password','terms'].includes(session.screen)&&!states.some(entry=>entry?.[0]===session.screen&&entry?.[1]===session.state))states.push([session.screen,session.state]);
     if(typeof options.installPanels==='function')panels=options.installPanels(session,states);
-    projection=installPinProjection(session);addEventListener('message',receive);active=true;index();schedule();
+    projection=installPinProjection(session,lookupPin);addEventListener('message',receive);active=true;index();schedule();
     const expected=revision;
     const ready=()=>{cancelAnimationFrame(readyFrame);clearTimeout(readyTimer);readyFrame=0;readyTimer=0;if(!disposed&&active&&expected===revision)send('ready',{routeRevision,version:session.version,...modeFields(session)});};
     // Hidden evidence frames may not receive animation frames. The app has

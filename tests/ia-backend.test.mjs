@@ -265,6 +265,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve PR45 before isolating the evidence views and floating introduction menu.
+  ['ec3dd367573b843e0f204f8ddcea11a07033a765b25193d5952132b6f70905d2',{
+   pack:'4202b3d66bb798448648b76c54acd72ec3d7a603bc9549121139731c44091390',
+   simple:'b99867ab47bf4928b1e720bc7b2b30437693f4070da8a90f3f0f628eced02ff6',detailed:'7d99fa5bb22add9af076a01f59417c511c71799bb7764adbc54a9f59c5f362c3'
+  }],
   // PR44's original introduction and two-row notification view remain reviewable.
   ['dced159b010e027e0523f81e9b7e81676015aa9856c83ec5ca01973ee57d8a8a',{
    pack:'31c0b90b1fc061b22955569d977ff70ccddc8a0fc7f614ba68d32863b8a9d026',

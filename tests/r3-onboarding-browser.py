@@ -236,6 +236,7 @@ def check_auth_overlay_motion(page, origin, width):
                     receipt.samples.push({phase,elapsed:performance.now()-start,present:Boolean(sheet),
                         openerConnected:el.isConnected,pull:el.dataset.magneticAction==='pull',
                         labelOpacity:label?Number(getComputedStyle(label).opacity):null,
+                        labelScale:label?new DOMMatrix(getComputedStyle(label).transform).a:null,
                         count:root.querySelectorAll('.product-auth-sheet .auth-sheet').length,
                         sameSheet:sheet===originalSheet,
                         sameIntro:before.document===document&&before.root===document.getElementById('order-single')&&
@@ -246,7 +247,7 @@ def check_auth_overlay_motion(page, origin, width):
                         transition:style?.transitionProperty,transform:style?.transform,
                         focused:Boolean(sheet?.contains(document.activeElement)),viewport:innerHeight,active});
                     receipt.seenAnimations=animations.size;
-                    // Login completes its own pull before opening. Observe the full
+                    // Login finishes the shared press before opening. Observe the full
                     // 720 ms entrance from the first sheet frame, including any later gaps.
                     if(enteredAt!==null&&performance.now()-enteredAt>=720){receipt.done=true;return;}
                     requestAnimationFrame(()=>sample('frame'));
@@ -276,10 +277,10 @@ def check_auth_overlay_motion(page, origin, width):
         lead, samples = timeline[:start], timeline[start:]
         assert receipt['trusted'] and len(samples) >= 6, str(trace)
         if screen == 'login':
-            assert lead and samples[0]['elapsed'] < 900, str(trace)
+            assert samples[0]['elapsed'] < 900, str(trace)
             assert all(s['pull'] and s['sameIntro'] and s['openerConnected'] and s['count'] == 0
                        for s in lead), str(trace)
-            assert min(s['labelOpacity'] for s in lead) < .65, str(trace)
+            assert all(s['labelOpacity'] == 1 and .9799 <= s['labelScale'] <= 1 for s in lead + samples[:1]), str(trace)
             assert not samples[0]['pull'] and samples[0]['labelOpacity'] == 1, str(trace)
         else:
             assert not lead, str(trace)
@@ -646,6 +647,12 @@ def check_notification_pin(page, screens):
     pager=frame.locator('.ob-pages')
     def pager_position():
         return pager.evaluate('el=>{const r=el.getBoundingClientRect();return [r.x+scrollX,r.y+scrollY,r.width,r.height]}')
+    def slide_geometry():
+        return frame.locator('.ob-illustration, .ob-art, .ob-art-caption').evaluate_all("""nodes=>nodes.map(n=>{
+          const r=n.getBoundingClientRect();return [r.x+scrollX,r.y+scrollY,r.width,r.height,getComputedStyle(n).opacity];
+        })""")
+    expect(frame.locator('.ob-art').first).to_be_visible()
+    before_slide=slide_geometry()
     before_pager=pager_position()
     frame_click(page, bell)
     expect(bell).to_have_attribute('aria-expanded','true')
@@ -656,6 +663,10 @@ def check_notification_pin(page, screens):
     for index,(dx,dy) in enumerate(fan):
         expect(actions.nth(index)).to_have_css('transform',f'matrix(1, 0, 0, 1, {dx}, {dy})')
     assert pager_position()==before_pager
+    assert slide_geometry()==before_slide
+    assert actions.evaluate_all("""nodes=>nodes.every(n=>{
+      const r=n.getBoundingClientRect();return n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    })""")
     if bell.evaluate("()=>matchMedia('(hover:hover) and (pointer:fine)').matches"):
         for index,control in enumerate([bell,*actions.all()]):
             page.mouse.move(*frame_pointer_position(page,control))

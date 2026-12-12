@@ -277,7 +277,19 @@ def check_signature_flow(page, frame, *, open_proof, open_signature=None, fail_f
     assert len(attachments) == 1 and attachments[0]['context']['memo'] == memo_value
     assert fixture['source']['persistent'] is False and fixture['source']['commercial'] is False
     if open_signature:
-        saved = open_signature()
+        on_step('explicit signature and proof previews must not inherit the submitted case')
+        preview = open_signature()
+        expect(preview.locator('.wf-panel')).to_have_attribute('data-review-scenario', 'signature/empty')
+        expect(preview.locator('.wf-panel')).to_have_attribute('data-review-ready', 'true')
+        expect(preview.locator('.wf-signature')).to_be_visible()
+        saved = open_proof()
+        expect(saved.locator('.wf-panel')).to_have_attribute('data-review-scenario', 'proof/empty')
+        expect(saved.locator('.research-file-drop')).to_be_visible()
+        reviewed = inspect_fixture(saved)
+        assert reviewed['data']['cases'] == fixture['data']['cases']
+        assert [c for c in reviewed['calls'] if c['method'] == 'POST'] == [c for c in fixture['calls'] if c['method'] == 'POST']
+        # Ordinary product navigation still opens the sealed packet read-only.
+        saved.locator('#order-single').evaluate("el=>el.ownerDocument.defaultView.ORDER_RESEARCH_APP.navigate({screen:'signature',state:'empty'})")
         expect(saved.get_by_role('heading', name='제출한 자료와 서명', exact=True)).to_be_visible()
         expect(saved.locator('.wf-signature')).to_have_count(0)
         frame_click(page, saved.get_by_role('button', name='연결된 증빙 열기', exact=True))

@@ -3,7 +3,7 @@ import {readFeedbackAudit} from './r3-feedback-audit.mjs';
 const sourceSha = 'e27b3a1ea210fbdad4e1a7a8cf7537619820bad5db7e6ccac7cd1d5aaa09d144';
 const kinds = new Set(['comment','reply','draft','review','change','figma','artifact','screen','feedback']);
 const actions = new Set(['save','relocate','resolve','delete','reopen']);
-const viewFields = new Set(['id','instance','x','y','viewport','scale','scroll','layers','artifactHash','mode']);
+const viewFields = new Set(['id','locator','instance','x','y','viewport','scale','scroll','layers','artifactHash','mode']);
 const pointId = x => typeof x === 'string' && /^[\w.:-]{1,120}$/u.test(x);
 const recordId = x => typeof x === 'string' && /^[\w./:-]{1,240}$/u.test(x);
 const sha = x => typeof x === 'string' && /^[0-9a-f]{64}$/u.test(x);
@@ -27,7 +27,7 @@ function validTarget(x) {
     [x.screen,x.state,x.variant].every(pointId) && integer(x.viewport,240,8192) && sha(x.artifactHash);
 }
 function validAnchor(x) {
-  return keys(x,viewFields) && validMode(x) && pointId(x.id) && pointId(x.instance) && sha(x.artifactHash) &&
+  return keys(x,viewFields) && (!Object.hasOwn(x,'locator')||typeof x.locator==='string'&&/^k-[a-z0-9]{1,7}-[a-z0-9]{1,7}$/.test(x.locator)) && validMode(x) && pointId(x.id) && pointId(x.instance) && sha(x.artifactHash) &&
     number(x.x,0,1) && number(x.y,0,1) && number(x.scale,.1,5) &&
     keys(x.viewport,allowed('width','height')) && integer(x.viewport.width,1,8192) && integer(x.viewport.height,1,16384) &&
     Array.isArray(x.scroll) && x.scroll.length<=24 && x.scroll.every(s=>keys(s,allowed('id','x','y')) &&
@@ -348,6 +348,8 @@ async function read(db,url,path,currentArtifactHash,includeActiveTarget) {
   const scope=q.get('scope')??'active';if(!['active','all'].includes(scope))return invalid();
   const projection=q.get('projection'),view=q.get('view'),mode=q.get('mode')??'simple',sourceHash=q.get('hash');
   const summary=projection==='summary',search=projection==='search',pins=projection==='pins';
+  const includePrior=q.get('include')==='prior';
+  if(q.has('include')&&(!includePrior||!pins||path!=='/records'||q.getAll('include').length!==1))return invalid();
   if((projection||view)&&!['/records','/legacy'].includes(path))return invalid();
   if(projection&&(!['summary','search','pins'].includes(projection)||scope!=='active'))return invalid();
   const parts=view?.split('/');
@@ -414,14 +416,22 @@ async function read(db,url,path,currentArtifactHash,includeActiveTarget) {
   if(viewKey){
     terms.push("json_array(json_extract(e.data,'$.target.screen'),json_extract(e.data,'$.target.state'),json_extract(e.data,'$.target.variant'),json_extract(e.data,'$.target.viewport'),coalesce(json_extract(e.data,'$.target.mode'),'simple'))=?");args.push(viewKey);
   }
-  if(pins){terms.push("e.kind='comment'","json_extract(e.data,'$.target.artifactHash')=?","json_type(e.data,'$.anchor')='object'");args.push(sourceHash);}
+  if(pins){
+    // The visible view may request anchors across builds. Keep the original
+    // target and anchor together, using only the latest active revision below.
+    terms.push("e.kind='comment'","json_type(e.data,'$.anchor')='object'");
+    if(!includePrior){terms.push("json_extract(e.data,'$.target.artifactHash')=?");args.push(sourceHash);}
+  }
   if(kind){terms.push('e.kind=?');args.push(kind);}if(id){terms.push('e.id=?');args.push(id);}
   let until=null;
   if(path!=='/events'){
     const bound=await db.prepare('SELECT coalesce(max(cursor),0) AS n FROM qa_review_events WHERE release=?').bind(release).first();
     until=pageNumber(q.get('until'),bound.n,0,bound.n);if(until===null||since>until)return invalid();
     if(scope==='active'&&(view||search)&&until!==bound.n)return json({error:'REVIEW_SNAPSHOT_CHANGED'},409);
-    terms.push(cursorField+'<=?','NOT EXISTS (SELECT 1 FROM qa_review_events n WHERE n.release=e.release AND n.kind=e.kind AND n.id=e.id AND n.revision>e.revision AND n.cursor<=?)');args.push(until,until);
+    // A visible pin request is already bounded at the latest cursor. Keep its
+    // snapshot check but favor the view+since index over a release-wide range.
+    const upperCursor=includePrior?'+e.cursor':cursorField;
+    terms.push(upperCursor+'<=?','NOT EXISTS (SELECT 1 FROM qa_review_events n WHERE n.release=e.release AND n.kind=e.kind AND n.id=e.id AND n.revision>e.revision AND n.cursor<=?)');args.push(until,until);
   }
   if(q.get('unresolved')==='1')terms.push(path==='/events'?"e.kind='comment' AND e.action NOT IN ('resolve','delete')":"e.kind='comment'");
   const active=path!=='/events'&&(scope==='active'||q.get('unresolved')==='1');

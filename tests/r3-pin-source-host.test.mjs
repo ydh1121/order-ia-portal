@@ -59,7 +59,7 @@ async function harness(t,{hashes=[oldHash],unknown=false,applicationSource=false
       const items=candidates.filter(r=>{
         const x=r.data.target;
         return (!q.has('view')||q.get('view')===[x.screen,x.state,x.variant,x.viewport].join('/'))&&
-          (projection!=='pins'||x.artifactHash===q.get('hash'));
+          (projection!=='pins'||q.get('include')==='prior'||x.artifactHash===q.get('hash'));
       }).map(r=>projection==='summary'?{...r,data:{target:r.data.target,hasAnchor:1}}:
         projection==='pins'?{...r,data:{target:r.data.target,anchor:r.data.anchor}}:r);
       return Response.json({items,scope,projection,until:snapshotCursor,nextCursor:snapshotCursor,hasMore:false});
@@ -125,7 +125,21 @@ for(const first of ['detail','pins'])test('stale '+first+' response first: a mat
   assert.equal(JSON.stringify(h.events),h.original);
 });
 
-test('the default host leaves historical pins unhydrated until the owner requests them',async t=>{
+test('active coordinates survive a release without loading earlier pages or comment text',async t=>{
+  const h=await harness(t,{previousPins:false,hashes:[oldHash,currentHash]});
+  const markers=()=>h.messages.filter(m=>m.type==='pins').at(-1).payload;
+  await until(()=>markers().length===2);
+  const requests=h.requests.map(r=>new URL(r.url)).filter(u=>u.pathname.endsWith('/records'));
+  assert.deepEqual(requests.map(u=>u.searchParams.get('projection')),['summary','pins']);
+  assert.equal(requests[1].searchParams.get('include'),'prior');
+  assert.equal(markers()[0].previous,true);assert.equal(markers()[0].exactOnly,true);
+  assert.equal(markers()[0].sourceArtifactHash,oldHash);
+  assert.equal(markers()[1].previous,false);
+  assert.equal(h.reads().length,0);assert.equal(h.refs().length,0);
+  assert.equal(JSON.stringify(h.events),h.original);
+});
+
+test('the default host leaves historical documents unhydrated until the owner requests them',async t=>{
   const h=await harness(t,{previousPins:false});
   const queries=h.requests.map(r=>new URL(r.url));
   assert.ok(queries.some(u=>u.pathname.endsWith('/records')&&u.searchParams.get('projection')==='summary'));
