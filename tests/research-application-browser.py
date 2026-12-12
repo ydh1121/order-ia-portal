@@ -754,7 +754,7 @@ def main():
         assert after_preferences['revision'] == before_preferences['revision'] + 1
         assert after_preferences['preferences'] == {**before_preferences['preferences'], 'price': not before_preferences['preferences']['price']}
         assert after_preferences['updatedAt']
-        expect(preferences).to_contain_text('선택한 항목의 알림만 받아요. 기기 알림은 아래에서 별도로 허용할 수 있어요.')
+        expect(preferences).not_to_contain_text('선택한 항목의 알림만 받아요.')
         news_preference = preferences.locator('[data-notification-preference="news"]')
         frame_click(page, news_preference)
         expected_news = {**after_preferences['preferences'], 'news': not after_preferences['preferences']['news']}
@@ -763,15 +763,15 @@ def main():
         saved_news = frame.locator('#order-single').evaluate('() => ORDER_RESEARCH_APP.adapter.request("/notification-preferences")')
         assert saved_news['revision'] == after_preferences['revision'] + 1
         assert saved_news['preferences'] == expected_news
-        frame_click(page, preferences.locator('[data-notification-device]'))
-        ready_review_route(page, frame, 'profile', 'device')
-        device_page = frame.locator('.obm-panel [data-obm-page="notifications.device"]')
-        device_push = device_page.locator('[data-notification-push]')
+        device_push = preferences.locator('[data-notification-push]')
         expect(device_push).to_have_attribute('data-push-state', 'review')
-        expect(device_push.locator('[data-notification-push-toggle]')).to_be_disabled()
-        expect(device_push.get_by_role('switch',name='알림 받기')).to_have_attribute('aria-checked', 'false')
-        expect(device_push).to_contain_text('검토 화면에서는 실제 기기 알림을 등록하지 않아요.')
-        frame_click(page, device_page.locator('.obm-back'))
+        switch = device_push.get_by_role('switch', name='이 기기 알림', exact=True)
+        expect(switch).to_have_attribute('aria-checked','false')
+        frame_click(page, switch)
+        expect(switch).to_have_attribute('aria-checked','true')
+        switch.press('Space')
+        expect(switch).to_have_attribute('aria-checked','false')
+        expect(preferences).not_to_contain_text('검토 화면에서는 실제 기기')
         ready_review_route(page, frame, 'profile', 'notification')
         expect(preferences.locator('input[role="switch"]')).to_have_count(3)
         expect(preferences.locator('[data-notification-preference="news"]')).to_have_js_property('checked',expected_news['news'])
@@ -791,38 +791,31 @@ def main():
         frame_click(page, preview.locator('[data-action="research-all-notifications"]'))
         ready_review_route(page, frame, 'notifications', 'list')
         full = frame.locator('#order-app-page .research-notifications[data-notifications-mode="full"]')
-        expect(full.locator('h1')).to_have_text('알림')
+        expect(full.locator('h1,select,[role=combobox]')).to_have_count(0)
         expect(full.locator('[data-notification-id]')).to_have_count(min(20, len(messages)))
         expect(frame.locator('.obm-panel')).to_be_hidden()
         expect(full.locator('[data-notification-preferences], [data-notification-push]')).to_have_count(0)
         notification_layout = full.evaluate('''root => {
             const rect=element=>element.getBoundingClientRect().toJSON(),header=root.ownerDocument.querySelector('#order-app-header');
-            const heading=root.querySelector('h1'),filter=root.querySelector('.research-notification-filter .order-toolbar-trigger')||root.querySelector('[data-notification-filter]');
-            return {heading:rect(heading),filter:rect(filter),brand:rect(header.querySelector('[data-app-brand]')),back:rect(header.querySelector('[data-app-back]')),
-                filterLabel:root.querySelector('[data-notification-filter]').getAttribute('aria-label'),visibleKindLabel:root.querySelector('.research-notification-filter').textContent.replace(/전체|주문|견적|배송|시세|소식|혜택|기타/g,'').trim(),
+            return {chips:[...root.querySelectorAll('[data-notification-filter]')].map(rect),
+                brand:rect(header.querySelector('[data-app-brand]')),back:rect(header.querySelector('[data-app-back]')),
                 unreadColor:getComputedStyle(root.querySelector('[data-read="false"] .research-notification-title')).color};
         }''')
-        assert notification_layout['filter']['x'] > notification_layout['heading']['x'] + notification_layout['heading']['width'], notification_layout
-        assert abs(notification_layout['filter']['y'] + notification_layout['filter']['height']/2 - notification_layout['heading']['y'] - notification_layout['heading']['height']/2) <= 1, notification_layout
+        chips = notification_layout['chips']
+        assert len(chips) == 8 and len(set(b['y'] for b in chips)) == 2, notification_layout
+        assert all(b['height'] >= 40 and b['x'] >= 0 and b['right'] <= 390 for b in chips), notification_layout
         assert notification_layout['back']['y'] >= notification_layout['brand']['y'] + notification_layout['brand']['height'] - 0.5, notification_layout
-        assert notification_layout['back']['y'] + notification_layout['back']['height'] < notification_layout['heading']['y'], notification_layout
-        assert notification_layout['filterLabel'] == '알림 종류' and notification_layout['visibleKindLabel'] == '', notification_layout
-        kind = full.get_by_role('combobox', name='알림 종류: 전체')
-        kind.press('ArrowDown')
-        kinds = frame.get_by_role('listbox', name='알림 종류')
-        expect(kinds.get_by_role('option')).to_have_text(['전체', '주문', '견적', '배송', '시세', '소식', '혜택', '기타'])
-        assert kinds.evaluate("""menu => {
-            const trigger=document.getElementById('order-notification-kind-trigger');
-            const a=trigger.getBoundingClientRect(),b=menu.getBoundingClientRect();
-            return a.height===44 && b.width===a.width && Math.abs(b.right-a.right)<1 &&
-                Math.abs(b.top-a.bottom-4)<1 && getComputedStyle(menu).borderRadius==='10px' &&
-                [...menu.children].every(item=>item.getBoundingClientRect().height===44);
-        }""")
-        kind.press('End'); kind.press('Enter')
-        filtered = full.get_by_role('combobox', name='알림 종류: 기타')
+        assert notification_layout['back']['bottom'] < chips[0]['y'], notification_layout
+        kinds = full.get_by_role('group', name='알림 종류')
+        expect(kinds.get_by_role('button')).to_have_text(['전체', '주문', '견적', '배송', '시세', '소식', '혜택', '기타'])
+        filtered = kinds.get_by_role('button', name='기타', exact=True)
+        filtered.press('Enter')
         expect(filtered).to_be_focused()
-        filtered.press('Home'); filtered.press('Enter')
+        expect(filtered).to_have_attribute('aria-pressed','true')
+        kind = kinds.get_by_role('button', name='전체', exact=True)
+        kind.press('Space')
         expect(kind).to_be_focused()
+        expect(kind).to_have_attribute('aria-pressed','true')
         page.screenshot(path=str(OUT / 'notifications-full-1440.png'), full_page=True)
 
         phase = 'qa-notification-detail-and-settings'
@@ -860,11 +853,9 @@ def main():
         # The transaction buyer has a delivery and a quote. News remains a
         # supported filter and opt-in even when this inbox has no news posts.
         assert {item['category'] for item in messages} == {'delivery', 'quote'}
-        kind.press('ArrowDown')
-        frame_click(page, kinds.get_by_role('option', name='소식', exact=True))
+        frame_click(page, kinds.get_by_role('button', name='소식', exact=True))
         expect(full.locator('.research-notifications-empty')).to_have_text('소식 알림이 없어요.')
-        full.get_by_role('combobox', name='알림 종류: 소식').press('ArrowDown')
-        frame_click(page, kinds.get_by_role('option', name='견적', exact=True))
+        frame_click(page, kinds.get_by_role('button', name='견적', exact=True))
         quote_message = next(item for item in messages if item['category'] == 'quote')
         frame_click(page, full.locator('[data-notification-id="' + quote_message['id'] + '"]'))
         ready_review_route(page,frame,'profile','notification-detail')
@@ -874,8 +865,8 @@ def main():
         detail_panel.locator('.obm-back').press('Escape')
         ready_review_route(page,frame,'notifications','list')
         expect(frame.locator('.obm-panel')).to_be_hidden()
-        expect(full.locator('h1')).to_have_text('알림')
-        expect(full.get_by_role('combobox',name='알림 종류: 견적')).to_be_visible()
+        expect(full.locator('h1,select,[role=combobox]')).to_have_count(0)
+        expect(kinds.get_by_role('button',name='견적',exact=True)).to_have_attribute('aria-pressed','true')
         expect(full.locator('[data-notification-id]')).to_have_count(len(quote_ids))
         expect(full.locator('[data-notification-id="'+quote_message['id']+'"]')).to_have_attribute('data-read','true')
         receipt['checks'].append('the buyer opens delivery and quote details, sees an empty news filter, and saves independent price and news preferences')
@@ -886,7 +877,7 @@ def main():
             'notificationCount': len(messages), 'openedNotificationId': notification_id,
             'readAcknowledged': True, 'preferenceRevision': after_preferences['revision'],
             'notificationLayout': notification_layout, 'readMessageColor': read_color,
-            'expandedSwitches': 3, 'quoteMessageId': quote_message['id'], 'newsPreferenceRevision': saved_news['revision'],
+            'expandedSwitches': 4, 'quoteMessageId': quote_message['id'], 'newsPreferenceRevision': saved_news['revision'],
             'trustedPointerReceipts': True, 'fixtureRecordsInjected': False,
             'commercialAcceptance': False,
         }

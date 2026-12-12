@@ -1,7 +1,7 @@
 import {mountResearchManagement} from './management.mjs';
 import {readQuotePreview} from './quote-preview-client.mjs';
 import {skeletonReadyState,mountSceneSkeleton} from './scene-skeleton.mjs';
-import {mountMerchantEntry,usesPurchaseOperations} from './merchant-entrypoints.mjs';
+import {mountMerchantEntry,mountReadOnlyLinks,usesPurchaseOperations} from './merchant-entrypoints.mjs';
 import {createOrderBrand,mountOrderBrandElement} from '../order-engine/browser/brand.mjs';
 import {createRegularServices} from './regular-services.mjs';
 import {mountResearchQuote} from './quote-workspace.mjs';
@@ -33,6 +33,9 @@ export async function mountResearchApplication(config, environment) {
   const workflowPolish=installResearchWorkflowPolish(win),releasePasses=installResearchPasses(win,environment.bindToolbarMenu);
   let route=researchRoute(config.initial), pageRoute=null, epoch=0, pageDispose=null, sharedDispose=null, workspace=null, priceWorkspace=null, brandMenu=null, authSheet=null, drawerDispose=null, disposed=false,started=false,reviewSelecting=false,fixtureSelecting=false,navigating=0,activeAccountPanel=null,authReturn=null;
   const isQuoteLock=state=>state==='locked'||state==='locked-guest';
+  // A guest following a saved link must sign in before the personal order
+  // or evidence editor loads. The adapter still owns access decisions.
+  const requiresSignIn=screen=>['notifications','drawer','proof','signature','delivery-request'].includes(screen);
   // History carries only navigation intent. Prices and authorization come from
   // the issued-quote service each time the customer reopens the result.
   let quoteVerification=null;
@@ -42,7 +45,7 @@ export async function mountResearchApplication(config, environment) {
       ['simple','detailed'].includes(saved.mode)&&['workspace','preview'].includes(saved.source)
       ?{mode:saved.mode,source:saved.source}:null;
     const target=entry?.authReturn;
-    authReturn=next.kind==='auth'&&['notifications','drawer'].includes(target?.screen)?researchRoute(target):null;
+    authReturn=next.kind==='auth'&&requiresSignIn(target?.screen)?researchRoute(target):null;
   }
   const entry=win.history.state;
   if(entry?.research&&entry.route?.screen===route.screen&&entry.route.state===route.state){
@@ -302,6 +305,7 @@ export async function mountResearchApplication(config, environment) {
     for(const style of scene.styles||[]){const node=doc.createElement('style');node.textContent=style;page.prepend(node);}
     const module=scene.module||modules.get(scene.screen)||modules.get(next.screen);
     const entryDispose=mountMerchantEntry(page,presentation,{adapter,navigate});
+    const linksDispose=!module&&!entryDispose&&mountReadOnlyLinks(page,presentation,{navigate});
     const inspectDocument=(fixtureSelecting||!pageRoute)&&environment.kind==='research-fixture'&&['admin-billing','receipt'].includes(next.screen);
     const mountedApi={...api,screen:purchaseEntry?'store-purchase':next.screen,variant:next.variant,module,...(inspectDocument?{reviewDocumentState:next.state}:{}),...(next.screen==='business'&&quoteVerification?{returnToLockedQuote}:{})};
     const disposeFilter=mountResearchListFilter(page,next.screen,environment.bindToolbarMenu);
@@ -309,10 +313,10 @@ export async function mountResearchApplication(config, environment) {
     const mountState=purchaseEntry?'select':presentation.state;
     const release=win.ORDER_PRODUCT_UI?.mount(module,page,mountState,mountedApi)||module?.mount?.(page,mountState,mountedApi);
     const disposeSkeleton=readyState?mountSceneSkeleton(page,next,api.select):null;
-    pageDispose=()=>{disposeSkeleton?.();disposeFilter?.();entryDispose?.();release?.();};
-    page.dataset.researchSceneConnection=module||entryDispose?'connected':'unconnected';
+    pageDispose=()=>{disposeSkeleton?.();disposeFilter?.();if(linksDispose)linksDispose();entryDispose?.();release?.();};
+    page.dataset.researchSceneConnection=module||entryDispose?'connected':linksDispose?'navigation':'unconnected';
     pageRoute=next;
-    if(!module&&!entryDispose)notify('이 화면의 동작은 아직 서비스에 연결되지 않았어요.');
+    if(!module&&!entryDispose&&!linksDispose)notify('이 화면의 동작은 아직 서비스에 연결되지 않았어요.');
   }
   async function navigate(input,{replace=false,history=true,scenario=false,restartQuote=false,quoteFixtureScope=false,resumeIssued=false}={}){
     const requested=typeof input==='string'?{screen:input}:input;
@@ -382,7 +386,7 @@ export async function mountResearchApplication(config, environment) {
       if(history)updateLocation(replace);emit();return true;
     }
     closedAuthReview=false;
-    if(['notifications','drawer'].includes(next.screen)&&!authenticated()){
+    if(requiresSignIn(next.screen)&&!authenticated()){
       authReturn=next;
       return await navigate({screen:'login',state:'empty',parent:pageRoute||{screen:'onboarding',state:'guest-4',variant:'email',mode:next.mode}},{replace,history});
     }

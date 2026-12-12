@@ -612,6 +612,17 @@ def check_quote_phone(open_source, receipt):
         shell.click(position=position)
         expect(second).to_be_focused()
         assert second.evaluate('input => input.selectionStart') == 4
+        # The required contact field and optional store field share the parser
+        # but their prefix widths used to differ. Check after losing focus too.
+        contact = page.locator('#site-contact-phone')
+        contact.click()
+        contact.press('Control+a')
+        contact.press_sequentially('15881234')
+        page.locator('#site-contact-phone-part2').press('Tab')
+        expect(contact).to_have_value('1588')
+        expect(page.locator('#site-contact-phone-part2')).to_have_value('1234')
+        expect(page.locator('#site-contact-phone-part3')).to_be_hidden()
+        assert contact.evaluate('input => input.scrollWidth <= input.clientWidth + 1')
         receipt['checks'].append({'check': 'Q3 whole phone field entry, representative number and suffix caret'})
     finally:
         page.close()

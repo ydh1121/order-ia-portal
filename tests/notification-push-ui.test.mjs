@@ -124,11 +124,9 @@ test('the product push destination uses the same inbox, scoped filter and single
   }};
   const dispose = f.w.ORDER_NOTIFICATION_SETTINGS.inbox({container: f.container, adapter, mode: 'full', showPreferences: false});
   t.after(dispose); await dispose.ready;
-  const trigger = f.container.querySelector('[role=combobox]');
-  assert.ok(trigger); assert.equal(trigger.getAttribute('aria-label'), '알림 종류: 전체');
-  trigger.click(); const list = f.w.document.getElementById(trigger.getAttribute('aria-controls'));
-  assert.equal(list.querySelectorAll('[role=option]').length, 8);
-  [...list.querySelectorAll('[role=option]')].find(row => row.textContent === '견적').click();
+  const group = f.container.querySelector('[role=group][aria-label="알림 종류"]');
+  assert.ok(group); assert.equal(group.querySelectorAll('button').length, 8);
+  group.querySelector('[data-notification-filter=quote]').click();
   const rows = f.container.querySelectorAll('[data-notification-id]');
   assert.equal(rows.length, 1); assert.equal(rows[0].dataset.notificationId, 'quote');
   assert.deepEqual(writes, []); rows[0].click(); await new Promise(resolve => setImmediate(resolve));

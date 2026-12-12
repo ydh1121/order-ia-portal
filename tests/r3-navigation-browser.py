@@ -139,7 +139,7 @@ def check(page, origin, width):
     expect(cards).to_have_count(len(expected_ids))
     assert set(cards.evaluate_all('els=>els.map(el=>el.dataset.passId)')) == expected_ids
     filters = frame.locator('.site-chips[aria-label="사업장 필터"]')
-    frame_click(page, filters.get_by_role('button', name='QA 공동구매', exact=True))
+    frame_click(page, filters.get_by_role('button', name='공동구매', exact=True))
     expect(cards).to_have_count(1)
     expect(cards).to_have_attribute('data-pass-id', 'qa-order-campaign')
     frame_click(page, filters.get_by_role('button', name='전체', exact=True))
@@ -255,9 +255,9 @@ def check(page, origin, width):
     expect(frame.locator("[data-tag]")).to_have_count(0)
     frame = screen("search", "none")
     expect(frame.locator('#order-app-page')).to_have_attribute('data-pass-data-state', 'ready')
-    expect(frame.locator('[data-suggestion="QA 공동구매"]')).to_have_count(1)
+    expect(frame.locator('[data-suggestion="공동구매"]')).to_have_count(1)
     field = frame.locator('.tag-field input')
-    for term in ['QA 공동구매', 'QA 샘플 사업장']:
+    for term in ['공동구매', '예시 매장']:
         field.fill(term)
         frame_click(page, frame.locator('[data-suggestion="'+term+'"]'))
     expect(frame.locator('.quote-search-row')).to_have_count(0)

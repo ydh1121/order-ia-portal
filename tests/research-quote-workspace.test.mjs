@@ -56,7 +56,12 @@ const idle=async workspace=>{for(let i=0;i<100&&workspace.inspect().pending;i++)
 const until=async predicate=>{for(let i=0;i<100&&!predicate();i++)await new Promise(resolve=>setTimeout(resolve,5));assert.ok(predicate());};
 
 test('research endpoint keeps sealed business modules exact and fails closed on changed integration seams',()=>{
-  for(const path of ['web/simple-quote-contract.mjs','web/quantity-contract.mjs','web/cadence-contract.mjs','web/q4-validation.mjs','web/address-contract.mjs','web/quote-result.mjs'])assert.equal(getResearchQuoteSource(path,served(path)),served(path),path);
+  const file='web/simple-quote-contract.mjs',originalContract=served(file);
+  const projected=getResearchQuoteSource(file,originalContract);
+  // The single-region scalar is the only changed predicate. Per-site records,
+  // calculations, validation and legacy migration stay byte-identical.
+  assert.equal(projected.replace(String.raw`&&!(value.regionsDiffer===false&&typeof value.siteCount==='string'&&/^[1-9]\d{2,4}$/.test(value.siteCount))`,''),originalContract);
+  for(const path of ['web/quantity-contract.mjs','web/cadence-contract.mjs','web/q4-validation.mjs','web/address-contract.mjs','web/quote-result.mjs'])assert.equal(getResearchQuoteSource(path,served(path)),served(path),path);
   const original=served('web/app.mjs'),adapted=getResearchQuoteSource('web/app.mjs',original);
   for(const [from,to]of [['function simpleVerdict()','const buyerTotal='],['function complete(','function changeOpen('],['function finishAddress()','$(\'start\').onclick=']]){
     const begin=original.indexOf(from),end=original.indexOf(to,begin);assert.ok(begin>=0&&end>begin,from);assert.ok(adapted.includes(original.slice(begin,end)),from);
@@ -524,6 +529,31 @@ test('issued result gate uses the live actor and re-reads the same quote after v
   }finally{f.close();}
 });
 
+test('shared-region site counts accept five digits without creating unbounded address rows',async()=>{
+  const f=setup();
+  try{
+    const workspace=await f.mount('simple',{step:'q3'});
+    const input=f.root.querySelector('#simple-site-count'),different=f.root.querySelector('#simple-regions-differ');
+    input.focus();
+    for(const value of ['1','10','100','1000','10000']){
+      input.value=value;
+      input.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:'0'}));
+      await idle(workspace);
+    }
+    input.blur();await idle(workspace);
+    assert.equal(input.value,'10,000');
+    assert.equal(input.getAttribute('aria-invalid'),'false');
+    assert.equal(f.root.querySelectorAll('[data-simple-site-region-host]').length,0);
+    different.click();
+    assert.equal(different.checked,false);
+    assert.match(f.root.querySelector('#err-q3').textContent,/500/);
+    assert.equal(input.value,'10,000');
+    f.root.querySelector('#add-site').click();await idle(workspace);
+    assert.equal(input.value,'10,001');
+    assert.deepEqual(f.failures,[]);
+    workspace.dispose();
+  }finally{f.close();}
+});
 test('disposing a focused simple Q3 site count releases its blur validator before a detailed remount',async()=>{
   const f=setup();
   try{

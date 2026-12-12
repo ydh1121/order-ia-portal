@@ -131,6 +131,16 @@ test('explicit limited fixture counts down and releases the CTA without inventin
   const supplied={retryAt:123456,failedAttempts:2};assert.equal(f.w.ORDER_RESEARCH_AUTH_POLISH.state({reviewScenario:true,authState:supplied},'login','limited'),supplied);
 });
 
+test('an incomplete OTP gives a visible correction before any request and clears it on edit',async t=>{
+  const f=await setup(t),sheet=await f.open('otp','partial'),status=sheet.querySelector('.otp-action-status');
+  sheet.querySelector('[data-action=verify-otp]').click();
+  assert.match(status.textContent,/6자리/);
+  const box=sheet.querySelectorAll('.otp-digit')[3];
+  assert.equal(f.w.document.activeElement,box);
+  box.value='4';box.dispatchEvent(new f.w.InputEvent('input',{bubbles:true,inputType:'insertText',data:'4'}));
+  assert.equal(status.textContent,'');assert.equal(f.calls.length,0);
+});
+
 test('OTP countdown expires all digits and verify while keeping resend available without a group border',async t=>{
   const f=await setup(t);await f.open('otp','error');
   const wrap=f.sheet().querySelector('.otp-wrap'),digits=[...f.sheet().querySelectorAll('.otp-digit')];

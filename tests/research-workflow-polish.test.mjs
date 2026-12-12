@@ -209,7 +209,13 @@ for(const [screen,states]of [['proof',['empty','selected','oversize','format','c
   const v=await setup(t),before=JSON.stringify(v.adapter.fixture.inspect().data.cases),source=await researchScene(screen,state,'email');v.w.ORDER_DESIGN_MODULES=[];v.w.eval(source.mount);const module=v.w.ORDER_DESIGN_MODULES.find(row=>row.id===screen);v.owned.push(mountSelectionControls(v.w.document));v.root.innerHTML=source.html;v.owned.push(module.mount(v.root,state,{screen,reviewScenario:true,adapter:v.adapter,motion:v.motion,reduced:()=>true,toast(){},select(){}}));
   await until(()=>v.root.querySelector('.research-evidence-page')?.dataset.reviewReady==='true',screen+'/'+state+' review ready');
   const panel=v.root.querySelector('.research-evidence-page'),settings=panel.querySelector('.research-evidence-settings');assert.equal(panel.dataset.reviewScenario,screen+'/'+state);assert.equal(panel.dataset.success,undefined);assert.equal(panel.dataset.reviewOnly,'true');assert.ok(settings);
-  if(screen==='proof'&&['oversize','format','blocked','error'].includes(state)){assert.equal(panel.querySelector('.wf-status').dataset.error,'true');assert.match(panel.querySelector('.wf-status').textContent,/다시/);}
+  if(screen==='proof')assert.match(panel.querySelector('[name=document-memo]').closest('.wf-field').textContent,/추가 요청 · 선택/);
+  if(screen==='proof'&&['oversize','format','blocked','error'].includes(state)){
+    const status=panel.querySelector('.wf-status');
+    assert.equal(status.dataset.error,'true');assert.match(status.textContent,/다시/);
+    assert.equal(status.querySelectorAll('svg').length,1);
+    assert.equal(settings.querySelector('input[type=file]').getAttribute('aria-invalid'),'true');
+  }
   if(screen==='proof'&&['selected','checking','ready'].includes(state))assert.equal(settings.querySelectorAll('.research-evidence-pages canvas').length,1);
   if(screen==='signature'&&state!=='done'){
     const input=settings.querySelector('.check-row.order-choice-row input[type=checkbox]');

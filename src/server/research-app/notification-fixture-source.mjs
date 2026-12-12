@@ -53,5 +53,10 @@ export function researchNotificationFixtureSource(source) {
   // Supply both scoped quote IDs only while the review example owns the drawer.
   source = once(source, /\bif\s*\(\s*path\s*===\s*(['"])\/workspace\1\s*&&\s*!body\s*\)\s*return\b/g,
     "if(path==='/workspace'&&!body&&session.reviewConsultationWorkspace&&controls.scenario!=='empty'&&controls.persona==='buyer')return copy(session.reviewConsultationWorkspace);if(path==='/workspace'&&!body)return");
-  return source;
+  // Labels only for newly seeded IA samples. Keep stored data, actor keys,
+  // order IDs and the sealed regular renderer unchanged.
+  return source.replaceAll('QA 검토용 계란 · 30구','계란 · 30구').replaceAll('QA 샘플 출고처','예시 농장')
+    .replaceAll('QA 검토용 발급 견적','계란 납품 견적').replaceAll('QA 검토 회원','매장 담당자')
+    .replaceAll('QA 샘플 사업장','예시 매장').replaceAll('QA 공동구매','공동구매')
+    .replaceAll('QA 검토용 소재지','예시 소재지').replaceAll('QA 담당자','매장 담당자').replaceAll('검토용 입구','매장 입구');
 }

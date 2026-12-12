@@ -35,6 +35,7 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .otp-wrap .otp-digit:disabled{background:#f2f4f6;color:#8b95a1;opacity:.7}
 .ds .product-auth-sheet .auth-sheet .otp-meta{font-size:15px;line-height:1.6;text-align:center;gap:10px}
 .ds .product-auth-sheet .auth-sheet .otp-meta>span{white-space:normal}
+.ds .product-auth-sheet .auth-sheet .otp-wrap.is-error~.otp-meta .otp-action-status{color:var(--danger,#d33443)}
 .ds .product-auth-sheet .auth-sheet .otp-meta .btn{font-size:14px}
 .ds .product-auth-sheet .auth-sheet [data-auth-expiry]{display:grid;justify-items:center;gap:10px;font-size:14px;line-height:1.6;color:var(--muted,#6b7684);margin-top:12px;white-space:normal}
 .ds .product-auth-sheet .auth-sheet .recovery-methods{border:0;margin:0 0 12px;padding:0;min-width:0}
@@ -237,7 +238,24 @@ export function installResearchAuthPolish(win=window){
     }
     mountRecovery(root,api,signal);observeLoginFailures(root,api,signal);mountOptionalChoice(root,signal);polishTerms(root,api);
     const motion=win.ORDER_RESEARCH_AUTH_MOTION.mount(root,api);
-    const verify=root.querySelector('[data-action=verify-otp]');if(verify)motions.set(verify,motion);
+    const verify=root.querySelector('[data-action=verify-otp]');
+    if(verify){
+      motions.set(verify,motion);
+      // The original handler focuses the first missing digit. Give the same
+      // correction in the existing response line without touching the digits.
+      const incomplete='인증번호 6자리를 모두 입력해 주세요.';
+      const clearHint=event=>{
+        if(!event.target.matches('.otp-digit')||event.isComposing)return;
+        const status=root.querySelector('.otp-action-status');
+        if(status?.textContent===incomplete)status.textContent='';
+      };
+      for(const name of ['input','paste','compositionend'])root.addEventListener(name,clearHint,{signal});
+      verify.addEventListener('click',()=>{
+        if(verify.disabled||![...root.querySelectorAll('.otp-digit')].some(input=>!input.value))return;
+        const status=root.querySelector('.otp-action-status');
+        if(status)status.textContent=incomplete;
+      },{signal});
+    }
     let pending=null;
     function endPending(){
       if(!pending)return;

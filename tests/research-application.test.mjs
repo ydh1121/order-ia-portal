@@ -243,7 +243,7 @@ test('member account keeps settings in its panel and opens the selected full-boa
   assert.ok(preview.querySelector('[data-notification-preferences]'));
   assert.ok(preview.querySelector('[data-notification-device]'));
   f.doc.querySelector('[data-action=research-all-notifications]').click();await waitFor(()=>f.app.snapshot().route.screen==='notifications');await settle();
-  const full=f.doc.querySelector('#order-app-page .research-notifications');assert.equal(full.dataset.notificationsMode,'full');assert.equal(full.querySelector('h1').textContent,'알림');
+  const full=f.doc.querySelector('#order-app-page .research-notifications');assert.equal(full.dataset.notificationsMode,'full');assert.equal(full.querySelector('h1,select'),null);assert.equal(full.querySelectorAll('[data-notification-filter]').length,8);
   assert.equal(full.querySelector('[data-notification-preferences], [data-notification-push], [data-notification-device]'),null);
   assert.equal(f.doc.getElementById('order-app-header'),header);
   const entries=full.querySelectorAll('[data-notification-id]'), item=entries[1];
@@ -300,6 +300,21 @@ test('guest notification entry opens login and dismissal returns to the unchange
   assert.equal(f.app.adapter.fixture.inspect().calls.slice(before).some(call=>call.path==='/notifications'||call.path==='/notification-preferences'),false);
   f.doc.activeElement.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await settle();
   assert.equal(f.app.snapshot().route.screen,'onboarding');assert.equal(f.app.snapshot().route.state,'guest-3');assert.equal(f.doc.querySelector('#order-app-page .ob'),parent);assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+
+test('guest order and evidence links share the existing sign-in return without opening an empty editor',async()=>{
+ const f=await setup({screen:'onboarding',state:'guest-3'});try{
+  const parent=f.doc.querySelector('#order-app-page .ob');
+  for(const screen of ['proof','signature','delivery-request']){
+   await f.app.navigate({screen,state:screen==='delivery-request'?'ready':'empty'});await settle();
+   assert.equal(f.app.snapshot().route.screen,'login');
+   assert.equal(f.win.history.state.authReturn.screen,screen);
+   assert.equal(f.doc.querySelector('.research-evidence-page,[data-pass-card]'),null);
+   f.doc.activeElement.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await settle();
+   assert.equal(f.app.snapshot().route.state,'guest-3');assert.equal(f.doc.querySelector('#order-app-page .ob'),parent);
+  }
+  assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
 

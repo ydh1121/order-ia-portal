@@ -5,6 +5,11 @@ export function researchInputMotionSource(source){
     if(source.split(before).length!==2)throw Error('RESEARCH_INPUT_MOTION_SOURCE_CHANGED:'+before.slice(0,72));
     source=source.replace(before,after);
   };
+  // The calculator already owns grouping, caret indexes and segmented date
+  // focus. A second, left-aligned animated line jumps when its cell resizes
+  // or the regular editor centers a date digit. Keep these cells native.
+  replace("!el.closest('[data-no-input-motion]')",
+    "!el.closest('[data-no-input-motion]')&&!el.matches('[data-research-quote] :is([data-order-date-part],[data-date-part],[data-month-date],[data-qty],#simple-site-count)')");
   const before="const paddingTop=input.tagName==='TEXTAREA'?parseFloat(cs.paddingTop)||0:Math.max(parseFloat(cs.paddingTop)||0,((input.offsetHeight||box.height)-(parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.2))/2);";
   const after="const insetTop=parseFloat(cs.paddingTop)||0,insetBottom=parseFloat(cs.paddingBottom)||0,borderTop=parseFloat(cs.borderTopWidth)||0,borderBottom=parseFloat(cs.borderBottomWidth)||0,lineHeight=parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.2;const layoutHeight=/^[\\d.]+px$/.test(cs.height)?parseFloat(cs.height)+(cs.boxSizing==='content-box'?insetTop+insetBottom+borderTop+borderBottom:0):input.offsetHeight||box.height;const paddingTop=input.tagName==='TEXTAREA'?insetTop:insetTop+Math.max(0,(layoutHeight-borderTop-borderBottom-insetTop-insetBottom-lineHeight)/2);";
   replace(before,after);

@@ -627,13 +627,14 @@ def check_notification_pin(page, screens):
     expect(panel).to_be_hidden()
     for icon in actions.locator('svg').all():
         expect(icon).to_have_css('stroke', white)
-    expect(actions.nth(0)).to_have_css('transform','matrix(1, 0, 0, 1, -82, -20)')
-    expect(actions.nth(1)).to_have_css('transform','matrix(1, 0, 0, 1, -22, -82)')
+    fan=[(-88,-12),(-63,-63),(-12,-88)]
+    for index,(dx,dy) in enumerate(fan):
+        expect(actions.nth(index)).to_have_css('transform',f'matrix(1, 0, 0, 1, {dx}, {dy})')
     geometry=bell.evaluate('''el=>{
       const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2};};
       return {width:innerWidth,bell:rect(el),actions:[...el.parentElement.querySelectorAll('.pm-gooey-action')].map(n=>({...rect(n),label:n.getAttribute('aria-label'),text:n.innerText}))};
     }''')
-    for action,expected in zip(geometry['actions'],[(-82,-20),(-22,-82),(-82,-82)]):
+    for action,expected in zip(geometry['actions'],fan):
         assert action['width']==44 and action['height']==44,geometry
         assert abs(action['cx']-geometry['bell']['cx']-expected[0])<.1,geometry
         assert abs(action['cy']-geometry['bell']['cy']-expected[1])<.1,geometry
@@ -663,6 +664,7 @@ def check_notification_pin(page, screens):
     frame_click(page,bell)
     frame_click(page,actions.nth(0))
     expect(panel).to_be_visible()
+    expect(frame.locator('[data-product-gooey]')).to_have_js_property('inert',True)
     pass_panel=panel.locator('[data-obm-page="manage.research.passes.grid"]')
     expect(pass_panel.locator('.obm-heading')).to_have_text('오더 패스')
     pass_scene=pass_panel.locator('.research-scene-panel')
@@ -698,6 +700,7 @@ def check_notification_pin(page, screens):
     expect(panel).to_be_hidden()
     wait_review_session(page,'onboarding','member-1')
     expect(bell).to_be_visible()
+    expect(bell).to_be_focused()
     assert bell.evaluate('el=>el===window.__gooeyOriginalBell')
     assert bell.locator('.quick-unread').text_content()==unread
     frame_click(page,bell)
