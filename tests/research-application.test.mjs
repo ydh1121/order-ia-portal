@@ -721,7 +721,7 @@ test('the actual Gooey pass action opens real passes over its parent and direct 
   assert.equal(f.app.snapshot().route.panel,'manage.research.passes.grid');assert.equal(f.app.snapshot().route.parent.screen,'onboarding');
   assert.equal(f.app.snapshot().route.parent.state,'member-1');assert.equal(f.doc.querySelector('#order-app-page .ob'),parent);
   assert.equal(f.doc.getElementById('order-app-header'),header);assert.equal(header.querySelector('svg'),brand);assert.equal(f.app.instance,instance);
-  assert.ok(panel.querySelector('.pass-stage [data-pass-id]'));assert.equal(panel.querySelector('[data-open-quote-draft]'),null);
+  assert.ok(panel.querySelector('.pass-stage [data-pass-id] .pass-marks [data-pass-barcode]'));assert.equal(panel.querySelector('[data-open-quote-draft]'),null);
   panel.querySelector('[data-view="deck"]').click();assert.equal(panel.querySelector('[data-view="deck"]').getAttribute('aria-pressed'),'true');
   const purchases=await f.app.adapter.request('/purchases'),roles=await f.app.adapter.roleRequest('/workspace');
   const passTotal=purchases.items.length+roles.quotes.filter(item=>!purchases.items.some(purchase=>purchase.quoteId===item.id)).length;
@@ -1127,4 +1127,25 @@ test('a complete authorized zero-offer snapshot uses the recoverable error page,
    assert.equal(new URL(f.win.location.href).searchParams.has('quote'),false);
    assert.equal(f.doc.querySelector('#page-form').hidden,false);
  }finally{await f.close();fixture.db.close();}
+});
+
+test('retained Quick menu refreshes destinations for supplier and campaign and marks both delivery faces',async()=>{
+ const f=await setup();try{
+  const inspect=async persona=>{await f.app.inspectRoute({screen:'onboarding',state:'member-3',fixture:{persona}});await settle();};
+  const actions=()=>Array.from(f.doc.querySelectorAll('.pm-gooey-action'),b=>b.dataset.productGooeyAction);
+  await inspect('buyer');const trigger=f.doc.querySelector('.pm-gooey-trigger');
+  assert.ok(trigger.querySelector('[data-order-pass-icon]'));
+  assert.deepEqual(actions(),['order-pass','market-price','pass-order']);
+  await inspect('supplier');assert.equal(f.doc.querySelector('.pm-gooey-trigger'),trigger);
+  assert.deepEqual(actions(),['delivery-request','market-price']);
+  await inspect('campaign');assert.deepEqual(actions(),['delivery-request','market-price']);
+  trigger.click();f.doc.querySelector('[data-product-gooey-action=delivery-request]').click();
+  await waitFor(()=>f.doc.querySelector('.qa-pass-back [data-pass-barcode]'));
+  const flip=f.doc.querySelector('[data-pass-card]');
+  assert.match(flip.querySelector('[data-pass-target]').textContent,/공동구매/);
+  for(const selector of ['[data-pass-logo]','[data-pass-material=egg]','[data-pass-barcode]'])assert.equal(flip.querySelectorAll(selector).length,2);
+  flip.querySelector('.qa-pass-front [data-qa-flip]').click();assert.equal(flip.dataset.face,'back');
+  flip.querySelector('.qa-pass-back [data-qa-flip]').click();assert.equal(flip.dataset.face,'front');
+  assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
 });

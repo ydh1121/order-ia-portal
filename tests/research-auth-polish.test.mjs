@@ -157,6 +157,7 @@ test('signup success shows its response deadline and inbox advice, and cancels i
 test('required consent highlights its contents without a group border and optional opt-out submits false',async t=>{
   let resolve;const f=await setup(t,{performAction:()=>new Promise(done=>{resolve=done;})});await f.open('signup','terms');
   const row=f.sheet().querySelector('.consent-error .check-row');
+  assert.equal(row.querySelector('[name=required-consent]').getAttribute('aria-invalid'),'true');
   assert.equal(f.w.getComputedStyle(row).outline,'none');assert.equal(f.w.getComputedStyle(row).boxShadow,'none');
   assert.match(f.sheet().querySelector('[name=marketing-consent]').closest('label').textContent,/마케팅 수신 동의/);
   f.type('[name=email]','case@example.com');f.type('[name=password]','Test-pass-123!');f.type('[name=password-confirm]','Test-pass-123!');
@@ -164,6 +165,7 @@ test('required consent highlights its contents without a group border and option
   f.sheet().querySelector('[data-action=submit-signup]').click();await flush();
   const prompt=f.sheet().querySelector('[data-opt-choice]');assert.equal(prompt.hidden,false);assert.equal(f.calls.length,0);
   assert.equal(f.sheet().querySelector('.consent-block').classList.contains('consent-error'),false);
+  assert.equal(required.getAttribute('aria-invalid'),'false');
   prompt.querySelector('[data-action=skip-notices]').click();await flush();
   assert.equal(f.calls.length,1);assert.equal(f.calls[0].marketing,false);assert.equal(f.sheet().querySelector('[name=marketing-consent]').checked,false);
   resolve({confirmed:false,error:'AUTH_PROVIDER_UNAVAILABLE'});await flush();assert.equal(f.sheet().dataset.authState,'terms');assert.equal(f.sheet().querySelector('.auth-complete'),null);
@@ -179,8 +181,12 @@ test('a pending real request masks the displayed password without clearing value
   assert.equal(f.calls[0].emailReadOnly,false,'the real action must observe the original editable input and start contact validation before the visual pending lock');
   assert.equal(email.closest('.input-shell').querySelector('.auth-pending-placeholder').textContent,'case@example.com');
   assert.equal(password.closest('.input-shell').querySelector('.auth-pending-placeholder').textContent,'•'.repeat(15));
-  assert.equal(f.w.getComputedStyle(button).color,'rgba(0, 0, 0, 0)');
-  resolve({confirmed:false});await flush();assert.equal(button.getAttribute('aria-busy'),null);assert.equal(email.readOnly,false);assert.equal(password.readOnly,false);
+  assert.equal(button.dataset.asyncPhase,'pending');
+  assert.equal(button.querySelectorAll('.r3-motion-pill > .r3-motion-glyph').length,1);
+  assert.equal(button.querySelector('.r3-motion-original').textContent,'로그인');
+  resolve({confirmed:false});await new Promise(resolve=>setImmediate(resolve));assert.equal(button.getAttribute('aria-busy'),null);assert.equal(email.readOnly,false);assert.equal(password.readOnly,false);
+  assert.equal(button.dataset.asyncPhase,'error');assert.equal(button.querySelector('.r3-motion-glyph path'),null);
+  await f.advance(1500);assert.equal(button.getAttribute('aria-busy'),null);assert.equal(button.dataset.asyncPhase,undefined);
   assert.equal(f.sheet().querySelector('.auth-pending-placeholder'),null);assert.equal(password.value,'NativeOnly!2026');assert.equal(f.sheet().dataset.authState,'empty');
 });
 
