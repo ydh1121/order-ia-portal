@@ -156,8 +156,20 @@ test('public entry remains nonconfidential and private releases are confined to 
  const productRows=supplementalRows.filter(row=>productIds.has(row.id));
  assert.equal(boards.length,30);
  assert.deepEqual(new Set(productRows.map(row=>row.id)),productIds);
- const refreshedAuthoredRows=[authoredCatalog.find(row=>row.id==='common/default/email'),...boards,...productRows];
+ // OTP and integrated login share the updated account source. Their six
+ // scenario aliases carry the parent's content identity and their own route hash.
+ const accountSources=authoredCatalog.filter(row=>['accountFeedback','integratedLogin','termsNotice'].includes(row.runtimeFamily));
+ assert.equal(accountSources.length,34);
+ const refreshedAuthoredRows=[authoredCatalog.find(row=>row.id==='common/default/email'),...accountSources,...boards,...productRows];
  const refreshedHashes=new Map(await Promise.all(refreshedAuthoredRows.map(async row=>[row.id,await reviewHashes(row)])));
+ for(const [alias,parent] of [
+  ['otp/empty/login-code','otp/empty/email'],['otp/resent/email','otp/empty/email'],
+  ['signup/notices/email','signup/filled/email'],
+  ...['required','privacy','optional'].map(state=>['terms/'+state+'/signup-consent','terms/'+state+'/email'])
+ ]){
+  assert.ok(refreshedHashes.has(parent));
+  refreshedHashes.set(alias,refreshedHashes.get(parent));
+ }
  const priceSourceHashes=new Map(await Promise.all(supplementalRows.filter(row=>row.screen==='price-workspace').map(async row=>[row.id,await reviewHashes(row)])));
  assert.equal(priceSourceHashes.size,9);
  const pr30Catalogs={};
