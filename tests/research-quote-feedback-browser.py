@@ -480,6 +480,19 @@ def core_checks(open_source, receipt):
     for mode, helper in [('simple', '계란 규격을 선택해 주세요.'), ('detailed', '계란 제품을 한 개 이상 선택해 주세요.')]:
         page, identity, _ = open_source('q1', 'before', mode, 390)
         try:
+            # A second ring from the regular document must not cover the
+            # accordion state or the keyboard-focused, unselected egg size.
+            header = page.locator('#section-q1 > .accordion-trigger')
+            first_egg = page.locator('[data-pick=size][data-value="왕란"]')
+            next_egg = page.locator('[data-pick=size][data-value="특란"]')
+            first_egg.press('Tab')
+            expect(next_egg).to_be_focused()
+            expect(next_egg).to_have_css('outline-style', 'none')
+            expect(next_egg).to_have_attribute('aria-pressed', 'false')
+            header.focus()
+            expect(header).to_be_focused()
+            expect(header).to_have_css('outline-style', 'none')
+            expect(page.locator('#section-q1')).to_have_css('outline-width', '1px')
             if page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
                 egg_choice = page.locator('[data-pick=size][data-value="왕란"]')
                 egg_choice.hover()

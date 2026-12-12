@@ -23,6 +23,14 @@ export const researchQuoteFormCss=`
 /* There is no second calculator surface: the original form shares the page. */
 #order-app-quote [data-research-quote] #page-form{width:100%;max-width:none;min-height:0;margin:0;padding:22px 0 0;border:0;border-radius:0;box-shadow:none;background:transparent}
 #order-app-quote [data-research-quote] #page-form>.stack{gap:12px}
+/* The regular calculator uses #page-form, not the retained .qa-quote shell.
+ * Keep the card state, validation, text field and keyboard navigation intact. */
+@media(forced-colors:none){
+  #order-app-quote [data-research-quote] #page-form button:focus-visible{outline:0;outline-offset:0}
+}
+@media(forced-colors:active){
+  #order-app-quote [data-research-quote] #page-form button:focus-visible{outline:2px solid Highlight;outline-offset:2px}
+}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc{border:0;border-radius:14px;background:#fff;box-shadow:0 2px 12px rgb(23 33 47 / 7%),0 1px 3px rgb(23 33 47 / 4%)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-open=true]{box-shadow:0 4px 18px rgb(23 33 47 / 9%),0 1px 4px rgb(23 33 47 / 4%)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc>.accordion-trigger{min-height:var(--stage-header-min,3.25rem);padding:.78rem .9rem;border:0;background:transparent;column-gap:10px}
