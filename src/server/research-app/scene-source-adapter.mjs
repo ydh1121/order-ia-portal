@@ -12,7 +12,14 @@ export function researchBusinessFieldCopy(source){
     .replaceAll('사업자등록증의 상호를 확인해 주세요.','사업자등록증의 상호를 확인해 주세요');
 }
 export function researchSceneSource(screen,source){
-  if(screen==='product')source=researchDeliveryPassSource(source);
+  if(screen==='product'){
+    source=researchDeliveryPassSource(source);
+    // For every product scene (including newly inserted controls) use the
+    // shared centered press. Keep field sync and the form controllers intact.
+    const binding=source.match(/    const magnetic=new WeakMap\(\);\n    const mountButtons=scope=>[^\n]+\n    const applyShared=scope=>\{mountButtons\(scope\);/g);
+    if(binding?.length!==1||!binding[0].includes('window.OrderMagneticAction(button,'))throw Error('RESEARCH_PRODUCT_BUTTON_SOURCE_CHANGED');
+    source=once(source,binding[0],'    const applyShared=scope=>{');
+  }
   if(screen==='onboarding'){
     source=once(source,'const brandMenu=w.mountBrandAccountMenu?.(brand,','const brandMenu=api.applicationHeader?.menu||w.mountBrandAccountMenu?.(brand,');
     source=once(source,'brandMenu?.destroy();ctl.abort();','if(!api.applicationHeader)brandMenu?.destroy();ctl.abort();');

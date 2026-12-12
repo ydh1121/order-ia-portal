@@ -481,7 +481,7 @@ test('result recompare keeps the native modal and gives initial focus only to an
  }
 });
 
-test('result consultation and recompare stay non-magnetic after the delivery slot is reused',async()=>{
+test('result footer keeps native labels for every action, including both delivery detail views',async()=>{
  const {researchScene}=await import('../src/server/research-app/page.mjs');
  const dom=new JSDOM('<main><div data-review-result></div></main>',{runScripts:'outside-only',pretendToBeVisual:true});
  const w=dom.window,root=w.document.querySelector('main'),actions=[];
@@ -495,13 +495,20 @@ test('result consultation and recompare stay non-magnetic after the delivery slo
    const button=name=>root.querySelector('.oq-actions [data-action='+name+']');
    const select=state=>root.dispatchEvent(new w.CustomEvent('r3-result-state',{detail:{state}}));
    const slot=button('recompare');
-   assert.equal(root.querySelector('.oq-actions [data-magnetic-action]'),null);
-   select('new-detail');
-   assert.equal(button('delivery'),slot);
-   assert.ok(slot.hasAttribute('data-magnetic-action'));
-   select('saving');
+   const plain=()=>assert.equal(root.querySelector('.oq-actions :is([data-magnetic-action],[data-magnetic-label],[data-magnetic-material])'),null);
+   plain();
+   for(const state of ['new-detail','current-detail']){
+     select(state);plain();
+     assert.equal(button('delivery'),slot);
+     assert.equal(slot.textContent,'납품 요청');
+     slot.click();
+     assert.deepEqual(actions.pop(),['role-delivery','']);
+   }
+   select('no-result');plain();
+   button('back').click();
+   assert.deepEqual(actions.pop(),['q2','filled']);
+   select('saving');plain();
    assert.equal(button('recompare'),slot);
-   assert.equal(root.querySelector('.oq-actions [data-magnetic-action],.oq-actions [data-magnetic-label]'),null);
    button('consult').click();
    assert.deepEqual(actions,[['role-consult','']]);
    slot.click();

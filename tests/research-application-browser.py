@@ -797,20 +797,35 @@ def main():
         expect(full.locator('[data-notification-preferences], [data-notification-push]')).to_have_count(0)
         notification_layout = full.evaluate('''root => {
             const rect=element=>element.getBoundingClientRect().toJSON(),header=root.ownerDocument.querySelector('#order-app-header');
-            return {chips:[...root.querySelectorAll('[data-notification-filter]')].map(rect),
+            const rail=root.querySelector('.research-notification-chips');
+            return {chips:[...root.querySelectorAll('[data-notification-filter]')].map(rect),rail:rect(rail),scrollWidth:rail.scrollWidth,
                 brand:rect(header.querySelector('[data-app-brand]')),back:rect(header.querySelector('[data-app-back]')),
                 unreadColor:getComputedStyle(root.querySelector('[data-read="false"] .research-notification-title')).color};
         }''')
         chips = notification_layout['chips']
-        assert len(chips) == 8 and len(set(b['y'] for b in chips)) == 2, notification_layout
-        assert all(b['height'] >= 40 and b['x'] >= 0 and b['right'] <= 390 for b in chips), notification_layout
+        assert len(chips) == 8 and len(set(b['y'] for b in chips)) == 1, notification_layout
+        assert all(32 <= b['height'] <= 34 and b['width'] >= 48 for b in chips), notification_layout
+        rail = notification_layout['rail']
+        assert rail['width'] < notification_layout['scrollWidth'] and rail['right'] <= 390, notification_layout
+        assert any(b['x'] < rail['right'] < b['right'] for b in chips), notification_layout
         assert notification_layout['back']['y'] >= notification_layout['brand']['y'] + notification_layout['brand']['height'] - 0.5, notification_layout
         assert notification_layout['back']['bottom'] < chips[0]['y'], notification_layout
         kinds = full.get_by_role('group', name='알림 종류')
         expect(kinds.get_by_role('button')).to_have_text(['전체', '주문', '견적', '배송', '시세', '소식', '혜택', '기타'])
+        x, y = frame_pointer_position(page, kinds.get_by_role('button', name='배송', exact=True))
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x - 92, y, steps=8)
+        page.mouse.up()
+        assert kinds.evaluate("rail=>rail.scrollLeft>0")
+        expect(kinds.get_by_role('button',name='전체',exact=True)).to_have_attribute('aria-pressed','true')
         filtered = kinds.get_by_role('button', name='기타', exact=True)
+        kinds.get_by_role('button',name='전체',exact=True).press('End')
+        expect(filtered).to_be_focused()
+        expect(filtered).to_have_attribute('aria-pressed','false')
         filtered.press('Enter')
         expect(filtered).to_be_focused()
+        assert filtered.evaluate("chip=>chip.getBoundingClientRect().right<=chip.parentElement.getBoundingClientRect().right+0.5")
         expect(filtered).to_have_attribute('aria-pressed','true')
         kind = kinds.get_by_role('button', name='전체', exact=True)
         kind.press('Space')

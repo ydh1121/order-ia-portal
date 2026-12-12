@@ -631,22 +631,37 @@ def check_notification_pin(page, screens):
     # Check actual SVG paint after the product button rules have cascaded.
     white = 'rgb(255, 255, 255)'
     ink = 'rgb(32, 39, 43)'
+    blue, hover = 'rgb(49, 93, 230)', 'rgb(40, 79, 189)'
     expect(bell.locator('.ob-notice-icon')).to_have_css('stroke', white)
-    for circle in frame.locator('.pm-gooey-surface circle').all():
-        expect(circle).to_have_css('fill', ink)
+    circles = frame.locator('.pm-gooey-surface circle')
+    expect(circles).to_have_count(4)
+    page.mouse.move(0,0)
+    for circle in circles.all():
+        expect(circle).to_have_css('fill', blue)
     badge = bell.locator('.t-badge-dot')
     expect(badge).to_have_css('color', ink)
     expect(badge).to_have_css('background-color', 'rgb(255, 204, 0)')
     bell.evaluate('el=>window.__gooeyOriginalBell=el')
     unread=bell.locator('.quick-unread').text_content()
+    pager=frame.locator('.ob-pages')
+    def pager_position():
+        return pager.evaluate('el=>{const r=el.getBoundingClientRect();return [r.x+scrollX,r.y+scrollY,r.width,r.height]}')
+    before_pager=pager_position()
     frame_click(page, bell)
     expect(bell).to_have_attribute('aria-expanded','true')
     expect(panel).to_be_hidden()
     for icon in actions.locator('svg').all():
         expect(icon).to_have_css('stroke', white)
-    fan=[(-88,-12),(-63,-63),(-12,-88)]
+    fan=[(-94,-61),(-49,-101),(0,-112)]
     for index,(dx,dy) in enumerate(fan):
         expect(actions.nth(index)).to_have_css('transform',f'matrix(1, 0, 0, 1, {dx}, {dy})')
+    assert pager_position()==before_pager
+    if bell.evaluate("()=>matchMedia('(hover:hover) and (pointer:fine)').matches"):
+        for index,control in enumerate([bell,*actions.all()]):
+            page.mouse.move(*frame_pointer_position(page,control))
+            for i,circle in enumerate(circles.all()):
+                expect(circle).to_have_css('fill',hover if i==index else blue)
+        page.mouse.move(0,0)
     geometry=bell.evaluate('''el=>{
       const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2};};
       return {width:innerWidth,bell:rect(el),actions:[...el.parentElement.querySelectorAll('.pm-gooey-action')].map(n=>({...rect(n),label:n.getAttribute('aria-label'),text:n.innerText}))};

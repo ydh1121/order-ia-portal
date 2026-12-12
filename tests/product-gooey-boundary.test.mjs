@@ -120,7 +120,7 @@ test('an existing notification control keeps authored layout and returns after m
  assert.equal(f.root.querySelectorAll('[data-product-gooey]').length,1);f.trigger.click();assert.equal(f.trigger.getAttribute('aria-expanded'),'true');remounted.destroy();
 });
 
-test('research dial stays on one arc through reversals, with one owner and no closed hit targets',t=>{
+test('research dial staggers along one arc, retraces reversals and leaves no closed hit targets',t=>{
  const source=getProductUiBootstrap().script;
  for(const count of [2,3]){
   const dom=new JSDOM('<main id="order-single"><section><nav><button>알림</button></nav></section><div class="obm-panel" hidden></div></main>',{pretendToBeVisual:true,runScripts:'outside-only'});
@@ -137,10 +137,9 @@ test('research dial stays on one arc through reversals, with one owner and no cl
   const distance=()=>buttons.map(b=>b.style.transform?Math.hypot(...translation(b)):0);
   const advance=(opening,limit)=>{
    for(let i=0;frame&&i<limit;i++){
-    const prev=distance()[0],tick=frame;frame=null;tick(time+=16);
+    const prev=distance(),tick=frame;frame=null;tick(time+=16);
     const radii=distance();
-    assert.ok(Math.max(...radii)-Math.min(...radii)<.4);
-    assert.ok(opening?radii[0]>=prev:radii[0]<=prev);
+    radii.forEach((r,j)=>assert.ok(opening?r>=prev[j]:r<=prev[j]));
     buttons.forEach((button,i)=>{
      const [x,y]=translation(button);
      assert.ok(Math.abs(x+23-Number(circles[i].getAttribute('cx')))<.01);
@@ -148,14 +147,22 @@ test('research dial stays on one arc through reversals, with one owner and no cl
     });
    }
   };
-  trigger.click();advance(true,5);const middle=distance()[0];assert.ok(middle>0&&middle<80);
+  trigger.click();advance(true,3);
+  assert.ok(distance()[0]>0&&distance().slice(1).every(r=>r===0));
+  advance(true,2);const middle=distance()[0];assert.ok(middle>distance()[1]&&distance()[1]>0);
+  if(count===3)assert.equal(distance()[2],0);
   trigger.click();advance(false,2);assert.ok(distance()[0]<middle);
   trigger.click();advance(true,60);
   const arc=buttons.map(translation);
-  assert.deepEqual(arc,count===3?[[-88,-12],[-63,-63],[-12,-88]]:[[-76,-28],[-28,-76]]);
-  for(let i=1;i<count;i++)assert.ok(Math.hypot(arc[i][0]-arc[i-1][0],arc[i][1]-arc[i-1][1])>55);
+  assert.deepEqual(arc,count===3?[[-94,-61],[-49,-101],[0,-112]]:[[-72,-60],[-13,-93]]);
+  assert.ok(Math.max(...distance())-Math.min(...distance())<.4);
+  for(let i=1;i<count;i++)assert.ok(Math.hypot(arc[i][0]-arc[i-1][0],arc[i][1]-arc[i-1][1])>49);
   assert.equal(frame,null);
-  trigger.click();advance(false,60);
+  const full=distance();
+  trigger.click();advance(false,3);
+  assert.deepEqual(distance().slice(0,-1),full.slice(0,-1));
+  assert.ok(distance().at(-1)<full.at(-1));
+  advance(false,60);
   for(const b of buttons){assert.equal(b.style.visibility,'hidden');assert.equal(b.style.pointerEvents,'none');assert.equal(b.inert,true);assert.equal(b.tabIndex,-1);b.click();}
   assert.deepEqual(run,[]);
   reduced=true;trigger.click();assert.deepEqual(buttons.map(translation),arc);assert.equal(frame,null);

@@ -1101,7 +1101,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   let authOriginStep = null, arrivalScreen = null;
   // Cancel preview dialogs through their original controller. A dirty quote
   // opens its normal discard decision; the selected QA destination waits for it.
-  let selectionIntent=0,pendingDialogExit=null,popupReturn=null;
+  let selectionIntent=0,pendingDialogExit=null,popupReturn=null,pendingBoardEditor=null;
   function finishPopupReturn(resume){
     const echo=popupReturn?.echo;popupReturn=null;
     if(resume&&echo)select(echo.row,'current',null,null,false,null,echo.route);
@@ -1139,6 +1139,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   async function select(row,version=$('version').value,originStep=null,pinnedHash=null,appliedState=false,purchaseFixture=null,researchNavigation=null){
     if(!row)return;
     const intent=++selectionIntent;
+    pendingBoardEditor=null;
     const previewDoc=!researchNavigation&&researchLive&&frame.contentDocument;
     if(previewDoc&&previewDoc.querySelector('dialog[open]')){
       if(pendingDialogExit?.doc!==previewDoc){
@@ -1429,7 +1430,20 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
           scroll:[...a.scroll.slice(0,22),{id:'host-surface',x:surface.scrollLeft,y:surface.scrollTop},{id:'host-document',x:0,y:0}]};
         send('mode',false);editor=null;wantsPoint=false;
         shell.setActiveMode('focus');$('width').value=String(item.width);
-        select(atMode(item.row,modeOf(item.artifact))).then(()=>{if(target?.artifactHash!==item.hash)return;continuousPoints=keepContinuous;saved.anchor=anchor;saved.dirty=true;edit(null,null,false,null,saved);send('mode',false);remember();});
+        const switching=select(atMode(item.row,modeOf(item.artifact))),intent=selectionIntent;
+        switching.then(()=>{
+          if(intent!==selectionIntent||target?.artifactHash!==item.hash)return;
+          const view=target;
+          const resume=()=>{
+            if(view!==target||intent!==selectionIntent||editor||!drawer.hidden)return;
+            continuousPoints=keepContinuous;saved.anchor=anchor;saved.dirty=true;
+            edit(null,null,false,null,saved);send('mode',false);remember();
+          };
+          // The app may autofocus a field while installing this scene, even
+          // inside an inert frame. Only offer the editor after its own ready.
+          if(artifact.application&&displayed?.channel!==session)pendingBoardEditor=resume;
+          else resume();
+        });
       }
       return;
     }
@@ -1532,7 +1546,12 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       select(screens.find(r=>r.id==='quote-review/normal/email'));return;
     }
     if(m.type==='ready'){if(!sameMode(m.payload,target))return;clearTimeout(transitionTimeout);frame.inert=false;displayed={channel:session,hash:artifact.hash,width:target.viewport,version:artifact.version,screen:current.screen,state:current.state,variant:current.variant,motion:$('motion-enabled').checked,runtimeDigest:artifact.source?.runtimeDigest||null,epoch:artifact.archivedSource?.epoch||null,application:artifact.application?.build||null,...modeFields(modeOf(target))};
-      if(artifact.application){researchConfirmed={current,artifact,target,session,displayed,mode:reviewMode,version:displayed.version,width:displayed.width,url:location.href};syncPins();if(wantsPoint)send('mode',true);return;}
+      if(artifact.application){
+        researchConfirmed={current,artifact,target,session,displayed,mode:reviewMode,version:displayed.version,width:displayed.width,url:location.href};
+        const resume=pendingBoardEditor;pendingBoardEditor=null;
+        if(resume)resume();
+        syncPins();if(wantsPoint)send('mode',true);return;
+      }
       if(isCurrent&&arrivalScreen===current.id){send('memberArrival',true);arrivalScreen=null;}
       if(isCurrent)restoreOnboardingChoice();
       if(isCurrent&&['profile','onboarding'].includes(current.screen))send('noticeCountFixture',sampleUnread);
