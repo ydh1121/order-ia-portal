@@ -2,7 +2,7 @@
 // checks screen/state/variant/width before sending these messages. Stored comment
 // anchors and source hashes are never rewritten. "legacy" is a cache key for the
 // host-selected previous document, not a fabricated artifact hash.
-export function installPinProjection(session) {
+export function installPinProjection(session,lookupPin) {
   if (window === parent) return;
   const root=document.querySelector('#order-single');
   if (!root) return;
@@ -272,6 +272,26 @@ export function installPinProjection(session) {
       usedProxies=new Set();
       const pins=message.payload.map(pin=>{
         if(!pin||typeof pin!=='object')return pin;
+        // A new release can have a different hash with identical product
+        // paths. Only the current screen's unique full-path ID is admissible
+        // without the recorded DOM. Never substitute page ratios or indices.
+        if(pin.exactOnly===true&&pin.previous===true&&pin.origin==='current'&&!pin.resolved&&
+           pin.anchor?.instance===session.screen&&pin.anchor.artifactHash===session.artifact&&
+           sourceKey(pin.sourceArtifactHash)&&pin.sourceArtifactHash!=='legacy'&&
+           pin.sourceArtifactHash!==session.artifact&&pin.anchor.viewport?.width===session.viewport&&
+           (pin.anchor.mode||'simple')===(session.mode||'simple')){
+          const id=pin.anchor.id;
+          if(/^a-[a-z0-9]+$/.test(id)){
+            if(lookupPin){
+              const match=lookupPin(pin.anchor);
+              if(match)return match===id?pin:{...pin,anchor:{...pin.anchor,id:match}};
+            }else{
+              const el=currentIndex().byId.get(id);
+              if(el&&el.closest('[id]:not(#order-single),[data-action],[data-mf-go],[data-mf-state],[data-op-route],[name],[for],[aria-label]'))return pin;
+            }
+          }
+          return {...pin,anchor:{...pin.anchor,id:'pin-unmapped:'+id}};
+        }
         const anchor=project(pin.anchor,pin.legacyAnchor||pin.anchor?.legacy,pin.sourceArtifactHash||pin.anchor?.sourceArtifactHash,pin.sameContent===true||pin.anchor?.sameContent===true);
         return anchor===pin.anchor?pin:{...pin,anchor};
       });

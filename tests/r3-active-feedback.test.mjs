@@ -249,3 +249,47 @@ test('background metadata and explicit search omit pin coordinates; current pins
     assert.equal(h.calls.length,1);
   }
 });
+
+test('visible pins can include older builds of just this view without reading bodies or superseded coordinates',async t=>{
+  const h=fixture(t);
+  h.db.exec(readFileSync(new URL('../migrations/0022_qa_feedback_view_index.sql',import.meta.url),'utf8'));
+  const prior={...target,artifactHash:oldHash};
+  const pin=(target,x=.3)=>({target,anchor:{id:'button',x,y:.7,artifactHash:target.artifactHash},body:'synthetic text'});
+  h.seed('comment','current',pin(target));
+  h.seed('comment','prior',pin(prior));
+  h.seed('comment','moved',pin(prior,.1));
+  h.seed('comment','moved',pin(target,.8),{action:'relocate',revision:2});
+  h.seed('comment','closed',pin(prior),{action:'resolve'});
+  h.seed('comment','deleted',pin(prior),{action:'delete'});
+  h.seed('comment','decided',pin(prior));
+  h.seed('feedback','decision',{target,parent:{origin:'current',id:'decided'},status:'resolved'});
+  h.seed('comment','recheck',pin(prior));
+  h.seed('feedback','check',{target,parent:{origin:'current',id:'recheck'},status:'recheck'});
+  h.seed('comment','no-point',{target:prior,body:'synthetic text'});
+  for(const [field,value] of Object.entries({screen:'signup',state:'other',variant:'other',viewport:430,mode:'detailed'})){
+    h.seed('comment','other-'+field,pin({...prior,[field]:value}));
+  }
+  const view='&view=login%2Fempty%2Femail%2F390&mode=simple',query=view+'&projection=pins&hash='+currentHash;
+  assert.deepEqual((await h.records(query)).items.map(r=>r.id),['current','moved']);
+  const withPrior=query+'&include=prior';
+  h.calls.length=0;
+  const results=await h.records(withPrior);
+  assert.deepEqual(results.items.map(r=>[r.id,r.revision]),[['current',1],['prior',1],['moved',2],['recheck',1]]);
+  assert.deepEqual(results.items[1].data,{target:prior,anchor:pin(prior).anchor});
+  assert.equal(results.items[2].data.anchor.x,.8);
+  assert.ok(results.items.every(r=>Object.keys(r.data).sort().join(',')==='anchor,target'));
+  assert.ok(h.calls.every(({sql})=>!sql.includes('$.body')&&!/SELECT \*/i.test(sql)));
+  const pageQuery=h.calls.find(({sql})=>sql.includes('FROM qa_review_events e WHERE')&&sql.includes('ORDER BY e.cursor'));
+  assert.ok(h.db.prepare('EXPLAIN QUERY PLAN '+pageQuery.sql).all(...pageQuery.args).some(r=>r.detail.includes('qa_review_view')));
+  const detail=await h.records(withPrior.replace('mode=simple','mode=detailed'));
+  assert.deepEqual(detail.items.map(r=>r.id),['other-mode']);
+  h.seed('comment','prior',pin(prior),{action:'resolve',revision:2});
+  const stale=await h.read('/records?release='+release+withPrior+'&until='+results.until);
+  assert.equal(stale.status,409);
+  assert.equal((await stale.json()).error,'REVIEW_SNAPSHOT_CHANGED');
+  assert.deepEqual((await h.records(withPrior)).items.map(r=>r.id),['current','moved','recheck']);
+  for(const suffix of [view+'&projection=summary&include=prior',view+'&projection=pins&include=prior',
+      '&projection=pins&hash='+currentHash+'&include=prior',withPrior+'&scope=all',query+'&include=all']){
+    assert.equal((await h.read('/records?release='+release+suffix)).status,400);
+  }
+});

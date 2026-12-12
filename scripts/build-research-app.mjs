@@ -9,6 +9,7 @@ import {priceMarketReleaseFiles} from './price-market-release.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url)),directory=path.join(root,'src/server/research-app');
 const serverOnly=new Set(['assets.gen.mjs','releases.gen.mjs','release-store.mjs','page.mjs','regular-service-assets.mjs','quote-source-adapter.mjs','price-source-adapter.mjs','environment.mjs','inspector-panels-source.mjs','business-panel-source.mjs','scene-source-adapter.mjs','auth-sheet-source.mjs','brand-source-adapter.mjs','regular-address-handler.mjs','research-address-api.mjs','export-snapshot.mjs','regular-iana-reference.mjs']);
 serverOnly.add('notification-fixture-source.mjs');
+serverOnly.add('evidence-fixture-source.mjs');
 serverOnly.add('onboarding-polish.mjs');
 serverOnly.add('auth-polish.mjs');
 serverOnly.add('auth-provider-assets.mjs');

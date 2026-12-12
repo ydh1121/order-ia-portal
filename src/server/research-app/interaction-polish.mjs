@@ -45,7 +45,10 @@ export function mountResearchArrowMotion(document, {signal} = {}) {
 
 // Choices share the press motion, but own their rest, hover and selected colors.
 // Only filled primary actions darken on hover.
-const activeAction='#order-single :is(.btn,.ob.member .ob-mode,.ob.guest .ob-mode.card,.ob-login,.stage-submit,.ui-choice,.q4-item-controls button,.ui-transaction-action,.code1-text-action,.oq-actions button,.research-q2-lock button,#page-form .primary):not(:disabled,[aria-disabled=true],[data-magnetic-action])';
+// Rubber-band and content transitions have their own timing. Button text and
+// its surface must be pressed by the same amount, exactly once.
+export const actionPressScale=0.98;
+const activeAction='#order-single :is(.btn,.ob.member .ob-mode,.ob.guest .ob-mode.card,.ob-login,.stage-submit,.ui-choice,.q4-item-controls button,.ui-transaction-action,.code1-text-action,.oq-actions button,.research-q2-lock button,.mf-mode-cards>button,.qa-admin .qa-number-pad button,#page-form .primary):not(:disabled,[aria-disabled=true],[data-magnetic-action])';
 const blueAction='#order-single :is(.btn.primary,.oq-actions .oq-primary[data-action=recompare],.ob-login,.ob.member .ob-mode.detail,.stage-submit,.ui-transaction-action--primary,#page-form .primary):not(:disabled,[aria-disabled=true])';
 // Some touch engines synthesize :active only after touchend. Use the same
 // press rule from first contact, without changing native activation or scroll.
@@ -78,7 +81,7 @@ export function mountResearchTouchPress(document, signal) {
 }
 
 export const researchInteractionCss = String.raw`
-#order-single{--action-hover-blue:#284fbd}
+#order-single{--action-hover-blue:#284fbd;--action-press-scale:${actionPressScale}}
 @media(hover:hover) and (pointer:fine){
   ${blueAction}:hover{background-color:var(--action-hover-blue);color:white}
   #order-single .oq-actions .oq-secondary[data-action=consult]:not(:disabled,[aria-disabled=true]):hover{background-color:#e7ecf3}
@@ -86,7 +89,10 @@ export const researchInteractionCss = String.raw`
 }
 @media(prefers-reduced-motion:no-preference){
   ${activeAction}{transition-property:scale,background-color,color,border-color;transition-duration:150ms}
-  ${activeAction}:not(.ob.member .ob-mode.card):is(:active,[data-touch-pressed]){scale:.98;transform:none}
+  ${activeAction}:is(:active,[data-touch-pressed]){scale:var(--action-press-scale);transform:none}
+}
+@media(prefers-reduced-motion:reduce){
+  ${activeAction}:active{scale:none;transform:none}
 }
 /* Transitions.dev 24-learn-more-hover, pinned add5b467b13be16664d10fd888330ce2f3288b07.
    Existing semantic tokens are reused; only this product root supplies defaults. */

@@ -433,3 +433,19 @@ test('motion resync ignores inactive/outside/stale-session events and cancels qu
   h.w.__projection.dispose();
   await new Promise(resolve=>setTimeout(resolve,25));assert.equal(notifications,0,'dispose cancels queued animation-frame work');
 });
+
+test('a carried active pin needs one exact target, never a screen ratio or an ambiguous element',t=>{
+  const markup='<button data-action="accept">확인</button>';
+  const prior=harness(t,markup,{artifact:oldHash}),original=point(prior,'button');
+  const current=harness(t,markup,{viewport:original.viewport.width});
+  const pin=freeze({origin:'current',id:'prior',previous:true,exactOnly:true,resolved:false,
+    sourceArtifactHash:oldHash,anchor:{...original,artifactHash:currentHash}});
+  const projected=(h,p=pin)=>h.send('pins',[p]).projected.payload[0].anchor;
+  assert.equal(projected(current).id,original.id);
+  assert.notEqual(projected(current,{...pin,exactOnly:false}).id,original.id);
+  assert.notEqual(projected(current,{...pin,anchor:{...pin.anchor,id:'screen'}}).id,'screen');
+  const duplicate=harness(t,markup+markup,{viewport:original.viewport.width});
+  assert.notEqual(projected(duplicate).id,original.id);
+  assert.equal(original.artifactHash,oldHash);
+  assert.equal(current.network.length,0);
+});

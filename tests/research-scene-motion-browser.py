@@ -67,13 +67,17 @@ def check_fixed_intro_labels(page):
             expect(label).to_have_css('transform', 'none')
         page.mouse.down()
         expect(button).to_have_attribute('data-magnetic-action', 'pressed')
-        expect(label).to_have_css('transform', 'matrix(0.86, 0, 0, 0.86, 0, 0)')
+        expect(button).to_have_css('scale', 'none')
+        for part in (label, button.locator('[data-magnetic-material]')):
+            expect(part).to_have_css('transform', 'matrix(0.98, 0, 0, 0.98, 0, 0)')
         if state == 'guest-1':
             button.evaluate("""b=>window.addEventListener('click',()=>{
                 const keyframes=b.querySelector('[data-magnetic-label]').getAnimations()
                     .flatMap(a=>a.effect.getKeyframes());
-                window.__fixedLogin=keyframes.some(f=>Number(f.opacity)===0) &&
-                    keyframes.every(f=>{const m=new DOMMatrix(f.transform);return m.e===0 && m.f===0});
+                window.__fixedLogin=keyframes.length>=2 && keyframes.every(f=>{
+                    const m=new DOMMatrix(f.transform);
+                    return m.e===0 && m.f===0 && m.a>=.9799 && m.a<=1 && m.a===m.d && Number(f.opacity??1)===1;
+                });
             },{once:true})""")
             page.mouse.up()
             expect(page.locator('.product-auth-sheet')).to_have_count(1)
@@ -87,8 +91,8 @@ def check_fixed_intro_labels(page):
 
 
 def check_intro_actions(page):
-    # Real Space down/up on the guest login. Its magnetic material is the
-    # only compressed layer. Native keyboard activation still opens one sheet.
+    # Real Space down/up on the guest login. The two siblings press together
+    # while the actual hit area remains fixed. Native keyboard activation still opens one sheet.
     select(page, 'guest-1')
     login = page.locator('.ob-login')
     login.focus()
@@ -107,12 +111,12 @@ def check_intro_actions(page):
       button.addEventListener('click',()=>{++__introTrace.clicks;});
       window.addEventListener('click',()=>{
         const frames=label.getAnimations().flatMap(a=>a.effect.getKeyframes());
-        __introTrace.pulled=frames.some(f=>Number(f.opacity)===0);
+        __introTrace.stable=frames.length>=2 && frames.every(f=>Number(f.opacity??1)===1 && new DOMMatrix(f.transform).a>=.9799);
       },{once:true});
     }""")
     page.keyboard.up('Space')
     expect(page.locator('.product-auth-sheet')).to_have_count(1)
-    assert page.evaluate('__introTrace.clicks===1 && __introTrace.pulled')
+    assert page.evaluate('__introTrace.clicks===1 && __introTrace.stable')
     page.keyboard.press('Escape')
     expect(login).to_be_focused()
     expect(login).to_have_attribute('data-magnetic-action', 'rest')

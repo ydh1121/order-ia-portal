@@ -433,3 +433,22 @@ test('current research pin mode accepts a pointer point, ignores keyboard coordi
  assert.equal(messages('cancelPick').length,1);
  assert.equal(point().instance,initial.screen);
 });
+
+test('active pins follow unique actions after layout changes without guessing between duplicate or replaced controls',async t=>{
+  const capture=(content,artifact=hash)=>{
+    const h=harness(t,{initialSession:{...initial,artifact},markup:'<main id="order-single">'+content+'</main>'});
+    h.hit(h.root.querySelector('button'));return h;
+  };
+  const original=capture('<button data-action="confirm">확인</button>','b'.repeat(64)).point();
+  assert.match(original.locator,/^k-[a-z0-9]+-[a-z0-9]+$/);
+  const pin={id:'carry',previous:true,origin:'current',exactOnly:true,sourceArtifactHash:original.artifactHash,anchor:{...original,artifactHash:hash}};
+  const shown=async(h,p=pin)=>{
+    h.send('pins',[p]);await frame(h.w);
+    return Boolean(h.w.document.querySelector('.r3-pin.is-previous'));
+  };
+  assert.ok(await shown(capture('<div><button class="primary" data-action="confirm">확인</button></div>')));
+  assert.equal(await shown(capture('<button data-action="delete">삭제</button>')),false);
+  assert.equal(await shown(capture('<button data-action="confirm">확인</button><button data-action="confirm">확인</button>')),false);
+  const generic=capture('<button>삭제</button>','b'.repeat(64)).point();
+  assert.equal(await shown(capture('<button>구매</button>'),{...pin,anchor:{...generic,artifactHash:hash}}),false);
+});
