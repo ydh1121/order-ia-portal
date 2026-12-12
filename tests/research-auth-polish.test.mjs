@@ -260,7 +260,7 @@ test('terms read the published sections, retain the signup draft and advance thr
   assert.equal(f.sheet().querySelector('[name=email]').value,'draft@example.com');assert.equal(f.sheet().querySelector('[name=password]').value,'Saved-pass-123!');assert.equal(f.sheet().querySelector('[name=required-consent]').checked,true);
 });
 
-test('signup success uses the actual Check path, has no continue control, and opens quote-mode selection',async t=>{
+test('signup success uses the actual Check path, has no continue control, and returns to its introduction step',async t=>{
   const f=await setup(t,{state:'guest-3'});await f.open('otp','verified');
   assert.equal(f.sheet().querySelector('h2').textContent,'회원가입이 완료됐어요');assert.equal(f.sheet().querySelector('.sheet-title'),null);
   assert.equal(f.sheet().querySelector('.auth-complete button'),null);assert.equal(f.sheet().querySelector('.sheet-close'),null);
@@ -270,12 +270,34 @@ test('signup success uses the actual Check path, has no continue control, and op
   const entry=f.w.getComputedStyle(path.closest('.success-mark')).animation;
   for(const timing of ['fade 550ms','turn 550ms','blur 500ms','rise 450ms'])assert.ok(entry.includes(timing),entry);
   assert.match(f.w.getComputedStyle(path).animation,/draw 550ms .* 80ms/);
-  await f.advance(250);assert.equal(f.sheet(),null);assert.deepEqual(f.navigation,[['onboarding','member-4']]);
+  await f.advance(250);assert.equal(f.sheet(),null);assert.deepEqual(f.navigation,[['onboarding','member-3']]);
 });
 
 test('login success keeps the caller introduction step independently of the signup destination',async t=>{
   const f=await setup(t,{state:'guest-3'});await f.open('login','success');await f.advance(250);
   assert.equal(f.sheet(),null);assert.deepEqual(f.navigation,[['onboarding','member-3']]);
+});
+
+test('OTP backtracking leaves a caret and typing replaces the previous digit',async t=>{
+  const f=await setup(t);await f.open('otp','empty');
+  const digits=[...f.sheet().querySelectorAll('.otp-digit')];
+  function type(digit){
+    const input=f.w.document.activeElement;
+    input.value+=digit;
+    input.dispatchEvent(new f.w.InputEvent('input',{bubbles:true,inputType:'insertText',data:digit}));
+  }
+  function press(key){f.w.document.activeElement.dispatchEvent(new f.w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));}
+  digits[0].focus();type('1');type('2');press('Backspace');
+  assert.equal(f.w.document.activeElement,digits[1]);
+  assert.equal(digits[1].selectionStart,digits[1].selectionEnd);
+  type('5');assert.equal(f.w.document.activeElement,digits[2]);
+  assert.equal(digits.map(d=>d.value).join(''),'15');
+  assert.equal([...f.sheet().querySelectorAll('.auth-otp-glyph')].map(g=>g.textContent).join(''),'15');
+  press('ArrowLeft');assert.equal(digits[1].selectionStart,digits[1].selectionEnd);
+  press('Delete');assert.equal(digits[1].selectionStart,0);
+  press('Backspace');assert.equal(digits[1].selectionStart,1);
+  press('ArrowRight');assert.equal(f.w.document.activeElement,digits[2]);
+  assert.equal(f.calls.length,0);
 });
 
 test('OTP keeps native six-digit paste and error behavior while the original digit spring runs without claiming verification',async t=>{
@@ -335,7 +357,7 @@ test('verified OTP merges its boxes only after confirmation and then enters the 
   f.sheet().querySelector('[data-action=verify-otp]').click();await flush();assert.equal(f.sheet().querySelector('[data-auth-otp-confirmed]'),null);
   resolve({confirmed:true});await flush();assert.ok(f.sheet().querySelector('[data-auth-otp-confirmed]'));
   assert.equal(Number(f.sheet().querySelector('.auth-otp-success').style.opacity),1);assert.equal(f.sheet().dataset.authState,'empty');
-  await f.advance(160);assert.equal(f.sheet().dataset.authState,'verified');await f.advance(250);assert.equal(f.sheet(),null);assert.deepEqual(f.navigation,[['onboarding','member-4']]);
+  await f.advance(160);assert.equal(f.sheet().dataset.authState,'verified');await f.advance(250);assert.equal(f.sheet(),null);assert.deepEqual(f.navigation,[['onboarding','member-2']]);
 });
 
 test('ordinary entries cannot open a completion or acquire a simulated authentication deadline',async t=>{

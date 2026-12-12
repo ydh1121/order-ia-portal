@@ -459,6 +459,13 @@ def core_checks(open_source, receipt):
     for mode, helper in [('simple', '계란 규격을 선택해 주세요.'), ('detailed', '계란 제품을 한 개 이상 선택해 주세요.')]:
         page, identity, _ = open_source('q1', 'before', mode, 390)
         try:
+            if page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
+                egg_choice = page.locator('[data-pick=size][data-value="왕란"]')
+                egg_choice.hover()
+                expect(egg_choice).to_have_css('background-color', 'rgb(231, 236, 243)')
+                expect(egg_choice).to_have_attribute('aria-pressed', 'false')
+                page.mouse.move(0, 0)
+                expect(egg_choice).to_have_css('background-color', 'rgb(241, 243, 246)')
             page.locator('#to-result').click()
             expect(page.locator('#err-q1')).to_have_text(helper)
             assert_q1_error_header(page)
@@ -469,7 +476,7 @@ def core_checks(open_source, receipt):
             housing = page.locator('[data-pick=housing][aria-pressed=true]')
             expect(housing).to_have_css('border-top-width', '0px')
             if page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
-                expect(housing).to_have_css('background-color', 'rgb(40, 79, 189)')
+                expect(housing).to_have_css('background-color', 'rgb(49, 93, 222)')
                 page.mouse.move(0, 0)
             expect(housing).to_have_css('background-color', 'rgb(49, 93, 222)')
             expect(housing).to_have_css('color', 'rgb(255, 255, 255)')
@@ -589,6 +596,19 @@ def check_q4_order_fields(open_source, receipt):
                 const css=getComputedStyle(rail), button=getComputedStyle(rail.firstElementChild);
                 return [css.backgroundColor, css.paddingLeft, css.columnGap, button.borderTopLeftRadius, button.minHeight];
             }""")
+            if mode == 'simple' and page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
+                fixed = rail.locator('[data-simple-kind=FIXED]')
+                fixed.hover()
+                expect(fixed).to_have_attribute('aria-pressed', 'false')
+                expect(fixed).to_have_css('background-color', 'rgb(231, 236, 243)')
+                fixed.click()
+                expect(fixed).to_have_css('background-color', 'rgb(49, 93, 222)')
+                page.mouse.move(0, 0)
+                expect(rail.locator('[aria-pressed=true]')).to_have_attribute('data-simple-kind', 'FIXED')
+                expect(page.locator('#section-q4 .period-trigger')).to_be_visible()
+                rail.locator('[data-simple-kind=ONCE]').click()
+                expect(rail.locator('[aria-pressed=true]')).to_have_attribute('data-simple-kind', 'ONCE')
+                expect(page.locator('#section-q4 .period-trigger')).to_be_hidden()
             if mode == 'detailed':
                 pair = page.locator('.qa-order-quantity-pair').first
                 measure = pair.evaluate("""row=>{

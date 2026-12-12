@@ -168,6 +168,7 @@ test('actual introduction and auth controls retain email focus through regular m
   f.doc.activeElement.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
   await waitFor(()=>!f.doc.querySelector('.product-auth-sheet')&&f.app.snapshot().route.screen==='onboarding');
   assert.equal(f.app.snapshot().route.state,'guest-3');assert.equal(f.doc.activeElement,opener);
+  assert.equal(header.dataset.appRoute,'onboarding');assert.equal(header.querySelector('[data-app-back]').hidden,true);
   click('#order-app-page [data-mf-intro="4"]');await waitFor(()=>f.app.snapshot().route.state==='guest-4');
   click('#order-app-page [data-mf-go="simple-r3/"]');await waitFor(()=>f.app.snapshot().route.screen==='q1');
   await waitFor(()=>f.doc.querySelector('#order-app-quote #app'));

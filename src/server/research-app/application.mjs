@@ -360,7 +360,7 @@ export async function mountResearchApplication(config, environment) {
       const returned=target.screen==='onboarding'?{...target,state:target.state.replace(/^guest-/,'member-')}:target;
       authSheet?.close?.({immediate:true});authReturn=null;closedAuthReview=true;route=next;
       await mountPage(returned,sequence);if(sequence!==epoch||disposed)return false;
-      refreshBrand();back.hidden=hideHeaderBack(returned);header.dataset.appRoute=returned.screen;
+      refreshBrand();syncHeader(returned);
       if(history)updateLocation(replace);emit();return true;
     }
     closedAuthReview=false;
@@ -405,10 +405,13 @@ export async function mountResearchApplication(config, environment) {
     if(sequence!==epoch||disposed)return false;
     if(route.kind!=='auth')authReturn=null;
     if(route.kind!=='auth'&&route.screen!=='business')quoteVerification=null;
-    back.hidden=hideHeaderBack(route);header.dataset.appRoute=route.screen;
+    syncHeader(route);
     if(history)updateLocation(replace,requested.screen==='simple-r3'?'simple':requested.screen==='detailed-r3'?'detailed':null);
     emit();return true;
     }finally{navigating--;fixtureSelecting=priorFixtureSelecting;}
+  }
+  function syncHeader(current){
+    back.hidden=hideHeaderBack(current);header.dataset.appRoute=current.screen;
   }
   function hideHeaderBack(current){
     return current.kind==='quote'||['onboarding','quote-result'].includes(current.screen)||
@@ -425,8 +428,11 @@ export async function mountResearchApplication(config, environment) {
     // legacy handlers still reading input.value must not receive a split DOM.
     if(started&&!navigating&&!disposed&&!closedAuthReview&&route.kind==='auth'){
       const current=authSheet?.inspect();
-      if(!current?.open){authReturn=null;quoteVerification=null;route=researchRoute(route.parent||pageRoute);updateLocation(true);emit();}
-      else if(current.screen!==route.screen||current.state!==route.state){route={...route,screen:current.screen,state:current.state};updateLocation(true);emit();}
+      if(current?.open&&current.screen===route.screen&&current.state===route.state)return;
+      // The sheet can dismiss itself (gesture, Escape or backdrop) without navigate().
+      if(current?.open)route={...route,screen:current.screen,state:current.state};
+      else {authReturn=null;quoteVerification=null;route=researchRoute(route.parent||pageRoute);}
+      syncHeader(route);updateLocation(true);emit();
     }
   }
   const observer=new win.MutationObserver(mountFields);observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['data-auth-screen','data-auth-state']});mountFields();

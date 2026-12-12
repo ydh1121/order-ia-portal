@@ -361,7 +361,10 @@
       if(digits)fields[Math.min(start+digits.length,5)]?.focus({preventScroll:true});
     }
     fields.forEach((input,i)=>{
-      input.addEventListener('focus',()=>input.select(),{signal:c.signal});
+      // A single keystroke replaces this digit in the input handler. Moving
+      // between cells should never paint a selection behind the digit glyph.
+      const caret=offset=>input.setSelectionRange(offset,offset);
+      input.addEventListener('focus',()=>caret(input.value.length),{signal:c.signal});
       input.addEventListener('input',e=>{
         if(e.isComposing)return;
         const oneKey=e.inputType==='insertText'&&e.data?.length===1;
@@ -370,6 +373,8 @@
       },{signal:c.signal});
       input.addEventListener('compositionend',()=>fill(input.value,i,input.value.length>1),{signal:c.signal});
       input.addEventListener('keydown',e=>{
+        if(input.value&&e.key==='Delete')caret(0);
+        if(input.value&&e.key==='Backspace')caret(input.value.length);
         if(e.key==='Backspace'&&!input.value&&i>0){e.preventDefault();fields[i-1].focus({preventScroll:true});}
         if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();fields[i+(e.key==='ArrowLeft'?-1:1)]?.focus({preventScroll:true});}
       },{signal:c.signal});
