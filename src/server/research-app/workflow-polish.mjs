@@ -276,11 +276,15 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     receipt.append(el('p',kind==='business'?'사업자등록증을 접수했어요.':'거래내역 증빙과 서명을 접수했어요.'),el('p','최대 2영업일 이내에 검토 결과를 안내해 드릴게요.'));
     if(reviewOnly){receipt.dataset.reviewOnly='true';receipt.setAttribute('aria-label','검토용 접수 예시');if(status)status.hidden=true;}else if(status)receipt.append(status);panel.append(receipt);
   }
-  function evidenceReviewState(panel,options,life){
+  function isEvidenceReview(options){
     const {api,state}=options,screen=api?.screen,allowed=screen==='signature'?['empty','drawn','missing','processing','done']:screen==='proof'?['empty','selected','oversize','format','checking','blocked','error','ready']:screen==='business'?['document-upload','document-mask']:[];
     // Only an explicitly selected review scenario may supply synthetic state.
     // No upload, attach, receipt or case mutation is used to draw these examples.
-    if(api?.reviewScenario!==true||!allowed.includes(state)||api.adapter?.fixture?.inspect?.().source?.kind!=='dummy')return false;
+    return api?.reviewScenario===true&&allowed.includes(state)&&api.adapter?.fixture?.source?.kind==='dummy';
+  }
+  function evidenceReviewState(panel,options,life){
+    if(!isEvidenceReview(options))return false;
+    const {api,state}=options,screen=api.screen;
     const settings=panel.querySelector('.research-evidence-settings'),file=settings?.querySelector('input[type=file]');if(!file)return false;
     panel.dataset.reviewScenario=screen+'/'+state;panel.dataset.reviewOnly='true';panel.dataset.reviewReady='false';
     const status=panel.querySelector('.wf-status'),save=settings.querySelector('[data-evidence-submit]'),finish=()=>{if(!life.signal.aborted)panel.dataset.reviewReady='true';};
@@ -441,15 +445,29 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     };
     const observer=new win.MutationObserver(enhance);observer.observe(panel,{subtree:true,childList:true,attributes:true,attributeFilter:['data-success','data-error','data-evidence-business','data-async-phase']});life.add(()=>observer.disconnect());enhance();return life.dispose;
   }
-  workflow.mountEvidence=function(root,options={}){const base=originals.mountEvidence.call(this,root,options),life=lifecycle(options.signal);life.add(polishEvidence(root,options));life.add(()=>base?.destroy?.());return {destroy:life.dispose};};
+  workflow.mountEvidence=function(root,options={}){
+    const life=lifecycle(options.signal);
+    if(!options.caseRecord&&options.kind!=='business'&&isEvidenceReview(options)&&['proof','signature'].includes(options.api.screen)){
+      const draft=options.api.adapter.fixture.createEvidencePreview?.(life.signal);
+      if(draft)options={...options,caseRecord:draft};
+    }
+    const base=originals.mountEvidence.call(this,root,options);
+    life.add(polishEvidence(root,options));life.add(()=>base?.destroy?.());return {destroy:life.dispose};
+  };
   win.ORDER_EVIDENCE_EDITOR=function(options){
     const {container}=options,life=lifecycle(),signal=life.signal;let selectedProblem='',current=null,position=0,zoom=false,editing=false,closing=0,disposed=false;
     const on=(node,type,fn,extra={})=>node.addEventListener(type,fn,{...extra,signal});
+    // Session metadata survives reload, but private demo rasters never do.
+    const fixture=win.ORDER_APP_ADAPTER?.fixture;
+    const expired=options.readOnly&&options.evidenceId&&fixture?.source?.kind==='dummy'&&
+      fixture.hasEvidencePacket?.(options.caseId,options.evidenceId)===false;
+    if(expired)options={...options,evidenceId:null};
     const base=editor({...options,onError:message=>{options.onError?.(selectedProblem||(/파일/.test(message)?message+' 다른 파일을 다시 올려주세요.':message));}});
     container.classList.add('research-workflow');
     const file=container.querySelector('input[type=file]'),settings=container.querySelector('fieldset');
     if(settings){
       settings.classList.add('research-evidence-settings');
+      if(expired)settings.append(el('div','검토용 파일과 서명은 새로고침 후에는 열 수 없어요.'));
       const upload=file?.closest('label'),hint=settings.querySelector(':scope > p'),pages=settings.querySelector(':scope > div'),signature=settings.querySelector(':scope > .wf-signature'),consent=settings.querySelector(':scope > label>input[type=checkbox]')?.parentElement,save=[...settings.querySelectorAll(':scope > button')].find(button=>button.textContent==='가림 처리본 제출');
       if(hint)hint.textContent='제3자의 개인정보는 가릴 영역의 범위를 지정해서 가려 주세요.';
       const status=container.closest('.research-evidence-page')?.querySelector('.wf-status');

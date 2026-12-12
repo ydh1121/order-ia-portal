@@ -646,6 +646,12 @@ def check_notification_pin(page, screens):
     pager=frame.locator('.ob-pages')
     def pager_position():
         return pager.evaluate('el=>{const r=el.getBoundingClientRect();return [r.x+scrollX,r.y+scrollY,r.width,r.height]}')
+    def slide_geometry():
+        return frame.locator('.ob-illustration, .ob-art, .ob-art-caption').evaluate_all("""nodes=>nodes.map(n=>{
+          const r=n.getBoundingClientRect();return [r.x+scrollX,r.y+scrollY,r.width,r.height,getComputedStyle(n).opacity];
+        })""")
+    expect(frame.locator('.ob-art').first).to_be_visible()
+    before_slide=slide_geometry()
     before_pager=pager_position()
     frame_click(page, bell)
     expect(bell).to_have_attribute('aria-expanded','true')
@@ -656,6 +662,10 @@ def check_notification_pin(page, screens):
     for index,(dx,dy) in enumerate(fan):
         expect(actions.nth(index)).to_have_css('transform',f'matrix(1, 0, 0, 1, {dx}, {dy})')
     assert pager_position()==before_pager
+    assert slide_geometry()==before_slide
+    assert actions.evaluate_all("""nodes=>nodes.every(n=>{
+      const r=n.getBoundingClientRect();return n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    })""")
     if bell.evaluate("()=>matchMedia('(hover:hover) and (pointer:fine)').matches"):
         for index,control in enumerate([bell,*actions.all()]):
             page.mouse.move(*frame_pointer_position(page,control))

@@ -40,7 +40,6 @@ export function researchGooeySource(source){
     const duration=220,stagger=55,end=duration+stagger*(items.length-1);
     let elapsed=0,frame=0,last=0;
     const paint=()=>{
-      group.toggleAttribute('data-fan-visible',open||elapsed>0);
       items.forEach(({button,blob,destination:[dx,dy]},i)=>{
         const t=clamp((elapsed-stagger*i)/duration,0,1),progress=t*t*(3-2*t);
         const x=dx*progress,y=dy*progress;
@@ -66,7 +65,6 @@ export function researchGooeySource(source){
       paint();
       if(!frame&&elapsed!==(open?end:0))frame=ctx.frame(tick);
     };
-    ctx.cleanup(()=>group.removeAttribute('data-fan-visible'));
 `);
   return section(source,'      items.forEach((item,i)=>{item.x.t=open?', '      kick();if(focus)trigger.focus',`      for(const {button} of items){
         button.tabIndex=open?0:-1;button.inert=!open;
@@ -361,25 +359,12 @@ ${onboardingGooeyCss}
   #order-app-page .ob.member .ob-mode.card{max-height:max(134px,calc(100dvh - 434px))}
 }
 
-/* Short phones have less room than the fan above the pager. Let only the
-   decorative egg yield space, keeping the caption and actions legible. */
+/* The speed dial floats above the slide. Only the viewport sizes the artwork,
+   so opening or closing the fan never moves the illustration or caption. */
 @media(max-width:500px){
-  #order-app-page .ob.member .ob-illustration{max-height:calc(100% + 14px);--fan-room:106px}
+  #order-app-page .ob.member .ob-illustration{max-height:calc(100% + 14px)}
   #order-app-page .ob.member .ob-art{min-height:0}
   #order-app-page .ob.member .ob-art-caption{flex:none}
-  #order-app-page .ob.member .ob-stage:has(.pm-gooey-menu[data-fan-visible]) .ob-illustration{max-height:calc(100% - var(--fan-room))}
-}
-@media(max-width:500px) and (max-height:720px){
-  #order-app-page .ob.member .ob-illustration{--fan-room:133px}
-}
-@media(max-width:500px) and (max-height:605px){
-  #order-app-page .ob.member .ob-stage:has(.pm-gooey-menu[data-fan-visible]) .ob-art{opacity:0}
-  #order-app-page .ob.member .ob-stage:has(.pm-gooey-menu[data-fan-visible]) .step-2 .ob-art-caption{translate:0 -22px}
-}
-@media(max-width:500px) and (prefers-reduced-motion:no-preference){
-  #order-app-page .ob.member .ob-art{transition:opacity 100ms}
-  #order-app-page .ob.member .step-2 .ob-art-caption{transition:translate 150ms cubic-bezier(.22,1,.36,1)}
-  #order-app-page .ob.member .ob-illustration{transition:max-height 150ms cubic-bezier(.22,1,.36,1)}
 }
 /* Transitions.dev 03-notification-badge. The badge owns its pop; the bell stays still. */
 #order-single{--badge-slide-dur:260ms;--badge-pop-dur:500ms;--badge-pop-close-dur:180ms;--badge-fade-dur:400ms;--badge-fade-close-dur:180ms;--badge-blur:2px;--badge-offset-x:-8.2px;--badge-offset-y:12.4px;--badge-slide-ease:cubic-bezier(0.22,1,0.36,1);--badge-pop-ease:cubic-bezier(0.34,1.36,0.64,1);--badge-close-ease:cubic-bezier(0.4,0,0.2,1)}

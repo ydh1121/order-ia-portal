@@ -22,6 +22,8 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
  let nextReadToHold=null;
  const controller=new AbortController(),pending=new Set(),memory=new Map(),replays=new Map(),quotes=new Map(),evidencePackets=new Map(),calls=[],operations=[];
  let disposed=false,sequence=0,adapter,brandContext,arrivalPending=Boolean(initial.arrival),selectionKey=[session.screen,session.state].join('/');
+ const evidenceDrafts=new Map();
+ const repriceDraft=id=>({id,kind:'reprice',org_id:'qa-store',site_id:'qa-site',quote_id:'qa-existing-quote',state:'DRAFT',revision:1,evidenceId:null,actions:['attach','cancel']});
  const now='2026-11-20T00:00:00.000Z';
  const offer={id:'qa-offer-30',versionId:'qa-price-1',label:'QA 검토용 계란 · 30구',unitPrice:6000,minQuantity:30,shipmentOrigin:'QA 샘플 출고처',productId:'qa-egg-30',unit:'tray',supplierId:'qa-farm',grade:'large',packing:'packed'};
  const purchase=(id,status,quantity,channel='store')=>({id,revision:1,status,createdAt:now,updatedAt:now,offerId:offer.id,quoteId:'qa-quote-'+id,product:offer.label,quantity,trays:quantity,unitPrice:offer.unitPrice,total:quantity*offer.unitPrice,paid:['PAID','DISPATCHED','RECEIVED'].includes(status)?quantity*offer.unitPrice:0,refunded:0,cancelledTrays:0,paymentMethod:status==='AWAITING_CARD'?'card':'cash',channel,date:now.slice(0,10),targetId:channel==='campaign'?'qa-campaign':'qa-store',target:channel==='campaign'?'QA 공동구매':'QA 샘플 사업장',supplierId:offer.supplierId,shipmentOrigin:offer.shipmentOrigin,serviceDate:'2026-11-21',carrier:status==='DISPATCHED'?'farm':'',tracking:'',receiptId:['PAID','DISPATCHED','RECEIVED'].includes(status)?'qa-receipt-'+id:null});
@@ -36,7 +38,7 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
   dashboardLayout:{revision:0,data:{layout:['widget-0','widget-1','widget-2'].map(id=>({id,wide:false}))}},
   policies:Object.fromEntries(['required','privacy','optional'].map(id=>[id,{id,version:'qa-review-v1',status:'fixture',title:'검토용 '+({required:'이용 안내',privacy:'개인정보 안내',optional:'선택 안내'}[id]),sections:Array.from({length:8},(_,i)=>({id:'review-section-'+(i+1),title:(i+1)+'. 화면 검토 항목',paragraphs:['이 본문은 스크롤 목차와 확인 동작을 검토하기 위한 더미 문서입니다. 실제 약관이나 개인정보 처리방침이 아닙니다.','문서 길이와 현재 읽는 위치를 확인합니다. 실제 서비스의 권리와 의무는 별도로 게시된 정식 문서를 따라야 합니다.']}))}])),
   receipts:[],billing:[],businessVerifications:[],
-  cases:[{id:'qa-reprice-case',kind:'reprice',org_id:'qa-store',site_id:'qa-site',quote_id:'qa-existing-quote',state:'DRAFT',revision:1,evidenceId:null,actions:['attach','cancel']}]
+  cases:[repriceDraft('qa-reprice-case')]
  };
  const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
  const aborted=()=>new DOMException('QA fixture request aborted','AbortError');
@@ -57,7 +59,7 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
  const revision=(body,current)=>{if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision!==current)fail('REVISION_CONFLICT',409);};
  const requireRole=roles=>{if(!roles.includes(controls.persona))fail('ACCESS_DENIED',403);};
  const requireMember=()=>{if(!controls.authenticated)fail('AUTHENTICATION_REQUIRED',401);if(data.account.state==='WITHDRAWN')fail('ACCOUNT_WITHDRAWN',403);};
- const nextId=prefix=>{let id;do{id=prefix+(++sequence);}while(quotes.has(id)||data.purchases.some(item=>item.id===id));return id;};
+ const nextId=prefix=>{let id;do{id=prefix+(++sequence);}while(quotes.has(id)||data.purchases.some(item=>item.id===id)||data.cases.some(c=>c.evidenceId===id));return id;};
  function product(path,body,documentLedger=data){
   if(path==='/session'&&!body)return {csrf:'qa-fixture-csrf',role:controls.authenticated?controls.persona.toUpperCase():'GUEST',authenticated:controls.authenticated,email:data.account.profile.email};
   if(path==='/features'&&!body)return {orderMenu:true};
@@ -154,9 +156,13 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
   if(path===''||path==='/'){
    const grants=[{actor_id:context.actor.id,role:controls.persona.toUpperCase(),org_id:controls.persona==='supplier'?'qa-farm':'qa-store',site_id:controls.persona==='buyer'?'qa-site':'',active:1}];
    if(!body)return {grants,cases:copy(data.cases),next:null};
-   requireRole(['buyer']);const old=data.cases.find(c=>c.id===body.caseId);revision(body,old?.revision||0);
+   requireRole(['buyer']);const old=data.cases.find(c=>c.id===body.caseId)||
+    (body.action==='attach'?evidenceDrafts.get(body.caseId):undefined);
+   revision(body,old?.revision||0);
    if(body.action==='create'){if(old||!['business','consult','reprice'].includes(body.kind)||body.orgId!=='qa-store'||body.siteId!=='qa-site')fail('INVALID_INPUT');const item={id:body.caseId,kind:body.kind,org_id:body.orgId,site_id:body.siteId,revision:1,state:'DRAFT',evidenceId:null,actions:['submit','manual','attach'],...(body.context===undefined?{}:{context:copy(body.context)})};data.cases.push(item);return {case:copy(item),committedRevision:1};}
-   if(!old)fail('NOT_FOUND',404);if(body.action==='manual'&&old.kind==='business'&&old.state==='DRAFT')old.state='EVIDENCE_REQUIRED';else if(body.action==='submit'&&old.state==='DRAFT')old.state=old.kind==='consult'?'OPEN':'REVIEW';else if(body.action==='attach'&&['DRAFT','NEEDS_INFO','EVIDENCE_REQUIRED'].includes(old.state)){const evidence=evidencePackets.get(body.evidenceId);if(!evidence||evidence.caseId!==old.id)fail('EVIDENCE_REQUIRED');old.state='REVIEW';old.evidenceId=body.evidenceId;}else fail('TRANSITION_UNAVAILABLE',409);old.revision++;return {case:copy(old),committedRevision:old.revision};
+   if(!old)fail('NOT_FOUND',404);if(body.action==='manual'&&old.kind==='business'&&old.state==='DRAFT')old.state='EVIDENCE_REQUIRED';else if(body.action==='submit'&&old.state==='DRAFT')old.state=old.kind==='consult'?'OPEN':'REVIEW';else if(body.action==='attach'&&['DRAFT','NEEDS_INFO','EVIDENCE_REQUIRED'].includes(old.state)){const evidence=evidencePackets.get(body.evidenceId);if(!evidence||evidence.caseId!==old.id)fail('EVIDENCE_REQUIRED');old.state='REVIEW';old.evidenceId=body.evidenceId;
+    if(evidenceDrafts.delete(old.id))data.cases.push(old);
+   }else fail('TRANSITION_UNAVAILABLE',409);old.revision++;return {case:copy(old),committedRevision:old.revision};
   }
   if(path==='/account'&&!body)return {members:controls.scenario==='empty'?[]:[{self:true,actor_id:context.actor.id,org_id:controls.persona==='supplier'?'qa-farm':'qa-store',site_id:controls.persona==='buyer'?'qa-site':'',role:controls.persona.toUpperCase(),active:1}]};
   if(path==='/businesses'){
@@ -192,7 +198,7 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
    check(signal);
    if(path!=='/session'&&(rule().scenario||controls.scenario)==='error')fail(rule().errorCode||'QA_FIXTURE_ERROR',rule().status||503);
    if(binary){
-    requireMember();const caseId=url.searchParams.get('caseId'),item=data.cases.find(c=>c.id===caseId);if(!item)fail('NOT_FOUND',404);
+    requireMember();const caseId=url.searchParams.get('caseId'),item=data.cases.find(c=>c.id===caseId)||evidenceDrafts.get(caseId);if(!item)fail('NOT_FOUND',404);
     if(method==='GET'){const saved=evidencePackets.get(url.searchParams.get('id'));if(!saved||saved.caseId!==caseId)fail('NOT_FOUND',404);return {ok:true,status:200,headers:{get:key=>key.toLowerCase()==='content-type'?'application/vnd.order.masked-rasters':null},arrayBuffer:async()=>saved.bytes.slice().buffer};}
     if(!['DRAFT','NEEDS_INFO','EVIDENCE_REQUIRED'].includes(item.state))fail('CASE_NOT_ELIGIBLE',403);
     const bytes=settings.body;if(!(bytes instanceof Uint8Array)||bytes.length>8*1024*1024||bytes.length<7||![79,82,80,88,1].every((v,i)=>bytes[i]===v))fail('INVALID_MASKED_RASTER',422);
@@ -201,6 +207,7 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
     const previous=[...evidencePackets].find(([,v])=>v.requestKey===requestKey);if(previous){if(previous[1].digest!==digest||previous[1].caseId!==caseId)fail('REQUEST_KEY_REUSED',409);return response({evidenceId:previous[0],pages:bytes[5],signatureBound:previous[1].signatureBound});}
     let signed=null;try{signed=JSON.parse(headers['X-Order-Submission']||'null');}catch{}
     if(item.kind==='reprice'&&(!signed||signed.consentVersion!=='masked-evidence-v1'||bytes[5]<2))fail('SIGNATURE_BINDING_REQUIRED',422);
+    check(signal);if(!data.cases.includes(item)&&!evidenceDrafts.has(caseId))throw aborted();
     const evidenceId=nextId('qa-evidence-');evidencePackets.set(evidenceId,{caseId,requestKey,digest,bytes:bytes.slice(),signatureBound:Boolean(signed)});return response({evidenceId,pages:bytes[5],signatureBound:Boolean(signed)});
    }
    const fingerprint=body?JSON.stringify([domain,path,body]):null,requestKey=body?controls.persona+':'+body.requestKey:null,prior=requestKey&&replays.get(requestKey);
@@ -225,6 +232,21 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
   return {persona:controls.persona,authenticated:controls.authenticated,scenario:controls.scenario,source:copy(source)};
  }
  const fixture={source,configure,
+  hasEvidencePacket(caseId,id){return evidencePackets.get(id)?.caseId===caseId;},
+  createEvidencePreview(signal){
+   // An explicit review selection can outlive its submitted sample. Keep its
+   // replacement outside the case list until a user actually signs and attaches.
+   if(signal.aborted||!controls.authenticated||controls.persona!=='buyer'||controls.scenario!=='normal')return null;
+   const original=data.cases.find(c=>c.id==='qa-reprice-case'&&c.kind==='reprice');
+   if(!original||original.state!=='REVIEW'||!original.evidenceId)return null;
+   const draft=repriceDraft('qa-preview-'+crypto.randomUUID());
+   evidenceDrafts.set(draft.id,draft);
+   signal.addEventListener('abort',()=>{
+    if(!evidenceDrafts.delete(draft.id))return;
+    for(const [id,packet] of evidencePackets)if(packet.caseId===draft.id)evidencePackets.delete(id);
+   },{once:true});
+   return copy(draft);
+  },
   createDocumentPreview(screen,state){
    const billing=screen==='admin-billing',receipts=screen==='receipt';
    if(!(billing&&['processing','error','complete'].includes(state)||receipts&&['issuing','error','complete'].includes(state)))return null;
