@@ -1,68 +1,10 @@
-name: Build and retain the QA44 review candidate
+name: Verify issued QA44 addresses against the final review tree
 on:
   push:
-    branches: ['verify/qa44-candidate-build-1212']
+    branches: ['verify/qa44-history-readonly-1212']
 permissions:
   contents: read
 jobs:
-  build:
-    if: github.repository == 'ydh1121/order-ia-portal'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    outputs:
-      candidate: ${{ steps.seal.outputs.candidate }}
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: aa5e51ff89438e8406bfef1b08a93fa1a3538b18
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Rebuild all shipped review dependencies and retain immutable artifacts
-        id: seal
-        env:
-          WRANGLER_SEND_METRICS: 'false'
-          SOURCE: aa5e51ff89438e8406bfef1b08a93fa1a3538b18
-          EXPECTED_TREE: 2f5d58faae148e98b443fd3ae3e3f1c32aeab1c7
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$SOURCE"
-          npm ci --no-audit --no-fund
-          npm install --prefix tests/build-tools --no-package-lock --no-audit --no-fund
-          node scripts/r3/build-signature-library.mjs
-          node scripts/r3/refresh-account-signature-identities.mjs
-          node scripts/r3/build-signature-library.mjs --check
-          node scripts/r3/refresh-account-signature-identities.mjs --check
-          node scripts/r3/collect-qa-assets.mjs > "$RUNNER_TEMP/qa-assets.json"
-          scripts=(scripts/r3/build-product-ui-bootstrap.mjs scripts/build-product-wallet.mjs scripts/build-notification-reader.mjs scripts/r3/build-qa-review-runtime.mjs scripts/build-research-app.mjs scripts/seal-research-release.mjs scripts/build-research-delivery.mjs scripts/build-qa-research-catalog.mjs scripts/r3/prepare-reviewed-delivery.mjs scripts/build-product-manifest.mjs)
-          for builder in "${scripts[@]}"; do node "$builder"; done
-          for builder in "${scripts[@]}"; do node "$builder" --check; done
-          git add -- src/server public/ia/research-releases
-          git diff --cached --check
-          test -z "$(git diff --cached --name-only --diff-filter=MD -- public/ia/research-releases)"
-          tree=$(git write-tree)
-          echo "Reconstructed tree $tree"
-          test "$tree" = "$EXPECTED_TREE"
-          npx --yes wrangler@3.114.17 pages functions build functions --outfile="$RUNNER_TEMP/order-ia-worker.bundle"
-          node scripts/check-pages-bundle-size.mjs "$RUNNER_TEMP/order-ia-worker.bundle"
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Build the QA44 review bundle and retain issued QA versions'
-          sha=$(git rev-parse HEAD)
-          target=refs/heads/verify/qa44-generated-candidate-1212
-          old=$(git ls-remote --refs origin "$target" | cut -f1)
-          if test -n "$old"; then
-            git fetch --no-tags --depth=2 origin "$old"
-            test "$(git rev-parse "$old^{tree}")" = "$EXPECTED_TREE"
-            test "$(git rev-parse "$old^")" = "$SOURCE"
-            sha="$old"
-          else
-            git push --force-with-lease="$target:" origin "$sha:$target"
-          fi
-          echo "QA44 verified generated candidate $sha tree $tree source $SOURCE" >> "$GITHUB_STEP_SUMMARY"
-          echo "candidate=$sha" >> "$GITHUB_OUTPUT"
   scope:
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -79,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: tools
-          ref: aa5e51ff89438e8406bfef1b08a93fa1a3538b18
+          ref: 4968af90225554069d1c68047de58e1f0c2b3bb2
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -96,7 +38,7 @@ jobs:
           path: ${{ runner.temp }}/scope.json
           retention-days: 7
   history:
-    needs: [scope,build]
+    needs: [scope]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -108,7 +50,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: candidate
-          ref: ${{ needs.build.outputs.candidate }}
+          ref: 4968af90225554069d1c68047de58e1f0c2b3bb2
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
