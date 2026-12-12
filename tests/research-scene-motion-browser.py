@@ -1,0 +1,147 @@
+"""Retained research scenes. Chromium touch injection is not a physical iOS check."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+
+from playwright.sync_api import expect, sync_playwright
+from browser_predicate_support import wait_for_expression
+
+
+def select(page, state):
+    page.evaluate("state => ORDER_RESEARCH_APP.inspectRoute({screen:'onboarding',state})", state)
+    expect(page.locator('html')).to_have_attribute('data-product-state', state)
+
+
+def swipe(session, x, y, destination):
+    def send(kind, points):
+        session.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
+
+    send('touchStart', [{'x': x, 'y': y}])
+    for i in range(1, 7):
+        send('touchMove', [{'x': x + (destination-x)*i/6, 'y': y}])
+    send('touchEnd', [])
+
+
+def check_touch(page):
+    session = page.context.new_cdp_session(page)
+    try:
+        # Start on a nested dot, then an illustration. Both implicitly capture
+        # touches before the main element takes ownership of horizontal drags.
+        select(page, 'guest-1')
+        dot = page.locator('[data-mf-intro="1"] i').bounding_box()
+        swipe(session, dot['x'] + dot['width']/2, dot['y'] + dot['height']/2, 220)
+        expect(page.locator('html')).to_have_attribute('data-product-state', 'guest-3')
+        select(page, 'guest-2')
+        artwork = page.locator('.ob-art').first.bounding_box()
+        swipe(session, artwork['x'] + artwork['width']/2, artwork['y'] + artwork['height']/2, 310)
+        expect(page.locator('html')).to_have_attribute('data-product-state', 'guest-1')
+        select(page, 'member-3')
+        buttons = page.locator('.ob-mode').element_handles()
+        assert len(buttons) == 2
+        for step, x, dest in [(4, 280, 110), (3, 110, 280)]:
+            swipe(session, x, 320, dest)
+            expect(page.locator('html')).to_have_attribute('data-product-state', f'member-{step}')
+            expect(page.locator('[data-mode-resizing]')).to_have_count(0)
+            for button in buttons:
+                assert button.evaluate('b=>b.isConnected')
+                assert abs(button.bounding_box()['y'] - (360 if step == 4 else 716)) < 1
+    finally:
+        session.detach()
+
+
+def check_login(page):
+    select(page, 'guest-2')
+    login = page.locator('.ob-login')
+    expect(login.locator('[data-magnetic-label]')).to_have_count(1)
+    login.click()
+    brand = page.locator('#order-app-header .obm-brand')
+    expect(brand).to_have_attribute('data-motion-paused', 'true')
+    page.evaluate("""() => {
+      const brand=document.querySelector('#order-app-header .obm-brand');
+      const dot=brand.querySelector('.brand-dot'),word=brand.querySelector('.brand-word');
+      const initial=Number(brand.dataset.accountArrivalCount||0);
+      const trace=window.__loginMotion={moving:false,fading:false,done:false,initial};
+      function tick(){
+        trace.moving ||= brand.dataset.accountArrival==='moving';
+        const opacity=Number(getComputedStyle(dot).opacity);
+        trace.fading ||= opacity>0 && opacity<1 && dot.getBoundingClientRect().width>0;
+        if (trace.moving && !brand.dataset.accountArrival) {
+          trace.count=Number(brand.dataset.accountArrivalCount)-initial;
+          trace.gradient=getComputedStyle(word).backgroundClip.includes('text');
+          trace.done=true;
+        } else requestAnimationFrame(tick);
+      }
+      tick();
+    }""")
+    # The isolated success fixture exercises auth changes under the open sheet.
+    page.evaluate("ORDER_RESEARCH_APP.inspectRoute({screen:'login',state:'success'})")
+    wait_for_expression(page, '__loginMotion.done', timeout=6500)
+    trace = page.evaluate('__loginMotion')
+    assert trace['count'] == 1 and trace['fading'] and trace['gradient'], trace
+    expect(brand.locator('.brand-dot')).to_have_css('width', '0px')
+    select(page, 'member-2')
+    expect(page.locator('.ob-mode.detail [data-magnetic-label]')).to_have_count(0)
+
+
+def check_cta(page):
+    for state in ('member-1', 'member-4'):
+        select(page, state)
+        for mode in ('simple', 'detailed'):
+            button = page.locator('.ob-mode.' + ('simple' if mode == 'simple' else 'detail'))
+            # Capture transient flights before either navigation replaces them.
+            page.evaluate("""() => {
+              const root=document.getElementById('order-app-page');
+              const trace=window.__flights=[];
+              const observer=new MutationObserver(entries=>{
+                for(const entry of entries)for(const node of entry.addedNodes){
+                  if(!node.matches?.('.ob-mode-flight'))continue;
+                  const target=root.getBoundingClientRect();
+                  trace.push([node.offsetTop,node.offsetWidth,node.offsetHeight,
+                    target.top,target.width,target.height]);
+                  if(trace.length===2)observer.disconnect();
+                }
+              });
+              observer.observe(root,{childList:true,subtree:true});
+            }""")
+            button.click()
+            expect(page.locator('html')).to_have_attribute('data-product-screen', 'q1')
+            assert page.evaluate('ORDER_RESEARCH_APP.snapshot().route.mode') == mode
+            page.go_back()
+            expect(page.locator('html')).to_have_attribute('data-product-state', state)
+            wait_for_expression(page, '__flights.length===2', timeout=2500)
+            expect(page.locator('.ob-mode-flight')).to_have_count(0)
+            for row in page.evaluate('__flights'):
+                assert row[:3] == row[3:] == [78, 390, 766], row
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    host = subprocess.Popen(['node', 'tests/r3-browser-host.mjs'], cwd=root,
+                            stdout=subprocess.PIPE, text=True)
+    try:
+        config = json.loads(host.stdout.readline())
+        assert re.fullmatch(r'http://127\.0\.0\.1:\d+', config['url'])
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ.get('R3_BROWSER_BINARY')
+                                         or shutil.which('chromium'), args=['--no-sandbox'])
+            page = browser.new_page(viewport={'width': 390, 'height': 844}, has_touch=True)
+            page.goto(config['url'] + '/ia?view=research-r3&screen=onboarding&state=guest-2')
+            page.locator('input[name=email]').fill(config['email'])
+            page.locator('input[name=password]').fill(config['pass'])
+            page.locator('#submit').click()
+            expect(page.locator('.ob-login')).to_be_visible()
+            check_login(page)
+            check_cta(page)
+            check_touch(page)
+            print('PASS research login, CTA history and Chromium touch', page.evaluate('ORDER_RESEARCH_APP.snapshot().build'))
+            browser.close()
+    finally:
+        host.terminate()
+        host.wait(timeout=10)
+
+
+if __name__ == '__main__':
+    main()

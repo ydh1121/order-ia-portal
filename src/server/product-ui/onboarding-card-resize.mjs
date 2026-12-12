@@ -4,12 +4,12 @@ export function captureIntroductionMode(button){
   const view=button.ownerDocument.defaultView;
   const box=node=>{const {x,y,width,height}=node.getBoundingClientRect();return {x,y,width,height};};
   const label=[...button.querySelectorAll('span')].find(node=>node.textContent.trim()===button.textContent.trim()&&!node.querySelector('span,svg'));
-  const material=button.querySelector('[data-magnetic-material]')||button;
+  const material=button.querySelector('[data-magnetic-material]')||button,icon=button.querySelector('svg');
   const style=view.getComputedStyle(button),paint=view.getComputedStyle(material),font=view.getComputedStyle(label||button);
   return {button,label,rect:box(button),labelRect:box(label||button),radius:style.borderRadius,
     borderWidth:paint.borderWidth,borderColor:paint.borderColor,backgroundColor:paint.backgroundColor,
     fontSize:font.fontSize,lineHeight:font.lineHeight,letterSpacing:font.letterSpacing,color:font.color,
-    iconOpacity:button.querySelector('svg')?view.getComputedStyle(button.querySelector('svg')).opacity:'0'};
+    icon,iconRect:icon&&box(icon),iconOpacity:icon?view.getComputedStyle(icon).opacity:'0'};
 }
 
 /** The controls keep their DOM identity, text and hit area as their boxes resize. */
@@ -21,7 +21,7 @@ export function morphIntroductionModes({shell,from,cards,signal,capture,onFinish
   function reset(){
     ++revision;
     for(const animation of animations)animation.cancel();
-    for(const undo of restore)undo();
+    for(const undo of restore.reverse())undo();
     animations=[];restore=[];
   }
   function end(notify){
@@ -46,7 +46,8 @@ export function morphIntroductionModes({shell,from,cards,signal,capture,onFinish
     for(const [index,button] of controls.entries()){
       const start=starts[index],end=ends[index],a=start.rect,b=end.rect;
       if(!remaining||!a.width||!a.height||!b.width||!b.height||!button.animate)continue;
-      const cell=button.parentElement;
+      const cell=button.parentElement,inline=button.classList.contains('inline');
+      const left=inline?b.x-cell.getBoundingClientRect().x:0;
       // The cell reserves the final row. Its live button is free to move and
       // resize without shifting the artwork, footer or neighbouring grid track.
       const cellStyle=cell.getAttribute('style'),buttonStyle=button.getAttribute('style');
@@ -56,20 +57,32 @@ export function morphIntroductionModes({shell,from,cards,signal,capture,onFinish
         delete button.dataset.modeResizing;
       });
       Object.assign(cell.style,{position:'relative',height:b.height+'px'});
-      Object.assign(button.style,{position:'absolute',left:'0',top:'0',margin:'0',overflow:'hidden',zIndex:'1'});
+      Object.assign(button.style,{position:'absolute',left:left+'px',top:'0',margin:'0',overflow:'hidden',zIndex:'1'});
       button.dataset.modeResizing='';
       const translation=(x,y)=>'translate('+x+'px,'+y+'px)';
       const frame=(state,rect,transform)=>({width:rect.width+'px',height:rect.height+'px',transform,
         borderRadius:state.radius,borderWidth:state.borderWidth,borderColor:state.borderColor,backgroundColor:state.backgroundColor});
       animate(button,[frame(start,a,translation(a.x-b.x,a.y-b.y)),frame(end,b,translation(0,0))]);
       if(end.label){
+        if(inline){
+          const display=end.label.style.display;
+          end.label.style.display='inline-block';
+          restore.push(()=>{end.label.style.display=display;});
+        }
         const relative=(state,axis,size)=>state.labelRect[axis]+state.labelRect[size]/2-state.rect[axis]-state.rect[size]/2;
         const dx=relative(start,'x','width')-relative(end,'x','width'),dy=relative(start,'y','height')-relative(end,'y','height');
         const font=(s,transform)=>({transform,fontSize:s.fontSize,lineHeight:s.lineHeight,letterSpacing:s.letterSpacing,color:s.color});
         animate(end.label,[font(start,translation(dx,dy)),font(end,translation(0,0))]);
       }
-      const icon=button.querySelector('svg');
-      if(icon)animate(icon,[{opacity:start.iconOpacity||'0'},{opacity:1}]);
+      if(inline&&start.icon){
+        // The returning card's glyph leaves the flow before measuring the
+        // inline destination. Fade the original glyph out over the same box.
+        const {icon,iconRect}=start,top=iconRect.y-a.y-parseFloat(end.borderWidth);
+        Object.assign(icon.style,{position:'absolute',left:'50%',translate:'-50% 0',
+          top:top+'px',width:iconRect.width+'px',height:iconRect.height+'px',pointerEvents:'none'});
+        button.append(icon);restore.push(()=>icon.remove());
+        animate(icon,[{opacity:start.iconOpacity},{opacity:0,offset:.58},{opacity:0}]);
+      }else if(end.icon)animate(end.icon,[{opacity:start.iconOpacity||'0'},{opacity:1}]);
     }
     Promise.allSettled(animations.map(a=>a.finished)).then(()=>{if(token===revision)end(true);});
   }
@@ -100,17 +113,21 @@ export function onboardingCardResizeSource(source){
     };
 `);
   replace('      const restore=main.contains(document.activeElement);',`      const restore=main.contains(document.activeElement);
-      const resize=prefix==='member'&&step===3&&state==='member-4';
-      fromTray=resize?[...stage.querySelectorAll('.ob-tasks .ob-mode')].map(captureMode):[];
+      const grow=step===3&&state==='member-4',shrink=step===4&&state==='member-3';
+      const resize=prefix==='member'&&(grow||shrink);
+      fromTray=resize?[...stage.querySelectorAll(grow?'.ob-tasks .ob-mode':'.ob-mode.card')].map(captureMode):[];
       const focusedMode=fromTray.find(item=>item.button===document.activeElement)?.button;`);
   replace('      main.replaceWith(nextMain);',`      cancelMode();
       if(resize){
-        nextMain.querySelector('.ob-mode-grid').style.animation='none';
-        for(const [index,card] of [...nextMain.querySelectorAll('.ob-mode.card')].entries()){
+        if(grow)nextMain.querySelector('.ob-mode-grid').style.animation='none';
+        const targets=grow?nextMain.querySelectorAll('.ob-mode.card'):nextTray.querySelectorAll('.ob-mode.inline');
+        for(const [index,card] of [...targets].entries()){
           const {button,label}=fromTray[index];
           // Magnetic cleanup has already unwrapped the original text node.
           button.className=card.className;
-          button.replaceChildren(card.querySelector('svg'),label);card.replaceWith(button);
+          if(grow)button.replaceChildren(card.querySelector('svg'),label);
+          else button.replaceChildren(label);
+          card.replaceWith(button);
         }
       }
       main.replaceWith(nextMain);`);
@@ -118,7 +135,7 @@ export function onboardingCardResizeSource(source){
       magnetic=moving?null:connectPrimary();
       modeIcons=w.ORDER_INTRO_ICONS?.(main,api.reduced);
       if(moving){
-        modeFlight=resizeModes({shell,from:fromTray,cards:main.querySelectorAll('.ob-mode.card'),signal:ctl.signal,capture:captureMode,
+        modeFlight=resizeModes({shell,from:fromTray,cards:fromTray.map(item=>item.button),signal:ctl.signal,capture:captureMode,
           onFinish:()=>{modeFlight=null;magnetic=connectPrimary();}});
       }
 `);

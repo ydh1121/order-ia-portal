@@ -54,7 +54,9 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:0}
 @media(forced-colors:active){.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:2px solid Highlight;outline-offset:1px}}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.terms-invalid{background:#20272b;color:#fff}
-.ds .product-auth-sheet .terms-page .terms-body{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c5ccd5 transparent}
+/* Reserve the reading viewport before the async policy body is mounted.
+   The sheet measures this height at the start of its horizontal transition. */
+.ds .product-auth-sheet .terms-page .terms-body{height:min(330px,42dvh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c5ccd5 transparent}
 .ds .product-auth-sheet .terms-page .terms-reading{position:relative}
 .ds .product-auth-sheet .terms-page .terms-body [data-policy-content]{padding-inline-end:52px;min-width:0;box-sizing:border-box}
 .ds .product-auth-sheet .terms-reading .pm-scroll-tick{background:transparent!important;border:0;box-shadow:none;min-height:0;padding:0}
@@ -319,7 +321,13 @@ export function installResearchAuthPolish(win=window){
       if(detail.signal.aborted||recoveryForms.get(root)!==view)return {confirmed:false};
       if(result?.confirmed!==true){
         if(operation==='resend-login-code')return result;
-        if(result?.error==='AUTH_PROVIDER_UNAVAILABLE')view.toast('이메일 복구 서비스가 아직 연결되지 않았어요.');
+        // Only a service's explicit account result can identify a missing
+        // registration. Transport failures and invalid syntax remain distinct.
+        if(fromChooser&&result?.reason==='email_unknown'){
+          const email=root.querySelector('[name=email]');
+          win.QAUI.setFieldError(email,'등록된 이메일 정보가 없어요.');
+          win.QAUI.shake(email.closest('.field'));
+        }else if(result?.error==='AUTH_PROVIDER_UNAVAILABLE')view.toast('이메일 복구 서비스가 아직 연결되지 않았어요.');
         else if(result?.error!=='INVALID_CONTACT')failed();
         return result;
       }

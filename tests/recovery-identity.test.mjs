@@ -109,6 +109,33 @@ test('only registered product subjects can recover through the dedicated social 
   assert.equal((await request('social/start',{body:{},ip:ipB})).status,503);
 });
 
+test('the registered subject owns the recovery address even if another account shares contact data',async()=>{
+  const {env,sql,jwt,request}=await identityFixture();
+  const accounts=[
+    ['fixture-member',{email:'registered@example.test',phone:'01000000000'}],
+    ['other-member',{email:'collision@example.test',phone:'01000000000'}]
+  ];
+  for(const [actor,profile] of accounts){
+    sql.prepare("INSERT INTO order_account(actor_id,state,profile_json) VALUES(?,'ACTIVE',?)").run(actor,JSON.stringify(profile));
+  }
+  const stored=()=>sql.prepare('SELECT actor_id,state,profile_json FROM order_account ORDER BY actor_id').all();
+  const original=stored();
+  for(const [subject,email,status] of [
+    ['fixture-member','registered@example.test',200],
+    ['fixture-member','collision@example.test',200],
+    ['unknown-member','registered@example.test',403]
+  ]){
+    const start=await request('social/start',{body:{}});
+    const token=await jwt(env.RECOVERY_SOCIAL_ACCESS_AUD,subject,email);
+    const result=await request('social/return',{token,jar:start.jar});
+    assert.equal(result.status,status);
+    if(status===200)assert.match(result.raw,/r\*\*\*@example\.test/);
+    else assert.doesNotMatch(result.raw,/@example\.test/);
+    assert.doesNotMatch(result.raw,/registered@|collision@|c\*\*\*@|01000000000/);
+    assert.deepEqual(stored(),original);
+  }
+});
+
 test('public recovery client only follows the fixed local identity callback',async()=>{
   let target='';
   const win={navigator:{},location:{assign:url=>{target=url;}}};

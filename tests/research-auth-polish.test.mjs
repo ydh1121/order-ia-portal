@@ -387,6 +387,21 @@ test('the limited login opens three real recovery choices and an unavailable del
   }
 });
 
+test('recovery distinguishes explicit unknown account replies from transport failures',async t=>{
+  let reply={confirmed:false,reason:'email_unknown'};
+  const f=await setup(t,{performAction:async()=>reply});
+  const sheet=await f.open('password','request'),submit=sheet.querySelector('[data-action=send-reset]');
+  sheet.querySelector('[value=send-login-code]').click();
+  const email=f.type('[name=email]','unknown@example.com');
+  submit.click();await flush();
+  assert.match(email.closest('.field').textContent,/등록된 이메일 정보가 없어요/);
+  assert.equal(email.value,'unknown@example.com');
+  reply={confirmed:false,error:'SERVICE_UNAVAILABLE'};f.type('[name=email]','member@example.com');
+  submit.click();await flush();
+  assert.match(sheet.querySelector('[data-auth-feedback]').textContent,/요청을 완료하지 못했어요/);
+  assert.equal(sheet.querySelector('.otp-digit'),null);
+});
+
 test('login-code delivery requires its own challenge and verification before login can finish',async t=>{
   let issue=false,verified=false;
   const f=await setup(t,{review:false,performAction:async(action,detail)=>{
