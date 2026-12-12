@@ -9,10 +9,12 @@ export const researchNotificationsCss = `
 .research-notifications-heading[hidden]{display:none}
 .research-notifications-title{margin:0;font-size:24px;font-weight:700;line-height:1.35}
 .research-notification-filter{position:relative;display:block;flex:0 0 100px;min-width:0;margin:0;font-size:13px;color:var(--obm-text,#191c20)}
-.research-notification-chips{display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-@media(min-width:620px){.research-notification-chips{grid-template-columns:repeat(8,minmax(0,1fr))}}
-.research-notification-chips .research-notification-chip{display:block;margin:0;min-width:0;min-height:40px;padding:8px 4px;border:0;border-radius:20px;box-shadow:none;background:#f2f4f7;color:#344054;font:inherit;font-size:14px;line-height:20px;font-weight:600;cursor:pointer}
+.research-notification-chips{display:flex;align-items:center;gap:6px;width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;user-select:none;-webkit-user-select:none}
+.research-notification-chips::-webkit-scrollbar{display:none}
+.research-notification-chips .research-notification-chip{display:block;flex:none;box-sizing:border-box;margin:0;min-width:56px;min-height:34px;padding:7px 12px;white-space:nowrap;border:0;border-radius:17px;box-shadow:none;background:#f2f4f7;color:#344054;font:inherit;font-size:13px;line-height:20px;font-weight:600;cursor:pointer}
 @media(hover:hover){.research-notification-chips .research-notification-chip:hover{background:#e4e7ec}}
+@media(max-width:529px){.research-notification-chips,.research-notification-chips .research-notification-chip{cursor:grab}}
+.research-notification-chips[data-dragging],.research-notification-chips[data-dragging] .research-notification-chip{cursor:grabbing}
 .research-notification-chips .research-notification-chip[aria-pressed=true]{background:var(--blue,#315de6);color:#fff}
 @media(forced-colors:active){.research-notification-chips .research-notification-chip[aria-pressed=true]{border:2px solid Highlight}}
 .research-notification-list{list-style:none;margin:0;padding:0;display:grid;gap:0}

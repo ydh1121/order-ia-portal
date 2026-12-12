@@ -100,24 +100,71 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
     if(!detailOnly&&onRequestDetail){onRequestDetail({id:item.id});return;}
     selected = item.id; renderDetail(item); void markRead(item);
   }
+  let filterOffset = 0;
+  function mountFilters() {
+    const filters = node('div', undefined, 'research-notification-chips');
+    filters.setAttribute('role', 'group'); filters.setAttribute('aria-label', '알림 종류');
+    // Keep the page still when the last chip needs to come into view.
+    const reveal = chip => {
+      const rail = filters.getBoundingClientRect(), item = chip.getBoundingClientRect();
+      if (item.left < rail.left) filters.scrollLeft += item.left - rail.left;
+      else if (item.right > rail.right) filters.scrollLeft += item.right - rail.right;
+    };
+    // Let the browser pan touch gestures in either axis. Capture the original
+    // mouse target so an ordinary click still reaches its button.
+    let drag = null, dragged = false;
+    listen(filters, 'pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      dragged = false;
+      if (event.pointerType !== 'mouse' || filters.scrollWidth <= filters.clientWidth) return;
+      drag = {id:event.pointerId, x:event.clientX, offset:filters.scrollLeft};
+      event.target.setPointerCapture(event.pointerId);
+    });
+    listen(filters, 'pointermove', event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      const distance = event.clientX - drag.x;
+      if (!dragged && Math.abs(distance) < 5) return;
+      dragged = true; filters.dataset.dragging = '';
+      filters.scrollLeft = drag.offset - distance;
+    });
+    const finish = event => {
+      if (drag?.id !== event.pointerId) return;
+      drag = null; delete filters.dataset.dragging;
+    };
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) listen(filters, event, finish);
+    listen(filters, 'keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const chip = event.target;
+      const target = {ArrowLeft:chip.previousElementSibling, ArrowRight:chip.nextElementSibling,
+        Home:filters.firstElementChild, End:filters.lastElementChild};
+      if (!Object.hasOwn(target, event.key)) return;
+      event.preventDefault(); event.stopPropagation();
+      target[event.key]?.focus({preventScroll:true});
+    });
+    for (const [value, label] of Object.entries(CATEGORIES)) {
+      const chip = button(label, 'research-filter-notifications', 'research-notification-chip', event => {
+        if (dragged && event.detail) {event.preventDefault(); event.stopPropagation(); return;}
+        if (!alive()) return;
+        reveal(chip);
+        if (category === value) return;
+        category = value; visible = PAGE_SIZE; renderList();
+        heading.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+      });
+      chip.dataset.notificationFilter = value;
+      chip.setAttribute('aria-pressed', String(category === value));
+      listen(chip, 'focus', () => {if (!drag) reveal(chip);});
+      filters.append(chip);
+    }
+    heading.append(filters); filters.scrollLeft = filterOffset;
+    reveal(filters.querySelector('[aria-pressed="true"]'));
+    listeners.push(() => {filterOffset = filters.scrollLeft;});
+  }
   function renderList(focusId) {
     if (!alive()) return; selected = null; clearView();
     root.dataset.notificationView = 'list'; root.querySelector('[data-notification-preferences]')?.removeAttribute('hidden');
     heading.hidden = false;
     if (mode === 'full') {
-      const filters = node('div', undefined, 'research-notification-chips');
-      filters.setAttribute('role', 'group'); filters.setAttribute('aria-label', '알림 종류');
-      for (const [value, label] of Object.entries(CATEGORIES)) {
-        const chip = button(label, 'research-filter-notifications', 'research-notification-chip', () => {
-          if (!alive() || category === value) return;
-          category = value; visible = PAGE_SIZE; renderList();
-          heading.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
-        });
-        chip.dataset.notificationFilter = value;
-        chip.setAttribute('aria-pressed', String(category === value));
-        filters.append(chip);
-      }
-      heading.append(filters);
+      mountFilters();
     } else {
       const field = node('div', undefined, 'research-notification-filter'), select = node('select');
       select.setAttribute('aria-label', '알림 종류'); select.dataset.notificationFilter = '';

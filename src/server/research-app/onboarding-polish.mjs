@@ -12,10 +12,10 @@ const section=(source,start,end,replacement)=>{
 // Project the current research fan into the existing speed dial. Prior
 // publications and the shared bell, roles, destinations and dismissal stay intact.
 export function researchGooeySource(source){
-  // 44px discs on one arc. 3 at ~8/45/82 degrees (57px chords),
-  // 2 at ~20/70 degrees (68px chord) so the shorter dial is less spread.
+  // Both arcs start above the stationary pager. Keep the 44px discs
+  // separated at radii of 112px (three actions) and 94px (two).
   source=once(source,'const destinations=[[-82,-20],[-22,-82],[-82,-82]];',
-    'const destinations=available.length===3?[[-88,-12],[-63,-63],[-12,-88]]:[[-76,-28],[-28,-76]];');
+    'const destinations=available.length===3?[[-94,-61],[-49,-101],[0,-112]]:[[-72,-60],[-13,-93]];');
   source=once(source,'b.dataset.productGooeyAction=action.id;', 'b.dataset.productGooeyAction=action.id;b.title=action.label;');
   // The account popover belongs to the app shell outside the scene root.
   // Restore focus only for a pass opened from this dial, never an outside click.
@@ -33,25 +33,42 @@ export function researchGooeySource(source){
         if(doc.activeElement?.matches('.obm-trigger'))trigger.focus({preventScroll:true});
       }
       if(blocked){if(group.getAttribute('aria-hidden')`);
-  // One damped radial progress keeps angle, SVG surface, label and hit area in
-  // sync even when toggled mid-flight. Each reversal keeps the current radius.
+  // One reversible timeline staggers the buttons without per-button timers.
+  // A rapid toggle retraces the exact rendered path, including the delays.
   source=section(source,'      return {button:b,blob,x:spring(0,320,22)', '    function setOpen(next,focus=false){',`      return {button:b,blob,destination:destinations[i]};
     });
-    const spread=spring(0,720,52);
-    const kick=loop(ctx,()=>[spread],()=>{
-      const progress=clamp(spread.x,0,1);
-      for(const {button,blob,destination:[dx,dy]} of items){
+    const duration=220,stagger=55,end=duration+stagger*(items.length-1);
+    let elapsed=0,frame=0,last=0;
+    const paint=()=>{
+      group.toggleAttribute('data-fan-visible',open||elapsed>0);
+      items.forEach(({button,blob,destination:[dx,dy]},i)=>{
+        const t=clamp((elapsed-stagger*i)/duration,0,1),progress=t*t*(3-2*t);
         const x=dx*progress,y=dy*progress;
         button.style.transform='translate('+x.toFixed(2)+'px,'+y.toFixed(2)+'px) scale('+progress.toFixed(4)+')';
         button.style.opacity=String(clamp(progress*2,0,1));
         button.style.visibility=open||progress>0?'visible':'hidden';
-        button.style.pointerEvents=open&&progress>=.75?'auto':'none';
+        button.style.pointerEvents=open&&progress>=.9?'auto':'none';
         blob.setAttribute('cx',(23+x).toFixed(2));blob.setAttribute('cy',(23+y).toFixed(2));blob.setAttribute('r',(22*progress).toFixed(3));
+      });
+    };
+    const tick=now=>{
+      frame=0;
+      const delta=last?clamp(now-last,0,34):1000/60;
+      elapsed=ctx.reduced()?(open?end:0):clamp(elapsed+(open?delta:-delta),0,end);
+      paint();
+      if(elapsed!==(open?end:0)){last=now;frame=ctx.frame(tick);}else last=0;
+    };
+    const kick=()=>{
+      if(ctx.reduced()){
+        if(frame)ctx.cancel(frame);
+        frame=last=0;elapsed=open?end:0;
       }
-    });
+      paint();
+      if(!frame&&elapsed!==(open?end:0))frame=ctx.frame(tick);
+    };
+    ctx.cleanup(()=>group.removeAttribute('data-fan-visible'));
 `);
-  return section(source,'      items.forEach((item,i)=>{item.x.t=open?', '      kick();if(focus)trigger.focus',`      spread.t=open?1:0;spread.v=0;
-      for(const {button} of items){
+  return section(source,'      items.forEach((item,i)=>{item.x.t=open?', '      kick();if(focus)trigger.focus',`      for(const {button} of items){
         button.tabIndex=open?0:-1;button.inert=!open;
         if(open)button.style.visibility='visible';else button.style.pointerEvents='none';
       }
@@ -62,36 +79,37 @@ export function researchOnboardingMarkup(html){
   return html.replace('<h2>사업자 정보</h2>','').replaceAll('<dd>등록 필요</dd>','<dd>미등록</dd>');
 }
 
-// Apply the research motion to the existing material and label. Keep the
-// authored hit area and native activation (including Space and Enter).
+// Keep the original hit area and native activation. A pointer never positions
+// button text, even when a press starts near the edge of the control.
 function introductionButtons(source){
-  source=section(source,'  function lean(e){','  function setLabel(value){',`  function lean(e){
-    if(button.disabled||pressed||button.dataset.magneticAction==='pull'||e.pointerType==='touch'||quiet())return;
-    coords(e);stopAnimations();surface.style.transform='';label.style.transform=shift(px*5,py*5);
-    button.dataset.magneticAction='hover';
+  source=once(source,'let px=0,py=0,surfaceAnim=', 'let surfaceAnim=');
+  source=section(source,'  const shift=(x,y,scale=1)=>','  function setLabel(value){',`  function stopAnimations(){
+    surfaceAnim?.cancel();labelAnim?.cancel();surfaceAnim=labelAnim=null;
+  }
+  function reset(){
+    stopAnimations();pressed=false;pressId=null;
+    surface.style.transform=label.style.transform='';button.dataset.magneticAction='rest';
   }
   function down(e){
     if(button.disabled||pressed||button.dataset.magneticAction==='pull'||quiet())return;
     if(e.type==='keydown'){
       if(e.repeat||e.isComposing||e.defaultPrevented||![' ','Enter'].includes(e.key))return;
-      px=py=0;pressId=e.key;
+      pressId=e.key;
     }else{
       if(e.button!==0||e.isPrimary===false)return;
-      coords(e);pressId=e.pointerId;
+      pressId=e.pointerId;
     }
     const a=view.getComputedStyle(surface).transform,b=view.getComputedStyle(label).transform;
     stopAnimations();pressed=true;
-    surface.style.transform='scale(.98)';label.style.transform=shift(px*8,py*8,.86);
+    surface.style.transform='scale(.98)';label.style.transform='scale(.86)';
     surfaceAnim=surface.animate?.([{transform:a},{transform:surface.style.transform}],{duration:90,easing:'ease-out'});
     labelAnim=label.animate?.([{transform:b},{transform:label.style.transform}],{duration:90,easing:'ease-out'});
     button.dataset.magneticAction='pressed';
   }
   function release(e){
-    if(pressed){
-      if((e.key??e.pointerId)!==pressId)return;
-    }else if(button.dataset.magneticAction!=='hover'||e.type!=='pointerleave')return;
+    if(!pressed||(e.key??e.pointerId)!==pressId)return;
     const a=view.getComputedStyle(surface).transform,b=view.getComputedStyle(label).transform;
-    const remaining=pressed?Math.max(0,90-(surfaceAnim?.currentTime??90)):0;
+    const remaining=Math.max(0,90-(surfaceAnim?.currentTime??90));
     reset();
     if(!quiet()){
       // A quick tap can finish before the first paint. Finish the *same*
@@ -103,21 +121,18 @@ function introductionButtons(source){
       labelAnim=label.animate?.([{transform:b},{transform:'none'}],{duration:175,easing:'ease-out'});
     }
   }
-  // F02, Magnetic Pull #2. Aim for the finger, fade out at the point
-  // of contact, then spring the same accessible label back to center.
-  function activateLogin(e,open){
+  // Fade and spring back at the label's own center before opening the sheet.
+  function activateLogin(open){
     if(button.dataset.magneticAction==='pull')return;
     if(quiet()||!label.animate){open();return;}
     if(pressed)release({key:pressId});
-    if(e.detail)coords(e);else px=py=0;
-    const rect=button.getBoundingClientRect(),x=px*(rect.width/2-12),y=py*(rect.height/2-8);
     const current=view.getComputedStyle(label).transform;
     labelAnim?.cancel();button.dataset.magneticAction='pull';
     labelAnim=label.animate([
       {transform:current,opacity:1,easing:'cubic-bezier(.4,0,.8,.4)'},
-      {transform:shift(x*.85,y*.85,.38),opacity:.8,offset:.29},
-      {transform:shift(x,y,.06),opacity:0,offset:.38,easing:'cubic-bezier(.18,.62,.32,1)'},
-      {transform:shift(-x*.09,-y*.09,1.09),opacity:1,offset:.77,easing:'ease-out'},
+      {transform:'scale(.38)',opacity:.8,offset:.29},
+      {transform:'scale(.06)',opacity:0,offset:.38,easing:'cubic-bezier(.18,.62,.32,1)'},
+      {transform:'scale(1.09)',opacity:1,offset:.77,easing:'ease-out'},
       {transform:'none',opacity:1}
     ],{duration:350});
     labelAnim.finished.then(()=>{
@@ -126,12 +141,12 @@ function introductionButtons(source){
     },()=>{});
   }
 `);
-  source=once(source,"  button.addEventListener('pointermove',lean,opts);",`  button.addEventListener('keydown',down,opts);button.addEventListener('keyup',release,opts);
-  button.addEventListener('pointermove',lean,opts);`);
+  source=once(source,'shift(px*13,py*13,.45)',"'scale(.45)'");
+  source=once(source,"button.addEventListener('pointermove',lean,opts);","button.addEventListener('keydown',down,opts);button.addEventListener('keyup',release,opts);");
   source=once(source,'const control={setLabel,reset,destroy(){','const control={activateLogin,setLabel,reset,destroy(){');
   return once(source,"        const [target,s]=b.dataset.mfGo.split('/');",`        const [target,s]=b.dataset.mfGo.split('/');
         if(b.classList.contains('ob-login')&&magnetic?.activateLogin){
-          magnetic.activateLogin(e,()=>{if(!ctl.signal.aborted&&b.isConnected)api.select(target,s);});
+          magnetic.activateLogin(()=>{if(!ctl.signal.aborted&&b.isConnected)api.select(target,s);});
           return;
         }`);
 }
@@ -146,8 +161,8 @@ export function researchOnboardingSource(source){
   source=once(source,'      if(focusedMode||restore)(focusedMode||main).focus({preventScroll:true});',`      if(focusedMode||restore)(focusedMode||main).focus({preventScroll:true});
       else if(trayIndex>=0)nextTray.querySelectorAll('button')[trayIndex]?.focus({preventScroll:true});`);
   source=once(source,'<dd>등록 필요</dd>','<dd>미등록</dd>');
-  // The login label and the primary inline CTA own the magnetic interaction.
-  // Member 2 and the two mode cards keep only their non-magnetic feedback.
+  // Only login and the primary inline action use separate press layers.
+  // Member 2 and the two mode cards press as one piece.
   source=once(source,"      if(prefix==='guest'&&step===4)return null;","      if(prefix==='member'&&(step===2||step===4))return null;");
   source=once(source,"prefix==='member'?'.ob-mode.detail':'.ob-mode.simple'","prefix==='member'?'.ob-mode.detail':'.ob-login'");
 
@@ -327,39 +342,43 @@ export const researchOnboardingCss=String.raw`
   #order-app-page .ob.guest .ob-mode.card.needs-login:not(:disabled,[aria-disabled=true]):hover{background:#e7ecf3;border-color:#e7ecf3}
 }
 ${onboardingGooeyCss}
-/* Keep the trigger anchored. On narrow stages make room only for the
-   expanded leftmost action, including the last slide's company link. */
-#order-app-page .ob.member .pm-gooey-menu{-webkit-tap-highlight-color:transparent}
+/* Only the disc behind the hovered button changes colour. The transparent
+   hit targets, badge and icon strokes keep their original paint. */
+#order-app-page .ob.member .pm-gooey-menu{--pm-gooey-surface:#315de6;-webkit-tap-highlight-color:transparent}
+#order-app-page .ob.member .pm-gooey-menu .t-badge-dot{color:var(--ob-ink,#20272b)}
+@media(hover:hover) and (pointer:fine){
+  #order-app-page .pm-gooey-menu:has(>.pm-gooey-trigger:hover) .pm-gooey-surface circle:first-child,
+  #order-app-page .pm-gooey-menu:has(.pm-gooey-action:nth-child(1):hover) .pm-gooey-surface circle:nth-child(2),
+  #order-app-page .pm-gooey-menu:has(.pm-gooey-action:nth-child(2):hover) .pm-gooey-surface circle:nth-child(3),
+  #order-app-page .pm-gooey-menu:has(.pm-gooey-action:nth-child(3):hover) .pm-gooey-surface circle:nth-child(4){fill:#284fbd}
+}
 #order-app-page .ob.member .pm-gooey-menu[inert] .pm-gooey-action{visibility:hidden!important}
 #order-app-page .ob.member:has(.step-4) .pm-gooey-menu{bottom:max(25px,env(safe-area-inset-bottom,0px))}
 /* The last slide's default 525px stage extends past a 568px phone below
-   the 78px header. Keep 177px below the cards for the fan and safe area. */
+   the 78px header. Keep 195px below the cards for the fan and safe area. */
 @media(max-height:620px){
   #order-app-page .ob.member .ob-stage:has(.step-4){max-height:calc(100dvh - 78px)}
-  #order-app-page .ob.member .ob-mode.card{max-height:max(150px,calc(100dvh - 416px))}
-}
-#order-app-page .ob.member :is(.ob-pages,.step-4~footer button){position:relative;left:0}
-#order-app-page .ob.member .ob-stage:has(.pm-gooey-menu[data-open=true]) :is(.ob-pages,.step-4~footer button){left:min(0px,calc(50% - 200px))}
-@media(prefers-reduced-motion:no-preference){
-  #order-app-page .ob.member :is(.ob-pages,.step-4~footer button){transition:left 160ms cubic-bezier(.22,1,.36,1)}
+  #order-app-page .ob.member .ob-mode.card{max-height:max(134px,calc(100dvh - 434px))}
 }
 
 /* Short phones have less room than the fan above the pager. Let only the
    decorative egg yield space, keeping the caption and actions legible. */
 @media(max-width:500px){
-  #order-app-page .ob.member .ob-illustration{max-height:calc(100% + 14px);--fan-room:80px}
+  #order-app-page .ob.member .ob-illustration{max-height:calc(100% + 14px);--fan-room:106px}
   #order-app-page .ob.member .ob-art{min-height:0}
   #order-app-page .ob.member .ob-art-caption{flex:none}
-  #order-app-page .ob.member .ob-stage:has(.pm-gooey-menu[data-open=true]) .ob-illustration{max-height:calc(100% - var(--fan-room))}
+  #order-app-page .ob.member .ob-stage:has(.pm-gooey-menu[data-fan-visible]) .ob-illustration{max-height:calc(100% - var(--fan-room))}
 }
 @media(max-width:500px) and (max-height:720px){
-  #order-app-page .ob.member .ob-illustration{--fan-room:116px}
+  #order-app-page .ob.member .ob-illustration{--fan-room:133px}
 }
 @media(max-width:500px) and (max-height:605px){
-  #order-app-page .ob.member .ob-stage:has(.pm-gooey-menu[data-open=true]) .ob-art{opacity:0}
+  #order-app-page .ob.member .ob-stage:has(.pm-gooey-menu[data-fan-visible]) .ob-art{opacity:0}
+  #order-app-page .ob.member .ob-stage:has(.pm-gooey-menu[data-fan-visible]) .step-2 .ob-art-caption{translate:0 -22px}
 }
 @media(max-width:500px) and (prefers-reduced-motion:no-preference){
   #order-app-page .ob.member .ob-art{transition:opacity 100ms}
+  #order-app-page .ob.member .step-2 .ob-art-caption{transition:translate 150ms cubic-bezier(.22,1,.36,1)}
   #order-app-page .ob.member .ob-illustration{transition:max-height 150ms cubic-bezier(.22,1,.36,1)}
 }
 /* Transitions.dev 03-notification-badge. The badge owns its pop; the bell stays still. */

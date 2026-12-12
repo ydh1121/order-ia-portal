@@ -52,6 +52,40 @@ def check_touch(page):
         session.detach()
 
 
+def check_fixed_intro_labels(page):
+    # Edge-to-edge motion used to shift the inline CTA and login label by
+    # different amounts on hover, pointerdown and the click animation.
+    for state, selector in [('member-1', '.ob-mode.detail'), ('member-3', '.ob-mode.detail'),
+                            ('guest-1', '.ob-login')]:
+        select(page, state)
+        button = page.locator(selector)
+        label = button.locator('[data-magnetic-label]')
+        expect(label).to_be_visible()
+        width = button.bounding_box()['width']
+        for x, y in [(18, 17), (width - 18, 32)]:
+            button.hover(position={'x': x, 'y': y})
+            expect(label).to_have_css('transform', 'none')
+        page.mouse.down()
+        expect(button).to_have_attribute('data-magnetic-action', 'pressed')
+        expect(label).to_have_css('transform', 'matrix(0.86, 0, 0, 0.86, 0, 0)')
+        if state == 'guest-1':
+            button.evaluate("""b=>window.addEventListener('click',()=>{
+                const keyframes=b.querySelector('[data-magnetic-label]').getAnimations()
+                    .flatMap(a=>a.effect.getKeyframes());
+                window.__fixedLogin=keyframes.some(f=>Number(f.opacity)===0) &&
+                    keyframes.every(f=>{const m=new DOMMatrix(f.transform);return m.e===0 && m.f===0});
+            },{once:true})""")
+            page.mouse.up()
+            expect(page.locator('.product-auth-sheet')).to_have_count(1)
+            assert page.evaluate('window.__fixedLogin')
+            page.keyboard.press('Escape')
+            expect(button).to_be_focused()
+        else:
+            page.mouse.move(2, 2)
+            page.mouse.up()
+        expect(label).to_have_css('transform', 'none')
+
+
 def check_intro_actions(page):
     # Real Space down/up on the guest login. Its magnetic material is the
     # only compressed layer. Native keyboard activation still opens one sheet.
@@ -189,6 +223,7 @@ def main():
             page.locator('input[name=password]').fill(config['pass'])
             page.locator('#submit').click()
             expect(page.locator('.ob-login')).to_be_visible()
+            check_fixed_intro_labels(page)
             check_intro_actions(page)
             check_login(page)
             check_cta(page)

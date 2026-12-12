@@ -180,11 +180,10 @@ const researchBridge=Object.freeze({
 
 /** The regular and review routes render the same expiry note from disclosed dates. */
 export function researchQuoteResultSource(source){
-  // The result footer reuses both buttons as the selected offer changes.
-  // Restore native text when a previously animated slot becomes a plain CTA.
-  source=once(source,"      const action=bindAction(b,i?'var(--blue)':'#f1f3f6');",`      const plain=choice[0]==='consult'||choice[0]==='recompare';
-      if(plain&&actionMotions.has(b)){actionMotions.get(b).destroy();actionMotions.delete(b);}
-      const action=plain?null:bindAction(b,i?'var(--blue)':'#f1f3f6');`);
+  // All result states share the same two footer slots. Keep the label in
+  // the native button and leave press feedback to the common .oq-actions rule.
+  source=once(source,"      const action=bindAction(b,i?'var(--blue)':'#f1f3f6');\n      if(action)action.setLabel(choice[1]);else text(b,choice[1]);",
+    "      text(b,choice[1]);");
   const expiryGraph="function asExpired(m){return {state:'expired',issued:m.issued,end:m.end,historyGraph:{state:m.state,current:m.current,proposed:m.proposed}};}";
   source=once(source,"  function tick() {",expiryGraph+"\n  function tick() {");
   source=once(source,"show({state:'expired',issued:model.issued,end:model.end});","show(asExpired(model));");
@@ -211,9 +210,6 @@ export function researchQuoteResultSource(source){
   source=once(source,"const fractionDone=Math.min(1000000,Math.max(0,Math.round((t-start)*1000000/460)));",
     `const elapsed=Math.min(1,Math.max(0,(t-start)/460));
       const fractionDone=Math.round((1-(1-elapsed)**2)*1000000);`);
-  source=once(source,"reducedMotion:()=>!motion()}));","reducedMotion:()=>!motion()||stage.dataset.state==='expired'}));");
-  source=once(source,"      if(action)action.setLabel(choice[1]);",`      if(m.state==='expired')action?.reset?.();
-      if(action)action.setLabel(choice[1]);`);
   source=once(source,"  text(guide,'그래프를 눌러 상세 가격을 확인하세요');",`  text(guide,'눌러서 상세 가격 보기');
   guide.setAttribute('aria-label','그래프를 눌러 상세 가격을 확인하세요');`);
   source=once(source,"    const freshGraph=",`    guide.style.setProperty('--offer-level',series.proposed.button.style.getPropertyValue('--level'));
