@@ -129,6 +129,13 @@ export function installResearchInspector(initialSession,options={}) {
       const key=controlKey(el);
       if(key){controls.set(key,controls.has(key)?null:el);controlKeys.set(el,key);}
       const values=[el.localName,...fields.map(name=>el.getAttribute(name)||'')],fingerprints=new Set([values.join('|')]);
+      // Older sessions kept this class on the shared page after leaving a
+      // workflow. Recognize both exact paths, including on a direct reload.
+      // Descendants still have to be unique. Never ignore arbitrary classes.
+      if(el.id==='order-app-page'&&el.parentElement===root&&
+        (values.at(-1)===''||values.at(-1)==='research-workflow')){
+        fingerprints.add([...values.slice(0,-1),values.at(-1)?'':'research-workflow'].join('|'));
+      }
       // Auth inputs may finish mounting before or after native autofocus. The
       // product's known field focus class must not invalidate an already saved
       // pin on reload. Retain its original id and add exact-path aliases for
