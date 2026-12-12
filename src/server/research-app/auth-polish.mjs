@@ -72,8 +72,8 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row input{flex:0 0 auto;accent-color:var(--blue)}
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row.terms-invalid{outline:none;border:0;box-shadow:none;color:var(--danger,#d33443)}
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row.terms-invalid input{accent-color:var(--danger,#d33443)}
-.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]{position:relative;color:transparent}
-.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]::after{content:'';position:absolute;left:50%;top:50%;width:18px;height:18px;border:2px solid var(--blue,#315de6);border-right-color:transparent;border-radius:50%;animation:research-auth-pending 700ms linear infinite}
+.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]:not([data-async-source],:has(>.spinner)){position:relative;color:transparent}
+.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]:not([data-async-source],:has(>.spinner))::after{content:'';position:absolute;left:50%;top:50%;width:18px;height:18px;border:2px solid var(--blue,#315de6);border-right-color:transparent;border-radius:50%;animation:research-auth-pending 700ms linear infinite}
 .ds .product-auth-sheet .auth-sheet .btn.primary[aria-busy=true]::after{border-color:white;border-right-color:transparent}
 .ds .product-auth-sheet .auth-sheet [data-auth-pending-field]>:not(.auth-pending-placeholder){opacity:0!important}
 .ds .product-auth-sheet .auth-sheet [data-auth-pending-field]{position:relative}
@@ -94,7 +94,7 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 @keyframes research-check-blur{from{filter:blur(10px)}to{filter:blur(0)}}
 @keyframes research-check-rise{from{translate:0 40px}to{translate:0 0}}
 @keyframes research-check-draw{from{stroke-dashoffset:var(--auth-check-length,20)}to{stroke-dashoffset:0}}
-@media(prefers-reduced-motion:reduce){.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark,.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{animation:none}.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark{opacity:1}.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{stroke-dashoffset:0}.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]::after{animation:none;transform:translate(-50%,-50%)}}
+@media(prefers-reduced-motion:reduce){.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark,.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{animation:none}.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark{opacity:1}.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{stroke-dashoffset:0}.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]:not([data-async-source])::after{animation:none;transform:translate(-50%,-50%)}}
 `;
 
 export function installResearchAuthPolish(win=window){
@@ -229,6 +229,12 @@ export function installResearchAuthPolish(win=window){
   }
   function mount(root,api){
     const controller=new win.AbortController(),signal=controller.signal;
+    // A preselected validation state has not yet gone through the submit handler.
+    root.querySelector('.consent-error [name=required-consent]')?.setAttribute('aria-invalid','true');
+    if(root.dataset.authState==='loading'){
+      root.querySelector('.btn.primary:has(>.spinner)')?.setAttribute('aria-busy','true');
+      for(const input of root.querySelectorAll('.check-row input[type=checkbox]'))input.disabled=true;
+    }
     mountRecovery(root,api,signal);observeLoginFailures(root,api,signal);mountOptionalChoice(root,signal);polishTerms(root,api);
     const motion=win.ORDER_RESEARCH_AUTH_MOTION.mount(root,api);
     const verify=root.querySelector('[data-action=verify-otp]');if(verify)motions.set(verify,motion);
@@ -256,7 +262,9 @@ export function installResearchAuthPolish(win=window){
       }
       for(const button of root.querySelectorAll('[data-action=password-visibility]')){pending.eyes.push({button,disabled:button.disabled});button.disabled=true;}
     }
-    pendingViews.set(root,beginPending);
+    const submitMotion=['login','signup'].includes(api.screen)
+      ? win.ORDER_ASYNC_MOTION?.mount(root,{source:api.adapter?.fixture?'qa-fixture':'server'}) : null;
+    pendingViews.set(root,{beginPending,submitMotion});
     const busyObserver=new win.MutationObserver(()=>{if(!root.querySelector('.btn[aria-busy=true]'))endPending();});
     busyObserver.observe(root,{subtree:true,attributes:true,attributeFilter:['aria-busy']});
     const auth=api.authState;
@@ -285,7 +293,7 @@ export function installResearchAuthPolish(win=window){
       let length=20;try{const measured=path.getTotalLength();if(Number.isFinite(measured)&&measured>0)length=Math.ceil(measured)+1;}catch{}
       path.style.setProperty('--auth-check-length',String(length));
     }
-    signal.addEventListener('abort',()=>{busyObserver.disconnect();endPending();motion.dispose();if(pendingViews.get(root)===beginPending)pendingViews.delete(root);},{once:true});
+    signal.addEventListener('abort',()=>{busyObserver.disconnect();endPending();motion.dispose();submitMotion?.destroy();if(pendingViews.get(root)?.beginPending===beginPending)pendingViews.delete(root);},{once:true});
     return ()=>controller.abort();
   }
   function finish(button,callback,signal){
@@ -302,8 +310,22 @@ export function installResearchAuthPolish(win=window){
     const operation=fromChooser?root.querySelector('[name=recovery-method]:checked').value:
       fromCode?(action==='resend'?'resend-login-code':'verify-login-code'):action;
     // Let the regular service validate editable fields before the visual lock.
-    const response=api.performAction(operation,fromCode?{...detail,challengeId:challenge}:detail);
-    pendingViews.get(root)?.();
+    const request=api.performAction(operation,fromCode?{...detail,challengeId:challenge}:detail);
+    const pending=pendingViews.get(root);
+    pending?.beginPending();
+    let response=request;
+    if(pending?.submitMotion&&detail.button&&['submit-login','submit-signup'].includes(action)){
+      response=pending.submitMotion.run(detail.button,()=>request,{
+        releaseBusy:true,confirmed:result=>result?.confirmed===true,labels:{error:'다시 시도'}
+      }).then(async result=>{
+        // The next sheet replaces this DOM; allow the confirmed mark to draw first.
+        if(result?.confirmed===true&&!detail.signal.aborted&&!view?.reduced?.()){
+          const check=detail.button.querySelector('.r3-motion-glyph path');
+          await Promise.allSettled((check?.getAnimations?.()||[]).map(animation=>animation.finished));
+        }
+        return result;
+      });
+    }
     if(action==='submit-signup')return Promise.resolve(response).then(result=>{
       if(!detail.signal.aborted&&result?.confirmed===true)signupExpiry.set(root,result.otpExpiresAt||result.expiresAt);
       return result;

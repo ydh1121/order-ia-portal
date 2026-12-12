@@ -1092,3 +1092,39 @@ test('the admin navigation opens the icon index and its real usage-state links',
     assert.deepEqual(f.failures,[]);
   }finally{await f.close();}
 });
+
+test('a complete authorized zero-offer snapshot uses the recoverable error page, never the 403 lock',async()=>{
+ const {signedWorkspace,issueExampleQuote}=await import('./r3-business-identities.fixture.mjs');
+ const fixture=signedWorkspace(),id=await issueExampleQuote(fixture);
+ // An immutable, isolated zero-offer record exercises the normal API reader.
+ // This is not a claim that every current pricing policy can issue such a row.
+ const row=fixture.db.prepare('SELECT * FROM r3_price_quote WHERE id=?').get(id);
+ const result=JSON.parse(row.result_json);
+ result.quotes=[];result.coverage.validQuoteCount=0;
+ const fields=Object.keys(row);
+ fixture.db.prepare('INSERT INTO r3_price_quote('+fields.join(',')+') VALUES('+fields.map(()=>'?').join(',')+')')
+   .run(...Object.values({...row,id:'zero-result',request_key:'empty-result-key',result_json:JSON.stringify(result)}));
+ const f=await setup({screen:'quote-result',state:'saving'},(environment,win)=>{
+   win.history.replaceState(null,'','/ia?view=research-r3&screen=quote-result&state=saving&quote=zero-result');
+   const create=environment.createAdapter;
+   environment.createAdapter=async options=>{
+     const adapter=await create(options);
+     adapter.priceRequest=async path=>{
+       assert.equal(path,'/quote?id=zero-result&history=graph');
+       const response=await fixture.request('buyer','/api/ia/r3-price'+path);
+       assert.equal(response.status,200);return response.json();
+     };
+     return adapter;
+   };
+ });
+ try{
+   const receipt=f.doc.querySelector('#order-app-quote #receipt');
+   await waitFor(()=>receipt.querySelector('[data-state=no-offer]'));
+   assert.match(receipt.textContent,/길을 잃으셨나요/);
+   assert.equal(receipt.querySelectorAll('.oq-series:not([hidden])').length,0);
+   receipt.querySelector('[data-action=back]').click();await settle();
+   assert.equal(f.app.snapshot().route.screen,'q1');
+   assert.equal(new URL(f.win.location.href).searchParams.has('quote'),false);
+   assert.equal(f.doc.querySelector('#page-form').hidden,false);
+ }finally{await f.close();fixture.db.close();}
+});

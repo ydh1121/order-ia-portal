@@ -81,6 +81,12 @@ export function createResearchEnvironment(config, installFixture, installAdapter
       Object.assign(session,route);
       const authenticated=['login','signup','otp','password','terms'].includes(route.screen)?['success','verified'].includes(route.state)||route.screen==='login'&&route.state==='closed':route.screen==='onboarding'?route.state.startsWith('member-'):route.state!=='qa-guest'&&!(route.screen==='quote-result'&&route.state==='locked-guest')&&!(route.screen==='price-workspace'&&route.state==='guest');
       const scenario=({'qa-loading':'loading','qa-error':'error','qa-empty':'empty'})[route.state]||'normal';
+      // Campaign is a delivery channel of the supplier in this in-memory
+      // fixture. Do not introduce a new account grant or a server persona.
+      if(route.screen==='onboarding'&&fixture?.persona==='campaign'){
+        const purchase=current.fixture.inspect().data.purchases.find(item=>item.channel==='campaign');
+        fixture={...fixture,persona:'supplier',selectedPurchaseId:purchase?.id??null};
+      }
       const selectedScenario=fixture?.scenario||scenario;
       if(selectedScenario==='empty'&&!scenarioBackup)scenarioBackup=current.fixture.inspect().data;
       const restore=selectedScenario!=='empty'&&scenarioBackup?scenarioBackup:null;
