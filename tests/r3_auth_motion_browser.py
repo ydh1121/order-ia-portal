@@ -127,10 +127,24 @@ def check_email_message(page, screens):
     return receipt
 
 
+def check_mode_paint(button, *, simple, hovered, card=True):
+    """Outlined actions tint the text, outline and icon together without filling the button."""
+    white, blue, hover = "rgb(255, 255, 255)", "rgb(49, 93, 230)", "rgb(40, 79, 189)"
+    accent = hover if hovered else blue
+    ink = accent if simple else white
+    expect(button).to_have_css("background-color", white if simple else accent)
+    expect(button.locator(":scope > span")).to_have_css("color", ink)
+    if simple:
+        expect(button).to_have_css("border-top-color", accent)
+    if card:
+        expect(button.locator("[data-intro-icon]")).to_have_css("stroke", ink)
+
+
 def check_guest_cards(page, screens):
     frame = screens.screen("onboarding", "guest-4")
     cards = frame.locator(".ob-mode.card")
     expect(cards).to_have_count(2)
+    expect(frame.locator(".ob-mode-grid small")).to_have_count(0)
     receipts = []
     for index in range(2):
         card = cards.nth(index)
@@ -139,6 +153,8 @@ def check_guest_cards(page, screens):
         expect(card).to_have_css("cursor", "pointer")
         x, y = frame_pointer_position(page, frame.locator("#order-app-header"))
         page.mouse.move(x, y)
+        expect(card).to_have_attribute("data-mf-go", "simple-r3/" if index == 0 else "login/empty")
+        check_mode_paint(card, simple=index == 0, hovered=False)
         size = card.evaluate("el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height})")
         points = [frame_pointer_position(page, card, {"x": size["width"] * x, "y": size["height"] * y})
                   for x, y in ((.2, .25), (.8, .75), (.2, .75))]
@@ -178,8 +194,7 @@ def check_guest_cards(page, screens):
         receipt = card.evaluate("""el=>new Promise(resolve=>{
             function read(){if(window.__guestCard.done)resolve(window.__guestCard);else requestAnimationFrame(read);}read();
         })""")
-        hover = {"search": "rgb(40, 79, 189)", "file-search": "rgb(231, 236, 243)"}
-        expect(card).to_have_css("background-color", hover[receipt["icon"]])
+        check_mode_paint(card, simple=receipt["icon"] == "search", hovered=True)
         assert not receipt["reduced"] and not receipt["magneticOwner"] and receipt["magneticChildren"] == 0, receipt
         assert receipt["sameNodes"] and len(receipt["moves"]) >= 3, receipt
         assert all(event["trusted"] and event["pointer"] == "mouse" for event in receipt["moves"]), receipt
@@ -188,10 +203,19 @@ def check_guest_cards(page, screens):
         assert receipt["activeIconFrames"] >= 3 and len(receipt["iconMatrices"]) >= 3, receipt
         receipts.append(receipt)
     assert {receipt["icon"] for receipt in receipts} == {"search", "file-search"}, receipts
-    member = screens.screen("onboarding", "member-4").locator(".ob-mode.card")
+    frame = screens.screen("onboarding", "member-4")
+    member = frame.locator(".ob-mode.card")
     expect(member).to_have_count(2)
-    for card in member.all():
+    for index, card in enumerate(member.all()):
         expect(card).to_have_css("cursor", "pointer")
+        page.mouse.move(*frame_pointer_position(page, frame.locator("#order-app-header")))
+        check_mode_paint(card, simple=index == 0, hovered=False)
+        page.mouse.move(*frame_pointer_position(page, card))
+        check_mode_paint(card, simple=index == 0, hovered=True)
+    frame = screens.screen("onboarding", "member-1")
+    inline = frame.locator(".ob-tasks .ob-mode.simple")
+    page.mouse.move(*frame_pointer_position(page, inline))
+    check_mode_paint(inline, simple=True, hovered=True, card=False)
     return receipts
 
 
