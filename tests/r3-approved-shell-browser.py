@@ -130,16 +130,24 @@ def compare(name, original, candidate, drawer, mode):
     module_counts = {module:candidate["navModules"].count(module) for module in set(candidate["navModules"])}
     require(candidate["navCount"]==108 and len(module_counts)==104 and {"price-workspace","notifications","admin-icon-library","payment-settlements"}.issubset(module_counts),"expected the original 107 menu entries and one payment settlements entry")
     require({module for module,count in module_counts.items() if count!=1}==calculator_modules and all(module_counts.get(module)==2 for module in calculator_modules),"only q1–q4 may have the authorized pair of calculator entries")
+    # WO44, Dec 13. Remove only the unsupported Q2 and Q4 examples.
+    # Q3 now offers six additional role, directory and address states per mode.
+    expected_states = {
+        "q1": {"simple":4, "detailed":4},
+        "q2": {"simple":4, "detailed":5},
+        "q3": {"simple":10,"detailed":10},
+        "q4": {"simple":3, "detailed":4},
+    }
     for module in calculator_modules:
         entries = [entry for entry in candidate["navEntries"] if entry["module"]==module]
         require(sorted(entry["mode"] or "" for entry in entries)==["detailed","simple"],f"{module} must expose simple and detailed exactly once")
-        if module == "q2":
-            require({entry["mode"]:entry["states"] for entry in entries} == {"simple":6,"detailed":6},
-                    "Q2 must expose all six current scenarios in both modes")
-        else:
-            require(len(entries)==2 and entries[0]["states"]==entries[1]["states"]==candidate["navStateCounts"].get(module),f"{module} mode entries must preserve the original state inventory")
+        observed = {entry["mode"]:entry["states"] for entry in entries}
+        require(observed==expected_states[module],f"{module} states: expected {expected_states[module]}, got {observed}")
     state_counts = candidate["navStateCounts"]
-    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and sum(state_counts.values())==558,"expected 555 prior states and three additional document previews")
+    # navStateCounts keys collapse both calculator entries to the last
+    # mode. Sum non-calculator modules separately so order cannot hide drift.
+    other_count = sum(count for module,count in state_counts.items() if module not in calculator_modules)
+    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and other_count==540,"expected all 540 non-calculator states to be preserved")
     require(state_counts.get("business")==11,"business must retain all eight previous states and add upload, mask and site selection")
     require(state_counts.get("signup")==8 and state_counts.get("otp")==7 and state_counts.get("terms")==4,"consent variants reuse existing terms while notices and resend add a state")
     require(candidate["navGroups"]==["mvp","future"],"MVP and future accordions missing")
