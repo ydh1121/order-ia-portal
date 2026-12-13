@@ -8,7 +8,23 @@ export function createResearchEnvironment(config, installFixture, installAdapter
   const namespace=run?'research:lab:'+run.runId+':'+run.persona:config.inspection?.version==='recorded'?'research:recorded:'+config.build.slice(0,16):'research:v1', storageKey='order-research-session-v1:'+namespace;
   let adapter=null, session=null, saved=null,ownerSession=null,scenarioBackup=null;
   try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch{}
-  const persist=()=>{if(!adapter?.fixture)return;const value=adapter.fixture.inspect();try{sessionStorage.setItem(storageKey,JSON.stringify({controls:{...value.controls,scenario:'normal'},data:scenarioBackup||value.data,selectedPurchaseId:value.selectedPurchaseId}));}catch{}};
+  let directoryBackup=null;
+  const persist=()=>{
+    if(!adapter?.fixture)return;
+    const value=adapter.fixture.inspect(),data=scenarioBackup||value.data;
+    const controls=directoryBackup?.controls||value.controls;
+    try{sessionStorage.setItem(storageKey,JSON.stringify({controls:{...controls,scenario:'normal'},
+      data:directoryBackup?{...data,businesses:directoryBackup.businesses}:data,selectedPurchaseId:value.selectedPurchaseId}));}catch{}
+  };
+  function directoryExample(state){
+    if(['guest','member-empty','incomplete'].includes(state))return [];
+    const name=state==='long-name'?'오더 연구 매장 서울 종로구 중앙시장 본점 별관 2층 식자재 입고 담당 사업장':'오더 종로점';
+    return [{id:'qa-review-jongno',revision:1,updatedAt:'2026-12-13T00:00:00.000Z',profile:{
+      name,road:'서울특별시 종로구 세종대로 175',postal:'03172',detail:'검토용 매장',contactName:'담당자',contactPhone:'010-0000-0000',
+      storePhone:'',email:'',dropoff:'',jibun:'',region:'서울특별시 종로구',providerId:'',addressProvider:'',
+      regionSelection:{rootCode:'1100000000',leafCode:'1111000000',rootLabel:'서울특별시',leafLabel:'종로구',referenceVersion:'kr-legal-region-code-20261001-observed-20261112'}
+    }}];
+  }
   // One price ledger per research app. Opening the chart first must read
   // the same applied versions as opening the editor first.
   let priceStore=null,priceLoading=null,disposed=false;
@@ -87,9 +103,23 @@ export function createResearchEnvironment(config, installFixture, installAdapter
         const purchase=current.fixture.inspect().data.purchases.find(item=>item.channel==='campaign');
         fixture={...fixture,persona:'supplier',selectedPurchaseId:purchase?.id??null};
       }
+      // Review-only role examples must never replace a saved directory. Leave
+      // other fixture data live and restore this slice on the next selection.
+      const siteReview=config.inspect&&route.screen==='q3'&&['guest','member-empty','member-saved','saved-picker','new-site','address-search','long-name','incomplete'].includes(route.state);
+      if(directoryBackup&&!siteReview){
+        current.fixture.configure({data:{businesses:directoryBackup.businesses}});
+        directoryBackup=null;
+      }
       const selectedScenario=fixture?.scenario||scenario;
       if(selectedScenario==='empty'&&!scenarioBackup)scenarioBackup=current.fixture.inspect().data;
       const restore=selectedScenario!=='empty'&&scenarioBackup?scenarioBackup:null;
+      if(siteReview){
+        const before=current.fixture.inspect();
+        directoryBackup??={businesses:(restore||before.data).businesses,controls:before.controls};
+        const member=route.state!=='guest';
+        fixture={...fixture,authenticated:member,persona:member?'buyer':'guest',
+          data:{...restore,...fixture?.data,businesses:directoryExample(route.state)}};
+      }
       current.fixture.releasePending({authenticated,persona:authenticated?(route.screen.startsWith('admin-')||route.screen==='member-email-templates'||route.screen==='receipt'||route.screen==='price-workspace'?'operator':route.screen.startsWith('supplier-')?'supplier':'buyer'):'guest',scenario,...(restore?{data:restore}:{}),...(fixture||{})});
       if(restore)scenarioBackup=null;
       if(route.screen==='passes'&&route.state==='loading')current.fixture.holdNextRead('product','/purchases');

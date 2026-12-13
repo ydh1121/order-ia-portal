@@ -23,7 +23,8 @@ test('the QA menu covers the complete pinned state inventory without copying rev
   const signupIds=['otp/resent/email','signup/notices/email','terms/required/signup-consent','terms/privacy/signup-consent','terms/optional/signup-consent'];
   const documentIds=['document-upload','document-mask','document-sites'].map(state=>'business/'+state+'/email');
   const nativeIds=[...documentIds,...signupIds,...panelIds,'notifications/list/email','payment-settlements/list/email',
-    'quote-result/locked-guest/email','admin-icon-library/list/email','otp/empty/login-code'];
+    'quote-result/locked-guest/email','admin-icon-library/list/email','otp/empty/login-code',
+    ...['guest','member-empty','member-saved','saved-picker','new-site','address-search'].map(state=>'q3/'+state+'/email')];
   assert.equal(new Set(list.items.map(row=>row.id)).size,list.items.length,'each destination appears only once');
   assert.deepEqual(list.items.slice(-nativeIds.length).map(row=>row.id),nativeIds);
   assert.deepEqual(list.items.filter(row=>row.supplemental).map(row=>row.id).sort(),[...pinnedSupplemental,...nativeIds].sort());
@@ -31,6 +32,15 @@ test('the QA menu covers the complete pinned state inventory without copying rev
     assert.ok(original.some(row=>row.id===id),'retain the authored catalog entry for '+id);
   }
   for(const entry of list.items){assert.equal('approved' in entry,false);assert.equal(typeof entry.hashes['390'],'string');}
+  for(const [id,allowed] of [['q2/unknown/email','simple'],['q2/single/email','detailed'],['q2/mixed/email','detailed'],['q4/mixed/email','detailed']]){
+    assert.deepEqual(list.items.find(entry=>entry.id===id).qaModes,[allowed]);
+  }
+  for(const id of nativeIds.filter(id=>id.startsWith('q3/'))){
+    const source=list.items.find(entry=>entry.id===id);
+    assert.equal(source.application,true);
+    assert.equal((await row(id)).hash,source.hashes['390']);
+    assert.notEqual(source.hashes['390'],list.items.find(entry=>entry.id==='q3/open/email').hashes['390']);
+  }
 });
 test('stable target is bound to width, variant, release and generated artifact',async()=>{
   const id='login/empty/email'; const target={screen:'login',state:'empty',variant:'email',viewport:390,artifactHash:(await row(id)).hash};

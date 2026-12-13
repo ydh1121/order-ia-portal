@@ -222,7 +222,7 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
     const review=modules.createQ4Review({bridge:app.regularBridge,researchEnvironment:environment});app.connectQ4(review);
     await app.boot();if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');
     releaseModePresentation=mountResearchQuoteModePresentation(content,environment);
-    modules.mountSavedBusinessPicker?.(app,environment);
+    const businessPicker=modules.mountSavedBusinessPicker?.(app,environment);
     // Reload expands omitted quantity units. Compare the same default on
     // both sides of the research mirror without altering stored records.
     const bridge=app.quoteDraftBridge;
@@ -239,7 +239,20 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
       snapshot:()=>app.researchBridge.snapshot(),inspect:()=>({...app.researchBridge.inspect(),lifecycle:environment.inspect()}),
       canLeave:()=>app.researchBridge.canLeave(),prepareNavigation:()=>app.researchBridge.prepareNavigation(),save:()=>app.researchBridge.save(),
       async restoreDraft(record){if(record?.mode!==mode)return {ok:false,status:'MODE_MISMATCH'};const result=await repository.restore(mode,app.quoteDraftBridge,{expectedRevision:record.revision,expectedToken:record.versionToken,signal,isCurrent:()=>!disposed});notify();return result;},
-      async applyScenario(value){const result=await app.researchBridge.applyScenario(value);notify();return result;},
+      async applyScenario(value){
+        const result=await app.researchBridge.applyScenario(value);
+        if(fixtureScope&&result.ok&&value.screen==='q3'&&businessPicker&&
+            ['open','long-name','member-saved','member-empty','saved-picker'].includes(value.state)){
+          await businessPicker.refreshAvailability();
+          if(disposed)return {ok:false,status:'DISPOSED'};
+          if(value.state==='saved-picker'){
+            if(businessPicker.trigger.hidden)return {ok:false,status:'SAVED_SITE_REQUIRED'};
+            await businessPicker.trigger.onclick();
+            if(!businessPicker.dialog.open)return {ok:false,status:'SAVED_PICKER_UNAVAILABLE'};
+          }
+        }
+        notify();return result;
+      },
       back(){if(!environment.inspect().modalHistory)return false;environment.history.back();return true;},
       async flush(){const saved=await app.researchBridge.save();return saved.ok&&sync?sync.flush():saved;},
       dispose(){if(disposed)return;disposed=true;signal?.removeEventListener('abort',abort);content.removeEventListener('order-quote-committed',notify);content.removeEventListener('change',notify);releaseModePresentation?.();app.researchBridge.dispose();regular?.releaseWithin?.(content);releaseGlobals?.();if(ownsRepository)repository.dispose();for(const link of links)link.remove();content.remove();ownedRoots.delete(root);},

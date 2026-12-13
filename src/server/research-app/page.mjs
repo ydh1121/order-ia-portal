@@ -77,7 +77,15 @@ const resentRow={...catalog.find(r=>r.id==='otp/empty/email'),id:'otp/resent/ema
 const documentRows=[['document-upload','등록증 첨부'],['document-mask','등록증 가림 편집'],['document-sites','사업장별 등록증']].map(([state,stateLabel])=>({
   ...catalog.find(row=>row.id==='business/document/email'),id:'business/'+state+'/email',state,stateLabel,supplemental:true
 }));
-export const researchNativeRows=Object.freeze([...documentRows,resentRow,noticesRow,...consentTermsRows,...accountRows,notificationRow,...managementRows,guestLockRow,adminIconRow,codeLoginRow]);
+// Each inspection owns a stable route and pin identity. The form and dialogs
+// still belong to the same quote workspace used through product navigation.
+const siteReviewRows=[
+  ['guest','비회원'],['member-empty','회원 · 저장된 사업장 없음'],['member-saved','회원 · 저장된 사업장 있음'],
+  ['saved-picker','저장된 사업장 추가'],['new-site','신규 사업장 추가'],['address-search','소재지 검색']
+].map(([state,stateLabel])=>Object.freeze({
+  ...catalog.find(row=>row.id==='q3/open/email'),id:'q3/'+state+'/email',state,stateLabel,supplemental:true
+}));
+export const researchNativeRows=Object.freeze([...documentRows,resentRow,noticesRow,...consentTermsRows,...accountRows,notificationRow,...managementRows,guestLockRow,adminIconRow,codeLoginRow,...siteReviewRows]);
 let runtimeSources;
 async function researchRuntime(family){
   if(family==='researchAdminIcons')return '('+browserFunction(installAdminIconUsage)+')();';
@@ -103,6 +111,10 @@ export async function listResearchAssetPaths(){
 }
 
 export async function researchScene(screen,state='default',variant='email'){
+  if(screen==='q3'&&variant==='email'){
+    const row=siteReviewRows.find(item=>item.state===state);
+    if(row)return {...await researchScene('q3','open',variant),row};
+  }
   if(screen==='business'&&variant==='email'){
     const row=documentRows.find(item=>item.state===state);
     if(row)return {...await researchScene('business','document','email'),row};

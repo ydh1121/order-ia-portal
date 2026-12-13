@@ -13,10 +13,14 @@ const section=(source,start,end,replacement)=>{
 // Project the current research fan into the existing speed dial. Prior
 // publications and the shared bell, roles, destinations and dismissal stay intact.
 export function researchGooeySource(source){
-  // Both arcs start above the stationary pager. Keep the 44px discs
-  // separated at radii of 112px (three actions) and 94px (two).
-  source=once(source,'const destinations=[[-82,-20],[-22,-82],[-82,-82]];',
-    'const destinations=available.length===3?[[-94,-61],[-49,-101],[0,-112]]:[[-72,-60],[-13,-93]];');
+  // Space the 44px discs at equal angles on a single radius. The first
+  // disc clears the pager, and both role variants center on the 60° ray.
+  source=once(source,'const destinations=[[-82,-20],[-22,-82],[-82,-82]];',`
+    const radius=available.length===3?112:94;
+    const destinations=(available.length===3?[30,60,90]:[40,80]).map(deg=>{
+      const angle=deg*Math.PI/180;
+      return [deg===90?0:-radius*Math.cos(angle),-radius*Math.sin(angle)];
+    });`);
   source=once(source,'b.dataset.productGooeyAction=action.id;', 'b.dataset.productGooeyAction=action.id;b.title=action.label;');
   // The account popover belongs to the app shell outside the scene root.
   // Restore focus only for a pass opened from this dial, never an outside click.
@@ -75,7 +79,8 @@ export function researchGooeySource(source){
 }
 
 export function researchOnboardingMarkup(html){
-  return html.replace('<h2>사업자 정보</h2>','').replaceAll('<dd>등록 필요</dd>','<dd>미등록</dd>');
+  return html.replace('<h2>사업자 정보</h2>','').replaceAll('<dd>등록 필요</dd>','<dd>미등록</dd>')
+    .replace('<small>비회원도 가능해요</small>','').replace('<small>회원만 가능해요</small>','');
 }
 
 // Keep the original hit area and native activation. A pointer never positions
@@ -148,6 +153,9 @@ function introductionButtons(source){
 
 export function researchOnboardingSource(source){
   source=introductionButtons(source);
+  // Remove guest captions from the runtime renderer as well as first paint.
+  // Keep needs-login and the original login destination for feedback pins.
+  source=once(source,"+(!member?'<small>'+(simple?'비회원도 가능해요':'회원만 가능해요')+'</small>':'')",'');
   source=onboardingMarketChartSource(onboardingCardResizeSource(source));
   // Slides 1–3 replace the CTA tray, unlike the 3↔4 member morph. Restore
   // the corresponding control so another arrow key still reaches the scene.
@@ -288,6 +296,12 @@ export function researchOnboardingSource(source){
   return source;
 }
 
+// The actual buttons and their SVG backgrounds are siblings. Target one
+// matching disc for each control, leaving the badge and other actions alone.
+const dialDiscs=state=>['>.pm-gooey-trigger',...[1,2,3].map(n=>'.pm-gooey-action:nth-child('+n+')')]
+  .map((target,i)=>'#order-app-page .pm-gooey-menu:has('+target+state+') .pm-gooey-surface circle:nth-child('+(i+1)+')').join(',\n');
+const dialPress=':is(:active,[data-touch-pressed])';
+
 export const researchOnboardingCss=String.raw`
 #order-single #order-app-header .obm-brand[data-authenticated=false]{gap:4px}
 #order-single #order-app-header .obm-brand .obm-trigger:is(:hover,:active){background:transparent;box-shadow:none}
@@ -325,27 +339,25 @@ export const researchOnboardingCss=String.raw`
 }
 #order-app-page .ob.member .step-2 .ob-art-caption small{font-size:10px}
 #order-app-page .ob.member .ob-tasks .ob-mode.simple{border-width:2px}
-#order-app-page .ob.member .ob-mode.card.simple{border-width:3px}
+#order-app-page .ob .ob-mode.card.simple{background:#fff;border-width:3px;color:var(--ob-blue)}
+#order-app-page .ob .ob-mode.card.detail{background:var(--ob-blue);border-color:var(--ob-blue);color:#fff}
 /* Both titles share a baseline below a 60px illustration row. */
-#order-app-page .ob.member .ob-mode.card [data-intro-icon=search]{width:52px;height:60px;stroke-width:2.5}
-#order-app-page .ob.member .ob-mode.card span:not(:has(svg,span)){position:relative;top:2px}
-#order-app-page .ob.member .ob-mode.card [data-intro-icon=file-search]{width:60px;height:60px}
+#order-app-page .ob .ob-mode.card [data-intro-icon=search]{width:52px;height:60px;stroke-width:2.5}
+#order-app-page .ob .ob-mode.card span:not(:has(svg,span)){position:relative;top:2px}
+#order-app-page .ob .ob-mode.card [data-intro-icon=file-search]{width:60px;height:60px}
 #order-app-page .ob .ob-mode.card:not(:disabled,[aria-disabled=true]){cursor:pointer}
-#order-app-page .ob.guest .ob-mode.card.needs-login:not(:disabled,[aria-disabled=true]){color:#20272a}
-@media(hover:hover) and (pointer:fine){
-  #order-app-page .ob.guest .ob-mode.card.simple:not(:disabled,[aria-disabled=true]):hover{background:var(--action-hover-blue);border-color:var(--action-hover-blue)}
-  #order-app-page .ob.guest .ob-mode.card.needs-login:not(:disabled,[aria-disabled=true]):hover{background:#e7ecf3;border-color:#e7ecf3}
-}
 ${onboardingGooeyCss}
-/* Only the disc behind the hovered button changes colour. The transparent
-   hit targets, badge and icon strokes keep their original paint. */
 #order-app-page .ob.member .pm-gooey-menu{--pm-gooey-surface:#315de6;-webkit-tap-highlight-color:transparent}
-#order-app-page .ob.member .pm-gooey-menu .t-badge-dot{color:var(--ob-ink,#20272b)}
 @media(hover:hover) and (pointer:fine){
-  #order-app-page .pm-gooey-menu:has(>.pm-gooey-trigger:hover) .pm-gooey-surface circle:first-child,
-  #order-app-page .pm-gooey-menu:has(.pm-gooey-action:nth-child(1):hover) .pm-gooey-surface circle:nth-child(2),
-  #order-app-page .pm-gooey-menu:has(.pm-gooey-action:nth-child(2):hover) .pm-gooey-surface circle:nth-child(3),
-  #order-app-page .pm-gooey-menu:has(.pm-gooey-action:nth-child(3):hover) .pm-gooey-surface circle:nth-child(4){fill:#284fbd}
+  ${dialDiscs(':hover')}{fill:var(--action-hover-blue)}
+}
+${dialDiscs(dialPress)}{fill:#204399}
+@media(prefers-reduced-motion:no-preference){
+  #order-app-page .pm-gooey-menu :is(.pm-gooey-surface circle,.pm-gooey-icon,.ob-notice-icon){
+    transform-box:fill-box;transform-origin:center;transition:scale 150ms ease
+  }
+  ${dialDiscs(dialPress)},
+  #order-app-page .pm-gooey-menu :is(.pm-gooey-trigger,.pm-gooey-action)${dialPress}>:is(.ob-notice-icon,.pm-gooey-icon){scale:var(--action-press-scale)}
 }
 #order-app-page .ob.member .pm-gooey-menu[inert] .pm-gooey-action{visibility:hidden!important}
 #order-app-page .ob.member:has(.step-4) .pm-gooey-menu{bottom:max(25px,env(safe-area-inset-bottom,0px))}
@@ -353,7 +365,7 @@ ${onboardingGooeyCss}
    the 78px header. Keep 195px below the cards for the fan and safe area. */
 @media(max-height:620px){
   #order-app-page .ob.member .ob-stage:has(.step-4){max-height:calc(100dvh - 78px)}
-  #order-app-page .ob.member .ob-mode.card{max-height:max(134px,calc(100dvh - 434px))}
+  #order-app-page .ob .ob-mode.card{max-height:max(134px,calc(100dvh - 434px))}
 }
 
 /* The speed dial floats above the slide. Only the viewport sizes the artwork,

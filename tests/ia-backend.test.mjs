@@ -220,7 +220,19 @@ test('public entry remains nonconfidential and private releases are confined to 
    ...documentSource,id:'business/'+state+'/email',state,stateLabel,supplemental:true
   }));
   expected.items.splice(notificationIndex,0,...documentPreviews,resent,notices,...consents,...accountRows);
-  expected.items.push(settlements,guest,iconLibrary,loginCode);
+  // Q3 previews reuse the open site's authored source, but each mode and
+  // viewport gets a distinct review identity. Earlier catalogs stay byte-exact.
+  const siteSource=previous.items.find(row=>row.id==='q3/open/email');
+  const sitePreviews=[
+   ['guest','비회원'],['member-empty','회원 · 저장된 사업장 없음'],['member-saved','회원 · 저장된 사업장 있음'],
+   ['saved-picker','저장된 사업장 추가'],['new-site','신규 사업장 추가'],['address-search','소재지 검색']
+  ].map(([state,stateLabel])=>({...siteSource,id:'q3/'+state+'/email',state,stateLabel,supplemental:true}));
+  expected.items.push(settlements,guest,iconLibrary,loginCode,...sitePreviews);
+  // Mode-specific menu visibility must not remove or rename any old pin route.
+  for(const [id,allowed] of [
+   ['q2/unknown/email','simple'],['q2/single/email','detailed'],
+   ['q2/mixed/email','detailed'],['q4/mixed/email','detailed']
+  ])expected.items.find(row=>row.id===id).qaModes=[allowed];
   for(const row of expected.items){
    const widths=Object.keys(row.hashes);
    if(row.application){
@@ -265,6 +277,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Retain the PR47 review package and the two catalogs used by existing pins.
+  ['0422ed244cae809e04c12aa273f66c935c94632709ab5dcb9b3608d1237f6b4c',{
+   pack:'34ae6783790f7482898fb4c838d283d4e76cb74c0da59c2f9401cfd8016b8fa1',
+   simple:'220c3503d9f631806fd5fdd7c4c69fde455c8a145cb336041d0a83302e163c90',detailed:'029c7c96adf519cb49eca26ea90a1eb0904ce574ba52758058c8689eb30c7a60'
+  }],
   // Keep the deployed PR46 catalogs and evidence preview addressable by old pins.
   ['351ae9ef43d02aa5f65bf2c5f01f8bc27570ee0077c22d351e6e4e8777b6d94f',{
    pack:'79d42bdb1df4e39773a101433e8c3e8584f98fd81bd03cfd58acb7058b0e2c7b',

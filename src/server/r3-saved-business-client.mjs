@@ -4,7 +4,7 @@ export function createSavedBusinessBridge(deps){
  const {getState,guard,save,render,blankSite,addressFields,addressStatus,projectSimpleQuote,resetSimple,regionSelection}=deps;
  let directory=[];
  const sitesFor=records=>records.map(row=>{
-  const raw=row.profile.regionSelection,selection=raw&&regionSelection(raw.rootCode,raw.leafCode);
+  const raw=row.profile.regionSelection,selection=(raw&&regionSelection(raw.rootCode,raw.leafCode))||deps.resolveSiteRegion?.(row.profile);
   return {id:'saved-'+row.id,region:selection?[selection.rootLabel,selection.leafLabel].filter(Boolean).join(' '):row.profile.region||'',regionSelection:selection||null};
  });
  return Object.freeze({
@@ -17,7 +17,8 @@ export function createSavedBusinessBridge(deps){
    directory=rows.filter(row=>typeof row?.id==='string'&&row.profile);
    if(!deps.simpleMode||!isCurrent())return;
    deps.refreshLabels?.();
-   if(!directory.length)return;
+   // A multi-site directory does not imply any single delivery region.
+   if(!directory.length||(deps.resolveSiteRegion&&directory.length!==1))return;
    const single=directory.length===1?sitesFor(directory)[0]:null;
    const selection=single?single.regionSelection:regionSelection('1100000000','1111000000');
    if(!selection&&!single?.region)return;
@@ -63,8 +64,8 @@ export function mountSavedBusinessPicker(app){
  row.classList.add('r3-saved-business-actions');
  add.dataset.orderNewBusiness='';add.textContent='신규 사업장 추가';
  const shell=window.OrderModalShell,copy=window.OrderCopyDialog;
- const member=window.ORDER_APP_CONTEXT?.authenticated??window.ORDER_APP_CONTEXT?.actor?.authenticated??true;
- if(!member){row.hidden=true;add.hidden=true;return;}
+ const member=window.ORDER_APP_CONTEXT?.authenticated??window.ORDER_APP_CONTEXT?.actor?.authenticated??!document.documentElement.hasAttribute('data-research-quote');
+ if(!member){row.hidden=true;add.hidden=true;add.onclick=null;return;}
  if(!app.savedBusinessBridge||!shell||!copy)return;
  const endpoint=(window.ORDER_APP_CONTEXT?.endpoints?.role||'/api/ia/r3-role')+'/businesses';
  const trigger=document.createElement('button');trigger.type='button';trigger.dataset.orderSavedBusinessOpen='';trigger.textContent='저장된 사업장 추가';trigger.hidden=true;
@@ -143,5 +144,5 @@ export function mountSavedBusinessPicker(app){
   catch{if(isCurrent())status.textContent='입력을 반영하지 못했습니다. 다시 시도해 주세요.';}
   finally{pending=false;trigger.disabled=false;updateSelection();}
  };
- return {dialog,trigger};
+ return {dialog,trigger,refreshAvailability};
 }

@@ -125,6 +125,15 @@ for(const [mode,helper] of [['simple','계란 규격을 선택해 주세요.'],[
         else assert.equal((await workspace.applyScenario({screen:'q1',state:'error'})).ok,true);
         await settle();
         assert.equal(f.root.querySelector('#err-q1').textContent,helper);
+        const shapes=[...f.root.querySelectorAll('#picks-size .q1-egg .egg-shape')];
+        assert.equal(shapes.length,5);
+        assert.equal(new Set(shapes.map(path=>path.getAttribute('clip-path'))).size,5);
+        for(const path of shapes){
+          const clip=path.parentElement.querySelector('clipPath');
+          assert.equal(path.getAttribute('clip-path'),'url(#'+clip.id+')');
+          assert.equal(path.getAttribute('vector-effect'),'non-scaling-stroke');
+          assert.equal(path.getAttribute('d'),clip.firstElementChild.getAttribute('d'));
+        }
         for(const group of groups())assert.ok([...group.querySelectorAll('[data-pick]')].every(button=>button.getAttribute('aria-invalid')==='true'),group.id+' must use the existing missing-choice verdict');
         f.root.querySelector('[data-pick="housing"][data-value="1"]').click();await settle();
         assert.ok([...groups()[0].querySelectorAll('[data-pick]')].every(button=>!button.hasAttribute('aria-invalid')),'a selected field is no longer an error');
@@ -136,11 +145,59 @@ for(const [mode,helper] of [['simple','계란 규격을 선택해 주세요.'],[
         assert.equal(Boolean(savedSku.querySelector('[data-remove]')),mode==='detailed');
         assert.ok(groups().every(group=>!group.querySelector('[aria-invalid=true]')));
         assert.equal(workspace.snapshot().lines[0].qty,'','selection must not invent the later purchase data');
+        assert.equal(f.root.querySelector('#q1-step-actions').hidden,mode==='simple');
         workspace.dispose();assert.deepEqual(f.failures,[]);
       }finally{f.close();}
     });
   }
 }
+
+for(const mode of ['simple','detailed']){
+  test(mode+' Q2 keeps its own invalid fields exposed through saves and clears each repaired input',async()=>{
+    const f=setup();try{
+      const workspace=await f.mount(mode,{fixtureScope:true});
+      assert.equal((await workspace.applyScenario({screen:'q2',state:'error'})).ok,true);await idle(workspace);
+      const qty=f.root.querySelector('[data-line-qty]'),price=f.root.querySelector('[data-line-price]');
+      const stage=f.root.querySelector('#section-q2'),helper=f.root.querySelector('#err-q2');
+      assert.equal(stage.dataset.orderErrorStage,'true');
+      assert.equal(f.root.querySelector('#section-q3').dataset.orderErrorStage,'false');
+      assert.equal(qty.getAttribute('aria-invalid'),'true');
+      assert.equal(price.getAttribute('aria-invalid')==='true',mode==='detailed');
+      assert.equal(helper.classList.contains('ui-feedback-sr'),mode==='detailed');
+      assert.ok(qty.closest('[data-no-input-motion]'));
+      const input=async (node,value)=>{
+        node.value=value;node.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
+        await idle(workspace);await settle();
+      };
+      await input(qty,'12345');assert.equal(qty.hasAttribute('aria-invalid'),false);
+      assert.equal(stage.dataset.orderErrorStage,String(mode==='detailed'));
+      assert.equal(price.getAttribute('aria-invalid')==='true',mode==='detailed');
+      await input(price,'5000');
+      assert.equal(stage.dataset.orderErrorStage,'false');assert.equal(helper.hidden,true);
+      assert.equal(qty,f.root.querySelector('[data-line-qty]'));assert.equal(qty.value,'12,345');
+      assert.equal(workspace.snapshot().lines[0].qty,'12345');
+      workspace.dispose();assert.deepEqual(f.failures,[]);
+    }finally{f.close();}
+  });
+}
+
+test('Q2 old simple mixed link keeps one item, detailed single opens a real one-time order',async()=>{
+  const f=setup();try{
+    const simple=await f.mount('simple',{fixtureScope:true});
+    assert.equal((await simple.applyScenario({screen:'q2',state:'mixed'})).ok,true);
+    assert.equal(simple.snapshot().lines.length,1);assert.equal(f.root.querySelector('#err-q2').hidden,true);
+    assert.equal(f.root.querySelectorAll('#q2-lines fieldset').length,1);simple.dispose();
+    const detailed=await f.mount('detailed',{fixtureScope:true});
+    assert.equal((await detailed.applyScenario({screen:'q2',state:'single'})).ok,true);
+    const {lines,allocations,locations}=detailed.snapshot();
+    assert.equal(allocations.length,1);assert.equal(allocations[0].mode,'ONCE');assert.equal(allocations[0].modeExplicit,true);
+    assert.equal(allocations[0].lineId,lines[0].id);assert.equal(allocations[0].locationId,locations[0].id);
+    assert.equal(f.root.querySelector('[data-q2-once]').textContent,'1회 주문');
+    assert.equal((await detailed.applyScenario({screen:'q2',state:'mixed'})).ok,true);
+    assert.equal(detailed.snapshot().lines.length,2);assert.equal(f.root.querySelector('[data-q2-once]'),null);
+    detailed.dispose();assert.deepEqual(f.failures,[]);
+  }finally{f.close();}
+});
 
 test('Q1 summary tags come from actual Q2 data, and stack edit plus swipe cancel retain the original quote transaction',async()=>{
   const f=setup();try{
@@ -215,13 +272,51 @@ test('research saved-row actions follow actual Q1/Q3/Q4 data without changing va
     assert.equal(workspace.snapshot().locations.length,1);assert.equal(f.root.querySelector('#q3-next').hidden,false);
     assert.equal(workspace.snapshot().allocations.length,0);assert.equal(f.root.querySelector('#q4-next'),null);
     assert.equal((await workspace.applyScenario({screen:'q4',state:'closed'})).ok,true);await settle();
-    assert.equal(workspace.snapshot().allocations.length,1);assert.equal(f.root.querySelector('#q4-next'),null);
+    assert.equal(workspace.snapshot().allocations.length,2);assert.equal(f.root.querySelector('#q4-next'),null);
+    assert.equal(new Set(workspace.snapshot().allocations.map(row=>row.mode)).size,2);
+    assert.equal(f.root.querySelectorAll('#section-q4 [data-allocation]').length,2);
+    assert.equal(f.root.querySelector('.research-q4-tag[data-kind=method]').textContent,'혼합 주문');
     const before=workspace.snapshot(),empty=f.win.JSON.parse(JSON.stringify({...before,locations:[],allocations:[]}));
     assert.equal((await workspace.applyScenario({screen:'q3',state:'closed',payload:empty})).ok,true);await settle();
     assert.equal(f.root.querySelector('#q3-next').hidden,true);assert.equal(f.root.querySelector('#q4-next'),null);
     assert.equal(workspace.snapshot().lines[0].id,before.lines[0].id);assert.equal(workspace.snapshot().lines[0].qty,before.lines[0].qty);
     assert.equal(workspace.inspect().validation.valid,false,'hiding completion buttons cannot validate missing business/allocation data');
     workspace.dispose();assert.deepEqual(f.failures,[]);
+  }finally{f.close();}
+});
+
+test('simple Q4 exposes missing fields and commits only periods for the selected order kind',async()=>{
+  const f=setup();try{
+    const workspace=await f.mount('simple',{fixtureScope:true});
+    await workspace.applyScenario({screen:'q4',state:'missing'});await settle();
+    const all=selector=>[...f.root.querySelectorAll(selector)],one=selector=>f.root.querySelector(selector);
+    assert.equal(all('#simple-order-kinds [aria-invalid=true]').length,3);
+    assert.equal(all('#simple-preferred-date input[aria-invalid=true]').length,3);
+    assert.equal(one('#simple-date-clear'),null);
+    assert.equal(one('#simple-flex-basis').hidden,true);
+    const method=async kind=>{one('[data-simple-kind='+kind+']').click();await idle(workspace);};
+    const periods=()=>all('#simple-flex-basis [role=option]').map(button=>button.textContent);
+    const basis=()=>workspace.snapshot().simpleQuote.flexBasis;
+    await method('FLEX');
+    assert.equal(all('#simple-order-kinds [aria-invalid=true]').length,0);
+    assert.deepEqual(periods(),['매일','2 ~ 3일','1주 단위','2주 단위','월 단위']);
+    assert.equal(one('#simple-flex-basis [role=listbox]').getAttribute('aria-orientation'),'horizontal');
+    one('[data-simple-basis=DAILY]').click();await idle(workspace);assert.equal(basis(),'DAILY');
+    one('[data-simple-basis=DAILY]').dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+    await idle(workspace);assert.equal(basis(),'TWO_THREE_DAYS');
+    assert.equal(one('[data-simple-basis=TWO_THREE_DAYS]').getAttribute('aria-selected'),'true');
+    const list=one('#simple-flex-basis [role=listbox]');
+    Object.defineProperty(list,'clientWidth',{value:300});
+    list.scrollLeft=400;list.dispatchEvent(new f.win.Event('scroll'));
+    await until(()=>basis()==='MONTH');await idle(workspace);
+    assert.equal(one('[data-simple-basis=MONTH]').getAttribute('aria-selected'),'true');
+    one('[data-simple-basis=DAILY]').click();await idle(workspace);
+    list.scrollLeft=100;list.dispatchEvent(new f.win.Event('scroll'));
+    await method('FIXED');assert.equal(basis(),'');
+    assert.deepEqual(periods(),['1주 단위','2주 단위','월 단위']);
+    one('[data-simple-basis=FORTNIGHT]').click();await idle(workspace);assert.equal(basis(),'FORTNIGHT');
+    await method('ONCE');assert.equal(basis(),'');assert.equal(one('#simple-flex-basis').hidden,true);
+    assert.deepEqual(periods(),[]);assert.deepEqual(f.failures,[]);workspace.dispose();
   }finally{f.close();}
 });
 
@@ -614,7 +709,7 @@ test('shared-region site counts accept five digits without creating unbounded ad
     assert.equal(different.checked,false);
     assert.match(f.root.querySelector('#err-q3').textContent,/500/);
     assert.equal(input.value,'10,000');
-    f.root.querySelector('#add-site').click();await idle(workspace);
+    input.focus();input.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}));await idle(workspace);
     assert.equal(input.value,'10,001');
     assert.deepEqual(f.failures,[]);
     workspace.dispose();
@@ -625,14 +720,14 @@ test('disposing a focused simple Q3 site count releases its blur validator befor
   try{
     const simple=await f.mount('simple',{step:'q3'});
     const count=f.root.querySelector('#simple-site-count');
-    f.root.querySelector('#add-site').click();
+    count.focus();count.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}));await idle(simple);
     assert.equal(count.value,'2');
     assert.equal(f.win.document.activeElement,count);
     // Chromium fires blur on removal of the focused input. JSDOM retains the
     // detached node without firing that event, so deliver it at the same boundary.
     simple.dispose();
     count.dispatchEvent(new f.win.FocusEvent('blur'));
-    const detailed=await f.mount('detailed',{step:'q3'});
+    const detailed=await f.mount('detailed',{step:'q3',services:{...f.services,context:{authenticated:true}}});
     f.root.querySelector('#add-site').click();
     assert.equal(f.root.querySelector('#site-editor-dialog').open,true);
     detailed.dispose();
@@ -668,4 +763,110 @@ test('New from an issued receipt asks before resetting a saved draft and Cancel 
     }
     workspace.dispose();
   }finally{f.close();}
+});
+
+test('Q3 guest and empty directory use the same real editor only where available',async()=>{
+ for(const mode of ['simple','detailed'])for(const authenticated of [false,true]){
+  const f=setup();try{
+   const requests=[],context={authenticated,endpoints:{role:'/__qa_fixture/role'}};
+   const adapter={context,ready:Promise.resolve(),async roleRequest(path){requests.push(path);return {businesses:[]};}};
+   const workspace=await f.mount(mode,{fixtureScope:true,services:{...f.services,adapter,context}});
+   const result=await workspace.applyScenario({screen:'q3',state:authenticated?'member-empty':'guest'});
+   assert.equal(result.ok,true);await settle();
+   const add=f.root.querySelector('#add-site'),picker=f.root.querySelector('[data-order-saved-business-open]');
+   assert.equal(add.hidden,!authenticated);
+   assert.equal(add.closest('.add-row').hidden,!authenticated);
+   if(!authenticated){assert.equal(picker,null);assert.deepEqual(requests,[]);}
+   else{
+    assert.ok(picker.hidden);const before=JSON.stringify(workspace.snapshot());
+    add.click();const dialog=f.root.querySelector('#site-editor-dialog');
+    assert.equal(dialog.open,true);assert.equal(dialog.querySelector('#site-email').placeholder,'example@order.ooo');
+    assert.equal(dialog.querySelector('#site-editor-title').textContent,'사업장 추가');
+    f.root.querySelector('#q3-address-slot').click();
+    const address=f.root.querySelector('#address-editor-dialog');
+    assert.ok(address.open&&dialog.open);
+    assert.equal(JSON.stringify(workspace.snapshot()),before);
+   }
+   assert.deepEqual(f.failures,[]);workspace.dispose();
+  }finally{f.close();}
+ }
+});
+
+test('Q3 saved picker reads district names from real addresses, without assuming a region',async()=>{
+ const f=setup();try{
+  const context={authenticated:true,endpoints:{role:'/__qa_fixture/role'}};
+  const businesses=[{id:'aa',profile:{name:'첫 사업장',road:'부산 해운대구 해운대로 1'}},{id:'bb',profile:{name:'다음 사업장',region:'경기도 수원시 영통구'}},{id:'cc',profile:{name:'미정',region:'중구'}}];
+  const adapter={context,ready:Promise.resolve(),async roleRequest(){return {businesses};}};
+  const workspace=await f.mount('simple',{fixtureScope:true,services:{...f.services,adapter,context}});
+  const result=await workspace.applyScenario({screen:'q3',state:'saved-picker'});
+  assert.ok(result.ok,result.status);
+  const dialog=f.root.querySelector('#saved-business-picker');assert.ok(dialog.open);
+  for(const check of dialog.querySelectorAll('input[type=checkbox]'))check.click();
+  dialog.querySelector('[data-copy-apply]').click();await until(()=>!dialog.open);
+  const value=workspace.snapshot().simpleQuote;
+  assert.equal(value.siteCount,'3');assert.equal(value.sites[0].regionSelection.rootLabel,'부산광역시');
+  assert.equal(value.sites[0].regionSelection.leafLabel,'해운대구');
+  assert.equal(value.sites[1].regionSelection.leafLabel,'수원시 영통구');assert.equal(value.sites[2].regionSelection,null);
+  assert.equal(f.root.querySelector('#simple-site-saved-aa-leaf').value,'해운대구');
+  assert.deepEqual(f.failures,[]);workspace.dispose();
+ }finally{f.close();}
+});
+
+test('Q3 incomplete highlights empty dropdowns or real editor issues without changing the draft',async()=>{
+ for(const mode of ['simple','detailed']){
+  const f=setup();try{
+   const workspace=await f.mount(mode,{fixtureScope:true});
+   assert.equal((await workspace.applyScenario({screen:'q3',state:'incomplete'})).ok,true);
+   if(mode==='simple'){
+    const root=f.root.querySelector('#simple-region-root'),leaf=f.root.querySelector('#simple-region-leaf');
+    assert.equal(root.getAttribute('aria-invalid'),'true');assert.equal(leaf.getAttribute('aria-invalid'),'true');
+    assert.ok(!f.root.querySelector('#err-q3').textContent);
+    for(const field of [root,leaf])field.parentElement.getBoundingClientRect=()=>({left:10,right:150,top:10,bottom:54,width:140,height:44});
+    f.root.querySelector('[data-region-toggle=root]').click();
+    f.win.document.querySelector('[data-region-option="1100000000"]').click();
+    assert.equal(root.getAttribute('aria-invalid'),'false');assert.equal(leaf.getAttribute('aria-invalid'),'true');
+    f.win.document.querySelector('[data-region-option="1111000000"]').click();await idle(workspace);
+    assert.equal(leaf.getAttribute('aria-invalid'),'false');
+   }else{
+    assert.ok(f.root.querySelector('#site-editor-dialog').open);
+    assert.equal(f.root.querySelector('#q3-address-slot').getAttribute('aria-invalid'),'true');
+    assert.equal(f.root.querySelector('#site-email').getAttribute('aria-invalid'),'true');
+    const control=f.win.OrderPhone.instance(f.root.querySelector('#site-store-phone'));
+    for(const n of ['1588','1644','1800']){
+     control.set(n+'1234');assert.equal(control.get(),n+'-1234');assert.equal(control.commit(),true);
+     assert.equal(control.parts[2].hidden,true);assert.equal(control.shell.dataset.phoneKind,'national');
+    }
+   }
+   assert.deepEqual(f.failures,[]);workspace.dispose();
+  }finally{f.close();}
+ }
+});
+
+test('Q3 member long name, nested address search and new-site scenarios keep the real editor',async()=>{
+ for(const [mode,state] of [['simple','long-name'],['simple','new-site'],['detailed','address-search']]){
+  const f=setup();try{
+   const context={authenticated:true,endpoints:{role:'/__qa_fixture/role'}},name='오더 연구 매장 서울 종로구 중앙시장 본점 별관 2층 식자재 입고 담당 사업장';
+   const adapter={context,ready:Promise.resolve(),async roleRequest(){return {businesses:state==='long-name'?[{id:'qa-review-jongno',profile:{name,region:'서울 종로구'}}]:[]};}};
+   const workspace=await f.mount(mode,{fixtureScope:true,services:{...f.services,adapter,context}});
+   const result=await workspace.applyScenario({screen:'q3',state});assert.ok(result.ok,result.status);
+   if(state==='long-name'){
+    assert.equal(f.root.querySelector('#simple-shared-region-host label').textContent,name);
+    assert.equal(f.root.querySelector('#simple-region-leaf').value,'종로구');
+   }else{
+    const editor=f.root.querySelector('#site-editor-dialog');assert.ok(editor.open);
+    assert.equal(f.root.querySelector('#address-editor-dialog').open,state==='address-search');
+    if(state==='new-site'){
+     const input=editor.querySelector('#site-name');input.value=name;input.dispatchEvent(new f.win.Event('input',{bubbles:true}));
+     f.win.OrderPhone.instance(editor.querySelector('#site-contact-phone')).set('15881234');
+     f.win.OrderEmailUI.instance(editor.querySelector('#site-email')).reset('test@order.ooo');
+     editor.querySelector('#save-site').click();await until(()=>!editor.open);
+     assert.equal(workspace.snapshot().simpleQuote.siteCount,'1');
+     assert.equal(workspace.snapshot().locations[0].name,name);
+     assert.equal(f.root.querySelector('#simple-shared-region-host label').textContent,name);
+     assert.equal(f.root.querySelector('#simple-region-root').value,'');
+    }
+   }
+   assert.deepEqual(f.failures,[]);workspace.dispose();
+  }finally{f.close();}
+ }
 });

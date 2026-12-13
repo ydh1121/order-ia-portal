@@ -3,7 +3,7 @@ export const onboardingGooeyCss = `
 .ob .pm-gooey-menu {
   --pm-gooey-ink: #fff;
   --pm-gooey-surface: var(--ob-ink, #20272b);
-  --pm-gooey-unread: #fc0;
+  --pm-gooey-unread: #bf2e43;
 }
 .ob .pm-gooey-menu .pm-gooey-surface {
   fill: var(--pm-gooey-surface);
@@ -16,7 +16,7 @@ export const onboardingGooeyCss = `
 .ob .pm-gooey-menu .quick-unread:not(.t-badge),
 .ob .pm-gooey-menu .t-badge-dot {
   background: var(--pm-gooey-unread);
-  color: var(--pm-gooey-surface);
+  color: var(--pm-gooey-ink);
 }
 .ob .pm-gooey-menu :is(.pm-gooey-trigger, .pm-gooey-action):focus-visible { outline:0; }
 @media(forced-colors:active) {

@@ -83,16 +83,17 @@ ${surface} :is(${choices},${actions}):is(:disabled,[aria-disabled=true]){border:
   padding-inline: 0;
 }
 
-:is(#page-form #simple-order-kinds,.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:999px;background:var(--calc-choice-surface)}
-:is(#page-form #simple-order-kinds,.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices) button{border-radius:999px;min-width:0;min-height:44px;padding-inline:3px;white-space:nowrap}
-:is(#page-form #simple-order-kinds,.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices) button[aria-pressed=false]{background:transparent}
-@media(hover:hover){:is(#page-form #simple-order-kinds,.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices) button[aria-pressed=false]:not(:disabled):hover{background:var(--calc-choice-hover)}}
-#page-form #simple-flex-basis:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:4px;margin-top:8px}
-#page-form .period-trigger{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#f1f3f6;color:#263349;font:inherit;cursor:pointer}
-#page-form .period-trigger::after{content:'⌄';margin-inline-start:10px}
-#page-form .period-wheel:not([hidden]){position:relative;display:grid;box-sizing:border-box;max-height:108px;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;padding-block:32px;width:142px;border-radius:12px;background:#f5f6f8}
-#page-form .period-wheel button{scroll-snap-align:center;height:44px;min-height:44px;border:0;background:transparent;color:#465267}
-#page-form .period-wheel [aria-selected=true]{color:#315de6;background:#e8eeff;font-weight:700}
+/* Both editors use ordinary choice buttons. Only the cadence scrolls. */
+:is(#page-form #simple-order-kinds,.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;background:transparent}
+:is(#page-form #simple-order-kinds,.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices) button{border-radius:10px;min-width:0;min-height:44px;padding-inline:3px;line-height:1.3;word-break:keep-all}
+#page-form #simple-flex-basis:not([hidden]){display:block;min-width:0;width:100%;max-width:23rem;margin:12px auto 0}
+#page-form .period-wheel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;font-variant-numeric:tabular-nums}
+#page-form .period-wheel::before,#page-form .period-wheel::after{content:'';flex:0 0 33.333333%}
+#page-form .period-wheel button{box-sizing:border-box;flex:0 0 33.333333%;scroll-snap-align:center;min-width:0;min-height:44px;padding:4px 2px;border:0;border-radius:10px;background:transparent;color:#526174;font:inherit;font-size:var(--type-small);cursor:pointer}
+#page-form .period-wheel button[aria-selected=true]{background:#e8eeff;color:#234cc2;font-weight:700}
+#page-form .period-wheel[aria-invalid=true] button{background:#fff0f2;color:#b42332}
+@media(hover:hover){#page-form .period-wheel button[aria-selected=false]:hover{background:var(--calc-choice-hover)}}
+@media(forced-colors:active){#page-form .period-wheel [aria-selected=true]{outline:2px solid SelectedItem;outline-offset:-2px}}
 #order-common-calendar.order-calendar-dialog{box-sizing:border-box;width:min(360px,calc(100vw - 32px));max-width:100%;max-height:calc(100dvh - 32px);overflow:auto}
 #order-common-calendar .qa-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
 #order-common-calendar .qa-calendar-grid button{min-width:0;width:100%;padding-inline:0}

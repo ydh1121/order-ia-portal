@@ -52,7 +52,7 @@ export function quoteInputSource(path, source) {
     const marker="siteCount:value.siteCount,siteCountConfirmed:bool";
     const cut=source.indexOf(marker);
     if(cut<0)throw Error('SIMPLE_CURRENT_CONTRACT_MISSING');
-    const tail=replace(source.slice(cut),"flexBasis:oneOf(value.flexBasis,path+'.flexBasis',['','WEEK','MONTH'])","flexBasis:oneOf(value.flexBasis,path+'.flexBasis',['','WEEK','FORTNIGHT','MONTH'])");
+    const tail=replace(source.slice(cut),"flexBasis:oneOf(value.flexBasis,path+'.flexBasis',['','WEEK','MONTH'])","flexBasis:oneOf(value.flexBasis,path+'.flexBasis',value.orderKind==='FLEX'?['','DAILY','TWO_THREE_DAYS','WEEK','FORTNIGHT','MONTH']:['','WEEK','FORTNIGHT','MONTH'])");
     return source.slice(0,cut)+tail;
   }
   if (path === 'web/simple-quote-ui.mjs') {
@@ -63,9 +63,35 @@ export function quoteInputSource(path, source) {
     source=replace(source,'return Object.freeze({render,resetLocal,focusDraft,focusQ3,','return Object.freeze({render,resetLocal,refreshLabels(){if(mounted)renderRegions(get());},focusDraft,focusQ3,');
     source=replace(source,'let date=null,dateMode=null','let paintPeriod;let date=null,dateMode=null');
     source=replace(source,/<div id="simple-shared-region-host"><\/div>(<label class="q4-check-row">[\s\S]*?<\/label>)/, '<label class="q4-check-row"><input id="simple-regions-differ" type="checkbox"><span class="q4-check-icon" aria-hidden="true">✓</span><span class="q4-check-copy">사업장 위치가 여러 곳이에요</span></label><div id="simple-shared-region-host"></div>');
-    source=replace(source,/  \$\('simple-flex-basis'\)\.innerHTML=[^\n]+/,'  paintPeriod=('+browserFunction(bindCalculatorPeriod)+")($('simple-flex-basis'),basis=>{write({...get(),flexBasis:basis});notify();});");
+    source=replace(source,'<div class="qa-mode-choices qa-two" id="simple-flex-basis" role="group" aria-label="소진 시 주문 기준"></div>', '<div id="simple-flex-basis" hidden></div>');
+    source=replace(source,/  \$\('simple-flex-basis'\)\.innerHTML=[^\n]+/,'  paintPeriod=('+browserFunction(bindCalculatorPeriod)+")($('simple-flex-basis'),basis=>{write({...get(),flexBasis:basis});bridge.error('err-q4','');notify();});");
     source=replace(source,/  \$\('simple-flex-basis'\)\.onclick=[^\n]+/,'');
-    source=replace(source,/for\(const button of \$\('simple-flex-basis'\)\.querySelectorAll[^\n]+?\$\('simple-consult-fixed'\)\.hidden=value\.orderKind!=='FIXED';/,"paintPeriod(value.flexBasis,['FLEX','FIXED'].includes(value.orderKind));$('simple-consult-fixed').hidden=true;");
+    source=replace(source,"orderKind:button.dataset.simpleKind};write(next);paintOrder();",`orderKind:button.dataset.simpleKind};
+    if(next.orderKind==='ONCE'||(next.orderKind==='FIXED'&&['DAILY','TWO_THREE_DAYS'].includes(next.flexBasis)))next.flexBasis='';
+    write(next);bridge.error('err-q4','');paintOrder();`);
+    source=replace(source,/for\(const button of \$\('simple-flex-basis'\)\.querySelectorAll[^\n]+?\$\('simple-consult-fixed'\)\.hidden=value\.orderKind!=='FIXED';/,"paintPeriod(value.flexBasis,value.orderKind);$('simple-consult-fixed').hidden=true;paintOrderFeedback(!$('err-q4').hidden);");
+    source=replace(source,' function disposeDate(){',` function paintOrderFeedback(show){
+  if(!mounted)return;
+  const value=get(),missing=show&&!value.orderKind;
+  for(const button of $('simple-order-kinds').querySelectorAll('[data-simple-kind]')){
+   button.setAttribute('aria-invalid',String(missing));
+   if(missing)button.setAttribute('aria-describedby','err-q4');else button.removeAttribute('aria-describedby');
+  }
+  $('simple-flex-basis').firstElementChild?.setAttribute('aria-invalid',String(show&&value.orderKind==='FLEX'&&!value.flexBasis));
+ }
+ function disposeDate(){`);
+    source=replace(source,'refreshLabels(){if(mounted)',"paintOrderFeedback,showDateError(){date?.setError('날짜를 확인해 주세요.');},refreshLabels(){if(mounted)");
+    source=replace(source,'<button type="button" class="ui-copy-action" id="simple-date-clear">희망일 지우기</button>','');
+    source=replace(source,/  \$\('simple-date-clear'\)\.onclick=[^\n]+/,'');
+    source=replace(source,"event.relatedTarget?.id==='simple-date-clear'||",'');
+    source=replace(source,"if(result?.source==='calendar'){dateDirty=false;","if(result?.source==='calendar'){date.setError('');dateDirty=false;");
+    // Keep the date optional. Clearing its day after a prior selection
+    // restores the default incomplete date without a separate reset action.
+    source=replace(source,'   const incomplete=!value&&changed,invalid=',`   if(get().preferredDate&&changed&&!parts.day&&parts.year&&parts.month&&date.inspect().valid){
+    date.sync('');date.setError('');dateLocalValue='';dateBaselineParts=JSON.stringify(date.parts());dateDirty=false;
+    const saved=write({...get(),preferredDate:''});notify();return await saved;
+   }
+   const incomplete=!value&&changed,invalid=`);
 
     source = replace(source, ',q4Pending=false', '');
     source = replace(source, /  \$\('q4-next'\)\.onclick=async\(\)=>\{[\s\S]*?\n  \};\n/, '');
@@ -73,8 +99,10 @@ export function quoteInputSource(path, source) {
     return replace(source, '<div class="ui-field-title">주문 방식</div>', '');
   }
   if (path !== 'web/app.mjs') return source;
+  source=replace(source,'function legacyErrorState(id,message){',`function legacyErrorState(id,message){
+ if(id==='err-q4'&&simpleMode)simpleUI?.paintOrderFeedback(!!message);`);
   source=replace(source,"FIXED:'정기 주문 · 협의'","FIXED:'정기 주문'");
-  source=replace(source,"order.kind==='FLEX'?`<span>${order.flexBasis==='WEEK'?'주 단위':'월 단위'}</span>`", "['FLEX','FIXED'].includes(order.kind)&&order.flexBasis?`<span>${{WEEK:'1주 단위',FORTNIGHT:'2주 단위',MONTH:'월 단위'}[order.flexBasis]}</span>`");
+  source=replace(source,"order.kind==='FLEX'?`<span>${order.flexBasis==='WEEK'?'주 단위':'월 단위'}</span>`", "['FLEX','FIXED'].includes(order.kind)&&order.flexBasis?`<span>${{DAILY:'매일',TWO_THREE_DAYS:'2 ~ 3일',WEEK:'1주 단위',FORTNIGHT:'2주 단위',MONTH:'월 단위'}[order.flexBasis]}</span>`");
   source = replace(source, '미완료 ${p.visibleErrors.length}개 확인','미완료 항목 ${p.visibleErrors.length}개 확인');
   source = replace(source, "import {bindQuoteInputReview} from './quote-input-review.mjs';\n", '');
   source = replace(source, / \$\('q2-purpose'\)\.textContent=[^\n]+/, ` const prerequisite=$('q2-prerequisite');

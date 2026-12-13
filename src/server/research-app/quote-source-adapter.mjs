@@ -16,6 +16,39 @@ const once=(source,marker,replacement)=>{
   return source.replace(marker,replacement);
 };
 
+// Resolve text-only directory entries against the original legal-area catalog.
+// Never infer a district from its name alone, or upgrade a road to address proof.
+export function resolveSiteRegion(profile,roots,leaves,select){
+  const aliases={'서울시':'서울','부산시':'부산','대구시':'대구','인천시':'인천','대전시':'대전','울산시':'울산','세종시':'세종','경상남도':'경남','경상북도':'경북','충청남도':'충남','충청북도':'충북','전라북도':'전북','강원도':'강원','제주도':'제주'};
+  const short=label=>aliases[label]||label.replace(/(특별자치시|특별자치도|특별시|광역시|도)$/,'');
+  for(const raw of [profile.region,profile.road,profile.jibun]){
+    const [prefix,...rest]=String(raw||'').trim().split(/\s+/);
+    const root=roots().find(row=>row.label===prefix||short(row.label)===short(prefix));
+    if(!root)continue;
+    const direct=select(root.code,root.code);if(direct)return direct;
+    const district=leaves(root.code).find(row=>row.label===rest[0]||row.label===rest.slice(0,2).join(' '));
+    if(district)return select(root.code,district.code);
+  }
+  return null;
+}
+
+// A fresh form has one empty slot. Further additions retain existing selections
+// and convert a scalar count to individual rows only within the existing limit.
+export function appendSimpleSite(value,site,selection,makeId){
+  const count=Number(value.siteCount);
+  const empty=count===1&&!value.sites.length&&!value.sharedRegion&&!value.sharedRegionSelection;
+  if(!empty&&count>=500)return null;
+  const sites=[];
+  for(let i=0;!empty&&i<count;i++){
+    const row=value.sites[i];
+    sites.push(value.regionsDiffer&&row?row:{id:row?.id||makeId(),region:value.sharedRegion,regionSelection:value.sharedRegionSelection});
+  }
+  const region=selection?[selection.rootLabel,selection.leafLabel].filter(Boolean).join(' '):'';
+  sites.push({id:site.id,region,regionSelection:selection});
+  return {...value,siteCount:String(sites.length),siteCountConfirmed:true,legacySiteCount:null,regionsDiffer:sites.length>1,
+    sharedRegion:sites[0].region,sharedRegionSelection:sites[0].regionSelection,sites};
+}
+
 // Only the original, authorized quote supplies historical chart values.
 const expiredResultDetailsSource=String.raw`
   function showResearchDialog(own){
@@ -99,21 +132,21 @@ const researchBridge=Object.freeze({
     if(screen==='quote-review'||screen==='review')screen=simpleMode?'q2':'q4';
     if(!['q1','q2','q3','q4'].includes(screen))throw Error('QUOTE_SCENARIO_SCREEN');
     if(document.querySelector('dialog[open]')||!guardPendingEdits('scenario'))return {ok:false,status:'SCENARIO_REMOUNT_REQUIRED'};
-    let candidate=payload,q2Notice='';
+    let candidate=payload;
     if(!candidate){
       candidate={...blank(),allocationRevision:0,open:screen};
       const noSpec=screen==='q1'&&['before','error'].includes(state)||screen==='q2'&&state==='empty';
       if(!noSpec){
         const line={...empty(),housing:'1',size:'대란',pack:'30',qty:screen==='q2'&&state==='error'?'':'100',price:screen==='q2'&&state==='error'?'':'5000',qtyUnit:'tray'};
         candidate.lines=[line];candidate.current=line.id;
-        if(screen==='q2'&&state==='mixed'){
-          const other={...empty(),housing:'2',size:'특란',pack:'10',qty:'',price:'',qtyUnit:'pack'};
-          if(simpleMode){
-            // Exercise the actual simple-mode boundary without persisting an invalid second SKU.
-            const attempt=inspectSimpleQuote({...candidate,lines:[line,other]});
-            if(!attempt.stages.q2.issues.includes('SINGLE_SKU_REQUIRED'))throw Error('SIMPLE_QUOTE_CONTRACT_CHANGED');
-            q2Notice=itemIdentity(other)+'도 함께 구매하시려면 상세 견적에서 두 규격을 입력해 주세요.';
-          }else candidate.lines.push(other);
+        if(screen==='q2'&&state==='mixed'&&!simpleMode){
+          candidate.lines.push({...empty(),housing:'2',size:'특란',pack:'10',qty:'',price:'',qtyUnit:'pack'});
+        }
+        if(screen==='q2'&&state==='single'&&!simpleMode){
+          const site={...blankSite(),name:'연구 매장 1',contactPhone:'010-1234-5678'};
+          candidate.locations=[site];
+          candidate.allocations=[{...blankAllocation(line.id,site.id),mode:'ONCE',modeExplicit:true,
+            oneTimeDeliveryQty:line.qty,qty:line.qty,qtySource:'user'}];
         }
         if(screen==='q2'&&state==='unknown'&&!simpleMode)line.price='';
         if(simpleMode){
@@ -123,13 +156,13 @@ const researchBridge=Object.freeze({
             candidate.simpleQuote.sharedRegion='서울특별시 종로구';
           }
           if(screen==='q2'&&state==='unknown'){candidate.simpleQuote.specUnknown=true;candidate.simpleQuote.unknownMonthly={qty:'100',unit:'tray',budget:''};}
-          if(screen==='q4'){candidate.simpleQuote.orderKind=state==='missing'?'':'FLEX';candidate.simpleQuote.flexBasis='WEEK';}
+          if(screen==='q4'){candidate.simpleQuote.orderKind=state==='missing'?'':'FLEX';candidate.simpleQuote.flexBasis=state==='missing'?'':'WEEK';}
         }else if(['q3','q4'].includes(screen)){
           // These are editable model fixtures, never asserted address/DNS proof.
           const site={...blankSite(),name:state==='long-name'?'오더 연구 매장 서울 종로구 중앙시장 본점 별관 2층 식자재 입고 담당 사업장':'연구 매장 1',contactPhone:'010-1234-5678',email:'',basicInfoDraft:true};
           candidate.locations=[site];
           if(screen!=='q3')candidate.allocations=[{...blankAllocation(line.id,site.id),modeExplicit:state!=='missing',qty:state==='missing'?'':'10',qtySource:'user'}];
-          if(screen==='q4'&&state==='mixed'){
+          if(screen==='q4'&&['mixed','closed'].includes(state)){
             const second={...blankSite(),name:'연구 매장 2',contactPhone:'010-2345-6789'};candidate.locations.push(second);
             candidate.allocations.push({...blankAllocation(line.id,second.id),mode:'ONCE',modeExplicit:true,oneTimeDeliveryQty:'20',qty:'20',qtySource:'user'});
           }
@@ -140,15 +173,26 @@ const researchBridge=Object.freeze({
     if(!restored.ok||researchDisposed)return restored;
     if(!show('form',false))return {ok:false,status:'SCENARIO_NAVIGATION_BLOCKED'};
     changeOpen(screen);
-    if(q2Notice)err('err-q2',q2Notice);
-    if(screen==='q3'&&simpleMode)$('section-q3').dispatchEvent(new Event('order-q3-account-ready'));
+    if(screen==='q2')err('err-q2','');
+    if(screen==='q3'&&simpleMode&&state==='incomplete')simpleUI.revealRegions();
+    if(screen==='q3'&&state==='new-site'&&!$('add-site').hidden)$('add-site').click();
+    if(screen==='q3'&&state==='address-search'){
+      if(simpleMode)addSite();else editSite(S.locations[0]?.id);
+      $('q3-address-slot').click();
+    }
     if(screen==='q1'&&state==='edit')document.querySelector('[data-edit]')?.click();
-    if(screen==='q3'&&['open','incomplete','long-name'].includes(state)&&!simpleMode)editSite(S.locations[0]?.id);
+    if(screen==='q3'&&['open','incomplete','long-name'].includes(state)&&!simpleMode){
+      editSite(S.locations[0]?.id);
+      if(state==='incomplete')q3PaintErrors(OrderSiteContract.issues(siteEditing),{focus:false});
+    }
     if(screen==='q4'&&state==='open'&&!simpleMode&&S.allocations[0])openRegularQ4(S.allocations[0].id,document.querySelector('[data-edit-allocation]'));
     if(['q3','q4'].includes(screen)&&state==='closed')changeOpen('');
     if(state==='error'||state==='missing'){
       const issue=(simpleMode?simpleVerdict():orderVerdict('full')).fieldErrors.find(value=>value.stage===screen);
       if(issue)errorAt(screen,issue.message);
+      // Show a missing day in this review fixture without making preferred
+      // dates mandatory for live quotes.
+      if(screen==='q4'&&state==='missing'&&simpleMode)simpleUI.showDateError();
     }
     researchEnvironment.notify({mode:quoteMode,page:current,step:S.open,scenario:{screen,state}});
     return {ok:true,status:'SCENARIO_READY',screen,state};
@@ -365,12 +409,42 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
     source=once(source," if(issuedId()||current!=='result')return;"," if(issuedId()||current!=='result'||!researchEnvironment?.fixtureScope)return;");
     source=once(source,"resultStyle.textContent=quoteResultScreenCss;","resultStyle.textContent=quoteResultScreenCss+"+JSON.stringify(quoteLockCss)+";");
 
+    // Figma 1918:8204 / 1918:8870. Clip the 1px stroke at the original
+    // silhouette to keep exactly the inner half across all five egg sizes.
+    const eggPath=source.match(/<svg class="q1-egg"[^>]*><path d="([^"]+)"/)?.[1];
+    if(!eggPath)throw Error('RESEARCH_EGG_GLYPH_MISSING');
+    const clipId='order-egg-inner-${widths[t]}';
+    source=once(source,'<path d="'+eggPath+'"/>',
+      '<defs><clipPath id="'+clipId+'"><path d="'+eggPath+'"/></clipPath></defs>'+
+      '<path class="egg-shape" d="'+eggPath+'" vector-effect="non-scaling-stroke" clip-path="url(#'+clipId+')"/>');
+    source=once(source,"$('q1-step-actions').hidden=!S.lines.length||!!editorMode;",
+      "$('q1-step-actions').hidden=simpleMode||!S.lines.length||!!editorMode;");
+    // A one-time order belongs to the linked delivery rows. A quantity of
+    // one alone says nothing about how often a customer will order.
+    source=once(source," q2Numeric.refresh();q2UnitMenu.refresh();paintQ2Costs();syncQ2Tracks();",`
+ if(!simpleMode)for(const row of rows){
+  const linked=S.allocations.filter(a=>String(a.lineId)===row.dataset.lineId);
+  const once=linked.length>0&&linked.every(a=>a.mode==='ONCE'&&a.modeExplicit);
+  const label=row.querySelector('[data-q2-once]');
+  if(once&&!label){
+   const badge=document.createElement('span');badge.dataset.q2Once='';badge.textContent='1회 주문';
+   row.querySelector('legend')?.append(badge);
+  }else if(!once)label?.remove();
+ }
+ q2Numeric.refresh();q2UnitMenu.refresh();paintQ2Costs();syncQ2Tracks();`);
     // Carry the validation intent through the regular helper and pick handler.
     // Both verdicts own their copy, and unrelated SKU errors use the same helper.
     source=once(source,"const err=(id,message)=>{const node=$(id);if(!node)return;",`const err=(id,message,missingChoices=false)=>{
       const node=$(id);if(!node)return;
       if(id==='err-q1')node.toggleAttribute('data-missing-choices',Boolean(message&&missingChoices));
-      if(id==='err-q2'||id==='err-q3')node.classList.remove('ui-feedback-sr');`);
+      if(id==='err-q2')node.classList.toggle('ui-feedback-sr',!simpleMode);
+      if(id==='err-q3')node.classList.remove('ui-feedback-sr');`);
+    // A local error exposes the Q2 verdict only. Save/repaint must not clear
+    // the field or header until corrected, or expose the remaining sections.
+    source=once(source,"exposedErrors=orderErrorExposure?visibleErrors:[];",
+      "exposedErrors=orderErrorExposure?visibleErrors:visibleErrors.filter(i=>i.stage==='q2'&&!!$('err-q2')&&!$('err-q2').hidden);");
+    source=once(source,"node.hidden=!message;legacyErrorState(id,message)};",
+      "node.hidden=!message;legacyErrorState(id,message);if(id==='err-q2')refreshCompletionBadges();};");
     // A missing price blocks a detailed quote, but simple Q2 only needs the
     // monthly quantity. Mark and clear the same fields as the stage verdict.
     source=once(source,"!valid(l.price)?document.getElementById('price-'+l.id)", "!simpleMode&&!valid(l.price)?document.getElementById('price-'+l.id)");
@@ -397,7 +471,27 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
     source=once(source,"const q2UnitMenu=bindQuantityMenu($('q2-lines'));","const q2UnitMenu=bindQuantityMenu($('q2-lines'),researchEnvironment);");
     source=once(source,'counter=createSpinningCounter(output);','counter=createSpinningCounter(output,{view:researchEnvironment?.window});');
     source=once(source,'const addressEditor=createAddressEditor({','const addressEditor=createAddressEditor({\n document,service:researchEnvironment?.addressService,');
-    source=once(source,'simpleUI=createSimpleQuoteUI({onAuthRequest,bridge:', 'simpleUI=createSimpleQuoteUI({researchEnvironment,onAuthRequest,bridge:');
+    source=once(source,'simpleUI=createSimpleQuoteUI({onAuthRequest,bridge:{', 'simpleUI=createSimpleQuoteUI({researchEnvironment,onAuthRequest,bridge:{addSite,');
+    source=once(source,"import {regionSelection} from './region-reference.mjs';",
+      "import {regionSelection,listRegionRoots,listRegionLeaves} from './region-reference.mjs';\n"+
+      "const resolveSiteRegion=profile=>("+browserFunction(resolveSiteRegion)+")(profile,listRegionRoots,listRegionLeaves,regionSelection);");
+    source=once(source,'simpleMode,regionSelection});','simpleMode,regionSelection,resolveSiteRegion});');
+    source=once(source,'businessName:id=>savedBusinessBridge.nameFor(id)','businessName:id=>locationById(id)?.name||savedBusinessBridge.nameFor(id)');
+    // The shared editor retains its validation, draft save, focus and discard
+    // behavior. A simple quote must never replace its region DOM with Q4 rows.
+    source=once(source,'function renderAddress(){','function renderAddress(){if(simpleMode){simpleUI.render();return;}');
+    source=once(source,'const result=await save(candidate,{errorId:\'site-editor-error\',',`if(simpleMode){
+    const next=(${browserFunction(appendSimpleSite)})(S.simpleQuote,data,resolveSiteRegion(data),()=>ident('simple-site'));
+    if(!next){$('site-editor-error').textContent='지역별 입력은 500곳까지 가능해요.';return false;}
+    candidate.simpleQuote=projectSimpleQuote(next);
+  }
+  const result=await save(candidate,{errorId:'site-editor-error',`);
+    source=once(source,'closeSiteEditor();renderDelivery();return true;','closeSiteEditor();if(!simpleMode)renderDelivery();return true;');
+    source=once(source,'renderAddress();renderDelivery();refreshCompletionBadges();if(q4AssignmentDraft)paintQ4Assignment();',
+      'renderAddress();if(!simpleMode)renderDelivery();refreshCompletionBadges();if(q4AssignmentDraft)paintQ4Assignment();');
+    source=once(source,"issue.stage==='q3'?$('simple-site-count'):", "issue.stage==='q3'&&simpleMode?(simpleUI.revealRegions()||$('simple-site-count')):");
+    source=once(source,"const err=(id,message,missingChoices=false)=>{",
+      "const err=(id,message,missingChoices=false)=>{if(id==='err-q3'&&simpleMode&&message==='사업장 수와 지역을 확인해 주세요.'){simpleUI.revealRegions();message='';}");
     // A keyboard focus change or a mode dialog opened after this request owns
     // focus. Its close must not be overwritten by an older accordion RAF.
     source=once(source,'function cancelRegularStageNavigation(){regularStageEpoch++;}',"function cancelRegularStageNavigation(){regularStageEpoch++;}if(researchEnvironment)window.addEventListener('focusin',cancelRegularStageNavigation,{capture:true});");
@@ -518,14 +612,34 @@ function q4QuantityMessage(i,key){
     return once(source,'if(!countValid(value.siteCount))fail(',
       String.raw`if(!countValid(value.siteCount)&&!(value.regionsDiffer===false&&typeof value.siteCount==='string'&&/^[1-9]\d{2,4}$/.test(value.siteCount)))fail(`);
   }
+  if(path==='web/simple-region-ui.mjs'){
+    source=once(source,'function paint(){','let exposed=false;function paint(){');
+    source=once(source,'host.dataset.editing=String(editing());',`for(const field of Object.values(fields)){
+    const missing=exposed&&!field.wrap.hidden&&field.control.dataset.selected!=='true';
+    field.control.dataset.error=String(missing);
+    field.input.setAttribute('aria-invalid',String(missing));
+  }
+  if(exposed&&fields.root.control.dataset.selected==='true'&&(direct||fields.leaf.control.dataset.selected==='true'))exposed=false;
+  host.dataset.editing=String(editing());`);
+    return once(source,'const api=Object.freeze({setValue,setLabel,close,inspect,destroy});',
+      "const api=Object.freeze({reveal(){exposed=true;paint();return host.querySelector('input[aria-invalid=true]:not(:disabled)');},setValue,setLabel,close,inspect,destroy});");
+  }
   if(path==='web/simple-quote-ui.mjs'){
     source=once(source,'max="500" step="1"','max="99999" step="1" aria-describedby="err-q3"');
     source=once(source,'maxDigits:3,min:1,max:500','maxDigits:5,min:1,max:get().regionsDiffer?500:99999');
     source=once(source,'function growSites(next,count){while',`function growSites(next,count){
    if(!next.regionsDiffer||count>500)return;
    while`);
-    source=once(source,"if(current>=500){bridge.error('err-q3','사업장은 최대 500개까지 추가할 수 있어요.');",
-      "if(current>=(get().regionsDiffer?500:99999)){bridge.error('err-q3',get().regionsDiffer?'지역별 입력은 500곳까지 가능해요.':'사업장 수는 99,999곳까지 입력할 수 있어요.');");
+    const increment=source.match(/\$\('add-site'\)\.onclick=\(\)=>\{[\s\S]*?\n  \};/);
+    if(!increment||!increment[0].includes("bridge.guard('simple-site-add')"))throw Error('SIMPLE_SITE_ACTION_CHANGED');
+    source=once(source,increment[0],"$('add-site').onclick=bridge.addSite;");
+    source=once(source,'function activeRegions(){',`function revealRegions(){
+   const missing=activeRegions().map(owner=>owner.reveal()).find(Boolean);return missing;
+  }
+  function activeRegions(){`);
+    source=once(source,"bridge.error('err-q3','사업장 수와 지역을 확인해 주세요.');focusQ3();","revealRegions()?.focus({preventScroll:true});");
+    source=once(source,"function focusQ3(){","function focusQ3(){const missing=revealRegions();if(missing){missing.focus({preventScroll:true});return;}");
+    source=once(source,'focusDraft,focusQ3,hasDraft:', 'focusDraft,focusQ3,revealRegions,hasDraft:');
     source=once(source,"next.regionsDiffer=event.target.checked;if(next.regionsDiffer){",`next.regionsDiffer=event.target.checked;
    const countField=$('simple-site-count'),count=numeric.read(countField);
    if(next.regionsDiffer&&Number(count.value||next.siteCount)>500){
@@ -541,7 +655,7 @@ function q4QuantityMessage(i,key){
     source=once(source,'export function createSimpleQuoteUI({bridge}){','export function createSimpleQuoteUI({bridge,researchEnvironment=null}){'+environmentBindings);
     // Native removal blurs a focused site count after the workspace has released its validators.
     source=once(source,"$('simple-site-count').addEventListener('blur',()=>finishCount());","$('simple-site-count').addEventListener('blur',finishCount);");
-    source=once(source,'return Object.freeze({render,resetLocal,',"return Object.freeze({destroy(){$('simple-site-count')?.removeEventListener('blur',finishCount);resetLocal();numeric?.destroy();},render,resetLocal,");
+    source=once(source,'return Object.freeze({render,resetLocal,',"return Object.freeze({destroy(){$('simple-site-count')?.removeEventListener('blur',finishCount);paintPeriod?.destroy();resetLocal();numeric?.destroy();},render,resetLocal,");
     return source;
   }
   if(path==='web/storage.mjs'){
@@ -569,6 +683,10 @@ export function getResearchQuoteMarkup(){
   if(to<0)throw Error('RESEARCH_QUOTE_TEMPLATE_HEADER_MISMATCH');
   body=body.slice(0,from)+body.slice(to+'</header>'.length);
   body=once(body,'<script type="module" src="/main.mjs"></script>','');
+  // Keep the native caret and grouped digits on a single fixed baseline.
+  // A second animated text layer shifted as separators were inserted.
+  body=once(body,'id="q2-lines"','id="q2-lines" data-no-input-motion');
+  body=once(body,'id="site-email" placeholder="my@order.ooo"','id="site-email" placeholder="example@order.ooo"');
   body=once(body,'이 납품 조건을 삭제할까요?','이 납품 조건 연결을 해제할까요?');
   body=once(body,'해당 사업장의 납품 조건만 삭제됩니다.<br>삭제한 경우 다시 설정해야 합니다.','해당 사업장의 납품 조건 연결만 해제됩니다.<br>다시 연결하려면 납품 조건을 설정해 주세요.');
   body=once(body,'id="q4-delete-commit">삭제</button>','id="q4-delete-commit">해제</button>');

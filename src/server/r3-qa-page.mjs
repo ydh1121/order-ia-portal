@@ -90,7 +90,11 @@ export async function serveR3Artifact(request,env){
       // Native app pages have no earlier authored-document identity. Their
       // review identity is the sealed application build at this route/width.
       contentHashes??=hashes;
-      return {hashes,contentHashes,application,id,screen,state,variant,group,label:screen==='admin-analytics'?'매출 현황':screen==='q2'?'Q2 구매량·현재 가격':label,stateLabel,defaultWidth,phase,role,
+      // The catalog carries both modes so an existing pinned review remains
+      // addressable even when its example is no longer offered in that mode.
+      const qaModes=screen==='q2'&&state==='unknown'?['simple']:
+        (screen==='q2'&&['single','mixed'].includes(state)||screen==='q4'&&state==='mixed')?['detailed']:null;
+      return {hashes,contentHashes,application,id,screen,state,variant,group,label:screen==='admin-analytics'?'매출 현황':screen==='q2'?'Q2 구매량·현재 가격':label,stateLabel,defaultWidth,phase,role,...(qaModes?{qaModes}:{}),
         description:row.description||reference?.description||'',routeIds:reference?.routeIds||[],variantLabel:reference?.variants?.[variant]||variant,
         authoredChange:Boolean(authoredChange),supplemental:Boolean(supplemental),...(['q1','q2'].includes(screen)?{reviewHold:'hi-fi-simple-and-detailed'}:{})};
     }));
