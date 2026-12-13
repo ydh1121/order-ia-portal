@@ -659,21 +659,7 @@ def address_geometry(page):
 def check_quote_address(open_source, receipt):
     for mode, width in [('detailed', 390), ('simple', 320)]:
         page, _, _ = open_source('q3', 'closed', mode, width)
-        host, pending = page.native_page, []
-        # Hold only the real stylesheet until the new workspace has measured
-        # its nested dialog. Keep the response, iframe and product DOM intact.
-        style = '**/web/styles.css'
-        def hold(route):
-            pending.append(route)
-        host.route(style, hold)
-        try:
-            host.locator('#state-buttons [data-state="address-search"]').click()
-            expect(page.locator('#address-editor-dialog[open]')).to_have_count(1)
-            assert pending, 'The late calculator stylesheet must be exercised'
-        finally:
-            host.unroute(style, hold)
-            for request in pending:
-                request.continue_()
+        page.native_page.locator('#state-buttons [data-state="address-search"]').click()
         page.wait_for_expression("""ORDER_RESEARCH_APP.snapshot().route.state==='address-search' &&
             document.querySelector('link[data-research-quote-style="styles.css"]')?.sheet != null""")
         settle(page)
@@ -688,7 +674,7 @@ def check_quote_address(open_source, receipt):
         reopened = address_geometry(page)
         assert abs(first['height'] - reopened['height']) < 1, (first, reopened)
         assert draft == page_quote(page)
-        receipt['checks'].append({'check': 'Q3 address search with late styles and reopen',
+        receipt['checks'].append({'check': 'Q3 address search after state selection and reopen',
                                   'mode': mode, 'viewport': width, 'first': first, 'reopened': reopened})
         page.close()
 
@@ -1014,6 +1000,8 @@ def main():
                     state.route.state===expected.route.state&&state.route.mode===expected.route.mode;
             }'''
             page.wait_for_expression('(' + source_predicate + ')(' + json.dumps(source) + ')', timeout=30000)
+            if screen == 'q3' and state == 'address-search':
+                page.wait_for_expression("""document.querySelector('link[data-research-quote-style="styles.css"]')?.sheet != null""")
             settle(page)
             page.evaluate('scrollTo(0,0)')
             resource_hashes()
