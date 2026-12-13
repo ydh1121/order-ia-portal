@@ -189,6 +189,10 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] #site-editor .ui-phone-shell:is([data-phone-kind=national],[data-phone-kind=unknown])>.ui-phone-part{flex-basis:calc(4ch + 2px);min-width:calc(4ch + 2px)}
 /* Nested address search leaves the parent edge visible even at 320px. */
 #order-app-quote [data-research-quote] #address-editor-dialog[data-modal-variant]{width:min(calc(var(--ui-modal-editor-width,29rem) - 2rem),calc(100vw - 3.5rem))}
+/* The child can open before the calculator stylesheet arrives. Its initial
+   session measurement then excludes the styled search field and footer.
+   Keep intrinsic height between the shell's resize animations and viewport caps. */
+#order-app-quote [data-research-quote] #address-editor-dialog[data-modal-content-size="dynamic"]>.q4-regular-panel{height:auto}
 
 ${researchQuoteModeCss}
 `;

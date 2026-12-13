@@ -31,7 +31,7 @@ MOBILE = [('q1', state, mode, 390) for mode in ('simple', 'detailed') for state 
 MOBILE += [('q2', state, mode, 390) for mode in ('simple', 'detailed') for state in ('empty', 'filled', 'error')]
 MOBILE += [('q2', 'unknown', 'simple', 390), ('q2', 'mixed', 'detailed', 390)]
 MOBILE += [(screen, state, 'detailed', 390) for screen, states in (
-    ('q3', ('closed', 'open', 'incomplete', 'long-name')), ('q4', ('closed', 'open', 'mixed', 'missing'))) for state in states]
+    ('q3', ('closed', 'open', 'incomplete', 'long-name', 'address-search')), ('q4', ('closed', 'open', 'mixed', 'missing'))) for state in states]
 MOBILE += [(screen, state, 'simple', 390) for screen, states in (
     ('q3', ('closed', 'open')), ('q4', ('closed', 'open', 'missing'))) for state in states]
 DESKTOP = [(screen, state, mode, 1280) for mode in ('simple', 'detailed') for screen, state in (('q1', 'before'), ('q2', 'filled'))]
@@ -634,6 +634,51 @@ def check_quote_phone(open_source, receipt):
         page.close()
 
 
+def address_geometry(page):
+    expect(page.locator('#site-editor-dialog[open]')).to_be_visible()
+    expect(page.locator('#address-editor-dialog[open]')).to_be_visible()
+    seen = page.evaluate("""() => {
+        const get = id => document.getElementById(id);
+        const rect = id => get(id).getBoundingClientRect();
+        const parent = rect('site-editor-dialog'), child = rect('address-editor-dialog');
+        const scroll = rect('address-scroll');
+        const controls = ['address-query', 'address-cancel', 'address-confirm'].map(id => {
+            const box = rect(id), clip = id === 'address-query' ? scroll : child;
+            const hit = document.elementFromPoint(box.left + box.width/2, box.top + box.height/2);
+            return {id, height:box.height, hit:get(id).contains(hit),
+                inside:box.top >= clip.top && box.bottom <= clip.bottom &&
+                    box.left >= clip.left && box.right <= clip.right};
+        });
+        return {parentWidth:parent.width, width:child.width, height:child.height, controls};
+    }""")
+    assert 0 < seen['width'] < seen['parentWidth'], seen
+    assert all(c['hit'] and c['inside'] and c['height'] >= 40 for c in seen['controls']), seen
+    return seen
+
+
+def check_quote_address(open_source, receipt):
+    for mode, width in [('detailed', 390), ('simple', 320)]:
+        page, _, _ = open_source('q3', 'closed', mode, width)
+        page.native_page.locator('#state-buttons [data-state="address-search"]').click()
+        page.wait_for_expression("""ORDER_RESEARCH_APP.snapshot().route.state==='address-search' &&
+            document.querySelector('link[data-research-quote-style="styles.css"]')?.sheet != null""")
+        settle(page)
+        first = address_geometry(page)
+        draft = page_quote(page)
+        page.locator('#address-query').click()
+        expect(page.locator('#address-query')).to_be_focused()
+        page.locator('#address-cancel').click()
+        expect(page.locator('#address-editor-dialog')).to_be_hidden()
+        page.locator('#q3-address-slot').click()
+        settle(page)
+        reopened = address_geometry(page)
+        assert abs(first['height'] - reopened['height']) < 1, (first, reopened)
+        assert draft == page_quote(page)
+        receipt['checks'].append({'check': 'Q3 address search after state selection and reopen',
+                                  'mode': mode, 'viewport': width, 'first': first, 'reopened': reopened})
+        page.close()
+
+
 def check_q4_order_fields(open_source, receipt):
     observed = {}
     for mode in ('simple', 'detailed'):
@@ -955,6 +1000,8 @@ def main():
                     state.route.state===expected.route.state&&state.route.mode===expected.route.mode;
             }'''
             page.wait_for_expression('(' + source_predicate + ')(' + json.dumps(source) + ')', timeout=30000)
+            if screen == 'q3' and state == 'address-search':
+                page.wait_for_expression("""document.querySelector('link[data-research-quote-style="styles.css"]')?.sheet != null""")
             settle(page)
             page.evaluate('scrollTo(0,0)')
             resource_hashes()
@@ -966,6 +1013,7 @@ def main():
 
         qa_mode_navigation_checks(open_source, receipt)
         check_quote_phone(open_source, receipt)
+        check_quote_address(open_source, receipt)
         check_q4_order_fields(open_source, receipt)
         check_delivery_insets(open_source, receipt)
         core_checks(open_source, receipt)
@@ -982,6 +1030,8 @@ def main():
                 write_json(OUT / (label + '.dom-paint.json'), captured)
                 page.screenshot(OUT / (label + '.viewport.png'))
                 if screen in ('q1', 'q2', 'q3', 'q4'):
+                    if screen == 'q3' and state == 'address-search':
+                        address_geometry(page)
                     if screen == 'q1' and state == 'error':
                         assert_q1_error_header(page)
                         for group in ('housing', 'size', 'pack'):
