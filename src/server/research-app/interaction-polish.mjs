@@ -49,7 +49,11 @@ export function mountResearchArrowMotion(document, {signal} = {}) {
 // its surface must be pressed by the same amount, exactly once.
 export const actionPressScale=0.98;
 const activeAction='#order-single :is(.btn,.ob.member .ob-mode,.ob.guest .ob-mode.card,.ob-login,.stage-submit,.ui-choice,.q4-item-controls button,.ui-transaction-action,.code1-text-action,.oq-actions button,.research-q2-lock button,.mf-mode-cards>button,.qa-admin .qa-number-pad button,#page-form .primary):not(:disabled,[aria-disabled=true],[data-magnetic-action])';
-const blueAction='#order-single :is(.btn.primary,.oq-actions .oq-primary[data-action=recompare],.ob-login,.ob.member .ob-mode.detail,.stage-submit,.ui-transaction-action--primary,#page-form .primary):not(:disabled,[aria-disabled=true])';
+const blueAction='#order-single :is(.btn.primary,.oq-actions .oq-primary[data-action=recompare],.ob-login,.ob .ob-mode.detail,.stage-submit,.ui-transaction-action--primary,#page-form .primary):not(:disabled,[aria-disabled=true])';
+// The dial presses its icon and background disc separately. Scaling the
+// translating button itself would also change its distance from the trigger.
+const touchAction=activeAction+',#order-single .pm-gooey-menu :is(.pm-gooey-trigger,.pm-gooey-action):not(:disabled,[aria-disabled=true])';
+const outlineMode='#order-single .ob .ob-mode.simple:not(:disabled,[aria-disabled=true])';
 // Some touch engines synthesize :active only after touchend. Use the same
 // press rule from first contact, without changing native activation or scroll.
 export function mountResearchTouchPress(document, signal) {
@@ -63,7 +67,7 @@ export function mountResearchTouchPress(document, signal) {
     if (event.pointerType !== 'touch' || !event.isPrimary || event.button !== 0) return;
     clear();
     const button = event.target.closest?.('button');
-    if (!button?.matches(activeAction) || button.closest('[inert]')) return;
+    if (!button?.matches(touchAction) || button.closest('[inert]')) return;
     held = {button, pointerId:event.pointerId};
     button.setAttribute('data-touch-pressed','');
   }, options);
@@ -85,8 +89,9 @@ export const researchInteractionCss = String.raw`
 @media(hover:hover) and (pointer:fine){
   ${blueAction}:hover{background-color:var(--action-hover-blue);color:white}
   #order-single .oq-actions .oq-secondary[data-action=consult]:not(:disabled,[aria-disabled=true]):hover{background-color:#e7ecf3}
-  #order-single .ob.member .ob-mode.simple:not(:disabled,[aria-disabled=true]):hover{border-color:var(--action-hover-blue)}
+  ${outlineMode}:hover{color:var(--action-hover-blue);border-color:currentColor}
 }
+${outlineMode}:is(:active,[data-touch-pressed]){color:var(--action-hover-blue);border-color:currentColor}
 @media(prefers-reduced-motion:no-preference){
   ${activeAction}{transition-property:scale,background-color,color,border-color;transition-duration:150ms}
   ${activeAction}:is(:active,[data-touch-pressed]){scale:var(--action-press-scale);transform:none}

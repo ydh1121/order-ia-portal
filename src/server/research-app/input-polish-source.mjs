@@ -5,11 +5,10 @@ export function researchInputMotionSource(source){
     if(source.split(before).length!==2)throw Error('RESEARCH_INPUT_MOTION_SOURCE_CHANGED:'+before.slice(0,72));
     source=source.replace(before,after);
   };
-  // The calculator already owns grouping, caret indexes and segmented date
-  // focus. A second, left-aligned animated line jumps when its cell resizes
-  // or the regular editor centers a date digit. Keep these cells native.
+  // Keep quantity editors native. The stable Q3 count and simple delivery date
+  // share the text-only spring, including the centered date's caret origin.
   replace("!el.closest('[data-no-input-motion]')",
-    "!el.closest('[data-no-input-motion]')&&!el.matches('[data-research-quote] :is([data-order-date-part],[data-date-part],[data-month-date],[data-qty],#simple-site-count)')");
+    "!el.closest('[data-no-input-motion]')&&(!el.matches('[data-research-quote] :is([data-order-date-part],[data-date-part],[data-month-date],[data-qty])')||el.matches('[data-research-quote] #simple-preferred-date [data-order-date-part]'))");
   const before="const paddingTop=input.tagName==='TEXTAREA'?parseFloat(cs.paddingTop)||0:Math.max(parseFloat(cs.paddingTop)||0,((input.offsetHeight||box.height)-(parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.2))/2);";
   const after="const insetTop=parseFloat(cs.paddingTop)||0,insetBottom=parseFloat(cs.paddingBottom)||0,borderTop=parseFloat(cs.borderTopWidth)||0,borderBottom=parseFloat(cs.borderBottomWidth)||0,lineHeight=parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.2;const layoutHeight=/^[\\d.]+px$/.test(cs.height)?parseFloat(cs.height)+(cs.boxSizing==='content-box'?insetTop+insetBottom+borderTop+borderBottom:0):input.offsetHeight||box.height;const paddingTop=input.tagName==='TEXTAREA'?insetTop:insetTop+Math.max(0,(layoutHeight-borderTop-borderBottom-insetTop-insetBottom-lineHeight)/2);";
   replace(before,after);
@@ -18,7 +17,10 @@ export function researchInputMotionSource(source){
    const range=doc.createRange();if(typeof range.getBoundingClientRect!=='function')return;
    const measure=record.measure||(record.measure=doc.createElement('span'));
    if(!measure.isConnected){measure.className='r3-input-measure';measure.setAttribute('aria-hidden','true');Object.assign(measure.style,{position:'absolute',left:'0',top:'0',width:'max-content',whiteSpace:'pre',visibility:'hidden',pointerEvents:'none',font:'inherit',letterSpacing:'inherit',wordSpacing:'inherit'});record.layer.append(measure);}
-   const cs=win.getComputedStyle(input);for(const key of ['fontKerning','fontFeatureSettings','fontVariationSettings','fontVariantLigatures']){measure.style[key]=cs[key];record.line.style[key]=cs[key];}
+   const cs=win.getComputedStyle(input);for(const key of ['fontKerning','fontFeatureSettings','fontVariationSettings','fontVariantLigatures','fontVariantNumeric','fontWeight']){measure.style[key]=cs[key];record.line.style[key]=cs[key];}
+   if(input.closest('[data-research-quote]')&&['center','right','end'].includes(cs.textAlign)){
+    Object.assign(record.line.style,{width:'max-content',marginLeft:'auto',marginRight:cs.textAlign==='center'?'auto':'0',textAlign:'left'});
+   }
    const text=record.chars.map(ch=>record.type==='password'?'•':ch).join('');measure.textContent=text;
    if(!text){record.nativeMetrics=true;measure.remove();return;}
    const full=measure.getBoundingClientRect(),width=parseFloat(win.getComputedStyle(measure).width),scale=full.width&&width?full.width/width:1;

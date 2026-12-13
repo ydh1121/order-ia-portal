@@ -58,7 +58,10 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 /* Paint the individual missing choices while their group remains unframed. */
 #order-app-quote [data-research-quote] .sku-editor .picks[aria-invalid=true]{border:0;outline:0;box-shadow:none}
 #order-app-quote [data-research-quote] .sku-editor .pick[aria-invalid=true]{border:0;background:#fff0f2;color:#b42332;outline-color:var(--ui-danger,#d92d48);box-shadow:none}
-#order-app-quote [data-research-quote] .sku-editor .pick[aria-invalid=true] .q1-egg{fill:currentColor}
+#order-app-quote [data-research-quote] .sku-editor .pick[aria-invalid=true] .q1-egg{fill:#fff;stroke:#b42332;stroke-width:1px}
+#order-app-quote [data-research-quote=simple] #section-q1 #simple-spec-unknown{margin-block:12px 0}
+#order-app-quote [data-research-quote=simple] #section-q1 .sku-manager{margin-bottom:0}
+#order-app-quote [data-research-quote=simple] #section-q1 #q1-step-actions[hidden]{display:none}
 #order-app-quote [data-research-quote] #site-editor .ui-phone-shell{cursor:text}
 /* Both contact numbers use the same parser. Reserve four digits even while
  * the representative prefix is still being entered, before the split. */
@@ -85,6 +88,23 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] #q2-lines>.line-panel:last-child{padding-bottom:0;border-bottom:0}
 #order-app-quote [data-research-quote] #q2-lines>.line-panel>legend{margin-bottom:14px}
 #order-app-quote [data-research-quote] #q2-aggregate{gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line,#e3e8eb)}
+#order-app-quote [data-research-quote] #q2-lines [data-q2-once]{display:inline-flex;margin-inline-start:8px;padding:2px 6px;border-radius:6px;color:#2344ae;background:#e9efff;font-size:var(--type-meta);white-space:nowrap}
+/* The same line box centers both labels against their visible reel. */
+#order-app-quote [data-research-quote] #section-q2 :is(.line-subtotal,#q2-aggregate):not([hidden]){display:flex;align-items:center}
+#order-app-quote [data-research-quote] #section-q2 :is(.line-subtotal,#q2-aggregate)>output:not([hidden]){display:inline-flex;align-items:center;justify-content:flex-end;line-height:var(--reel-cell,1.2em);font-variant-numeric:tabular-nums;letter-spacing:0}
+#order-app-quote [data-research-quote] #section-q2 .t-reel-col{flex:0 0 1ch;width:1ch}
+#order-app-quote [data-research-quote] #page-form #body-q2 .stage-footer{margin:0;padding:0}
+#order-app-quote [data-research-quote] #q2-lines .q2-demand-note:empty{display:none}
+#order-app-quote [data-research-quote=simple] #body-q2 #err-q2:not([hidden]){margin:4px 0 0}
+#order-app-quote [data-research-quote] #q2-lines input:is([aria-invalid=true],[data-order-invalid=true],[data-numeric-state=invalid])::placeholder{color:#f3aab4;opacity:1}
+/* Number grouping and draft saves must not move the other column or
+ * toggle the border of a previously complete stage while the user types. */
+#order-app-quote [data-research-quote] #q2-lines .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+#order-app-quote [data-research-quote] #q2-lines[data-number-stack=true] .pair{grid-template-columns:minmax(0,1fr)}
+#order-app-quote [data-research-quote] #q2-lines .ui-egg-number{width:100%}
+#order-app-quote [data-research-quote] #q2-lines .ui-egg-number>input{flex:1 1 0%;width:100%;font-variant-numeric:tabular-nums;letter-spacing:0;text-align:left}
+@media(max-width:374px){#order-app-quote [data-research-quote] #q2-lines .pair{grid-template-columns:minmax(0,1fr)}}
+#order-app-quote [data-research-quote] #page-form>.stack:has(#q2-lines:focus-within)>.t-acc[data-stored-complete=true][data-valid=true][data-error=false]{outline-color:var(--order-blue,#315de6)}
 #order-app-quote [data-research-quote] #section-q3 :is(.q3-information-group,.q3-contact-grid,.q3-contact-cell,.q3-products-frame,.q3-item-copy){text-align:left;justify-items:start}
 #order-app-quote [data-research-quote] #section-q3 .q3-contact-copy-action{justify-self:start;min-height:40px;padding-block:8px}
 /* Address and contact actions share the regular left-aligned grid. */
@@ -114,10 +134,11 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] .research-q4-tag[data-kind=method]{color:#34445b;background:#e4eaf0}
 #order-app-quote [data-research-quote] .q4-item-controls{display:flex;align-items:stretch;gap:8px;padding-bottom:12px}
 #order-app-quote [data-research-quote] .q4-item-controls button{box-sizing:border-box;flex:1 1 0;min-width:0;min-height:44px;margin:0;padding:8px;border:0;border-radius:10px;background:var(--calc-choice-surface,#f1f3f6);color:var(--text-primary,#20272a);font:inherit;font-size:var(--type-small);font-weight:600;display:inline-flex;align-items:center;justify-content:center;text-align:center;word-break:keep-all;cursor:pointer}
+#order-app-quote [data-research-quote] .q4-item-controls .q4-body-assignment-action{background:#e0e9ff;color:#234cc2}
 #order-app-quote [data-research-quote] .q4-item-controls .q4-item-edit{background:var(--calc-selected,#315dde);color:white}
 @media(hover:hover) and (pointer:fine){
   #order-app-quote [data-research-quote] .q4-item-controls .q4-item-edit:hover{background:var(--action-hover-blue)}
-  #order-app-quote [data-research-quote] .q4-item-controls .q4-body-assignment-action:hover{background:#e7ecf3}
+  #order-app-quote [data-research-quote] .q4-item-controls .q4-body-assignment-action:hover{background:#cfddff}
 }
 @media(prefers-reduced-motion:no-preference){
   #order-app-quote [data-research-quote] .q4-item-controls button{transition:scale 150ms,background-color 150ms}
@@ -133,7 +154,18 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 /* The regular min/max pair sets its own 2ch clamp. Reserve room before
  * the first digit so a narrow row wraps before editing, not mid-entry. */
 #order-app-quote [data-research-quote] .q4-regular-dialog .qa-var-range .ui-egg-number>input[data-qty]{min-width:calc(var(--ui-egg-min-ch)*1ch)}
-#order-app-quote [data-research-quote] .q4-regular-dialog .qa-var-range .qa-inline-error[data-quantity-error]{contain:inline-size}
+/* Min/max keep their native labels, inputs and aria-describedby targets.
+   The inactive error is empty. Both notes use the same full-width grid row. */
+#order-app-quote [data-research-quote] .q4-regular-dialog .qa-var-range{display:grid;width:100%;grid-template-columns:max-content var(--ui-range-divider-width) minmax(0,1fr);align-items:center;row-gap:0}
+#order-app-quote [data-research-quote] .qa-var-range>.qa-field{display:contents}
+#order-app-quote [data-research-quote] .qa-var-range .ui-egg-number{grid-row:1;grid-column:1}
+#order-app-quote [data-research-quote] .qa-var-range .qa-range-tilde{grid-row:1;grid-column:2}
+#order-app-quote [data-research-quote] .qa-var-range .qa-field:last-child>.ui-egg-number{grid-column:3}
+#order-app-quote [data-research-quote] .qa-var-range .qa-inline-error{grid-column:1/-1;grid-row:2}
+#order-app-quote [data-research-quote] .qa-var-range .qa-inline-error:empty{display:none}
+#order-app-quote [data-research-quote] .q4-regular-dialog .qa-var-range[data-long=true]{grid-template-columns:minmax(0,1fr)}
+#order-app-quote [data-research-quote] .qa-var-range[data-long=true] .qa-field:last-child>.ui-egg-number{grid-column:1;grid-row:2}
+#order-app-quote [data-research-quote] .qa-var-range[data-long=true] .qa-inline-error{grid-row:3}
 #order-app-quote [data-research-quote] .q4-regular-dialog .qa-inline-error[data-quantity-error]{overflow-wrap:anywhere;word-break:keep-all;line-height:1.5}
 @supports(grid-template-rows:subgrid){
   #order-app-quote [data-research-quote] .qa-order-quantity-pair>.qa-field{display:grid;grid-row:span 3;grid-template-rows:subgrid;min-width:0}
@@ -141,5 +173,22 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
   #order-app-quote [data-research-quote] .qa-order-quantity-pair .qa-computed-output{min-height:0;align-items:baseline;align-content:start;row-gap:0}
 }
 @media(prefers-reduced-motion:reduce){#order-app-quote [data-research-quote] #page-form>.stack>.t-acc{transition:none}}
+/* Keep the directory and new-site actions in one row. The empty address
+ * book uses a single full-width button. A guest has neither action. */
+#order-app-quote [data-research-quote] #section-q3 .add-row.r3-saved-business-actions:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr)}
+#order-app-quote [data-research-quote] #section-q3 .r3-saved-business-actions:has(>[data-order-saved-business-open]:not([hidden])):not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+#order-app-quote [data-research-quote] #section-q3 .r3-saved-business-actions[hidden],
+#order-app-quote [data-research-quote] #section-q3 .r3-saved-business-actions>#add-site[hidden]{display:none}
+#order-app-quote [data-research-quote] #section-q3 .q3-site-accordion[data-error=true],
+#order-app-quote [data-research-quote] #section-q3 .q3-site-accordion[data-error=true]>.accordion-trigger,
+#order-app-quote [data-research-quote] #section-q3 .simple-region-field .qa-combo-editable[data-error=true],
+#order-app-quote [data-research-quote] #site-editor [data-q3-field][data-error=true] :is(.ui-input-control,.ui-phone-shell){background:#fff0f2;border-color:var(--ui-danger,#b42332)}
+#order-app-quote [data-research-quote] #section-q3 .qa-combo-editable[data-error=true] :is(input,.t-acc-chevron){color:var(--ui-danger,#b42332)}
+#order-app-quote [data-research-quote] #site-editor :is(input,.ui-phone-shell){font-weight:400;font-synthesis:none;translate:none;transition-property:color,background-color,border-color}
+#order-app-quote [data-research-quote] #site-editor-dialog .r3-input-glyphs>span{font-weight:inherit;letter-spacing:inherit}
+#order-app-quote [data-research-quote] #site-editor .ui-phone-shell:is([data-phone-kind=national],[data-phone-kind=unknown])>.ui-phone-part{flex-basis:calc(4ch + 2px);min-width:calc(4ch + 2px)}
+/* Nested address search leaves the parent edge visible even at 320px. */
+#order-app-quote [data-research-quote] #address-editor-dialog[data-modal-variant]{width:min(calc(var(--ui-modal-editor-width,29rem) - 2rem),calc(100vw - 3.5rem))}
+
 ${researchQuoteModeCss}
 `;

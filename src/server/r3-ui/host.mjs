@@ -260,9 +260,10 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   function resultWidth(row){return filter==='previous'?historyWidth(row)||widthFor(row):widthFor(row);}
   function selectFiltered(row){const w=resultWidth(row);$('width').value=String(w);return select(row);}
 
+  const visibleExamples=()=>screens.filter(row=>!row.qaModes||row.qaModes.includes(rowMode(row)));
   function filtered(){
     const index=showRecords(),q=$('search').value.toLocaleLowerCase().trim();
-    return screens.filter(row=>{
+    return visibleExamples().filter(row=>{
       const past=oldReviews(row).map(([,r])=>r);
       const live=index.get(reviewKey(rowView(row,widthFor(row)),widthFor(row)))||[];
       const search=[row.id,row.screen,row.label,row.stateLabel,row.group,...past.flatMap(r=>r.comments||[]).filter(c=>!c.deleted).flatMap(c=>[c.id,c.body]),...live.filter(r=>r.action!=='delete'&&!isTest(r)).flatMap(r=>[r.id,r.data.body,r.data.sourceCommentId,r.data.evidenceRef])].join(' ').toLocaleLowerCase();
@@ -273,7 +274,8 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const hold=$('stage-hint');if(hold){const deferred=current?.reviewHold==='hi-fi-simple-and-detailed'&&$('version').value==='current';hold.textContent=deferred?'간편·상세 하이파이 완료 후 검토':'화면에서 직접 조작하거나 위치 코멘트를 남겨 주세요.';hold.toggleAttribute('data-review-hold',deferred);}
     const index=showRecords(),rows=filtered();const used=new Set(rows.map(r=>r.id));$('filters').replaceChildren();
     const metrics=$('review-summary');metrics?.replaceChildren();
-    for(const [id,icon,name] of filters){const count=id==='all'?screens.length:id==='previous'?screens.filter(row=>historyWidth(row)).length:screens.filter(r=>stateInfo(r,widthFor(r),index)[id]).length;
+    const examples=visibleExamples();
+    for(const [id,icon,name] of filters){const count=id==='all'?examples.length:id==='previous'?examples.filter(row=>historyWidth(row)).length:examples.filter(r=>stateInfo(r,widthFor(r),index)[id]).length;
       if(metrics && ['previous','changed','approved','unreviewed'].includes(id)){
         const m=btn('',()=>{filter=id;list();$('choose').show();});m.dataset.metric=id;
         m.append(node('strong',id==='previous'&&!legacyAvailable?'—':count), node('span',name+(id==='previous'?' · 전체 폭':'')));metrics.append(m);

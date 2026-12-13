@@ -631,7 +631,6 @@ def check_notification_pin(page, screens):
         expect(glyph.locator(part)).to_have_count(1)
     # Check actual SVG paint after the product button rules have cascaded.
     white = 'rgb(255, 255, 255)'
-    ink = 'rgb(32, 39, 43)'
     blue, hover = 'rgb(49, 93, 230)', 'rgb(40, 79, 189)'
     expect(bell.locator('.ob-notice-icon')).to_have_css('stroke', white)
     circles = frame.locator('.pm-gooey-surface circle')
@@ -640,8 +639,8 @@ def check_notification_pin(page, screens):
     for circle in circles.all():
         expect(circle).to_have_css('fill', blue)
     badge = bell.locator('.t-badge-dot')
-    expect(badge).to_have_css('color', ink)
-    expect(badge).to_have_css('background-color', 'rgb(255, 204, 0)')
+    expect(badge).to_have_css('color', white)
+    expect(badge).to_have_css('background-color', 'rgb(191, 46, 67)')
     bell.evaluate('el=>window.__gooeyOriginalBell=el')
     unread=bell.locator('.quick-unread').text_content()
     pager=frame.locator('.ob-pages')
@@ -659,7 +658,7 @@ def check_notification_pin(page, screens):
     expect(panel).to_be_hidden()
     for icon in actions.locator('svg').all():
         expect(icon).to_have_css('stroke', white)
-    fan=[(-94,-61),(-49,-101),(0,-112)]
+    fan=[(-96.99,-56),(-56,-96.99),(0,-112)]
     for index,(dx,dy) in enumerate(fan):
         expect(actions.nth(index)).to_have_css('transform',f'matrix(1, 0, 0, 1, {dx}, {dy})')
     assert pager_position()==before_pager
@@ -672,6 +671,17 @@ def check_notification_pin(page, screens):
             page.mouse.move(*frame_pointer_position(page,control))
             for i,circle in enumerate(circles.all()):
                 expect(circle).to_have_css('fill',hover if i==index else blue)
+            page.mouse.down()
+            try:
+                for i,circle in enumerate(circles.all()):
+                    expect(circle).to_have_css('fill','rgb(32, 67, 153)' if i==index else blue)
+                # Release outside the hit area without opening the selected action.
+                page.mouse.move(0,0)
+            finally:
+                page.mouse.up()
+            expect(bell).to_have_attribute('aria-expanded','true')
+            for circle in circles.all():
+                expect(circle).to_have_css('fill',blue)
         page.mouse.move(0,0)
     geometry=bell.evaluate('''el=>{
       const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2};};
@@ -858,6 +868,7 @@ def check(page, origin, width):
     frame.locator(".ob-main").press("ArrowRight")
     expect(frame.locator(".ob.guest")).to_have_attribute("data-intro-step","4")
     expect(frame.locator(".ob-pages [aria-current]")).to_have_attribute("data-mf-intro","4")
+    expect(frame.locator(".ob-mode-grid small")).to_have_count(0)
     box = frame.locator(".ob-mode-grid button").first.bounding_box()
     assert box and abs(box["width"]-box["height"]) < 1.1, box
     company_geometry = check_direct_company_state(page, screens, width)

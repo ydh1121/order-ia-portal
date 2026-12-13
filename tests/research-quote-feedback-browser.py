@@ -397,9 +397,9 @@ def qa_mode_navigation_checks(open_source, receipt):
               if(body.items) return {status:response.status,rows:body.items.filter(r=>r.screen==='q2')};
               return {status:response.status,hash:body.hash,error:body.error};
             }""", params)
-        expected = {'empty', 'filled', 'single', 'unknown', 'error', 'mixed'}
         restored = []
-        for mode, targets in [('simple', ['single', 'mixed']), ('detailed', ['unknown'])]:
+        for mode, retired in [('simple', ['single', 'mixed']), ('detailed', ['unknown'])]:
+            expected = {'empty', 'filled', 'single', 'unknown', 'error', 'mixed'} - set(retired)
             control = host.locator(f'#catalog button[data-module="q2"][data-quote-mode="{mode}"]')
             control.click()
             expect(control).to_have_attribute('aria-current', 'page')
@@ -409,11 +409,20 @@ def qa_mode_navigation_checks(open_source, receipt):
             catalog = request_artifact({'mode': mode})
             assert catalog['status'] == 200, catalog
             rows = {row['state']: row for row in catalog['rows']}
-            for state in targets:
+            # Retain addresses for existing reviews while keeping unsupported
+            # mode examples out of the current navigation.
+            for state in retired + (['single'] if mode == 'detailed' else ['filled']):
                 row = rows[state]
                 query = {'id': row['id'], 'width': '390', 'mode': mode, 'version': 'current'}
                 response = request_artifact(query)
                 assert response['status'] == 200 and response['hash'] == row['hashes']['390'], response
+                query.update(version='recorded', artifactHash=row['hashes']['390'])
+                recorded = request_artifact(query)
+                assert recorded['status'] == 200 and recorded['hash'] == query['artifactHash'], recorded
+                if state in retired:
+                    expect(host.locator(f'#state-buttons [data-state="{state}"]')).to_have_count(0)
+                    restored.append({'mode': mode, 'state': state, 'retired': True, 'artifactHash': response['hash']})
+                    continue
                 target = host.locator(f'#state-buttons [data-state="{state}"]')
                 target.click()
                 expect(target).to_have_attribute('aria-pressed', 'true')
@@ -424,20 +433,13 @@ def qa_mode_navigation_checks(open_source, receipt):
                 expect(host.locator('#live')).not_to_contain_text('불러오지 못했습니다')
                 expect(frame.locator('#section-q2')).to_have_attribute('data-open', 'true')
                 expect(frame.locator('#q2-lines fieldset')).to_have_count(1)
-                expect(frame.locator('#q2-lines [data-line-qty]')).to_have_value('1' if state == 'single' else '100')
-                expect(frame.locator('#q2-lines [data-line-price]')).to_have_value('' if state == 'unknown' else '5,000')
+                expect(frame.locator('#q2-lines [data-line-qty]')).to_have_value('100')
+                expect(frame.locator('#q2-lines [data-line-price]')).to_have_value('5,000')
                 if state == 'single':
-                    expect(frame.locator('[data-simple-kind="ONCE"]')).to_have_attribute('aria-pressed', 'true')
-                if state == 'mixed':
-                    expect(frame.locator('#err-q2')).to_be_visible()
-                    assert frame.locator('#err-q2').bounding_box()['width'] > 100
-                    expect(frame.locator('#err-q2')).to_contain_text('특란')
-                    expect(frame.locator('#err-q2')).to_contain_text('상세 견적')
-                else:
-                    expect(frame.locator('#err-q2')).to_be_hidden()
-                query.update(version='recorded', artifactHash=row['hashes']['390'])
-                recorded = request_artifact(query)
-                assert recorded['status'] == 200 and recorded['hash'] == query['artifactHash'], recorded
+                    expect(frame.locator('#q2-lines [data-q2-once]')).to_have_text('1회 주문')
+                    allocations = host.locator('#frame').evaluate('f => f.contentWindow.ORDER_RESEARCH_APP.snapshot().quote.allocations')
+                    assert len(allocations) == 1 and allocations[0]['mode'] == 'ONCE' and allocations[0]['modeExplicit']
+                expect(frame.locator('#err-q2')).to_be_hidden()
                 restored.append({'mode': mode, 'state': state, 'artifactHash': response['hash']})
         receipt['checks'].append({'check': 'Q2 chips mount requested current product, values and artifact', 'observed': restored})
         probe.close()
@@ -453,7 +455,10 @@ def assert_q1_missing_group(page, group):
     expect(choices.first).to_have_css('background-color', 'rgb(255, 240, 242)')
     if group == 'size':
         for egg in choices.locator('.q1-egg').all():
-            expect(egg).to_have_css('fill', 'rgb(180, 35, 50)')
+            expect(egg).to_have_css('fill', 'rgb(255, 255, 255)')
+            expect(egg).to_have_css('stroke', 'rgb(180, 35, 50)')
+            expect(egg.locator('.egg-shape')).to_have_css('stroke-width', '1px')
+            expect(egg.locator('.egg-shape')).to_have_css('vector-effect', 'non-scaling-stroke')
     seen = page.locator('#picks-' + group).evaluate("""group => {
       const style = getComputedStyle(group);
       return {outer: [style.borderTopWidth, style.outlineWidth, style.boxShadow],
@@ -634,27 +639,40 @@ def check_q4_order_fields(open_source, receipt):
     for mode in ('simple', 'detailed'):
         page, _, _ = open_source('q4', 'open', mode, 390)
         try:
-            rail = page.locator('#simple-order-kinds' if mode == 'simple' else '#q4-regular-fields [data-section=delivery] > .qa-mode-choices')
-            expect(rail).to_be_visible()
-            buttons = rail.locator('button')
+            choices = page.locator('#simple-order-kinds' if mode == 'simple' else '#q4-regular-fields [data-section=delivery] > .qa-mode-choices')
+            expect(choices).to_be_visible()
+            buttons = choices.locator('button')
             expect(buttons).to_have_count(3)
-            observed[mode] = rail.evaluate("""rail=>{
-                const css=getComputedStyle(rail), button=getComputedStyle(rail.firstElementChild);
+            observed[mode] = choices.evaluate("""choices=>{
+                const css=getComputedStyle(choices), button=getComputedStyle(choices.firstElementChild);
                 return [css.backgroundColor, css.paddingLeft, css.columnGap, button.borderTopLeftRadius, button.minHeight];
             }""")
+            assert observed[mode] == ['rgba(0, 0, 0, 0)', '0px', '8px', '10px', '44px'], observed[mode]
+            if mode == 'simple':
+                expect(page.locator('#simple-date-clear')).to_have_count(0)
+                picker = page.locator('#simple-flex-basis [role=listbox]')
+                expect(picker).to_be_visible()
+                expect(picker).to_have_attribute('aria-orientation', 'horizontal')
+                expect(picker.locator('button')).to_have_text(['매일','2 ~ 3일','1주 단위','2주 단위','월 단위'])
+                expect(picker.locator('[aria-selected=true]')).to_have_text('1주 단위')
+                picker.locator('[aria-selected=true]').press('Home')
+                expect(picker.locator('[aria-selected=true]')).to_have_text('매일')
+                picker.locator('[aria-selected=true]').press('ArrowRight')
+                expect(picker.locator('[aria-selected=true]')).to_have_text('2 ~ 3일')
             if mode == 'simple' and page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
-                fixed = rail.locator('[data-simple-kind=FIXED]')
+                fixed = choices.locator('[data-simple-kind=FIXED]')
                 fixed.hover()
                 expect(fixed).to_have_attribute('aria-pressed', 'false')
                 expect(fixed).to_have_css('background-color', 'rgb(231, 236, 243)')
                 fixed.click()
                 expect(fixed).to_have_css('background-color', 'rgb(49, 93, 222)')
                 page.mouse.move(0, 0)
-                expect(rail.locator('[aria-pressed=true]')).to_have_attribute('data-simple-kind', 'FIXED')
-                expect(page.locator('#section-q4 .period-trigger')).to_be_visible()
-                rail.locator('[data-simple-kind=ONCE]').click()
-                expect(rail.locator('[aria-pressed=true]')).to_have_attribute('data-simple-kind', 'ONCE')
-                expect(page.locator('#section-q4 .period-trigger')).to_be_hidden()
+                expect(choices.locator('[aria-pressed=true]')).to_have_attribute('data-simple-kind', 'FIXED')
+                expect(picker).to_be_visible()
+                expect(picker.locator('button')).to_have_text(['1주 단위','2주 단위','월 단위'])
+                choices.locator('[data-simple-kind=ONCE]').click()
+                expect(choices.locator('[aria-pressed=true]')).to_have_attribute('data-simple-kind', 'ONCE')
+                expect(picker).to_be_hidden()
             if mode == 'detailed':
                 pair = page.locator('.qa-order-quantity-pair').first
                 measure = pair.evaluate("""row=>{
@@ -672,8 +690,8 @@ def check_q4_order_fields(open_source, receipt):
         finally:
             page.close()
     assert observed['simple'] == observed['detailed'], observed
-    receipt['checks'].append({'check': 'Q4 detailed and simple use the same chip rail; quantity and frequency share a baseline',
-                              'rail': observed, 'baseline': measure})
+    receipt['checks'].append({'check': 'Q4 detailed and simple use the same independent buttons; quantity and frequency share a baseline',
+                              'choices': observed, 'baseline': measure})
 
 
 def check_delivery_insets(open_source, receipt):
@@ -689,6 +707,7 @@ def check_delivery_insets(open_source, receipt):
         reassign = controls.get_by_role('button', name='납품 사업장 변경')
         expect(edit).to_be_visible()
         expect(reassign).to_be_visible()
+        expect(reassign).to_have_css('background-color', 'rgb(224, 233, 255)')
         expect(item.locator('button[data-delete-allocation]')).to_have_count(2)
         before = page_quote(page)
         item.locator('.allocation-summary-copy').first.click()
@@ -967,6 +986,29 @@ def main():
                         assert_q1_error_header(page)
                         for group in ('housing', 'size', 'pack'):
                             assert_q1_missing_group(page, group)
+                    if screen == 'q1' and mode == 'simple':
+                        expect(page.locator('#q1-step-actions')).to_be_hidden()
+                        if state == 'before':
+                            gap = page.locator('#simple-spec-unknown').evaluate('b => b.closest(".t-acc-panel-inner").getBoundingClientRect().bottom-b.getBoundingClientRect().bottom')
+                            assert abs(gap - 16) < 1, gap
+                    if screen == 'q2' and state == 'error':
+                        expect(page.locator('#section-q2')).to_have_css('outline-color','rgb(211, 52, 67)')
+                        missing = page.locator('#q2-lines input[aria-invalid=true]')
+                        expect(missing).to_have_count(1 if mode == 'simple' else 2)
+                        for field in missing.all():
+                            assert field.evaluate("el => getComputedStyle(el, '::placeholder').color") == 'rgb(243, 170, 180)'
+                        if mode == 'simple':
+                            expect(page.locator('#err-q2')).to_have_text('월 구매량을 확인해 주세요.')
+                            expect(page.locator('#err-q2')).to_have_css('margin-top','4px')
+                        else:
+                            expect(page.locator('#err-q2')).to_have_css('clip-path','inset(50%)')
+                    if screen == 'q2' and state == 'filled':
+                        for group in page.locator('#section-q2 :is(.line-subtotal,#q2-aggregate)').all():
+                            offset = group.evaluate("""el => {
+                                const mid = node => {const r=node.getBoundingClientRect(); return r.top + r.height/2;};
+                                return mid(el.querySelector(':scope > span'))-mid(el.querySelector('.t-reel'));
+                            }""")
+                            assert abs(offset) < 1, offset
                     assert captured['anchors']['duplicateModeSwitchVisible'] is False, 'C622 duplicate switch must be absent from paint'
                     form = captured['anchors']['form']
                     assert form['background'] == 'rgba(0, 0, 0, 0)', 'C623 calculator shares the plain white page'

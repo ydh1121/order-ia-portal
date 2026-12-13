@@ -125,13 +125,21 @@ def check_intro_actions(page):
     # These guest cards are both actionable, even though detailed quotes
     # lead to login first. Neither owns the magnetic hover.
     select(page, 'guest-4')
+    expect(page.locator('.ob-mode-grid small')).to_have_count(0)
     for mode in ('detail', 'simple'):
         card = page.locator('.ob-mode.card.' + mode)
         expect(card).to_have_css('cursor', 'pointer')
         expect(card.locator('[data-magnetic-material]')).to_have_count(0)
+        page.mouse.move(0, 0)
+        white, blue, hover = 'rgb(255, 255, 255)', 'rgb(49, 93, 230)', 'rgb(40, 79, 189)'
+        expect(card).to_have_css('background-color', white if mode == 'simple' else blue)
+        expect(card.locator('svg')).to_have_css('height', '60px')
+        expect(card.locator('svg')).to_have_css('stroke', blue if mode == 'simple' else white)
         card.hover()
         if page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
-            expect(card).to_have_css('background-color', 'rgb(40, 79, 189)' if mode == 'simple' else 'rgb(231, 236, 243)')
+            expect(card).to_have_css('background-color', white if mode == 'simple' else hover)
+            expect(card.locator('svg')).to_have_css('stroke', hover if mode == 'simple' else white)
+            expect(card.locator('span')).to_have_css('color', hover if mode == 'simple' else white)
         page.mouse.down()
         expect(card).to_have_css('scale', '0.98')
         page.mouse.up()
@@ -164,7 +172,9 @@ def check_login(page):
         trace.fading ||= opacity>0 && opacity<1 && dot.getBoundingClientRect().width>0;
         if (trace.moving && !brand.dataset.accountArrival) {
           trace.count=Number(brand.dataset.accountArrivalCount)-initial;
-          trace.gradient=getComputedStyle(word).backgroundClip.includes('text');
+          const style=getComputedStyle(word);
+          trace.solid=style.backgroundImage==='none' && !style.backgroundClip.includes('text') &&
+              style.color===getComputedStyle(brand).color && !style.animationName.includes('order-letter');
           trace.done=true;
         } else requestAnimationFrame(tick);
       }
@@ -174,7 +184,7 @@ def check_login(page):
     page.evaluate("ORDER_RESEARCH_APP.inspectRoute({screen:'login',state:'success'})")
     wait_for_expression(page, '__loginMotion.done', timeout=6500)
     trace = page.evaluate('__loginMotion')
-    assert trace['count'] == 1 and trace['fading'] and trace['gradient'], trace
+    assert trace['count'] == 1 and trace['fading'] and trace['solid'], trace
     expect(brand.locator('.brand-dot')).to_have_css('width', '0px')
     select(page, 'member-2')
     expect(page.locator('.ob-mode.detail [data-magnetic-label]')).to_have_count(0)
@@ -185,6 +195,12 @@ def check_cta(page):
         select(page, state)
         for mode in ('simple', 'detailed'):
             button = page.locator('.ob-mode.' + ('simple' if mode == 'simple' else 'detail'))
+            if mode == 'simple' and page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
+                button.hover()
+                expect(button).to_have_css('border-top-color', 'rgb(40, 79, 189)')
+                expect(button.locator('span')).to_have_css('color', 'rgb(40, 79, 189)')
+                if state == 'member-4':
+                    expect(button.locator('svg')).to_have_css('stroke', 'rgb(40, 79, 189)')
             # Capture transient flights before either navigation replaces them.
             page.evaluate("""() => {
               const root=document.getElementById('order-app-page');

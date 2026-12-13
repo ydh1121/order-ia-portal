@@ -2,7 +2,9 @@ import {captureIntroductionMode,morphIntroductionModes,onboardingCardResizeSourc
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createRequire} from 'node:module';
-import {mountResearchArrowMotion} from '../src/server/research-app/interaction-polish.mjs';
+import {gunzipSync} from 'node:zlib';
+import {catalog,frames} from '../src/server/product-ui/catalog.gen.mjs';
+import {mountResearchArrowMotion,mountResearchTouchPress} from '../src/server/research-app/interaction-polish.mjs';
 import {researchOnboardingSource,researchOnboardingMarkup} from '../src/server/research-app/onboarding-polish.mjs';
 import {runtimes} from '../src/server/product-ui/runtime.gen.mjs';
 const {JSDOM}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
@@ -66,4 +68,37 @@ test('research onboarding adapts current behavior without mutating the frozen re
   assert.ok(onboardingCardResizeSource(original).includes('r3-return-to-mode'));
   assert.ok(!adapted.includes('Promise.all(fades.map(a=>a.finished)).then(arrive'));
   assert.equal(runtimes.onboarding,original);
+});
+
+test('guest mode cards keep the member artwork and text with the original login gate',()=>{
+  const read=state=>{
+    const {current}=catalog.find(row=>row.id==='onboarding/'+state+'/email');
+    const authored=gunzipSync(Buffer.from(frames[current],'base64')).toString();
+    const scene=JSDOM.fragment(researchOnboardingMarkup(authored));
+    assert.equal(scene.querySelectorAll('.ob-mode-cell small').length,0);
+    return [...scene.querySelectorAll('.ob-mode.card')];
+  };
+  const guest=read('guest-4'),member=read('member-4');
+  assert.deepEqual(guest.map(b=>b.dataset.mfGo),['simple-r3/','login/empty']);
+  assert.deepEqual(member.map(b=>b.dataset.mfGo),['simple-r3/','detailed-r3/']);
+  assert.deepEqual(guest.map(b=>b.innerHTML),member.map(b=>b.innerHTML));
+  assert.doesNotMatch(researchOnboardingSource(runtimes.onboarding),/비회원도 가능해요|회원만 가능해요/);
+});
+
+test('touch presses belong to a single dial hit target and clear on cancellation, blur or disposal',t=>{
+  const dom=new JSDOM('<main id="order-single"><nav class="pm-gooey-menu"><button class="pm-gooey-trigger"><svg></svg></button><button class="pm-gooey-action"><span></span></button></nav></main>');
+  const w=dom.window,doc=w.document,ctl=new w.AbortController();
+  t.after(()=>w.close());
+  const [trigger,action]=doc.querySelectorAll('button');
+  const touch=(button,type)=>button.firstElementChild.dispatchEvent(Object.assign(
+    new w.Event(type,{bubbles:true}),{pointerType:'touch',pointerId:5,button:0,isPrimary:true}));
+  mountResearchTouchPress(doc,ctl.signal);
+  const pressed=()=>doc.querySelector('[data-touch-pressed]');
+  touch(trigger,'pointerdown');assert.equal(pressed(),trigger);
+  touch(trigger,'pointercancel');assert.equal(pressed(),null);
+  touch(action,'pointerdown');assert.equal(pressed(),action);
+  w.dispatchEvent(new w.Event('blur'));assert.equal(pressed(),null);
+  action.setAttribute('inert','');touch(action,'pointerdown');assert.equal(pressed(),null);
+  touch(trigger,'pointerdown');ctl.abort();assert.equal(pressed(),null);
+  touch(trigger,'pointerdown');assert.equal(pressed(),null);
 });
