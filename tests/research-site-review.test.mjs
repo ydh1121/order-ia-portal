@@ -30,7 +30,12 @@ test('Q3 role previews use the existing role API and never persist the example d
     }
     for(const state of ['member-saved','new-site','saved-picker','address-search','long-name']){
       await visit(state);
+      assert.equal(adapter.context.actor.authenticated,true);
       const records=await directory();
+      if(mode==='simple'&&['new-site','address-search'].includes(state)){
+        assert.deepEqual(records,[],state+' must not start a single-site region commit');
+        continue;
+      }
       assert.equal(records.length,1);
       assert.equal(records[0].profile.regionSelection.leafLabel,'종로구');
       if(state==='long-name')assert.ok(records[0].profile.name.length>25);

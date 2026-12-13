@@ -16,8 +16,11 @@ export function createResearchEnvironment(config, installFixture, installAdapter
     try{sessionStorage.setItem(storageKey,JSON.stringify({controls:{...controls,scenario:'normal'},
       data:directoryBackup?{...data,businesses:directoryBackup.businesses}:data,selectedPurchaseId:value.selectedPurchaseId}));}catch{}
   };
-  function directoryExample(state){
+  function directoryExample({state,mode}){
     if(['guest','member-empty','incomplete'].includes(state))return [];
+    // A single saved site auto-fills and commits the simple region. These
+    // add-site previews need a blank member directory before the editor opens.
+    if(mode==='simple'&&['new-site','address-search'].includes(state))return [];
     const name=state==='long-name'?'오더 연구 매장 서울 종로구 중앙시장 본점 별관 2층 식자재 입고 담당 사업장':'오더 종로점';
     return [{id:'qa-review-jongno',revision:1,updatedAt:'2026-12-13T00:00:00.000Z',profile:{
       name,road:'서울특별시 종로구 세종대로 175',postal:'03172',detail:'검토용 매장',contactName:'담당자',contactPhone:'010-0000-0000',
@@ -118,7 +121,7 @@ export function createResearchEnvironment(config, installFixture, installAdapter
         directoryBackup??={businesses:(restore||before.data).businesses,controls:before.controls};
         const member=route.state!=='guest';
         fixture={...fixture,authenticated:member,persona:member?'buyer':'guest',
-          data:{...restore,...fixture?.data,businesses:directoryExample(route.state)}};
+          data:{...restore,...fixture?.data,businesses:directoryExample(route)}};
       }
       current.fixture.releasePending({authenticated,persona:authenticated?(route.screen.startsWith('admin-')||route.screen==='member-email-templates'||route.screen==='receipt'||route.screen==='price-workspace'?'operator':route.screen.startsWith('supplier-')?'supplier':'buyer'):'guest',scenario,...(restore?{data:restore}:{}),...(fixture||{})});
       if(restore)scenarioBackup=null;
