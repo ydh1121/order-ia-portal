@@ -41,7 +41,13 @@ test('the approved QA shell renders its original HTML without loading the catalo
   assert.equal(html.slice(0,html.indexOf('<script')),priorHtml.slice(0,priorHtml.indexOf('<script')));
   const beforeCarry=await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','bd38a561439a2ab76d3185cadd86fe27d9ec9e1a67908d50a03db5712167d4bb');
   assert.equal(createHash('sha256').update(beforeCarry.join(nonce)).digest('hex'),'6232783f36f097c426ddde5cd0f019afb5f8e94876c749a4becabb7589eaa569');
-  assert.equal(createHash('sha256').update(html).digest('hex'),'e1c6ef4e0b23a9fab2c9951554babab2bff280086b7224686d98e60e4a0986d0');
+  // Keep the exact PR47 shell. The live script now filters both the example
+  // list and its counts by quote mode without changing the surrounding markup.
+  const beforeModes=await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','2c638f97084605b7025588af5c7f4f8c07f3afda788817288f9ea9183c00b52b');
+  const previousModes=beforeModes.join(nonce);
+  assert.equal(html.slice(0,html.indexOf('<script')),previousModes.slice(0,previousModes.indexOf('<script')));
+  assert.equal(createHash('sha256').update(html).digest('hex'),'cb8c5a8b01d3d2f07655f75dea3422b5a2a21f6df0cbb06730a78cf3dfdd31e7');
+  assert.equal(createHash('sha256').update(previousModes).digest('hex'),'e1c6ef4e0b23a9fab2c9951554babab2bff280086b7224686d98e60e4a0986d0');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);
 });
