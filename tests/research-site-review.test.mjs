@@ -45,7 +45,8 @@ test('Q3 role previews use the existing role API and never persist the example d
         assert.deepEqual(records,[],state+' must not start a single-site region commit');
         continue;
       }
-      assert.equal(records.length,1);
+      assert.equal(records.length,state==='saved-picker'?8:1);
+      if(state==='saved-picker')assert.deepEqual([...new Set(records.map(row=>row.profile.folder))],['직영점','가맹점','']);
       assert.equal(records[0].profile.regionSelection.leafLabel,'종로구');
       if(state==='long-name')assert.ok(records[0].profile.name.length>25);
     }

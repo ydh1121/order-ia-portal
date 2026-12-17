@@ -51,7 +51,11 @@ test('the approved QA shell renders its original HTML without loading the catalo
   const beforeMap=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','47ac69068b793a6af916f472ed8855230917df3453283501d1abdf7376f1d9bb')).join(nonce);
   assert.equal(createHash('sha256').update(beforeMap).digest('hex'),'cb8c5a8b01d3d2f07655f75dea3422b5a2a21f6df0cbb06730a78cf3dfdd31e7');
   assert.equal(html.slice(0,html.indexOf('<script')),beforeMap.slice(0,beforeMap.indexOf('<script')));
-  assert.equal(createHash('sha256').update(html).digest('hex'),'da7f431ae018cbbb7cff155f1b817d2de7b803453915a0478afc746f512760fc');
+  // The previous shell must continue to serve every recorded review.
+  const beforeHiddenStates=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','52a9d23ba6b876fe9bd952053a21c571ba2592be62e278b902b8ea286a3a0432')).join(nonce);
+  assert.equal(createHash('sha256').update(beforeHiddenStates).digest('hex'),'da7f431ae018cbbb7cff155f1b817d2de7b803453915a0478afc746f512760fc');
+  assert.equal(html.slice(0,html.indexOf('<script')),beforeHiddenStates.slice(0,beforeHiddenStates.indexOf('<script')));
+  assert.equal(createHash('sha256').update(html).digest('hex'),'3afd9f37988d08c4e597980e877717125b317527304a032dedce9880bcc6046d');
   assert.equal(createHash('sha256').update(previousModes).digest('hex'),'e1c6ef4e0b23a9fab2c9951554babab2bff280086b7224686d98e60e4a0986d0');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);

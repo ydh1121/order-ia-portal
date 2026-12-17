@@ -83,3 +83,24 @@ test('cancelling a saved-business import before the storage commit leaves Q3 unc
  const bridge=createSavedBusinessBridge({getState:()=>state,guard:()=>true,save:(value,{canCommit})=>new Promise(resolve=>{complete=()=>{if(!canCommit())return resolve({ok:false,status:'CANCELLED'});state=value;resolve({ok:true});};}),render(){assert.fail('cancelled input is not rendered');},blankSite:()=>({status:'NONE'}),addressFields:()=>({}),addressStatus:()=>({state:'UNVERIFIED'}),simpleMode:false});
  const result=bridge.load([{id:'business-0001',profile}],{isCurrent:()=>current});current=false;complete();assert.equal((await result).status,'CANCELLED');assert.equal(state.locations.length,0);
 });
+
+test('folder membership follows the same private address revision and keeps the original replay payload intact',async()=>{
+ const db=database(),legacy=command();
+ const initial=await saveBusiness(db,'buyer',legacy);
+ assert.equal(initial.status,200);
+ assert.equal('folder' in initial.profile,false);
+ const move=command({expectedRevision:1,profile:{...profile,folder:'  직영점  '}});
+ const result=await saveBusiness(db,'buyer',move);
+ assert.deepEqual(result.profile,{...initial.profile,folder:'직영점'});
+ assert.deepEqual(await saveBusiness(db,'buyer',move),result);
+ assert.deepEqual(await saveBusiness(db,'buyer',legacy),initial);
+ assert.equal((await saveBusiness(db,'buyer',command({expectedRevision:1,profile:{...profile,folder:'경합'}}))).status,409);
+ assert.equal((await readSavedBusinesses(db,'buyer'))[0].profile.folder,'직영점');
+ assert.deepEqual(await readSavedBusinesses(db,'different-buyer'),[]);
+ for(const folder of ['one/two','..','a\nb',123,{},'가'.repeat(41)]){
+  assert.equal((await saveBusiness(db,'buyer',command({expectedRevision:2,profile:{...profile,folder}}))).status,400);
+ }
+ assert.equal((await saveBusiness(db,'buyer',command({expectedRevision:2,profile:{...profile,folder:''}}))).status,200);
+ assert.deepEqual((await readSavedBusinesses(db,'buyer'))[0].profile,initial.profile);
+ db.sql.close();
+});

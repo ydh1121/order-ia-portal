@@ -104,13 +104,19 @@ export function bootApprovedShell(h) {
       render();
     }
   }
-  function rowCounts(rows, legacy, records) {
-    return h.feedbackCounts?.(rows)||new Map();
+  const countGroups=groups=>groups.reduce((total,group)=>total+group.entries.length,0);
+  function describeCount(badge,groups) {
+    const entries=groups.flatMap(g=>g.entries);
+    const known=entries.every(e=>e.pinned!==undefined);
+    const pins=entries.filter(e=>e.pinned).length;
+    const hint='미해결 의견 '+entries.length+'개'+(known?' · 위치 핀 '+pins+'개 · 일반 의견 '+(entries.length-pins)+'개':' · 일반 의견 포함');
+    badge.title=hint;
+    badge.setAttribute('aria-description',hint);
   }
   function nav(s) {
     const term = byId('catalog-search').value.trim().toLocaleLowerCase();
     const catalog = byId('catalog');
-    if(renamingGroup)return;
+    if(renamingGroup)return [];
     const fragment = document.createDocumentFragment();
     const groups = new Map();
     for (const original of s.screens) {
@@ -123,10 +129,12 @@ export function bootApprovedShell(h) {
     // state chips, board previews, URL restoration and the review channel.
     const reviewFamilies=[...groups.values()].flatMap(family=>calculatorRow(family[0])
       ? ['simple','detailed'].map(quoteMode=>family.map(row=>({...row,mode:quoteMode}))) : [family]);
-    const feedbackFamilies=new Map(reviewFamilies.map(family=>[family.filter(row=>availableInMode(row,row.mode)),family]));
+    // Allocate each active root once. The menu and its chip strip share this
+    // partition, including widths, variants and no-longer-offered examples.
+    const feedbackFamilies=new Map(reviewFamilies.map(family=>[
+      family.filter(row=>availableInMode(row,row.mode)),h.feedbackGroups?.(family)||[]
+    ]));
     const families=[...feedbackFamilies.keys()];
-    // A hidden fixture can still own a recorded, open thread.
-    const counts=rowCounts(reviewFamilies.flat(),s.legacy,s.records);
     const rank=row=>{
       const original=mvpOrder.get(row.screen)?.rank??10000;
       if(calculatorRow(row))return original+(row.mode==='detailed'?4:0);
@@ -178,9 +186,13 @@ export function bootApprovedShell(h) {
         b.title='Alt+←: 1차 MVP · Alt+→: 향후 검토';
         if(s.current?.screen===row.screen&&(!calculatorRow(row)||(s.current.mode||'simple')===row.mode)){b.classList.add('active');b.setAttribute('aria-current','page');}
         b.append(make('span','nav-label',label(row)));
-        const familyCount=rowCounts(feedbackFamilies.get(family),s.legacy,s.records).get(row.screen)||0;
-        if(familyCount)b.append(make('span','nav-comment-count',familyCount));
-        b.append(make('span','nav-count',distinct(family,'state').length));wrap.append(b);
+        const feedback=feedbackFamilies.get(family),familyCount=countGroups(feedback);
+        if(familyCount){
+          const badge=make('span','nav-comment-count',familyCount);
+          describeCount(badge,feedback);b.append(badge);
+        }
+        const statesCount=make('span','nav-count',distinct(family,'state').length);
+        statesCount.title='현재 검토할 수 있는 화면 상태 수';b.append(statesCount);wrap.append(b);
         const transfer=button('↔','lab-nav-move',()=>move(row.screen,next));transfer.title=nextName+'로 이동';transfer.setAttribute('aria-label',label(row)+' · '+nextName+'로 이동');transfer.dataset.moveModule=row.screen;transfer.disabled=!s.navigationReady||s.navigationPending;
         wrap.append(transfer);details.append(wrap);
       }
@@ -189,23 +201,38 @@ export function bootApprovedShell(h) {
     }
     if (!fragment.childNodes.length) fragment.append(make('p','lab-no-results','맞는 화면이 없어요.'));
     catalog.replaceChildren(fragment);
-    const total = [...counts.values()].reduce((a,b)=>a+b,0);
+    const total = countGroups([...feedbackFamilies.values()].flat());
     if (byId('open-total')) byId('open-total').textContent = total;
     if (byId('state-total')) byId('state-total').textContent = families.length+'개 화면군 · '+distinct(families.flat().map(r=>({key:r.screen+'/'+r.state+'/'+(r.mode||'simple')})),'key').length+'개 상태';
     for (const b of all('.lab-role-filter [data-role]')) b.classList.toggle('active',b.dataset.role === role);
+    const selected=families.find(([r])=>s.current?.screen===r.screen&&(!calculatorRow(r)||(s.current.mode||'simple')===r.mode));
+    return feedbackFamilies.get(selected)||[];
   }
-  function chips(s, width) {
+  function chips(s, width, feedback) {
     const row = s.current, strip = byId('state-buttons'), nodes = [];
-    for (const item of states(s.screens,row)) {
+    const visible=states(s.screens,row),here=new Map(),retired=[],other=[];
+    for(const group of feedback){
+      if(!availableInMode(group.row,group.row.mode))retired.push(group);
+      else if(group.width!==width||!visible.some(item=>item.id===group.row.id&&(item.mode||'simple')===(group.row.mode||'simple')))other.push(group);
+      else here.set(group.row.id,group);
+    }
+    for (const item of visible) {
       const b = button('',item.state === row.state ? 'active' : '',()=>openRow(item));
       b.dataset.state = item.state;
       b.setAttribute('aria-pressed',String(item.state === row.state));
       const info = h.info(item,width);
-      const count = (h.feedbackFor?.(item,width)||[]).filter(entry=>entry.actionable).length;
+      const group=here.get(item.id), count=group?.entries.length||0;
       if (count || info.requested || info.approved) b.append(make('span','review-dot'+(info.approved&&!count?'':' fix')));
       b.append(document.createTextNode(item.stateLabel));
-      if (count) b.append(make('small','',count));
+      if (count) {b.append(make('small','',count));describeCount(b,[group]);}
       nodes.push(b);
+    }
+    for(const [kind,title,groups] of [['retired','이전 상태',retired],['other','다른 보기',other]]){
+      if(!groups.length)continue;
+      const b=button('', '',()=>h.openFeedbackGroup(kind,title,groups));
+      b.dataset.feedbackGroup=kind;b.setAttribute('aria-haspopup','dialog');
+      b.append(make('span','review-dot fix'),document.createTextNode(title),make('small','',countGroups(groups)));
+      describeCount(b,groups);nodes.push(b);
     }
     const options = sameScreen(s.screens,row).filter(r=>r.state===row.state);
     if (options.length>1) {
@@ -217,7 +244,20 @@ export function bootApprovedShell(h) {
       }
       nodes.push(group);
     }
+    const entries=feedback.flatMap(group=>group.entries);
+    if(entries.some(e=>e.pinned===false)&&entries.every(e=>e.pinned!==undefined)){
+      const pins=entries.filter(e=>e.pinned).length;
+      const legend=make('span','feedback-breakdown','위치 핀 '+pins+' · 일반 의견 '+(entries.length-pins));
+      legend.title='왼쪽 미해결 수는 화면 전체의 위치 의견과 일반 의견을 합친 수입니다. 답글은 원댓글에 포함됩니다.';
+      Object.assign(legend.style,{fontSize:'11px',color:'#596779',marginInlineStart:'auto',whiteSpace:'nowrap'});
+      nodes.push(legend);
+    }
+    // A late snapshot can replace the chip that just regained dialog focus.
+    const focused=strip.contains(document.activeElement)?document.activeElement.dataset:null;
     strip.replaceChildren(...nodes);
+    if(focused?.feedbackGroup||focused?.state){
+      (nodes.find(b=>focused.feedbackGroup?b.dataset.feedbackGroup===focused.feedbackGroup:b.dataset.state===focused.state)||strip.querySelector('[data-state][aria-pressed=true]'))?.focus({preventScroll:true});
+    }
   }
   function positionDrawer() {
     const navBottom=byId('state-buttons').getBoundingClientRect().bottom;
@@ -278,8 +318,8 @@ export function bootApprovedShell(h) {
   function render() {
     const s=h.snapshot();
     positionDrawer();
-    nav(s);
-    if (!s.current) return;
+    const feedback=nav(s);
+    if (!s.current||renamingGroup) return;
     const row=s.current,width=h.width(row),future=(s.navigation?.layout?.assignments[row.screen]||(row.phase==='future'?'future':'mvp'))==='future';
     if(byId('business-candidates'))byId('business-candidates').hidden=!['business','store-settings','q3'].includes(row.screen);
     if(byId('consult-candidates'))byId('consult-candidates').hidden=!['consultation','drawer','admin-support'].includes(row.screen);
@@ -291,7 +331,7 @@ export function bootApprovedShell(h) {
     byId('current-description').textContent = (row.routeIds?.length?row.routeIds.join(' / ')+' · ':'')+(future?'향후 서비스 검토 · ':'')+(row.description||row.group);
     byId('current-case').textContent=row.stateLabel;
     byId('prototype-badge').textContent=future?'향후 검토 · 운영 미확정':'디자인 예시';
-    chips(s,width);views(row,s.screens,width);
+    chips(s,width,feedback);views(row,s.screens,width);
   }
   function historyLinks() {
     const wrap=byId('other-width-history'),s=h.snapshot();

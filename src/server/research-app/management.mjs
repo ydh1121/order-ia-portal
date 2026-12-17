@@ -145,5 +145,23 @@ export const managementCss = `
 .mgmt-business h1,.mgmt-business h2{margin:0 0 18px;color:inherit;font-size:24px;line-height:1.3}.mgmt-business h1 small{font-size:13px;vertical-align:middle;color:#526579;font-weight:600}
 .mgmt-business .business-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:12px 0}
 .mgmt-business .business-tools .btn{min-height:42px;font-size:14px;max-width:100%}.mgmt-business .business-card.btn{display:flex;flex-flow:column;align-items:flex-start;justify-content:center;gap:4px;text-align:left;white-space:normal;overflow-wrap:anywhere;width:100%;min-height:62px;margin-top:7px;padding:12px 15px;background:#f5f7fa;border:none;border-radius:12px}.mgmt-business .business-card strong{font-size:15px}.mgmt-business .business-card span,.mgmt-business-status{font-size:13px;color:#526579}
+.mgmt-business .directory-bar,.mgmt-business .directory-item{display:flex;align-items:center;gap:8px;min-width:0}
+.mgmt-business .directory-bar{margin:16px 0 12px}
+.mgmt-business .directory-bar .btn{flex:none;min-height:42px;color:#315de6}
+.mgmt-business .directory-field{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:8px;margin-bottom:15px}
+.mgmt-business .directory-field-label{font-weight:650;color:#1a2632;font-size:14px;margin-top:15px}
+.mgmt-business :is(.directory-bar,.directory-field,.directory-move) :is(input,select){width:100%;min-width:0;max-width:100%;min-height:44px;box-sizing:border-box;padding:9px 10px;border:1px solid #ccd7e2;border-radius:10px;color:#243243;background:#fff;font:inherit;font-size:15px;text-overflow:ellipsis}
+.mgmt-business .directory-item{border-radius:12px;background:#f5f7fa;padding-right:8px;margin:8px 0}
+.mgmt-business .directory-item .business-card.btn{flex:1;min-width:0;margin:0;background:transparent;height:auto;overflow-wrap:anywhere}
+.mgmt-business .directory-item .business-card :is(strong,span){max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.mgmt-business .directory-item .business-card .directory-location{font-size:12px;color:#315de6;font-weight:600}
+.mgmt-business .directory-move-action{color:#315de6;background:#fff;min-height:40px;padding:0 12px;flex:none;border:0;border-radius:10px;font:inherit;font-size:14px;font-weight:650;cursor:pointer}
+.mgmt-business .directory-hint{font-size:14px;line-height:1.5;margin:0 0 12px;color:#526579}
+.mgmt-business .directory-move h2{font-size:19px;margin:24px 0 12px}
+.mgmt-business .directory-move .business-tools{justify-content:flex-end;gap:10px;margin-top:22px}
+.mgmt-business .directory-move .business-tools>.btn{flex:1}
+.mgmt-business .directory-move .directory-field-label:has(+.directory-field select[hidden]){display:none}
+.mgmt-business .directory-move .directory-field:has(select[hidden]){margin-top:14px}
+@media(forced-colors:none){.mgmt-business :is(.directory-move-action,.directory-filter,.directory-field select,.directory-move select):focus-visible{outline:none}}
 .mgmt-business .field{max-width:100%}.mgmt-business form .business-tools:last-of-type{justify-content:flex-end}
 `;

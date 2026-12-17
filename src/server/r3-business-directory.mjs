@@ -6,7 +6,7 @@ const id=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{8,100}$/.test(value);
 const limits={name:200,road:4096,postal:5,detail:4096,jibun:4096,region:1024,providerId:73,addressProvider:5,contactName:100,contactPhone:80,storePhone:80,email:254,dropoff:4096};
 const latest=`NOT EXISTS(SELECT 1 FROM r3_saved_business_revision newer WHERE newer.actor_id=b.actor_id AND newer.business_id=b.business_id AND newer.revision>b.revision)`;
 export function projectSavedBusiness(value){
- if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!Object.hasOwn(limits,k)&&k!=='regionSelection'))throw Error('INVALID_PROFILE');
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!Object.hasOwn(limits,k)&&k!=='regionSelection'&&k!=='folder'))throw Error('INVALID_PROFILE');
  const out={};
  for(const [key,limit] of Object.entries(limits)){
   const text=value[key]??'';
@@ -22,6 +22,14 @@ export function projectSavedBusiness(value){
   if(typeof selection!=='object'||Array.isArray(selection)||Object.keys(selection).length!==5||keys.some(k=>typeof selection[k]!=='string'||selection[k].length>200||/[\u0000-\u001f\u007f]/.test(selection[k]))||!/^\d{10}$/.test(selection.rootCode)||!/^\d{10}$/.test(selection.leafCode))throw Error('INVALID_PROFILE');
   out.regionSelection=Object.fromEntries(keys.map(k=>[k,selection[k]]));
  }else out.regionSelection=null;
+ // Optional membership is part of the same actor-private revision. Leave
+ // the old payload byte-for-byte intact for idempotent pre-folder retries.
+ if(Object.hasOwn(value,'folder')){
+  if(typeof value.folder!=='string'||value.folder.length>40||/[\u0000-\u001f\u007f/\\]/.test(value.folder))throw Error('INVALID_PROFILE');
+  const name=value.folder.trim().normalize('NFC');
+  if(name==='.'||name==='..')throw Error('INVALID_PROFILE');
+  if(name)out.folder=name;
+ }
  return out;
 }
 export async function readSavedBusinesses(db,actorId){

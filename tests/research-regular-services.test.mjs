@@ -582,3 +582,33 @@ test('expired build references use the same-origin live relay and still reject e
    }
  }finally{f.close();}
 });
+
+test('refreshing the full directory never erases a folder draft or marks a saved site dirty', async () => {
+  const f = await setup(); let dispose, adapter;
+  try {
+    const b = businessFixture(f); adapter = b.adapter;
+    adapter.fixture.configure({data: {businesses: [{id:'qa-saved-first', revision:1, profile:{name:'본점',folder:'기존 폴더'}}]}});
+    dispose = mountResearchBusinessPanel({container:b.container, adapter, services:f.services, loadModule, body:true});
+    assert.equal(await dispose.ready,true);
+    const find = sel => b.container.querySelector(sel);
+    const filter = find('.directory-filter');
+    filter.value = 'f:기존 폴더'; filter.dispatchEvent(new f.window.Event('change'));
+    b.field('add').click();
+    const choice = find('[data-folder-select="edit"]');
+    assert.equal(choice.value,'f:기존 폴더');
+    choice.value='+';choice.dispatchEvent(new f.window.Event('change'));
+    find('[data-folder-name="edit"]').value='두 번째 폴더';
+    b.field('name').value='새 점포';
+    assert.equal(dispose.dirty(),true);
+    await b.field('refresh').onclick();
+    assert.equal(find('[data-folder-name="edit"]').value,'두 번째 폴더');
+    assert.equal(b.field('name').value,'새 점포');
+    b.submit();
+    await until(()=> b.form().hidden && b.status().includes('저장했습니다'));
+    await b.field('refresh').onclick();
+    assert.equal(dispose.dirty(),false);
+    assert.equal(await dispose.beforeLeave(),true);
+    const rows=(await adapter.roleRequest('/businesses')).businesses;
+    assert.equal(rows.find(r=>r.profile.name==='새 점포').profile.folder,'두 번째 폴더');
+  } finally {dispose?.();adapter?.fixture.dispose();f.close();}
+});

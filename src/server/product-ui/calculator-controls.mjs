@@ -83,21 +83,52 @@ ${surface} :is(${choices},${actions}):is(:disabled,[aria-disabled=true]){border:
   padding-inline: 0;
 }
 
-/* Both editors use ordinary choice buttons. Only the cadence scrolls. */
-:is(#page-form #simple-order-kinds,.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;background:transparent}
-:is(#page-form #simple-order-kinds,.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices) button{border-radius:999px;min-width:0;min-height:44px;padding-inline:3px;line-height:1.3;word-break:keep-all}
-#page-form #simple-flex-basis:not([hidden]){display:flex;flex-direction:column;min-width:0;width:100%;max-width:23rem;margin:12px auto 0;border-radius:10px;background:#f5f7fa}
-#page-form .period-guide{order:-1;display:flex;align-items:center;justify-content:space-between;color:#526174;font-size:var(--type-meta,.75rem);font-variant-numeric:tabular-nums}
-#page-form .period-guide button{border:0;background:transparent;color:#234cc2;display:grid;place-items:center;width:44px;height:44px;padding:0;cursor:pointer}
-#page-form .period-guide button:disabled{opacity:.35;cursor:default}
-#page-form .period-guide button::after{content:"";height:7px;width:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
-#page-form .period-guide button:first-child::after{transform:rotate(135deg)}
-#page-form .period-wheel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;font-variant-numeric:tabular-nums;mask-image:linear-gradient(to right,transparent,#000 13%,#000 87%,transparent)}
-#page-form .period-wheel::before,#page-form .period-wheel::after{content:'';flex:0 0 33.333333%}
-#page-form .period-wheel button{box-sizing:border-box;flex:0 0 33.333333%;scroll-snap-align:center;min-width:0;min-height:44px;padding:4px 2px;border:0;border-radius:0;background:transparent;color:#526174;white-space:nowrap;font:inherit;font-size:var(--type-small);cursor:pointer}
-#page-form .period-wheel button[aria-selected=true]{box-shadow:inset 0 -3px var(--calc-selected);color:#234cc2;font-weight:700}
-#page-form .period-wheel[aria-invalid=true] button{background:#fff0f2;color:#b42332}
-@media(hover:hover){#page-form .period-wheel button[aria-selected=false]:hover{background:var(--calc-choice-hover)}}
+/* The detailed delivery editor keeps its three independent choices. */
+:is(.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;background:transparent}
+:is(.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices) button{border-radius:999px;min-width:0;min-height:44px;padding-inline:3px;line-height:1.3;word-break:keep-all}
+/* Simple Q4. Three equal rows per column keep the selected text centered at
+ * every responsive width. The stationary highlight is shared by both columns. */
+#page-form .simple-order-picker{
+  --period-row:max(44px,2.75rem);
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;min-width:0;
+}
+#page-form .simple-order-picker :is(#simple-order-kinds,#simple-flex-basis){
+  display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;
+}
+#page-form .period-label{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:var(--type-small,.875rem);font-weight:600;color:var(--ink,#20272b);padding-inline-end:12px}
+#page-form #simple-flex-basis .period-label{padding-inline:12px 0}
+#page-form .period-label span{font-size:var(--type-meta,.75rem);font-weight:500;color:#617387;white-space:nowrap;font-variant-numeric:tabular-nums}
+#page-form .period-label span:not(:empty){position:relative;padding-inline-start:14px}
+#page-form .period-label span:not(:empty)::before,#page-form .period-label span:not(:empty)::after{
+  content:"";position:absolute;left:1px;top:calc(50% - 5px);width:5px;height:5px;
+  border-top:1.5px solid currentColor;border-left:1.5px solid currentColor;transform:rotate(45deg)
+}
+#page-form .period-label span:not(:empty)::after{top:calc(50% - 1px);transform:rotate(225deg)}
+#page-form .period-track{position:relative;isolation:isolate;overflow:hidden;background:#f5f7fa;border-radius:12px 0 0 12px}
+#page-form #simple-flex-basis .period-track{border-radius:0 12px 12px 0}
+#page-form .period-track::before{content:'';position:absolute;z-index:-1;inset:var(--period-row) 0;background:#e5edff}
+#page-form .period-track:has([aria-invalid=true])::before{background:#fff0f2}
+#page-form .period-track:has([aria-disabled=true])::before{background:#edf0f5}
+#page-form #simple-flex-basis .period-track::after{content:'';position:absolute;top:50%;left:0;height:18px;width:1px;background:#c8d4ed;transform:translateY(-50%)}
+#page-form .period-wheel{
+  position:relative;height:calc(3 * var(--period-row));box-sizing:border-box;overflow-y:auto;overscroll-behavior-y:contain;
+  scroll-snap-type:y mandatory;scrollbar-width:none;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;
+  mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);font-variant-numeric:tabular-nums;cursor:grab;
+}
+#page-form .period-wheel::-webkit-scrollbar{display:none}
+#page-form .period-wheel::before,#page-form .period-wheel::after{content:'';display:block;height:var(--period-row)}
+#page-form .period-wheel[data-dragging]{cursor:grabbing;scroll-snap-type:none}
+#page-form .period-wheel[aria-disabled=true]{overflow:hidden;cursor:default;touch-action:auto}
+#page-form .period-wheel :is(.period-option,.period-placeholder){
+  display:grid;place-items:center;height:var(--period-row);scroll-snap-align:center;
+  font-size:var(--type-small,.875rem);line-height:1.35;white-space:nowrap;color:#526174;
+}
+#page-form .period-placeholder[hidden]{display:none!important}
+#page-form .period-wheel .period-placeholder{color:#617387}
+#page-form .period-wheel [aria-selected=true]{color:#234cc2;font-weight:700}
+#page-form .period-wheel[aria-invalid=true] .period-placeholder{color:#b42332}
+@media(hover:hover){#page-form .period-wheel:not([data-dragging]) [aria-selected=false]:hover{color:#234cc2;cursor:pointer}}
+@media(forced-colors:none){#page-form .period-wheel:focus-visible{outline:0;box-shadow:none}}
 @media(forced-colors:active){#page-form .period-wheel{mask-image:none}#page-form .period-wheel [aria-selected=true]{outline:2px solid SelectedItem;outline-offset:-2px}}
 /* Keep the approved date-field.css sizing, grid, weekend and holiday colors. */
 ${calculatorSiteCss}
