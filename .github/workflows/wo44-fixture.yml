@@ -1,0 +1,27 @@
+name: WO44 source parity fixture
+on:
+  push:
+    branches: [verify/wo44-1217-quote-fixture]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9bdb852ca66924d0832c734b4ea0bf7af47b3851
+          persist-credentials: false
+      - name: Prepare tracked IA browser test inputs for the deployed source
+        run: |
+          test "$(git rev-parse HEAD)" = "9bdb852ca66924d0832c734b4ea0bf7af47b3851"
+          git ls-tree -r -l HEAD > tracked.txt
+          git archive -o test-input.tar HEAD AGENTS.md package.json package-lock.json .github/workflows/ia-r3-checks.yml functions src scripts migrations workers tests public/vendor public/ia/research-releases/433b37cbbb42ec12d9572c6a783be5d76054cf3dc093a60d03325e6062820348.json.gz public/ia/research-releases/433b37cbbb42ec12d9572c6a783be5d76054cf3dc093a60d03325e6062820348 public/ia/research-releases/qa-shell public/ia/research-releases/qa-catalog public/login.js public/login.css public/login.html public/price-template.xlsx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wo44-ia-test-input
+          retention-days: 1
+          path: |
+            test-input.tar
+            tracked.txt
