@@ -282,6 +282,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Pin PR51 and its two published catalogs, including the original saved-site and order fixtures.
+  ['89be11aa6627372ba24815dfffaf9f2317b2d7388f0b712f888be085feeb6621',{
+   pack:'0977063d2d17678c6b7044c7ce6b6b8f005664cd39591a2fb1bf8230f10548a6',
+   simple:'33d8258832fb620afa47e9bf0d53aedc2f75a2ece450e27d489deedd41045696',detailed:'01c5bcf0029667aeea271a6a4dec2bd19cdd4800774201e0736d89d977c776ab'
+  }],
   // Keep the original PR50 quotation fixtures and all links to their pins.
   ['384d3677d8446662550956b5cb38f9a7d44af8e11dfb6b2dcf7979b72acdc3ad',{
    pack:'711dc8b0e322ab53a0d541f3dbdc8f1c73e37de233641482d2bd7fd51cd354ce',

@@ -450,6 +450,47 @@ def qa_mode_navigation_checks(open_source, receipt):
         page.close()
 
 
+def check_simple_consultation_and_regions(open_source, receipt):
+    page, _, _ = open_source('q1', 'before', 'simple', 390)
+    try:
+        page.locator('#simple-spec-unknown').click()
+        row = page.locator('.sku-manager > #simple-consultation-row')
+        expect(row).to_be_visible()
+        settle(page)
+        gaps = row.evaluate("""row => {
+          const rect = el => el.getBoundingClientRect();
+          const panel = row.closest('.t-acc-panel-inner');
+          return [rect(row).top - rect(panel.querySelector('#added-lines')).bottom,
+                  rect(panel).bottom - rect(row).bottom];
+        }""")
+        assert gaps[0] > 0 and abs(gaps[0] - gaps[1]) < 1, gaps
+    finally:
+        page.close()
+    page, _, _ = open_source('q3', 'incomplete', 'simple', 390)
+    try:
+        region = page.locator('#simple-region-root')
+        box = page.locator('[data-simple-region-level=root] .qa-combo-editable')
+        pink, white = 'rgb(255, 240, 242)', 'rgb(255, 255, 255)'
+        expect(box).to_have_css('background-color', pink)
+        region.click()
+        expect(box).to_have_css('background-color', white)
+        expect(region).to_have_attribute('aria-invalid', 'true')
+        page.locator('#simple-site-count').click()
+        expect(box).to_have_css('background-color', pink)
+        page.locator('[data-region-toggle=root]').click()
+        expect(region).to_have_attribute('aria-expanded', 'true')
+        expect(box).to_have_css('background-color', white)
+        region.press('Escape')
+        expect(box).to_have_css('background-color', pink)
+        region.click()
+        page.locator('#q3-next').click()
+        expect(region).to_be_focused()
+        expect(box).to_have_css('background-color', pink)
+        receipt['checks'].append({'check': 'Simple Q1 consultation insets and Q3 edit / revalidation paint', 'gaps': gaps})
+    finally:
+        page.close()
+
+
 def assert_q1_missing_group(page, group):
     choices = page.locator('#picks-' + group + ' [data-pick]')
     expect(choices.first).to_have_css('background-color', 'rgb(255, 240, 242)')
@@ -484,11 +525,14 @@ def assert_q1_error_header(page):
 
 def check_quote_numeric_motion(open_source, receipt):
     # Trusted typing flushes capture microtasks differently from dispatchEvent.
-    for screen, mode, selector in [('q2', 'simple', '[data-line-qty]'),
-                                   ('q2', 'detailed', '[data-line-price]'),
-                                   ('q4', 'simple', '#simple-preferred-date [data-order-date-part=day]'),
-                                   ('q4', 'detailed', '#q4-regular-dialog input[data-qty]')]:
-        page, _, _ = open_source(screen, 'filled' if screen == 'q2' else 'open', mode, 390)
+    for screen, state, mode, selector in [
+            ('q2', 'filled', 'simple', '[data-line-qty]'),
+            ('q2', 'filled', 'detailed', '[data-line-price]'),
+            ('q3', 'open', 'simple', '#simple-site-count'),
+            ('q4', 'open', 'simple', '#simple-preferred-date [data-order-date-part=day]'),
+            ('q4', 'open', 'detailed', '#q4-regular-dialog input[data-qty]'),
+            ('q4', 'missing-dialog', 'detailed', '#q4-regular-dialog input[data-qty="0:monthly"]')]:
+        page, _, _ = open_source(screen, state, mode, 390)
         try:
             page.native_page.emulate_media(reduced_motion='no-preference')
             field = page.locator(selector + ':visible').first
@@ -496,12 +540,16 @@ def check_quote_numeric_motion(open_source, receipt):
             trace = field.evaluate_handle("""input=>{
                 const check=document.querySelector('#section-q2 .stage-check');
                 const ink=()=>getComputedStyle(check).backgroundColor,initial=ink();
-                const report={spring:false,overlap:false,blink:false,values:[],counting:[],badOutput:false};
+                const report={spring:false,overlap:false,blink:false,values:[],counting:[],badOutput:false,nativeCaret:true};
                 const costs=input.closest('#section-q2')?.querySelectorAll('output.order-spinning-counter')||[];
                 let frame;
                 const sample=()=>{
                     const line=document.querySelector('.r3-input-glyphs');
                     if(line){
+                        // A mirrored caret starts at the old offset even when the
+                        // formatted value and the native selection are correct.
+                        report.nativeCaret &&= document.activeElement===input && !line.querySelector('.r3-input-caret')
+                            && getComputedStyle(input).caretColor!=='rgba(0, 0, 0, 0)';
                         report.overlap ||= !!line.querySelector('[data-input-exit]') || line.textContent!==input.value;
                         report.spring ||= line.getAnimations({subtree:true}).length>0;
                         if(report.values.at(-1)!==input.value)report.values.push(input.value);
@@ -523,6 +571,13 @@ def check_quote_numeric_motion(open_source, receipt):
                 field.press_sequentially('9999', delay=40)
                 expect(field).to_have_value('9,999')
                 page.wait_for_expression('!document.querySelector(".r3-input-mirror")')
+            if state == 'missing-dialog':
+                field.press_sequentially('1234', delay=40)
+                expect(field).to_have_value('1,234')
+                field.press('ArrowLeft')
+                field.press('5')
+                expect(field).to_have_value('12,354')
+                assert field.evaluate('el=>[el.selectionStart,el.selectionEnd]') == [5, 5]
             before = field.input_value()
             field.hover()
             page.mouse.wheel(0, -100)
@@ -530,7 +585,7 @@ def check_quote_numeric_motion(open_source, receipt):
             page.wait_for_expression('!document.querySelector(".r3-input-mirror")')
             observed = trace.evaluate('read=>read()')
             trace.dispose()
-            assert observed['spring'] and not observed['overlap'] and not observed['blink'], observed
+            assert observed['spring'] and observed['nativeCaret'] and not observed['overlap'] and not observed['blink'], observed
             assert field.input_value() in observed['values'], observed
             if screen == 'q2':
                 assert '9,999' in observed['values'], observed
@@ -538,7 +593,7 @@ def check_quote_numeric_motion(open_source, receipt):
                 for output in page.locator('#section-q2 output.order-spinning-counter:visible').all():
                     expect(output.locator('.t-reel')).to_have_text(output.get_attribute('data-counter-target'))
                     expect(output.locator('.t-reel')).to_have_css('letter-spacing', output.evaluate('el=>getComputedStyle(el.parentElement).letterSpacing'))
-            receipt['checks'].append({'check': 'Numeric spring and wheel', 'screen': screen, 'mode': mode, **observed})
+            receipt['checks'].append({'check': 'Numeric spring and wheel', 'screen': screen, 'state': state, 'mode': mode, **observed})
         finally:
             page.native_page.emulate_media(reduced_motion='reduce')
             page.close()
@@ -784,6 +839,41 @@ def check_saved_business_picker(open_source, receipt, parent):
             page.close()
 
 
+    page, _, _ = open_source('q3', 'saved-picker', 'simple', 390)
+    try:
+        picker = page.locator('#saved-business-picker')
+        expect(picker).to_be_visible()
+        expect(picker.locator('.directory-next')).to_have_count(0)
+        expect(picker.locator('[role=status]')).to_be_empty()
+        expect(picker.locator('.directory-link')).to_be_visible()
+        expect(picker.locator('.directory-scope select')).to_be_hidden()
+        trigger = picker.get_by_role('combobox', name='사업장 분류: 전체 (8)')
+        expect(trigger).to_be_visible()
+        trigger.click()
+        menu = picker.get_by_role('listbox', name='사업장 분류')
+        expect(menu).to_be_visible()
+        expect(menu.get_by_role('option')).to_have_count(4)
+        choice = picker.locator('.order-toolbar-trigger')
+        choice.press('Escape')
+        expect(picker).to_be_visible()
+        expect(menu).to_be_hidden()
+        expect(choice).to_be_focused()
+        for folder, count in [('직영점', 3), ('가맹점', 4)]:
+            choice.click()
+            menu.get_by_role('option', name=folder+' ('+str(count)+')').click()
+            rows = picker.locator('.q4-check-row:visible')
+            expect(rows).to_have_count(count)
+            rows.first.click()
+        expect(picker.locator('.directory-count')).to_have_text('2개 선택')
+        picker.locator('[data-copy-cancel]').click()
+        expect(picker).to_be_hidden()
+        page.locator('[data-order-saved-business-open]').click()
+        expect(trigger).to_be_visible()
+        expect(picker.locator('.directory-count')).to_have_text('0개 선택')
+        receipt['checks'].append({'check': 'Q3 simple regular listbox, Escape, cross-folder selection and reset'})
+    finally:
+        page.close()
+
     assert domains == {'gmail.com', 'example.com'}, domains
     receipt['checks'].append({'check': 'Q3 rejects Null MX and accepts the example domain', 'dnsFixture': True})
 
@@ -935,6 +1025,24 @@ def check_q4_order_fields(open_source, receipt):
             expect(dialog.locator('[data-qty][aria-invalid=true]')).to_have_count(2)
             expect(dialog).not_to_contain_text('주문 방식을 선택해 주세요.')
             expect(dialog).to_contain_text('월 주문 수량을 입력해 주세요.')
+            expect(dialog.locator('[data-section=results]')).to_have_count(0)
+            closure = dialog.locator('.qa-closure-field')
+            days = closure.locator('[data-day]')
+            expect(days).to_have_count(7)
+            expect(days.first).to_have_css('background-color', 'rgb(255, 240, 242)')
+            expect(closure.locator('.qa-error')).to_have_text('매장 정기 휴무일을 선택해 주세요.')
+            expect(closure.locator('.qa-error')).to_be_visible()
+            days.first.click()
+            expect(closure).to_have_attribute('data-error', 'false')
+            expect(closure.locator('.qa-error')).to_be_hidden()
+            days.first.click()
+            expect(closure).to_have_attribute('data-error', 'true')
+            expect(closure).to_have_css('animation-name', 'none')
+            closure.locator('[data-no-closure]').check()
+            expect(closure.locator('[data-day][aria-invalid=true]')).to_have_count(0)
+            dialog.locator('[data-choice=delivery][data-value=ONCE]').click()
+            expect(dialog.locator('[data-card-kind=once]')).to_be_visible()
+            expect(dialog.locator('[data-card-kind=monthly]')).to_have_count(0)
             receipt['checks'].append({'check': 'Q4 incomplete delivery method and quantities', 'source': source})
         finally:
             page.close()
@@ -1033,6 +1141,9 @@ def check_q4_order_fields(open_source, receipt):
 def check_delivery_insets(open_source, receipt):
     page, source, _ = open_source('q4', 'mixed', 'detailed', 320)
     try:
+        expect(page.locator('#section-q3 > .accordion-trigger > .stage-check')).to_have_attribute('data-state', 'draft-valid')
+        sites = page_quote(page)['locations']
+        assert len(sites) == 2 and all(s['road'] and s['email'] and not s['providerId'] for s in sites)
         item = page.locator('#section-q4 .q4-body-item').first
         toggle = item.locator('.q4-body-toggle')
         expect(toggle).to_have_attribute('aria-expanded', 'false')
@@ -1310,6 +1421,7 @@ def main():
         check_quote_numeric_motion(open_source, receipt)
         core_checks(open_source, receipt)
         mode_motion_checks(open_source, receipt)
+        check_simple_consultation_and_regions(open_source, receipt)
         for screen, state, mode, width in MOBILE + DESKTOP + RELATED:
             page, source, provenance = open_source(screen, state, mode, width)
             try:
