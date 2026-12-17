@@ -121,6 +121,10 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] .q3-site-accordion>.accordion-trigger[aria-expanded=true] .research-q3-tags{display:none}
 #order-app-quote [data-research-quote] .research-q4-tag{display:inline-flex;align-items:center;padding:3px 7px;border-radius:6px;background:#e8edf3;color:var(--text-secondary,#576579);font-size:var(--type-meta,.75rem);font-weight:var(--type-weight-information,400);white-space:nowrap}
 #order-app-quote [data-research-quote] #q3-next[hidden]{display:none}
+/* An empty quote ends at these actions. The panel already supplies a
+ * 16px inset on the left, right and bottom. */
+#order-app-quote [data-research-quote=detailed] #section-q3:has(#q3-next[hidden]) .add-row{padding-block:0}
+#order-app-quote [data-research-quote=detailed] #section-q3:has(#q3-next[hidden]) .stage-footer{margin:0;padding:0}
 /* Customer quotes retain their mobile reading width on a desktop canvas. */
 #order-single:has(#order-app-quote:not([hidden])) #order-app-header{box-sizing:border-box;width:min(100%,390px);margin-inline:auto;padding-inline:24px}
 #order-app-quote [data-research-quote] .main{width:calc(100% - 48px);max-width:342px;margin-inline:auto}
@@ -134,14 +138,14 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] .q4-body-subtitle:has(.research-q4-tag){display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 #order-app-quote [data-research-quote] .research-q4-tag[data-kind=method]{color:#34445b;background:#e4eaf0}
 #order-app-quote [data-research-quote] .q4-body-site [data-q4-summary-fields]{display:flex;flex-wrap:wrap;gap:4px;align-items:center;white-space:normal}
-#order-app-quote [data-research-quote] .q4-body-site [aria-invalid=true] .research-q4-tag[data-unset]{background:#fff0f2;color:#b42332}
+#order-app-quote [data-research-quote] .q4-body-site .research-q4-tag[data-kind=method]{max-width:100%;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+#order-app-quote [data-research-quote] .q4-body-site [aria-invalid=true] .research-q4-tag:is([data-unset],[data-kind=method]){background:#fff0f2;color:#b42332}
 /* Give both quantity badges the full row below the 44px unlink target. */
 @media(max-width:370px){
   #order-app-quote #section-q4 .allocation-summary:has([data-unset]) .allocation-summary-copy{grid-area:1/1/2/-1}
   #order-app-quote #section-q4 .allocation-summary:has([data-unset]) .allocation-summary-copy>:not(.allocation-quantity){margin-inline-end:48px}
   #order-app-quote #section-q4 .allocation-summary:has([data-unset]) .q4-site-unlink{grid-area:1/2;align-self:start}
 }
-#order-app-quote [data-research-quote] #q4-method-required{margin:4px 0 0;color:#b42332;font-size:var(--type-small)}
 #order-app-quote [data-research-quote] .q4-item-controls{display:flex;align-items:stretch;gap:8px;padding-bottom:12px}
 #order-app-quote [data-research-quote] .q4-item-controls button{box-sizing:border-box;flex:1 1 0;min-width:0;min-height:44px;margin:0;padding:8px;border:0;border-radius:10px;background:var(--calc-choice-surface,#f1f3f6);color:var(--text-primary,#20272a);font:inherit;font-size:var(--type-small);font-weight:600;display:inline-flex;align-items:center;justify-content:center;text-align:center;word-break:keep-all;cursor:pointer}
 #order-app-quote [data-research-quote] .q4-item-controls .q4-body-assignment-action{background:#e0e9ff;color:#234cc2}
@@ -192,6 +196,25 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote #site-directory-choice[hidden]{display:none}
 #order-app-quote #site-directory-choice{margin-top:8px;font-size:14px;gap:8px;min-height:44px}
 #order-app-quote #site-directory-error{font-size:13px}
+#order-app-quote #saved-business-picker [hidden]{display:none!important}
+#order-app-quote #saved-business-picker .directory-toolbar{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:0 0 10px;min-width:0}
+#order-app-quote #saved-business-picker .directory-scope{position:relative;display:block;min-width:0;max-width:100%;color:#315de6}
+#order-app-quote #saved-business-picker .directory-scope svg{position:absolute;top:50%;transform:translateY(-50%);pointer-events:none}
+#order-app-quote #saved-business-picker .directory-scope svg:first-child{left:10px}
+#order-app-quote #saved-business-picker .directory-scope svg:last-child{right:9px}
+#order-app-quote #saved-business-picker .directory-scope select{appearance:none;display:block;box-sizing:border-box;max-width:100%;width:100%;height:40px;border:0;padding:0 30px 0 34px;border-radius:10px;background:#eef3ff;color:inherit;font:inherit;font-size:14px;font-weight:650;cursor:pointer;text-overflow:ellipsis}
+#order-app-quote #saved-business-picker .directory-count{flex:none;color:#576579;font-size:13px;margin-left:auto}
+#order-app-quote #saved-business-picker .directory-next{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:#f5f7fa;border:0;color:#315de6;padding:0;cursor:pointer}
+#order-app-quote #saved-business-picker .directory-next[data-end=true] svg{transform:rotate(180deg)}
+@media(max-width:350px){#order-app-quote #saved-business-picker .directory-toolbar{gap:6px}}
+#order-app-quote #saved-business-picker .directory-sites{display:flex;flex-direction:column;gap:0;overflow-y:auto;overflow-x:hidden;max-height:clamp(124px,27dvh,244px);overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#bac7da transparent}
+#order-app-quote #saved-business-picker .directory-sites:has(>.q4-check-row:nth-child(4)){height:clamp(124px,27dvh,244px)}
+#order-app-quote #saved-business-picker .directory-sites .q4-check-row{flex:none;box-sizing:border-box;min-height:58px;padding:9px 4px 9px 0;max-width:100%;cursor:pointer}
+#order-app-quote #saved-business-picker .directory-sites .q4-check-copy{min-width:0;overflow-wrap:anywhere;white-space:normal}
+#order-app-quote #saved-business-picker .directory-prefix{color:#617387;font-weight:500}
+#order-app-quote #saved-business-picker .directory-link{display:inline-flex;align-items:center;justify-content:flex-start;align-self:flex-start;justify-self:start;width:fit-content;gap:5px;min-height:40px;margin:4px 0 0;padding:0;color:#315de6;font-size:14px;font-weight:600;text-decoration:none}
+#order-app-quote #saved-business-picker .directory-link:hover{text-decoration:underline;text-underline-offset:3px}
+@media(forced-colors:none){#order-app-quote #saved-business-picker :is(.directory-link,.directory-scope select,.directory-next):focus-visible{outline:none}}
 #order-app-quote #saved-business-picker [data-directory-guide]{color:#576579;font-size:13px;line-height:1.5;white-space:pre-line;word-break:keep-all}
 #order-app-quote #saved-business-picker .q4-check-row{align-items:center;gap:8px}
 #order-app-quote #saved-business-picker .q4-check-icon{align-self:center;margin-top:0}
@@ -199,8 +222,6 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 @media(forced-colors:none){
   #order-app-quote :is(#site-directory-choice,#saved-business-picker) input:focus-visible+.q4-check-icon{outline:none}
 }
-#order-app-quote [data-research-quote] #section-q3 .q3-site-accordion[data-error=true],
-#order-app-quote [data-research-quote] #section-q3 .q3-site-accordion[data-error=true]>.accordion-trigger,
 #order-app-quote [data-research-quote] #section-q3 .simple-region-field .qa-combo-editable[data-error=true],
 #order-app-quote [data-research-quote] #site-editor [data-q3-field][data-error=true] :is(.ui-input-control,.ui-phone-shell){background:#fff0f2;border-color:var(--ui-danger,#b42332)}
 #order-app-quote [data-research-quote] #section-q3 .qa-combo-editable[data-error=true] :is(input,.t-acc-chevron){color:var(--ui-danger,#b42332)}
@@ -217,6 +238,29 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] #site-editor [data-q3-field=address]:has(#q3-view-map:not([hidden])){grid-template-columns:minmax(0,1fr) auto;align-items:center}
 #order-app-quote [data-research-quote] #site-editor [data-q3-field=address]>:is(button,p){grid-column:1/-1}
 #order-app-quote [data-research-quote] #q3-view-map{font-size:var(--type-small);font-weight:600;color:var(--blue);padding-block:4px;text-underline-offset:3px}
+/* The native popover escapes the modal scroller. Bound the entire menu,
+ * including the live status and paging controls, to the available side. */
+#order-app-quote [data-research-quote] #address-search-field{position:relative}
+#order-app-quote [data-research-quote] #address-dropdown{
+  position:absolute;inset:calc(100% + 6px) 0 auto;z-index:2;box-sizing:border-box;max-height:16rem;
+  margin:0;padding:4px;border:1px solid var(--ui-border,#cbd5dc);border-radius:12px;background:#fff;
+  color:var(--text-primary);box-shadow:0 8px 22px rgb(15 36 65 / 15%);overflow:auto;overscroll-behavior:contain;
+}
+#order-app-quote [data-research-quote] #address-dropdown[popover]{position:fixed;inset:auto}
+#order-app-quote [data-research-quote] #address-dropdown[data-side=above]{transform:translateY(-100%)}
+#order-app-quote [data-research-quote] #address-dropdown #address-results{gap:0}
+#order-app-quote [data-research-quote] #address-dropdown .ui-choice-row{padding:10px;gap:8px;border:0;border-radius:8px}
+#order-app-quote [data-research-quote] #address-dropdown .ui-choice-row[aria-selected=false]{background:#fff}
+#order-app-quote [data-research-quote] #address-dropdown .ui-choice-row__copy{gap:2px}
+#order-app-quote [data-research-quote] #address-dropdown .ui-choice-row__title{font-weight:600}
+@media(hover:hover){
+  #order-app-quote [data-research-quote] #address-dropdown .ui-choice-row[aria-selected=false]:hover{background:#f1f5fb}
+}
+#order-app-quote [data-research-quote] #address-dropdown #address-status{margin:0;padding:8px 10px;font-size:var(--type-meta);color:var(--text-secondary)}
+#order-app-quote [data-research-quote] #address-dropdown .ui-copy-action{width:100%;justify-content:center}
+@media(forced-colors:active){
+  #order-app-quote #address-dropdown .ui-choice-row[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}
+}
 /* Nested address search leaves the parent edge visible even at 320px. */
 #order-app-quote [data-research-quote] #address-editor-dialog[data-modal-variant]{width:min(calc(var(--ui-modal-editor-width,29rem) - 2rem),calc(100vw - 3.5rem))}
 /* The child can open before the calculator stylesheet arrives. Its initial

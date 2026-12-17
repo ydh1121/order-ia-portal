@@ -1,99 +1,175 @@
-// The value lives in the quote. Scrolling, clicking and keyboard selection all
-// use the same commit, and changing the order method cancels pending gestures.
-export function bindCalculatorPeriod(host,commit){
-  const doc=host.ownerDocument,win=doc.defaultView;
+// Simple quotes own one method and at most one matching cadence. The two
+// wheels only project that quote; no secondary draft or input mode is kept.
+export function bindCalculatorPeriod(methodHost,periodHost,kinds,commit){
+  const doc=methodHost.ownerDocument,win=doc.defaultView;
   const recurring=[['WEEK','1주 단위'],['FORTNIGHT','2주 단위'],['MONTH','월 단위']];
   const choices={FLEX:[['DAILY','매일'],['TWO_THREE_DAYS','2 ~ 3일'],...recurring],FIXED:recurring};
-  const list=doc.createElement('div');
-  list.className='period-wheel';
-  list.setAttribute('role','listbox');
-  list.setAttribute('aria-orientation','horizontal');
-  // Keep the listbox first: the quote's field validation owns aria-invalid.
-  // Hints and step controls are siblings, never extra options in the list.
-  const guide=doc.createElement('div'),position=doc.createElement('span');
-  guide.className='period-guide';
-  position.setAttribute('aria-live','polite');
-  function step(delta,label){
-    const button=doc.createElement('button');
-    button.type='button';button.setAttribute('aria-label',label);
-    button.dataset.periodStep=String(delta);
-    button.onclick=()=>{
-      choose(centered+delta);
-      if(button.disabled)options[centered]?.focus({preventScroll:true});
+  let method='',basis='',disposed=false;
+  const methods=column(methodHost,'주문 방식','simpleKind','방식 선택',next=>{
+    const compatible=choices[next]?.some(([id])=>id===basis);
+    commit(next,compatible?basis:'');
+  });
+  const periods=column(periodHost,'주문 주기','simpleBasis','주기 선택',next=>commit(method,next));
+  methods.setOptions(Object.entries(kinds));
+
+  function column(host,label,field,prompt,change){
+    const element=className=>{
+      const el=doc.createElement('div');el.className=className;return el;
     };
-    return button;
-  }
-  const previous=step(-1,'이전 주문 주기'),nextStep=step(1,'다음 주문 주기');
-  guide.append(previous,position,nextStep);
-  host.replaceChildren(list,guide);
-  let kind=null,value='',options=[],timer=0,centered=0;
-  function center(index){
-    centered=index;
-    if(!list.clientWidth)return;
-    list.scrollLeft=index*list.clientWidth/3;
-  }
-  function mark(next){
-    value=next;
-    const current=options.findIndex(button=>button.dataset.simpleBasis===value);
-    const count=current<0?options.length+'개':(current+1)+' / '+options.length;
-    const hint='좌우로 스크롤 · '+count;
-    if(position.textContent!==hint)position.textContent=hint;
-    previous.disabled=current<=0;
-    nextStep.disabled=current>=options.length-1;
-    options.forEach((button,index)=>{
-      button.setAttribute('aria-selected',String(index===current));
-      button.tabIndex=index===Math.max(0,current)?0:-1;
-    });
-    center(Math.max(0,current));
-  }
-  function choose(index,focus=false){
-    if(host.hidden||!options[index])return;
-    win.clearTimeout(timer);
-    const next=options[index].dataset.simpleBasis,changed=value!==next;
-    mark(next);
-    if(focus)options[index].focus({preventScroll:true});
-    if(changed)commit(next);
-  }
-  list.onkeydown=event=>{
-    const index=options.indexOf(event.target);
-    if(index<0)return;
-    const last=options.length-1;
-    const target={ArrowLeft:Math.max(0,index-1),ArrowRight:Math.min(last,index+1),Home:0,End:last}[event.key];
-    if(target!==undefined){event.preventDefault();choose(target,true);}
-  };
-  list.onwheel=event=>{
-    if(event.ctrlKey||event.shiftKey||Math.abs(event.deltaX)>=Math.abs(event.deltaY))return;
-    const index=centered+Math.sign(event.deltaY);
-    if(options[index]){event.preventDefault();choose(index,list.contains(doc.activeElement));}
-  };
-  list.onscroll=()=>{
-    win.clearTimeout(timer);
-    if(!list.clientWidth||host.hidden)return;
-    timer=win.setTimeout(()=>{
-      if(!list.clientWidth||host.hidden)return;
-      const index=Math.round(list.scrollLeft*3/list.clientWidth);
-      if(index!==centered)choose(index,list.contains(doc.activeElement));
-    },130);
-  };
-  const resize=new win.ResizeObserver(()=>center(centered));
-  resize.observe(list);
-  function paint(next,method){
-    win.clearTimeout(timer);
-    if(method!==kind){
-      kind=method;
-      const periods=choices[method]||[];
-      host.hidden=!periods.length;
-      list.setAttribute('aria-label',method==='FLEX'?'소진 시 주문 주기':'정기 주문 주기');
-      options=periods.map(([id,label],index)=>{
-        const button=doc.createElement('button');
-        button.type='button';button.dataset.simpleBasis=id;button.textContent=label;
-        button.setAttribute('role','option');button.onclick=()=>choose(index,true);
-        return button;
-      });
-      list.replaceChildren(...options);
+    const heading=element('period-label'),counter=doc.createElement('span');
+    heading.setAttribute('aria-hidden','true');
+    heading.append(field==='simpleKind'?'방식':'기간 단위',counter);
+    const track=element('period-track'),list=element('period-wheel'),empty=element('period-placeholder');
+    list.tabIndex=0;
+    list.setAttribute('role','listbox');
+    list.setAttribute('aria-label',label);
+    list.setAttribute('aria-orientation','vertical');
+    empty.setAttribute('aria-hidden','true');
+    track.append(list);host.replaceChildren(heading,track);
+    let items=[],selected=-1,timer=0,drag=null,programmatic=null,lastSmallWheel=-Infinity;
+
+    const rowHeight=()=>list.clientHeight/3;
+    function cancel(){
+      win.clearTimeout(timer);
+      programmatic=null;
+      if(drag?.moved&&list.hasPointerCapture?.(drag.id))list.releasePointerCapture(drag.id);
+      drag=null;delete list.dataset.dragging;
     }
-    mark(next);
+    function center(animate=false){
+      win.clearTimeout(timer);
+      const height=rowHeight();
+      if(!height||drag)return;
+      const top=Math.max(selected,0)*height;
+      if(animate&&!win.matchMedia('(prefers-reduced-motion: reduce)').matches&&Math.abs(list.scrollTop-top)>1){
+        programmatic=top;
+        list.scrollTo({top,behavior:'smooth'});
+      }else{
+        programmatic=null;
+        list.scrollTop=top;
+      }
+    }
+    function mark(index,animate){
+      const wasEmpty=selected<0;
+      selected=index;empty.hidden=index>=0;
+      counter.textContent=items.length?(index<0?'':(index+1)+' / ')+items.length+(index<0?'개':''):'';
+      items.forEach((item,i)=>item.setAttribute('aria-selected',String(i===index)));
+      if(index<0)list.removeAttribute('aria-activedescendant');
+      else list.setAttribute('aria-activedescendant',items[index].id);
+      center(animate&&!wasEmpty);
+    }
+    function choose(index,animate=true){
+      if(disposed||!items[index])return;
+      const changed=index!==selected;
+      mark(index,animate);
+      if(changed)change(items[index].dataset[field]);
+    }
+    const nearest=()=>Math.round(list.scrollTop/rowHeight())-(selected<0?1:0);
+    function settle(){
+      win.clearTimeout(timer);
+      if(disposed||drag||!rowHeight()||!items.length||programmatic!==null)return;
+      const index=Math.min(items.length-1,nearest());
+      if(Number.isInteger(index)&&index>=0&&index!==selected)choose(index,false);
+      else center();
+    }
+    list.onscroll=()=>{
+      win.clearTimeout(timer);
+      if(drag||disposed)return;
+      if(programmatic!==null){
+        if(Math.abs(list.scrollTop-programmatic)<=1)programmatic=null;
+        else timer=win.setTimeout(()=>center(),180);
+        return;
+      }
+      timer=win.setTimeout(settle,115);
+    };
+    list.onscrollend=settle;
+    list.onkeydown=event=>{
+      if(!items.length||event.ctrlKey||event.altKey||event.metaKey)return;
+      if(event.key==='ArrowRight'||event.key==='ArrowLeft'){
+        const other=field==='simpleKind'?periods:methods;
+        if((event.key==='ArrowRight')===(field==='simpleKind')&&other.list.tabIndex===0){
+          event.preventDefault();other.list.focus({preventScroll:true});
+        }
+        return;
+      }
+      const last=items.length-1;
+      const index={Home:0,End:last,ArrowUp:Math.max(0,selected-1),ArrowDown:Math.min(last,selected+1),
+        Enter:Math.max(0,selected),' ':Math.max(0,selected)}[event.key];
+      if(Number.isInteger(index)){event.preventDefault();choose(index);}
+    };
+    list.onwheel=event=>{
+      if(!items.length||event.ctrlKey||event.shiftKey||Math.abs(event.deltaX)>=Math.abs(event.deltaY))return;
+      event.preventDefault();
+      // Trackpad micro-deltas must not race through all five rows.
+      if(event.deltaMode===0&&Math.abs(event.deltaY)<32){
+        if(event.timeStamp-lastSmallWheel<90)return;
+        lastSmallWheel=event.timeStamp;
+      }
+      choose(Math.max(0,Math.min(items.length-1,selected+Math.sign(event.deltaY))));
+    };
+    list.onclick=event=>{
+      const index=items.indexOf(event.target);
+      if(index<0)return;
+      list.focus({preventScroll:true});choose(index);
+    };
+    // Native touch scrolling keeps kinetic scrolling and the browser's snap.
+    // Desktop mouse pointers can drag the same track without selecting text.
+    list.onpointerdown=event=>{
+      if(!items.length||event.isPrimary===false||event.button!==0)return;
+      cancel();
+      // Cancel any smooth movement at its painted position before a new drag.
+      list.scrollTo({top:list.scrollTop,behavior:'instant'});
+      if(event.pointerType==='mouse')drag={id:event.pointerId,y:event.clientY,top:list.scrollTop,moved:false};
+    };
+    list.onpointermove=event=>{
+      if(!drag||drag.id!==event.pointerId||!event.buttons)return;
+      const offset=drag.y-event.clientY;
+      if(!drag.moved){
+        if(Math.abs(offset)<4)return;
+        drag.moved=true;list.dataset.dragging='true';list.setPointerCapture(event.pointerId);
+      }
+      list.scrollTop=drag.top+offset;
+    };
+    list.onpointerup=list.onpointercancel=list.onlostpointercapture=event=>{
+      if(!drag||drag.id!==event.pointerId)return;
+      const moved=drag.moved,index=nearest();
+      drag=null;delete list.dataset.dragging;
+      if(!moved)return;
+      if(event.type==='pointerup'&&index>=0)choose(index);else center();
+    };
+    const resize=new win.ResizeObserver(()=>center());
+    resize.observe(list);
+    return {
+      list,
+      setOptions(rows,accessibleName=label,inactive=''){
+        cancel();lastSmallWheel=-Infinity;
+        list.setAttribute('aria-label',accessibleName);
+        list.tabIndex=rows.length?0:-1;
+        list.setAttribute('aria-disabled',String(!rows.length));
+        empty.textContent=rows.length?prompt:inactive;
+        items=rows.map(([id,text])=>{
+          const item=element('period-option');
+          item.id=host.id+'-'+id;item.dataset[field]=id;
+          item.setAttribute('role','option');item.textContent=text;
+          return item;
+        });
+        list.replaceChildren(empty,...items);mark(-1,false);
+      },
+      sync(value){
+        const index=items.findIndex(item=>item.dataset[field]===value);
+        if(index!==selected){cancel();mark(index,false);}
+      },
+      destroy(){cancel();resize.disconnect();}
+    };
   }
-  paint.destroy=()=>{win.clearTimeout(timer);resize.disconnect();};
+  function paint(next,kind){
+    if(disposed)return;
+    if(kind!==method||!periods.list.childElementCount){
+      const rows=choices[kind]||[],inactive=kind==='ONCE'?'주기 없음':'방식 먼저 선택';
+      periods.setOptions(rows,rows.length?kinds[kind]+' 주기':'주문 주기 · '+inactive,inactive);
+    }
+    method=kind;basis=next;
+    methods.sync(kind);periods.sync(next);
+  }
+  paint.destroy=()=>{disposed=true;methods.destroy();periods.destroy();};
   return paint;
 }

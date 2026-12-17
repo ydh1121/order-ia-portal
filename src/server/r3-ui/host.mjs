@@ -397,12 +397,12 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     for(const c of past?.comments||[]){
       if(c.deleted)continue;
       const parent={origin:'legacy',id:c.id};
-      entries.push({parent,previous:true,...feedbackProjection(parent,c.status==='resolved'?'resolved':'unresolved',view)});
+      entries.push({parent,pinned:Object.hasOwn(c,'anchor')?Boolean(c.anchor):undefined,previous:true,...feedbackProjection(parent,c.status==='resolved'?'resolved':'unresolved',view)});
     }
     for(const r of records.values()){
       if(r.kind!=='comment'||r.action==='delete'||!match(r.data.target,view,width)||(!showTest()&&isTest(r)))continue;
       const parent={origin:'current',id:r.id};
-      entries.push({parent,previous:r.data.target.artifactHash!==view.artifactHash,...feedbackProjection(parent,r.action==='resolve'?'resolved':'unresolved',view)});
+      entries.push({parent,pinned:Boolean(r.data.hasAnchor||r.data.anchor),previous:r.data.target.artifactHash!==view.artifactHash,...feedbackProjection(parent,r.action==='resolve'?'resolved':'unresolved',view)});
     }
     return entries;
   }
@@ -415,20 +415,121 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const preferred=widthFor(row),widths=feedbackWidths(row);
     return [preferred,...widths.filter(w=>w!==preferred)].find(width=>feedbackFor(row,width).some(item=>item.actionable&&(!previous||item.previous)))||null;
   }
-  function feedbackCounts(rows=screens){
-    const counts=new Map();
+  function feedbackGroups(rows=screens){
+    const groups=[];
     for(const row of rows)for(const width of feedbackWidths(row)){
-      const count=feedbackFor(row,width).filter(item=>item.actionable).length;
-      if(count)counts.set(row.screen,(counts.get(row.screen)||0)+count);
+      const entries=feedbackFor(row,width).filter(item=>item.actionable);
+      if(entries.length)groups.push({row,width,entries});
     }
-    return counts;
+    return groups;
+  }
+
+  // A menu can include opinions on a state which is no longer a QA example.
+  // Keep these out of the live preview. Read only matching, active threads on
+  // demand and link to the hash and viewport where each opinion was written.
+  let feedbackDialog=null;
+  async function openFeedbackGroup(kind,title,groups) {
+    if(!target||!reviewAvailable||!knownCursor||feedbackDialog?.open)return;
+    const dialog=node('dialog'),heading=node('strong',qaLabel(current)+' · '+title);
+    const summary=node('p',kind==='retired'?'현재 목록에서 제외된 상태에 남아 있는 의견입니다.':'다른 화면 폭이나 표시 유형에 남아 있는 의견입니다.');
+    const cards=node('div'),notice=node('p','의견을 불러오는 중입니다.'),cancel=btn('닫기',()=>dialog.close());
+    const controller=new AbortController(),signal=controller.signal,until=cursor;
+    const layout=node('div');
+    const css=node('style',`
+      #other-feedback{width:min(470px,calc(100% - 28px));max-height:82dvh;border:0;border-radius:16px;padding:18px;background:white;color:#333d4b;font-size:13px;line-height:1.55;box-shadow:0 10px 35px #191f2833}
+      #other-feedback::backdrop{background:#16213555}
+      #other-feedback>div:first-of-type{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px}
+      #other-feedback p{margin:8px 0;color:#586779}
+      #other-feedback article{margin-top:12px;border:1px solid #e5e8eb;padding:14px;background:#f9fafb;border-radius:12px;overflow-wrap:anywhere}
+      #other-feedback article p{white-space:pre-wrap;color:#333d4b}
+      #other-feedback article small{color:#586779;font-size:12px}
+      #other-feedback button{background:#eef1f5;color:#364455;border:none;border-radius:7px;padding:7px 12px;font-size:12px}
+      #other-feedback a{display:inline-block;color:#315de6;font-weight:600;font-size:12px;margin:3px 0 8px}
+      #other-feedback .feedback-status{display:flex;gap:5px}
+      #other-feedback .feedback-status button{flex:1}
+      #other-feedback .feedback-status [aria-pressed=true]{background:#e4edff;color:#315de6;font-weight:600}
+      #other-feedback details{margin-top:6px;font-size:12px}
+      #other-feedback summary{cursor:pointer}
+      #other-feedback details small{display:block}
+    `);
+    feedbackDialog=dialog;
+    dialog.id='other-feedback';heading.id='other-feedback-heading';dialog.setAttribute('aria-labelledby',heading.id);
+    notice.setAttribute('role','status');cancel.autofocus=true;
+    layout.append(heading,cancel);dialog.append(css,layout,summary,notice,cards);
+    dialog.addEventListener('close',()=>{
+      controller.abort();dialog.remove();
+      if(feedbackDialog!==dialog)return;
+      feedbackDialog=null;
+      ($('state-buttons').querySelector('[data-feedback-group="'+kind+'"]')||$('state-buttons').querySelector('[aria-pressed=true]'))?.focus();
+    },{once:true});
+    $('lab').append(dialog);dialog.showModal();
+    try{
+      const populated=await Promise.all(groups.map(async({row,width,entries})=>{
+        const view=rowView(row,width);
+        if(!view.artifactHash)throw Error('REVIEW_TARGET_UNAVAILABLE');
+        const query=viewQuery(view);
+        const [local,old]=await Promise.all([
+          readRecords('active',until,query+'&projection=search',signal),
+          entries.some(item=>item.parent.origin==='legacy')?readLegacy('active',until,query,signal):null
+        ]);
+        return {row,width,view,entries,local:local.map,old:old?.get(reviewKey(view,width))?.comments||[]};
+      }));
+      if(signal.aborted||!dialog.open)return;
+      if(until!==cursor)throw Error('REVIEW_SNAPSHOT_CHANGED');
+      const describe=()=>{
+        notice.textContent=cards.childElementCount?'미해결 의견 '+cards.childElementCount+'개':'남은 의견이 없습니다.';
+      };
+      for(const {row,width,view,entries,local,old} of populated)for(const {parent} of entries){
+        const imported=parent.origin==='legacy';
+        const entry=imported?old.find(c=>c.id===parent.id):local.get(localKey('comment',parent.id))?.data;
+        if(!entry)throw Error('REVIEW_SNAPSHOT_CHANGED');
+        const card=node('article');
+        const location=imported?entry.anchor:entry.hasAnchor;
+        card.append(node('small',[row.stateLabel,row.variantLabel||row.variant,width+'px',location?'위치 의견':'일반 의견'].filter(Boolean).join(' · ')),node('p',entry.body));
+        const replies=[...(entry.replies||[]),...[...local.values()].filter(r=>r.kind==='reply'&&r.action!=='delete'&&r.data.parent?.origin===parent.origin&&r.data.parent.id===parent.id).map(r=>r.data)];
+        if(replies.length){
+          const details=node('details');details.append(node('summary','답글 '+replies.length+'개'));
+          for(const reply of replies)details.append(node('p',reply.body));card.append(details);
+        }
+        const link=node('a',location?'작성 당시 위치 핀 보기 ↗':'작성 당시 화면 보기 ↗');
+        const url=new URL('/ia',window.location.origin);
+        url.searchParams.set('view','qa-lab');url.searchParams.set('screen',row.id);url.searchParams.set('width',width);
+        modeUrl(url,modeOf(view));url.searchParams.set('version',imported?'previous':'recorded');
+        if(!imported)url.searchParams.set('artifactHash',entry.target.artifactHash);
+        link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';card.append(link);
+        feedbackControls(card,parent,entry.status||'unresolved',view,async(value)=>{
+          if(changingFeedback||storing||!dialog.open)return;
+          if(!feedbackFor(row,width).some(t=>t.actionable&&t.parent.origin===parent.origin&&t.parent.id===parent.id)){
+            card.remove();describe();return;
+          }
+          const saved=await saveFeedback(parent,value,view);
+          if(!dialog.open||saved===undefined)return;
+          if(!saved){notice.textContent='의견 상태를 저장하지 못했습니다. 닫은 후 다시 확인해 주세요.';return;}
+          if(value==='resolved'){card.remove();cancel.focus();}
+          else{
+            card.dataset.feedbackStatus=value;
+            for(const b of card.querySelectorAll('[data-feedback-state]'))b.setAttribute('aria-pressed',String(b.dataset.feedbackState===value));
+          }
+          describe();
+        });
+        cards.append(card);
+      }
+      describe();
+    }catch(e){
+      if(signal.aborted||!dialog.open)return;
+      cards.replaceChildren();
+      if(e.message==='REVIEW_SNAPSHOT_CHANGED'){
+        notice.textContent='검토 목록이 변경됐습니다. 닫은 후 새 목록을 확인해 주세요.';
+        await retryReviewSnapshot();
+      }else notice.textContent=readErrorMessage(e)+' 닫은 후 다시 시도해 주세요.';
+    }
   }
   let changingFeedback=false;
-  async function saveFeedback(parent,value){
+  async function saveFeedback(parent,value,reviewTarget=target){
     if(!target||$('version').value!=='current'||changingFeedback||storing)return;
     changingFeedback=true;
     try{
-      const view={...target},prior=feedbackRecord(parent,view),source=parent.origin==='current'?records.get(localKey('comment',parent.id)):null;
+      const view={...reviewTarget},prior=feedbackRecord(parent,view),source=parent.origin==='current'?records.get(localKey('comment',parent.id)):null;
       const same=source&&match(source.data.target,view,view.viewport)&&source.data.target.artifactHash===view.artifactHash;
       const shown=same?feedbackState(parent,source.action==='resolve'?'resolved':'unresolved',view):null;
       if((same?shown:prior?.data.status)===value){await refresh(false,true);return;}
@@ -438,20 +539,21 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       const sourceState=same?{revision:source.revision,cursor:prior?.cursor||0,status:shown}:null;
       const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([view,parent])));
       const id=prior?.id||'feedback:'+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
-      await write('feedback',id,{target:view,parent,status:value},prior?.revision??0,'save',reason,sourceState);
+      const saved=await write('feedback',id,{target:view,parent,status:value},prior?.revision??0,'save',reason,sourceState);
       await refresh();
       // A failed status write can follow a confirmed source event. Render that
       // event so the reviewer sees the actual state and can safely retry.
       if(target&&match(target,view,view.viewport)&&target.artifactHash===view.artifactHash)notes(subset);
+      return saved;
     }finally{changingFeedback=false;}
   }
-  function feedbackControls(card,parent,fallback='unresolved'){
-    const projection=feedbackProjection(parent,fallback),value=projection.status,entry=feedbackRecord(parent);
+  function feedbackControls(card,parent,fallback='unresolved',view=target,onChange=null){
+    const projection=feedbackProjection(parent,fallback,view),value=projection.status,entry=feedbackRecord(parent,view);
     card.dataset.feedbackOrigin=parent.origin;card.dataset.feedbackId=parent.id;card.dataset.feedbackStatus=value;
     card.dataset.feedbackSource=projection.inherited?'previous':entry?'current':'original';
     const group=node('div');group.className='feedback-status';group.setAttribute('role','group');group.setAttribute('aria-label','의견 처리 상태');
     for(const [status,label] of [['unresolved','미해결'],['recheck','재검토'],['resolved','해결']]){
-      const b=btn(label,()=>saveFeedback(parent,status));b.dataset.feedbackState=status;b.setAttribute('aria-label','의견 '+label);b.setAttribute('aria-pressed',String(value===status));b.disabled=$('version').value!=='current';group.append(b);
+      const b=btn(label,()=>onChange?onChange(status):saveFeedback(parent,status));b.dataset.feedbackState=status;b.setAttribute('aria-label','의견 '+label);b.setAttribute('aria-pressed',String(value===status));b.disabled=$('version').value!=='current';group.append(b);
     }
     card.append(group);
     if(entry){const history=node('details');history.append(node('summary','상태 변경 이력'));
@@ -1195,6 +1297,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       if(!allowed){finishPopupReturn(true);return;}
     }
     if($('choose').open)$('choose').close();
+    if(feedbackDialog?.open)feedbackDialog.close();
     // A second selection may arrive while the first lookup has cleared the
     // transient fields. Roll back to the last acknowledged live inspection.
     const rollback=researchConfirmed;
@@ -1319,7 +1422,10 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       focusRetryAt=0;cursor=until??after;knownCursor=until!==null;reviewReadError=null;loadedReviewScope=scope;reviewAvailable=true;legacyAvailable=true;
       // Focusing a drawer control from the iframe must not replace the button
       // between pointerdown and click when its records already match the server.
-      if(changed){list();syncPins();}
+      if(changed){
+        list();syncPins();
+        if(feedbackDialog?.open&&!changingFeedback)feedbackDialog.close();
+      }
       if((changed||!passive||loadingDetails)&&!drawer.hidden&&!editor&&shell?.activeTab()==='review')await notes(subset);
       return true;
     }catch(e){
@@ -1667,7 +1773,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   $('points').onclick=()=>{stopPointMode();return notes();};$('new').onclick=()=>{if(continuousPoints||wantsPoint)cancelPoint();else beginPointComment(true);};$('general').onclick=()=>{stopPointMode();remember();edit();};$('reposition').onclick=pick;
   if($('drawer-new-location'))$('drawer-new-location').onclick=()=>beginPointComment(false);
   $('pick-cancel').onclick=cancelPoint;$('close-drawer').onclick=hideDrawer;$('hide-pins').onclick=()=>{displayPins=!displayPins;syncPins();$('hide-pins').setAttribute('aria-pressed',String(!displayPins));};
-  addEventListener('keydown',event=>{if(event.key==='Escape'&&(continuousPoints||wantsPoint)){event.preventDefault();cancelPoint();}});
+  addEventListener('keydown',event=>{if(event.key==='Escape'&&!feedbackDialog?.open&&(continuousPoints||wantsPoint)){event.preventDefault();cancelPoint();}});
   $('save').onclick=()=>saveDraft(false);$('draft').onclick=()=>saveDraft(true);$('sync').onclick=async()=>{pinSourceAttempted.clear();for(const [key,value] of pinSources)if(value===null||value.mountedUnavailable)forgetPinSource(key);await refresh();syncPins();};body.oninput=()=>{if(editor){editor.dirty=true;remember();}};
   if(exportReview) exportReview({release, notify:status, getLocalDrafts:()=>{remember();return [...edits];}});
   $('export').onclick=async()=>{if(!artifact)return;if(artifact.application)return exportResearch();const item=artifact, snapshotTarget={...target};download(item.file,item.editable,'text/html');await write('figma',crypto.randomUUID(),{target:snapshotTarget,status:'exported',evidenceRef:'sha256:'+item.exportHash},0);};
@@ -1820,7 +1926,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     if(!reviewAvailable)void refresh();return notes();
   };
   shell=bootShell({
-    snapshot:()=>({screens,current,records,legacy,navigation,navigationPending,navigationReady}),saveNavigation,select,notes,close:hideDrawer,width:widthFor,isTest,label:qaLabel,feedbackFor,feedbackCounts,
+    snapshot:()=>({screens,current,records,legacy,navigation,navigationPending,navigationReady}),saveNavigation,select,notes,close:hideDrawer,width:widthFor,isTest,label:qaLabel,feedbackFor,feedbackGroups,openFeedbackGroup,
     leaveEditor:()=>{remember();editor=null;},info:(r,w)=>stateInfo(r,w,showRecords()),
     liveFor:(r,w)=>showRecords().get(reviewKey(rowView(r,w),w))||[],
     loadPreview:async(row,width,unit,board)=>{

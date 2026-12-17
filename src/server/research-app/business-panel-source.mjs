@@ -47,9 +47,11 @@ export function getResearchBusinessPanelSource() {
   if(!alive||signal.aborted)return;
   if(!checked?.ok){status.textContent=checked?.message||'입력을 확인해 주세요.';return;}
   `);
+    source = once(source, /records\s*=\s*data\.businesses\s*;\s*paint\(\)\s*;/g,
+      matched => matched+'options.fieldBridge.directory?.(records);');
     const identity = {source: 'src/server/product-ui/business-directory.mjs',
       originalControllerSha256: await hash(original), researchControllerSha256: await hash(source), markupSha256: await hash(markup),
-      mutations: ['field restore', 'business record identity', 'full field values', 'selected address provenance', 'field dirty projection', 'async validation gate'],
+      mutations: ['field restore', 'business record identity', 'full field values', 'selected address provenance', 'field dirty projection', 'async validation gate', 'directory folder projection'],
       storageContract: 'actor-private saved-business revision; no membership or commercial grants'};
     return `export const prepareBusinessBody=${browserFunction(prepareBusinessBody)};
 export const BUSINESS_PANEL_MARKUP=${JSON.stringify(markup)};
