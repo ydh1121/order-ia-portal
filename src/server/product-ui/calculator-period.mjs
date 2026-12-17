@@ -8,7 +8,24 @@ export function bindCalculatorPeriod(host,commit){
   list.className='period-wheel';
   list.setAttribute('role','listbox');
   list.setAttribute('aria-orientation','horizontal');
-  host.replaceChildren(list);
+  // Keep the listbox first: the quote's field validation owns aria-invalid.
+  // Hints and step controls are siblings, never extra options in the list.
+  const guide=doc.createElement('div'),position=doc.createElement('span');
+  guide.className='period-guide';
+  position.setAttribute('aria-live','polite');
+  function step(delta,label){
+    const button=doc.createElement('button');
+    button.type='button';button.setAttribute('aria-label',label);
+    button.dataset.periodStep=String(delta);
+    button.onclick=()=>{
+      choose(centered+delta);
+      if(button.disabled)options[centered]?.focus({preventScroll:true});
+    };
+    return button;
+  }
+  const previous=step(-1,'이전 주문 주기'),nextStep=step(1,'다음 주문 주기');
+  guide.append(previous,position,nextStep);
+  host.replaceChildren(list,guide);
   let kind=null,value='',options=[],timer=0,centered=0;
   function center(index){
     centered=index;
@@ -18,6 +35,11 @@ export function bindCalculatorPeriod(host,commit){
   function mark(next){
     value=next;
     const current=options.findIndex(button=>button.dataset.simpleBasis===value);
+    const count=current<0?options.length+'개':(current+1)+' / '+options.length;
+    const hint='좌우로 스크롤 · '+count;
+    if(position.textContent!==hint)position.textContent=hint;
+    previous.disabled=current<=0;
+    nextStep.disabled=current>=options.length-1;
     options.forEach((button,index)=>{
       button.setAttribute('aria-selected',String(index===current));
       button.tabIndex=index===Math.max(0,current)?0:-1;

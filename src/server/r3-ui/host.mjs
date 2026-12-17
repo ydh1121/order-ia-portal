@@ -1136,6 +1136,25 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     if(!doc)return;
     const changed=event=>{const owner=event.target.closest?.('#pw-workspace-dialog');if(owner)editedPriceDialogs.add(owner);};
     doc.addEventListener('input',changed,true);doc.addEventListener('change',changed,true);
+    // The frame has no popup permission. Only a real click on the active
+    // Q3 editor can ask this host to open the matching public road search.
+    doc.addEventListener('click',event=>{
+      const link=event.target.closest?.('#site-editor-dialog[open] a#q3-view-map');
+      if(!link)return;
+      event.preventDefault();
+      if(!event.isTrusted||event.button!==0||!navigator.userActivation?.isActive||wantsPoint||
+         frame.contentDocument!==doc||frame.inert||link.hidden||!link.getClientRects().length||
+         !artifact?.application||artifact.version!=='current'||current?.screen!=='q3'||
+         researchLive?.channel!==session||researchLive.hash!==artifact.hash)return;
+      const road=doc.querySelector('#q3-address-slot .ui-location-lines>span')?.textContent;
+      const prefix='https://map.kakao.com/link/search/';
+      if(!road||!link.href.startsWith(prefix))return;
+      let query;
+      try{query=decodeURIComponent(link.href.slice(prefix.length));}catch{return;}
+      if(!query||query.length>512||!(road===query||road.startsWith(query+' ')))return;
+      const url=prefix+encodeURIComponent(query);
+      if(link.href===url)window.open(url,'_blank','noopener,noreferrer');
+    },true);
   });
   async function leavePreviewDialogs(doc){
     const closed=dialog=>dialog.open?new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true})):Promise.resolve();

@@ -36,7 +36,8 @@ export async function mountResearchApplication(config, environment) {
   const isQuoteLock=state=>state==='locked'||state==='locked-guest';
   // A guest following a saved link must sign in before the personal order
   // or evidence editor loads. The adapter still owns access decisions.
-  const requiresSignIn=screen=>['notifications','drawer','proof','signature','delivery-request'].includes(screen);
+  const requiresSignIn=target=>['notifications','drawer','proof','signature','delivery-request'].includes(target?.screen)||
+    QUOTE_ROUTES.has(target?.screen)&&target.mode==='detailed';
   // History carries only navigation intent. Prices and authorization come from
   // the issued-quote service each time the customer reopens the result.
   let quoteVerification=null;
@@ -46,7 +47,7 @@ export async function mountResearchApplication(config, environment) {
       ['simple','detailed'].includes(saved.mode)&&['workspace','preview'].includes(saved.source)
       ?{mode:saved.mode,source:saved.source}:null;
     const target=entry?.authReturn;
-    authReturn=next.kind==='auth'&&requiresSignIn(target?.screen)?researchRoute(target):null;
+    authReturn=next.kind==='auth'&&requiresSignIn(target)?researchRoute(target):null;
   }
   const entry=win.history.state;
   if(entry?.research&&entry.route?.screen===route.screen&&entry.route.state===route.state){
@@ -398,7 +399,7 @@ export async function mountResearchApplication(config, environment) {
       if(history)updateLocation(replace);emit();return true;
     }
     closedAuthReview=false;
-    if(requiresSignIn(next.screen)&&!authenticated()){
+    if(requiresSignIn(next)&&!authenticated()){
       authReturn=next;
       return await navigate({screen:'login',state:'empty',parent:pageRoute||{screen:'onboarding',state:'guest-4',variant:'email',mode:next.mode}},{replace,history});
     }

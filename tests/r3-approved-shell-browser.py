@@ -130,13 +130,13 @@ def compare(name, original, candidate, drawer, mode):
     module_counts = {module:candidate["navModules"].count(module) for module in set(candidate["navModules"])}
     require(candidate["navCount"]==108 and len(module_counts)==104 and {"price-workspace","notifications","admin-icon-library","payment-settlements"}.issubset(module_counts),"expected the original 107 menu entries and one payment settlements entry")
     require({module for module,count in module_counts.items() if count!=1}==calculator_modules and all(module_counts.get(module)==2 for module in calculator_modules),"only q1–q4 may have the authorized pair of calculator entries")
-    # WO44, Dec 13. Remove only the unsupported Q2 and Q4 examples.
-    # Q3 now offers six additional role, directory and address states per mode.
+    # Dec 17. Detailed Q3 has three new directory states and excludes guests.
+    # The additional Q4 example is also detailed-only.
     expected_states = {
         "q1": {"simple":4, "detailed":4},
         "q2": {"simple":4, "detailed":5},
-        "q3": {"simple":10,"detailed":10},
-        "q4": {"simple":3, "detailed":4},
+        "q3": {"simple":10,"detailed":12},
+        "q4": {"simple":3, "detailed":5},
     }
     for module in calculator_modules:
         entries = [entry for entry in candidate["navEntries"] if entry["module"]==module]

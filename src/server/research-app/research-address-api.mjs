@@ -11,6 +11,59 @@ const privateHeaders = {'content-type': 'application/json; charset=utf-8', 'cach
 const denied = (reason, status = 403, extra = {}) => new Response(JSON.stringify({version: 2, status: 'UNAVAILABLE', reason, items: []}),
   {status, headers: {...privateHeaders, ...extra}});
 
+// Only the production IA host can use the regular product's read-only search.
+// The regular Pages Function owns Kakao credentials and resolves place IDs.
+const orderSearch = 'https://order-ooo.pages.dev/api/address/search';
+async function boundedJson(message, limit) {
+  if (!message.body || Number(message.headers.get('content-length')) > limit) throw Error('BODY_LIMIT');
+  const reader = message.body.getReader(), bytes = new Uint8Array(limit);
+  let size = 0;
+  try {
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      if (size + value.byteLength > limit) {await reader.cancel(); throw Error('BODY_LIMIT');}
+      bytes.set(value, size); size += value.byteLength;
+    }
+    return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes.subarray(0, size)));
+  } finally {reader.releaseLock();}
+}
+
+async function searchViaOrder(request, handle, {fetcher = globalThis.fetch, timeoutMs = 6000}) {
+  let input;
+  try {input = await boundedJson(request, 1024);}
+  catch {return denied('INVALID_REQUEST', 400);}
+  // With no local key the sealed handler returns NOT_CONFIGURED only after
+  // validating the entire input, origin, method, path and page bounds.
+  const checked = await handle({request: new Request(request.url, {method: 'POST', headers: request.headers,
+    body: JSON.stringify(input), signal: request.signal}), env: {}});
+  if (checked.status !== 503 || (await checked.json()).reason !== 'NOT_CONFIGURED') return checked;
+  const {query, page = 1, action, placeId} = input;
+  const payload = action === 'resolve' ? {action, query, page, placeId} : {query, page};
+  const controller = new AbortController(), cancel = () => controller.abort();
+  if (request.signal.aborted) return denied('CANCELLED', 499);
+  request.signal.addEventListener('abort', cancel, {once: true});
+  const timer = setTimeout(cancel, timeoutMs);
+  try {
+    // No cookie, CSRF token, referrer, or caller-supplied headers cross origins.
+    const response = await fetcher(orderSearch, {method: 'POST', redirect: 'manual', credentials: 'omit',
+      headers: {'content-type': 'application/json', accept: 'application/json'},
+      body: JSON.stringify(payload), signal: controller.signal});
+    if (response.status !== 200) return denied('PROVIDER_HTTP', 502);
+    if (!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') || '')) return denied('BAD_RESPONSE', 502);
+    const result = await boundedJson(response, 65536);
+    // The sealed client also checks the full v3 candidate and paging contract.
+    if (result?.version !== 3 || !(action === 'resolve'
+      ? result.status === 'OK' && result.reason === 'RESOLVED' && result.placeId === placeId && result.item?.addressProvider === 'KAKAO'
+      : ['OK','EMPTY'].includes(result.status) && result.page === page && Array.isArray(result.items) &&
+        result.items.length <= 20 && result.items.every(item => item?.addressProvider === 'KAKAO'))) return denied('BAD_RESPONSE', 502);
+    return new Response(JSON.stringify(result), {headers: privateHeaders});
+  } catch {
+    return request.signal.aborted ? denied('CANCELLED', 499) :
+      controller.signal.aborted ? denied('TIMEOUT', 504) : denied('BAD_RESPONSE', 502);
+  } finally {clearTimeout(timer); request.signal.removeEventListener('abort', cancel);}
+}
+
 /** Called after the router's authenticated actor gate. A readonly provider POST
  * still requires the existing private-session CSRF contract. The vendored
  * handler owns request validation, fixed upstreams and address normalization. */
@@ -30,7 +83,9 @@ export async function handleResearchAddress({request, env, actor}, dependencies 
   const regularRequest = new Request(url, request);
   const handle = createAddressSearchHandler({fetcher: dependencies.fetcher ?? globalThis.fetch,
     ...(dependencies.timeoutMs === undefined ? {} : {timeoutMs: dependencies.timeoutMs})});
-  const response = await handle({request: regularRequest, env});
+  const useOrder = url.origin === 'https://order-ia-portal.pages.dev' && env.IA_PREVIEW_OWNER_ORIGIN === undefined &&
+    env.KAKAO_REST_API_KEY === undefined;
+  const response = useOrder ? await searchViaOrder(regularRequest, handle, dependencies) : await handle({request: regularRequest, env});
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(privateHeaders)) headers.set(name, value);
   return new Response(response.body, {status: response.status, statusText: response.statusText, headers});

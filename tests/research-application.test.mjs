@@ -143,7 +143,7 @@ test('standalone research application retains the common header, parent and sess
   await f.app.navigate({screen:'onboarding',state:'guest-3'});assert.equal(f.doc.getElementById('order-app-header'),header);assert.equal(header.querySelector('svg'),brand);
   const parent=f.doc.getElementById('order-app-page');await f.app.navigate({screen:'signup',state:'empty'});await settle();
   assert.ok(f.doc.querySelector('.product-auth-sheet .auth-sheet'));assert.equal(f.doc.getElementById('order-app-page'),parent);assert.ok(parent.querySelector('.ob'));
-  await f.app.navigate({screen:'q1',mode:'detailed'});await settle();
+  await f.app.navigate({screen:'q1',mode:'simple'});await settle();
   assert.ok(f.doc.querySelector('#order-app-quote #app'));assert.equal(f.doc.querySelectorAll('iframe').length,0);assert.equal(f.app.instance,instance);assert.equal(header.querySelector('svg'),brand);
   assert.equal(f.win.location.search.includes('view=research-r3'),true);assert.equal(f.doc.querySelectorAll('#order-single').length,1);assert.equal(f.doc.querySelectorAll('.order-product-brand').length,1);
   assert.deepEqual(f.failures,[]);
@@ -756,7 +756,7 @@ test('the actual Gooey pass action opens real passes over its parent and direct 
 
 test('authentication keeps the quote parent while internal signup and dismissal update the actual app route',async()=>{
  const f=await setup();try{
-  await f.app.navigate({screen:'q1',mode:'detailed'});await settle();
+  await f.app.navigate({screen:'q1',mode:'simple'});await settle();
   const parent=f.doc.querySelector('#order-app-quote #app');
   await f.app.navigate({screen:'login',state:'empty'});await settle();
   const overlay=f.doc.querySelector('[data-product-auth-sheet]'),dim=overlay.querySelector('.sheet-dim');
@@ -1187,6 +1187,29 @@ test('resuming a same-tab saved quote preserves the selected stage and does not 
   assert.equal(f.app.snapshot().route.screen,'q2');
   assert.equal(f.app.snapshot().quote.lines[0].qtyUnit,'tray');
   assert.equal(f.doc.querySelector('.r3-draft-status').dataset.state,'saved');
+  assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+
+test('detailed deep links and mode switches require login before a guest can mount or copy a draft',async()=>{
+ const direct=await setup({screen:'q3',state:'guest',mode:'detailed'});
+ try{
+  assert.equal(direct.app.snapshot().route.screen,'login');
+  assert.equal(direct.app.snapshot().quote,null);
+  assert.equal(direct.doc.querySelector('#order-app-quote #app'),null);
+  assert.equal(direct.app.adapter.fixture.inspect().calls.some(call=>call.path==='/businesses'),false);
+  assert.deepEqual(direct.failures,[]);
+ }finally{await direct.close();}
+ const f=await setup({screen:'onboarding',state:'guest-4'});
+ try{
+  await f.app.navigate({screen:'q1',mode:'simple'});await settle();
+  const workspace=f.doc.querySelector('[data-research-quote]');
+  f.doc.querySelector('#quote-mode-switch').click();await settle();
+  assert.equal(f.app.snapshot().route.screen,'login');
+  assert.equal(f.app.snapshot().route.parent.mode,'simple');
+  assert.equal(f.doc.querySelector('#quote-mode-dialog').open,false);
+  assert.equal(f.doc.querySelector('[data-research-quote]'),workspace);
+  assert.equal(f.doc.querySelector('[data-research-quote=detailed]'),null);
   assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });

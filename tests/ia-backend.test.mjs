@@ -225,13 +225,18 @@ test('public entry remains nonconfidential and private releases are confined to 
   const siteSource=previous.items.find(row=>row.id==='q3/open/email');
   const sitePreviews=[
    ['guest','비회원'],['member-empty','회원 · 저장된 사업장 없음'],['member-saved','회원 · 저장된 사업장 있음'],
-   ['saved-picker','저장된 사업장 추가'],['new-site','신규 사업장 추가'],['address-search','소재지 검색']
+   ['saved-picker','저장된 사업장 추가'],['new-site','신규 사업장 추가'],['address-search','소재지 검색'],
+   ['new-site-save','내 사업장에 저장'],['duplicate-site','중복 사업장'],['no-sites','사업장 미추가']
   ].map(([state,stateLabel])=>({...siteSource,id:'q3/'+state+'/email',state,stateLabel,supplemental:true}));
-  expected.items.push(settlements,guest,iconLibrary,loginCode,...sitePreviews);
+  const orderDialog={...previous.items.find(row=>row.id==='q4/missing/email'),
+   id:'q4/missing-dialog/email',state:'missing-dialog',stateLabel:'미설정 팝업',supplemental:true};
+  expected.items.push(settlements,guest,iconLibrary,loginCode,...sitePreviews,orderDialog);
   // Mode-specific menu visibility must not remove or rename any old pin route.
   for(const [id,allowed] of [
    ['q2/unknown/email','simple'],['q2/single/email','detailed'],
-   ['q2/mixed/email','detailed'],['q4/mixed/email','detailed']
+   ['q2/mixed/email','detailed'],['q3/guest/email','simple'],
+   ['q3/new-site-save/email','detailed'],['q3/duplicate-site/email','detailed'],['q3/no-sites/email','detailed'],
+   ['q4/mixed/email','detailed'],['q4/missing-dialog/email','detailed']
   ])expected.items.find(row=>row.id===id).qaModes=[allowed];
   for(const row of expected.items){
    const widths=Object.keys(row.hashes);
@@ -277,6 +282,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Keep the PR49 address search and both published quotation catalogs byte-exact.
+  ['433b37cbbb42ec12d9572c6a783be5d76054cf3dc093a60d03325e6062820348',{
+   pack:'b4a522ee06ea93199a52751ff61ac161539ba90643a49b631fa9940717bae464',
+   simple:'94925f45199741e5da5736ddb3d16f4f02904d9cb842335306b4e87d292f7f06',detailed:'5df7181b9ca8e39a51369336ad2bfa9049dc6e057cda032d37e50c9373c3254a'
+  }],
   // Preserve the PR48 site previews and both sets of existing quotation pins.
   ['ce6067f35563b204560ea2daae709a4cd10fec502cb851743cef157b8dd1af62',{
    pack:'3c460aa84bc2db172a49e1ec6c50762f0e9fb4da23a5119592013f22b6c14190',

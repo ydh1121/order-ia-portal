@@ -79,7 +79,10 @@ export function createResearchEnvironment(config, installFixture, installAdapter
         await adapter.ready;return adapter;
       }
       session={...initial,fixture:saved?{...saved.controls,data:saved.data,selectedPurchaseId:saved.selectedPurchaseId}:config.fixture||{}};
-      if(!saved&&initial.screen==='quote-result'&&initial.state==='locked-guest'){
+      // Product deep links carry no membership grant. Only explicit review
+      // examples can supply a synthetic buyer for the detailed form.
+      if(!saved&&(initial.screen==='quote-result'&&initial.state==='locked-guest'||
+          !config.inspect&&initial.kind==='quote'&&initial.mode==='detailed')){
         session.fixture={authenticated:false,persona:'guest',...session.fixture};
       }
       adapter=installFixture(session,(context,options)=>installAdapter(context,{...options,navigate:(screen,state)=>navigate(typeof screen==='object'?screen:{screen,state}),onOperation(operation){options.onOperation?.(operation);persist();}}));
@@ -108,7 +111,7 @@ export function createResearchEnvironment(config, installFixture, installAdapter
       }
       // Review-only role examples must never replace a saved directory. Leave
       // other fixture data live and restore this slice on the next selection.
-      const siteReview=config.inspect&&route.screen==='q3'&&['guest','member-empty','member-saved','saved-picker','new-site','address-search','long-name','incomplete'].includes(route.state);
+      const siteReview=config.inspect&&route.screen==='q3'&&['guest','member-empty','member-saved','saved-picker','new-site','new-site-save','duplicate-site','no-sites','address-search','long-name','incomplete'].includes(route.state);
       if(directoryBackup&&!siteReview){
         current.fixture.configure({data:{businesses:directoryBackup.businesses}});
         directoryBackup=null;

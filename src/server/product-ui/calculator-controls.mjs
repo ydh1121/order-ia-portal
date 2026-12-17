@@ -16,7 +16,7 @@ export const calculatorButtonColors = {
   selected: '#315dde',
 };
 
-const surface=':is(#page-form,dialog.q1-sku-dialog,dialog.ui-editor-dialog,dialog.q4-regular-dialog:not(:where([data-consult-calendar])))';
+const surface=':is(#page-form,dialog.q1-sku-dialog,dialog.ui-editor-dialog,dialog.q4-regular-dialog:not(:where([data-consult-calendar],[data-order-calendar])))';
 const choices=':is(.ui-choice,.ui-choice-row,.ui-button[aria-pressed],.simple-inline-order button[aria-pressed],.q4-order-options button,.q4-mode-choices input+span,.qa-week-choice button,.qa-day-weekrow button[aria-pressed],.qa-holiday-days button,.qa-calendar-grid button[aria-pressed],.q4-week-days button,.q4-off-days button)';
 const actions=':is(.ui-transaction-action,.ui-continue-action,.ui-cancel-action,.ui-button,.subaction,.link-button,.qa-calendar-heading .ui-icon-button):not(:where(#add-line,#add-site,[data-order-saved-business-open],[data-order-new-business],.ui-field-trigger,.qa-combo-trigger))';
 const selected=':is([aria-pressed=true],[aria-selected=true],input:checked+span)';
@@ -85,17 +85,20 @@ ${surface} :is(${choices},${actions}):is(:disabled,[aria-disabled=true]){border:
 
 /* Both editors use ordinary choice buttons. Only the cadence scrolls. */
 :is(#page-form #simple-order-kinds,.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;background:transparent}
-:is(#page-form #simple-order-kinds,.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices) button{border-radius:10px;min-width:0;min-height:44px;padding-inline:3px;line-height:1.3;word-break:keep-all}
-#page-form #simple-flex-basis:not([hidden]){display:block;min-width:0;width:100%;max-width:23rem;margin:12px auto 0}
-#page-form .period-wheel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;font-variant-numeric:tabular-nums}
+:is(#page-form #simple-order-kinds,.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices) button{border-radius:999px;min-width:0;min-height:44px;padding-inline:3px;line-height:1.3;word-break:keep-all}
+#page-form #simple-flex-basis:not([hidden]){display:flex;flex-direction:column;min-width:0;width:100%;max-width:23rem;margin:12px auto 0;border-radius:10px;background:#f5f7fa}
+#page-form .period-guide{order:-1;display:flex;align-items:center;justify-content:space-between;color:#526174;font-size:var(--type-meta,.75rem);font-variant-numeric:tabular-nums}
+#page-form .period-guide button{border:0;background:transparent;color:#234cc2;display:grid;place-items:center;width:44px;height:44px;padding:0;cursor:pointer}
+#page-form .period-guide button:disabled{opacity:.35;cursor:default}
+#page-form .period-guide button::after{content:"";height:7px;width:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+#page-form .period-guide button:first-child::after{transform:rotate(135deg)}
+#page-form .period-wheel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;font-variant-numeric:tabular-nums;mask-image:linear-gradient(to right,transparent,#000 13%,#000 87%,transparent)}
 #page-form .period-wheel::before,#page-form .period-wheel::after{content:'';flex:0 0 33.333333%}
-#page-form .period-wheel button{box-sizing:border-box;flex:0 0 33.333333%;scroll-snap-align:center;min-width:0;min-height:44px;padding:4px 2px;border:0;border-radius:10px;background:transparent;color:#526174;font:inherit;font-size:var(--type-small);cursor:pointer}
-#page-form .period-wheel button[aria-selected=true]{background:#e8eeff;color:#234cc2;font-weight:700}
+#page-form .period-wheel button{box-sizing:border-box;flex:0 0 33.333333%;scroll-snap-align:center;min-width:0;min-height:44px;padding:4px 2px;border:0;border-radius:0;background:transparent;color:#526174;white-space:nowrap;font:inherit;font-size:var(--type-small);cursor:pointer}
+#page-form .period-wheel button[aria-selected=true]{box-shadow:inset 0 -3px var(--calc-selected);color:#234cc2;font-weight:700}
 #page-form .period-wheel[aria-invalid=true] button{background:#fff0f2;color:#b42332}
 @media(hover:hover){#page-form .period-wheel button[aria-selected=false]:hover{background:var(--calc-choice-hover)}}
-@media(forced-colors:active){#page-form .period-wheel [aria-selected=true]{outline:2px solid SelectedItem;outline-offset:-2px}}
-#order-common-calendar.order-calendar-dialog{box-sizing:border-box;width:min(360px,calc(100vw - 32px));max-width:100%;max-height:calc(100dvh - 32px);overflow:auto}
-#order-common-calendar .qa-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
-#order-common-calendar .qa-calendar-grid button{min-width:0;width:100%;padding-inline:0}
+@media(forced-colors:active){#page-form .period-wheel{mask-image:none}#page-form .period-wheel [aria-selected=true]{outline:2px solid SelectedItem;outline-offset:-2px}}
+/* Keep the approved date-field.css sizing, grid, weekend and holiday colors. */
 ${calculatorSiteCss}
 `;
