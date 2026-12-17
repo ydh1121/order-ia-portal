@@ -324,7 +324,11 @@ def system_font_identity(font):
 def settle(page):
     page.evaluate('''async () => {
         await document.fonts.ready;
-        await Promise.allSettled(document.getAnimations().filter(a=>a.playState==='running'&&Number.isFinite(a.effect?.getTiming().iterations)).map(a=>a.finished));
+        // A view timeline on the order wheel tracks the scroll position.
+        // Its finished promise need not resolve while the page is at rest.
+        const pending=document.getAnimations().filter(a=>a.timeline===document.timeline &&
+            a.playState==='running' && Number.isFinite(a.effect?.getTiming().iterations));
+        await Promise.allSettled(pending.map(a=>a.finished));
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     }''')
 
