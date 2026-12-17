@@ -1,3 +1,4 @@
+import {mountToolbarSelect} from './toolbar-select.mjs';
 import {readQuotePreview} from './quote-preview-client.mjs';
 /**
  * One regular quote workspace inside the application document. The original
@@ -256,12 +257,13 @@ export function createResearchQuoteEnvironment(root,{mode,services={},onNavigate
 }
 
 const defaultModules=async()=>{
-  const [app,review,ui,integrations]=await Promise.all([
+  const [app,review,ui,integrations,menu]=await Promise.all([
     import('/ia/research-assets/web/app.mjs'),import('/ia/research-assets/web/q4-review.mjs'),
     import('/ia/research-assets/web/common-ui.mjs'),
     import('/ia/research-assets/research/quote-integrations.mjs'),
+    import('/ia/research-assets/web/quantity-menu.mjs'),
   ]);
-  return {...app,...review,...ui,...integrations};
+  return {...app,...review,...ui,...integrations,bindQuantityMenu:menu.bindQuantityMenu};
 };
 
 export async function mountResearchQuote(root,options={}){
@@ -303,7 +305,9 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
     const review=modules.createQ4Review({bridge:app.regularBridge,researchEnvironment:environment});app.connectQ4(review);
     await app.boot();if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');
     releaseModePresentation=mountResearchQuoteModePresentation(content,environment);
-    const businessPicker=modules.mountSavedBusinessPicker?.(app,environment);
+    // Mount only after the picker opens, so the shared listbox belongs to the native modal.
+    const businessPicker=modules.mountSavedBusinessPicker?.(app,environment,
+      select=>mountToolbarSelect(select,modules.bindQuantityMenu,'saved-business-filter'));
     // Reload expands omitted quantity units. Compare the same default on
     // both sides of the research mirror without altering stored records.
     const bridge=app.quoteDraftBridge;

@@ -210,6 +210,9 @@ for(const mode of ['simple','detailed']){
         await Promise.resolve();
         const line=f.win.document.querySelector('.r3-input-glyphs');
         assert.equal(line.textContent,value);assert.equal(line.querySelector('[data-input-exit]'),null);
+        assert.equal(line.querySelector('.r3-input-caret'),null);
+        assert.notEqual(qty.style.caretColor,'transparent');
+        assert.deepEqual([qty.selectionStart,qty.selectionEnd],[value.length,value.length]);
       }
       assert.ok(animations.length>0);
       for(const {frames,options} of animations){
@@ -438,6 +441,76 @@ test('detailed Q4 missing dialog exposes real editable errors without saving its
     assert.equal(dialog.querySelector('[data-choice=delivery][aria-pressed=true]').dataset.value,'FLEX');
     assert.equal(dialog.querySelector('[data-choice=delivery][aria-invalid=true]'),null);
     assert.deepEqual(workspace.snapshot().allocations,before.allocations);
+    assert.deepEqual(f.failures,[]);workspace.dispose();
+  }finally{f.close();}
+});
+
+test('Q4 closure errors are visible and reversible. Only one-time summaries survive method switches',async()=>{
+  const f=setup();try{
+    const workspace=await f.mount('detailed',{fixtureScope:true});
+    assert.ok((await workspace.applyScenario({screen:'q4',state:'missing-dialog'})).ok);await settle();
+    const dialog=f.root.querySelector('#q4-regular-dialog'),before=workspace.snapshot();
+    const closure=()=>dialog.querySelector('.qa-closure-field');
+    function checkError(bad){
+      const field=closure(),group=field.querySelector('.qa-holiday-days');
+      const note=dialog.querySelector('#'+group.getAttribute('aria-describedby'));
+      assert.equal(field.dataset.error,String(bad));
+      assert.equal(group.getAttribute('aria-invalid'),String(bad));
+      assert.equal(group.querySelectorAll('[data-day][aria-invalid="'+bad+'"]').length,7);
+      assert.equal(note.classList.contains('ui-feedback-sr'),false);
+      assert.equal(note.hidden,!bad);
+      if(bad)assert.match(note.textContent,/매장 정기 휴무일을 선택해 주세요/);
+    }
+    checkError(true);
+    for(const selector of ['[data-day="화"]','[data-no-closure]','[data-irregular-closure]']){
+      const input=closure().querySelector(selector);
+      input.click();checkError(false);
+      input.click();checkError(true);
+      assert.equal(closure().classList.contains('qa-shake'),false,'reduced motion');
+    }
+    for(const mode of ['FLEX','FIXED','ONCE','FLEX']){
+      dialog.querySelector('[data-choice=delivery][data-value="'+mode+'"]').click();await settle();
+      assert.equal(dialog.querySelector('[data-card-kind=monthly],[data-card-kind=usage],[data-result-status]'),null);
+      assert.equal(!!dialog.querySelector('[data-section=results]'),mode==='ONCE');
+      if(mode==='ONCE'){
+        assert.equal(closure(),null);assert.ok(dialog.querySelector('[data-card-kind=once]'));
+      }else checkError(true);
+    }
+    assert.deepEqual(workspace.snapshot().allocations,before.allocations);
+    assert.deepEqual(f.failures,[]);workspace.dispose();
+  }finally{f.close();}
+});
+
+test('Q4 save reaches the closure field when it is the only unresolved input',async()=>{
+  const f=setup();try{
+    const workspace=await f.mount('detailed',{fixtureScope:true});
+    assert.ok((await workspace.applyScenario({screen:'q4',state:'open'})).ok);await settle();
+    const dialog=f.root.querySelector('#q4-regular-dialog');
+    dialog.querySelector('#q4-regular-save').click();
+    await until(()=>f.win.document.activeElement===dialog.querySelector('.qa-holiday-days'));
+    assert.equal(f.win.document.activeElement.getAttribute('aria-invalid'),'true');
+    assert.deepEqual(f.failures,[]);workspace.dispose();
+  }finally{f.close();}
+});
+
+test('Q4 mixed QA has two filled, editable site drafts without claiming provider or email evidence',async()=>{
+  const f=setup();try{
+    const workspace=await f.mount('detailed',{fixtureScope:true});
+    assert.ok((await workspace.applyScenario({screen:'q4',state:'mixed'})).ok);await settle();
+    const snapshot=workspace.snapshot(),sites=snapshot.locations;
+    assert.equal(new Set(sites.map(row=>row.road)).size,2);
+    for(const site of sites){
+      for(const key of ['name','road','detail','postal','email','contactPhone','storePhone'])assert.ok(site[key],key);
+      assert.equal(site.addressState,'UNVERIFIED');assert.equal(site.providerId,'');
+      assert.equal(site.basicInfoDraft,true);
+    }
+    const state=()=>f.root.querySelector('#section-q3>.accordion-trigger>.stage-check').dataset.state;
+    assert.equal(state(),'draft-valid');
+    assert.equal(f.root.querySelectorAll('#q3-sites .ui-completion[data-state=draft-valid]').length,2);
+    assert.equal(workspace.inspect().validation.stageStates.q3.valid,false);
+    assert.equal(workspace.inspect().validation.valid,false);
+    assert.ok((await workspace.applyScenario({screen:'q4',state:'mixed',payload:snapshot})).ok);await settle();
+    assert.equal(state(),'empty','restored data never inherits a sample indicator');
     assert.deepEqual(f.failures,[]);workspace.dispose();
   }finally{f.close();}
 });
@@ -924,6 +997,40 @@ test('Q3 guest and empty directory use the same real editor only where available
  }
 });
 
+test('simple Q3 uses the regular filter inside the picker and preserves hidden checked sites',async()=>{
+ const f=setup();let workspace;
+ try{
+  const context={authenticated:true,endpoints:{role:'/__qa_fixture/role'}};
+  const businesses=['직영점','가맹점',''].map((folder,i)=>({id:'saved-'+i,profile:{name:'매장 '+i,folder,road:'서울특별시 종로구 세종대로 175'}}));
+  const adapter={context,ready:Promise.resolve(),async roleRequest(){return {businesses};}};
+  workspace=await f.mount('simple',{fixtureScope:true,services:{...f.services,adapter,context}});
+  assert.ok((await workspace.applyScenario({screen:'q3',state:'saved-picker'})).ok);
+  const modal=f.root.querySelector('#saved-business-picker'),find=selector=>modal.querySelector(selector);
+  assert.equal(find('.directory-next'),null);
+  assert.equal(find('[role=status]').textContent,'');
+  assert.equal(find('.directory-link').textContent,'사업장 관리');
+  assert.equal(find('.directory-scope select').hidden,true);
+  const button=find('.directory-scope [role=combobox]'),menu=find('#'+button.getAttribute('aria-controls'));
+  const press=key=>button.dispatchEvent(new f.win.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+  button.click();
+  assert.equal(menu.getAttribute('role'),'listbox');
+  assert.deepEqual([...menu.children].map(row=>row.textContent),['전체 (3)','직영점 (1)','가맹점 (1)','미분류 (1)']);
+  press('Escape');assert.ok(modal.open&&menu.hidden);
+  assert.equal(f.win.document.activeElement,button);
+  for(const folder of ['직영점','가맹점']){
+   press('Enter');press('ArrowDown');press('Enter');
+   assert.equal(button.textContent,folder+' (1)');
+   const visible=modal.querySelectorAll('.q4-check-row:not([hidden]) input');
+   assert.equal(visible.length,1);visible[0].click();
+  }
+  assert.equal(find('.directory-count').textContent,'2개 선택');
+  find('[data-copy-apply]').click();await until(()=>!modal.open);
+  assert.equal(workspace.snapshot().simpleQuote.siteCount,'2');
+  assert.equal(find('#saved-business-filter'),null);
+  assert.deepEqual(f.failures,[]);
+ }finally{workspace?.dispose();f.close();}
+});
+
 test('Q3 saved picker reads district names from real addresses, without assuming a region',async()=>{
  const f=setup();try{
   const context={authenticated:true,endpoints:{role:'/__qa_fixture/role'}};
@@ -1001,9 +1108,21 @@ test('Q3 incomplete highlights empty dropdowns or real editor issues without cha
     assert.equal(root.getAttribute('aria-invalid'),'true');assert.equal(leaf.getAttribute('aria-invalid'),'true');
     assert.ok(!f.root.querySelector('#err-q3').textContent);
     for(const field of [root,leaf])field.parentElement.getBoundingClientRect=()=>({left:10,right:150,top:10,bottom:54,width:140,height:44});
+    const red=field=>field.parentElement.dataset.error;
+    root.focus();root.click();assert.equal(red(root),'false');assert.equal(red(leaf),'true');
+    assert.equal(root.getAttribute('aria-invalid'),'true','editing is not an accepted region');
+    root.blur();assert.equal(red(root),'true');
+    root.focus();root.click();f.root.querySelector('#q3-next').click();
+    await until(()=>red(root)==='true');assert.equal(f.win.document.activeElement,root);
     f.root.querySelector('[data-region-toggle=root]').click();
+    assert.equal(red(root),'false');assert.equal(red(leaf),'true');
     f.win.document.querySelector('[data-region-option="1100000000"]').click();
     assert.equal(root.getAttribute('aria-invalid'),'false');assert.equal(leaf.getAttribute('aria-invalid'),'true');
+    assert.equal(red(leaf),'false','choosing a city starts editing its district');
+    leaf.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    assert.equal(red(leaf),'true');
+    leaf.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+    assert.equal(red(leaf),'false');
     f.win.document.querySelector('[data-region-option="1111000000"]').click();await idle(workspace);
     assert.equal(leaf.getAttribute('aria-invalid'),'false');
    }else{

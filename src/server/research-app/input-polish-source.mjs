@@ -7,8 +7,13 @@ export function researchInputMotionSource(source){
   };
   // All editors registered by bindNumericInputs share this path, including
   // generated rows and dates. Keep the regular input owner, IME and selection.
-  replace('   record.make=ch=>{',`   record.numeric=input.matches('input[data-numeric-state],input[type=number],[data-research-quote] input[inputmode=numeric][type=text]');
+  replace('   record.make=ch=>{',`   record.numeric=input.matches('input[data-numeric-state],input[type=number],[data-research-quote] input[inputmode=numeric]');
    record.make=ch=>{`);
+  // Grouping, stepping and segmented entries already set a native selection.
+  // Spring only the glyphs. Replaying the old offset in a second caret starts
+  // it at zero on first entry and makes it lag behind fast typing or a paste.
+  const caretGuard="input.tagName==='INPUT'&&doc.activeElement===input&&Number.isInteger(before.selection)";
+  replace(caretGuard,caretGuard+"&&(!record.numeric||!input.closest('[data-research-quote]'))");
   // Trusted input can flush a capture microtask before the numeric owner
   // formats 9999 as 9,999. Observe its accepted, grouped value on bubble.
   // Compositions publish their own accepted input through the same owner.

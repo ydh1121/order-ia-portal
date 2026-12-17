@@ -61,6 +61,10 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] .sku-editor .pick[aria-invalid=true] .q1-egg{fill:#fff;stroke:#b42332;stroke-width:1px}
 #order-app-quote [data-research-quote=simple] #section-q1 #simple-spec-unknown{margin-block:12px 0}
 #order-app-quote [data-research-quote=simple] #section-q1 .sku-manager{margin-bottom:0}
+/* The saved unknown SKU ends with the consultation row. Its upper margin
+ * already provides the nested gap, so give the panel sole ownership below. */
+#order-app-quote [data-research-quote=simple] #section-q1 .sku-manager>#simple-consultation-row{margin-bottom:0}
+#order-app-quote [data-research-quote=simple] #page-form>.stack>#section-q1[data-open=true]>.accordion-body>.t-acc-panel-inner:has(.sku-manager>#simple-consultation-row:not([hidden])){padding-bottom:var(--ui-field-nested-gap)}
 #order-app-quote [data-research-quote=simple] #section-q1 #q1-step-actions[hidden]{display:none}
 #order-app-quote [data-research-quote] #site-editor .ui-phone-shell{cursor:text}
 /* Both contact numbers use the same parser. Reserve four digits even while
@@ -131,6 +135,11 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc{outline:1px solid transparent;outline-offset:-1px;transition:outline-color 180ms ease}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-open=true],[data-complete=true]){outline-color:var(--order-blue,#315de6)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-open=true],[data-complete=true])>.accordion-trigger .t-acc-chevron{color:var(--order-blue,#315de6)}
+/* The Q4 fixture supplies populated contact drafts without a provider or
+ * DNS verdict. Show the draft state without changing stored validity. */
+#order-app-quote [data-research-quote=detailed] #section-q3:has(>.accordion-trigger>.stage-check[data-state=draft-valid]){outline-color:var(--order-blue,#315de6)}
+#order-app-quote [data-research-quote=detailed] #section-q3:has(>.accordion-trigger>.stage-check[data-state=draft-valid])>.accordion-trigger .t-acc-chevron{color:var(--order-blue,#315de6)}
+#order-app-quote [data-research-quote=detailed] #section-q3 .q3-site-accordion[data-error=false]>.accordion-trigger>.ui-completion[data-state=draft-valid]{background:var(--stage-done-icon);color:white}
 ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-order-error-stage=true]>.accordion-trigger .t-acc-chevron{color:var(--ui-danger,#d33443)}
 #order-app-quote .q3-site-accordion>.accordion-trigger .qcopy{min-width:0}
@@ -199,10 +208,18 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote #saved-business-picker [hidden]{display:none!important}
 #order-app-quote #saved-business-picker .directory-toolbar{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:0 0 10px;min-width:0}
 #order-app-quote #saved-business-picker .directory-scope{position:relative;display:block;min-width:0;max-width:100%;color:#315de6}
-#order-app-quote #saved-business-picker .directory-scope svg{position:absolute;top:50%;transform:translateY(-50%);pointer-events:none}
-#order-app-quote #saved-business-picker .directory-scope svg:first-child{left:10px}
-#order-app-quote #saved-business-picker .directory-scope svg:last-child{right:9px}
+#order-app-quote #saved-business-picker .directory-scope>svg{position:absolute;top:50%;transform:translateY(-50%);pointer-events:none}
+#order-app-quote #saved-business-picker .directory-scope>svg:first-child{left:10px}
+#order-app-quote #saved-business-picker .directory-scope>svg:last-child{right:9px}
 #order-app-quote #saved-business-picker .directory-scope select{appearance:none;display:block;box-sizing:border-box;max-width:100%;width:100%;height:40px;border:0;padding:0 30px 0 34px;border-radius:10px;background:#eef3ff;color:inherit;font:inherit;font-size:14px;font-weight:650;cursor:pointer;text-overflow:ellipsis}
+#order-app-quote #saved-business-picker div.directory-scope{width:fit-content;min-width:min(145px,65%)}
+#order-app-quote #saved-business-picker div.directory-scope>svg{z-index:1}
+#order-app-quote #saved-business-picker .directory-scope .order-toolbar-trigger{width:100%;height:40px;min-height:40px;border:0;padding:0 9px 0 34px;border-radius:10px;background:#eef3ff;color:#315de6;font-size:14px;font-weight:650}
+#order-app-quote #saved-business-picker .directory-scope .ui-quantity-label{min-width:0;max-width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;color:inherit}
+#order-app-quote #saved-business-picker .directory-scope .order-toolbar-chevron{color:inherit}
+#order-app-quote #saved-business-filter{max-width:calc(100vw - 32px)}
+#order-app-quote #saved-business-filter [role=option]>span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+#order-app-quote #saved-business-picker .qa-copy-feedback:empty{display:none}
 #order-app-quote #saved-business-picker .directory-count{flex:none;color:#576579;font-size:13px;margin-left:auto}
 #order-app-quote #saved-business-picker .directory-next{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:#f5f7fa;border:0;color:#315de6;padding:0;cursor:pointer}
 #order-app-quote #saved-business-picker .directory-next[data-end=true] svg{transform:rotate(180deg)}
