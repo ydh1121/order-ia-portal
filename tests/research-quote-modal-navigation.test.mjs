@@ -25,7 +25,7 @@ const waitFor=async(predicate,message='Quote state did not settle')=>{const end=
 const plain=value=>JSON.parse(JSON.stringify(value));
 
 async function setup(){
-  const html=await renderResearchApplication('a'.repeat(36),new URLSearchParams({screen:'onboarding',state:'guest-2'})),failures=[],nativeModals=new Set();
+  const html=await renderResearchApplication('a'.repeat(36),new URLSearchParams({screen:'onboarding',state:'member-2'})),failures=[],nativeModals=new Set();
   const vc=new VirtualConsole();vc.on('jsdomError',error=>{if(!/Could not parse CSS|Not implemented: navigation/.test(error.message))failures.push(error.message);});
   const dom=new JSDOM(html.replace(/<style>[\s\S]*?<\/style>/g,''),{url:'https://research.example/ia?view=research-r3',pretendToBeVisual:true,runScripts:'outside-only',virtualConsole:vc});
   const win=dom.window,doc=win.document;
@@ -58,6 +58,7 @@ async function setup(){
 
 async function seedQuote(f,mode='detailed'){
   assert.equal(await f.app.navigate({screen:'q1',mode}),true);
+  assert.equal(f.app.snapshot().route.screen,'q1');assert.equal(f.app.snapshot().route.mode,mode);
   const root=f.doc.getElementById('order-app-quote');
   // The factory's public idempotent mount returns the exact application owner.
   const workspace=await f.win.QuoteModalTest.mountResearchQuote(root,{mode,step:'q1'});

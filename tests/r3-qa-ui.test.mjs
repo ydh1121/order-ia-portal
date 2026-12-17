@@ -24,7 +24,8 @@ test('the QA menu covers the complete pinned state inventory without copying rev
   const documentIds=['document-upload','document-mask','document-sites'].map(state=>'business/'+state+'/email');
   const nativeIds=[...documentIds,...signupIds,...panelIds,'notifications/list/email','payment-settlements/list/email',
     'quote-result/locked-guest/email','admin-icon-library/list/email','otp/empty/login-code',
-    ...['guest','member-empty','member-saved','saved-picker','new-site','address-search'].map(state=>'q3/'+state+'/email')];
+    ...['guest','member-empty','member-saved','saved-picker','new-site','address-search','new-site-save','duplicate-site','no-sites'].map(state=>'q3/'+state+'/email'),
+    'q4/missing-dialog/email'];
   assert.equal(new Set(list.items.map(row=>row.id)).size,list.items.length,'each destination appears only once');
   assert.deepEqual(list.items.slice(-nativeIds.length).map(row=>row.id),nativeIds);
   assert.deepEqual(list.items.filter(row=>row.supplemental).map(row=>row.id).sort(),[...pinnedSupplemental,...nativeIds].sort());
@@ -32,14 +33,21 @@ test('the QA menu covers the complete pinned state inventory without copying rev
     assert.ok(original.some(row=>row.id===id),'retain the authored catalog entry for '+id);
   }
   for(const entry of list.items){assert.equal('approved' in entry,false);assert.equal(typeof entry.hashes['390'],'string');}
-  for(const [id,allowed] of [['q2/unknown/email','simple'],['q2/single/email','detailed'],['q2/mixed/email','detailed'],['q4/mixed/email','detailed']]){
+  for(const [id,allowed] of [['q2/unknown/email','simple'],['q2/single/email','detailed'],['q2/mixed/email','detailed'],
+      ['q3/guest/email','simple'],['q3/new-site-save/email','detailed'],['q3/duplicate-site/email','detailed'],['q3/no-sites/email','detailed'],
+      ['q4/mixed/email','detailed'],['q4/missing-dialog/email','detailed']]){
     assert.deepEqual(list.items.find(entry=>entry.id===id).qaModes,[allowed]);
   }
-  for(const id of nativeIds.filter(id=>id.startsWith('q3/'))){
+  for(const [mode,counts] of [['simple',[4,10,3]],['detailed',[5,12,5]]]){
+    const menu=mode==='simple'?list:await read('?mode=detailed');
+    const visible=menu.items.filter(r=>!r.qaModes||r.qaModes.includes(mode));
+    assert.deepEqual(['q2','q3','q4'].map(key=>visible.filter(r=>r.screen===key).length),counts);
+  }
+  for(const id of nativeIds.filter(id=>id.startsWith('q3/')||id.startsWith('q4/'))){
     const source=list.items.find(entry=>entry.id===id);
     assert.equal(source.application,true);
     assert.equal((await row(id)).hash,source.hashes['390']);
-    assert.notEqual(source.hashes['390'],list.items.find(entry=>entry.id==='q3/open/email').hashes['390']);
+    assert.notEqual(source.hashes['390'],list.items.find(entry=>entry.id===(source.screen==='q3'?'q3/open/email':'q4/missing/email')).hashes['390']);
   }
 });
 test('stable target is bound to width, variant, release and generated artifact',async()=>{

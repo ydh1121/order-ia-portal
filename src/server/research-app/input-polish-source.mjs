@@ -5,10 +5,21 @@ export function researchInputMotionSource(source){
     if(source.split(before).length!==2)throw Error('RESEARCH_INPUT_MOTION_SOURCE_CHANGED:'+before.slice(0,72));
     source=source.replace(before,after);
   };
-  // Keep quantity editors native. The stable Q3 count and simple delivery date
-  // share the text-only spring, including the centered date's caret origin.
-  replace("!el.closest('[data-no-input-motion]')",
-    "!el.closest('[data-no-input-motion]')&&(!el.matches('[data-research-quote] :is([data-order-date-part],[data-date-part],[data-month-date],[data-qty])')||el.matches('[data-research-quote] #simple-preferred-date [data-order-date-part]'))");
+  // All editors registered by bindNumericInputs share this path, including
+  // generated rows and dates. Keep the regular input owner, IME and selection.
+  replace('   record.make=ch=>{',`   record.numeric=input.matches('input[data-numeric-state],input[type=number],[data-research-quote] input[inputmode=numeric][type=text]');
+   record.make=ch=>{`);
+  // Trusted input can flush a capture microtask before the numeric owner
+  // formats 9999 as 9,999. Observe its accepted, grouped value on bubble.
+  // Compositions publish their own accepted input through the same owner.
+  // Segmented dates stop bubbling and never insert grouping separators.
+  replace('finishingComposition.add(e.target);queue(e.target);',
+    "finishingComposition.add(e.target);if(!afterGrouping(e.target))queue(e.target);");
+  replace("  on('input',e=>{if(!allowed(e.target)||e.isComposing||composing.has(e.target))return;queue(e.target);});",`
+  const afterGrouping=el=>el.matches?.('input[data-numeric-state]:not([data-order-date-part])');
+  const edited=e=>{if(allowed(e.target)&&!e.isComposing&&!composing.has(e.target))queue(e.target);};
+  on('input',e=>{if(!afterGrouping(e.target))edited(e);});
+  scope.addEventListener('input',e=>{if(afterGrouping(e.target))edited(e);},{signal:controller.signal});`);
   const before="const paddingTop=input.tagName==='TEXTAREA'?parseFloat(cs.paddingTop)||0:Math.max(parseFloat(cs.paddingTop)||0,((input.offsetHeight||box.height)-(parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.2))/2);";
   const after="const insetTop=parseFloat(cs.paddingTop)||0,insetBottom=parseFloat(cs.paddingBottom)||0,borderTop=parseFloat(cs.borderTopWidth)||0,borderBottom=parseFloat(cs.borderBottomWidth)||0,lineHeight=parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.2;const layoutHeight=/^[\\d.]+px$/.test(cs.height)?parseFloat(cs.height)+(cs.boxSizing==='content-box'?insetTop+insetBottom+borderTop+borderBottom:0):input.offsetHeight||box.height;const paddingTop=input.tagName==='TEXTAREA'?insetTop:insetTop+Math.max(0,(layoutHeight-borderTop-borderBottom-insetTop-insetBottom-lineHeight)/2);";
   replace(before,after);
@@ -25,12 +36,14 @@ export function researchInputMotionSource(source){
    if(!text){record.nativeMetrics=true;measure.remove();return;}
    const full=measure.getBoundingClientRect(),width=parseFloat(win.getComputedStyle(measure).width),scale=full.width&&width?full.width/width:1;
    if(!full.width){measure.remove();return;}
-   range.setStart(measure.firstChild,0);let offset=0,advance=0;
+   const widths=[];range.setStart(measure.firstChild,0);let offset=0,advance=0;
    for(let index=0;index<record.chars.length;index++){
     offset+=record.type==='password'?1:record.chars[index].length;range.setEnd(measure.firstChild,offset);
     const next=(range.getBoundingClientRect().right-full.left)/scale;
-    record.glyphs[index].style.width=Math.max(0,next-advance)+'px';advance=next;
+    widths.push(Math.max(0,next-advance));advance=next;
    }
+   // Read the whole run before resizing any glyph to avoid one layout per digit.
+   widths.forEach((width,index)=>{record.glyphs[index].style.width=width+'px';});
    record.nativeMetrics=true;measure.remove();
   }
   function glyphPosition(record,span,includeMotion=false){
@@ -43,8 +56,18 @@ export function researchInputMotionSource(source){
   replace('if(units>=index)return record.glyphs[i].offsetLeft;','if(units>=index)return glyphPosition(record,record.glyphs[i]).x;');
   replace('return last?last.offsetLeft+last.offsetWidth:0;','return last?glyphPosition(record,last).x+(record.nativeMetrics?parseFloat(last.style.width)||0:last.offsetWidth):0;');
   replace('record.glyphs=record.chars.map(ch=>{const span=record.make(ch);line.append(span);return span;});','record.glyphs=record.chars.map(ch=>{const span=record.make(ch);line.append(span);return span;});alignNativeGlyphs(input,record);');
-  replace("const positions=new Map(record.glyphs.map(span=>{const shift=win.getComputedStyle(span).translate?.split(/\\s+/).map(parseFloat)||[];return [span,{x:span.offsetLeft+(shift[0]||0),y:span.offsetTop+(shift[1]||0)}];}));","const positions=new Map(record.glyphs.map(span=>[span,glyphPosition(record,span,true)]));");
+  replace("const positions=new Map(record.glyphs.map(span=>{const shift=win.getComputedStyle(span).translate?.split(/\\s+/).map(parseFloat)||[];return [span,{x:span.offsetLeft+(shift[0]||0),y:span.offsetTop+(shift[1]||0)}];}));","const positions=record.numeric?null:new Map(record.glyphs.map(span=>[span,glyphPosition(record,span,true)]));");
+  // Changing 999 to 1,000 must never leave old glyphs painted underneath.
+  // New digits appear together at their final x positions with a short spring.
+  replace('   for(const span of removed){',`   for(const span of removed){
+    if(record.numeric){record.enter.get(span)?.cancel();record.enter.delete(span);span.remove();continue;}`);
+  replace("    const flight=motion(input,record,span,[{transform:'translateY(14px)",`    if(record.numeric){
+     const spring=motion(input,record,span,[{transform:'translateY(4px) scaleY(.92)'},{transform:'translateY(-1.5px) scaleY(1.04)',offset:.5},{transform:'translateY(.5px)',offset:.78},{transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'},()=>record.enter.delete(span));
+     if(spring)record.enter.set(span,spring);return span;
+    }
+    const flight=motion(input,record,span,[{transform:'translateY(14px)`);
   replace('record.glyphs.splice(start,0,...inserted);record.chars=b;record.value=next;','record.glyphs.splice(start,0,...inserted);record.chars=b;record.value=next;alignNativeGlyphs(input,record);');
+  replace('const from=positions.get(span);if(!from)continue;', 'const from=positions?.get(span);if(!from)continue;');
   replace('const x=from.x-span.offsetLeft,y=from.y-span.offsetTop;','const current=glyphPosition(record,span),x=from.x-current.x,y=from.y-current.y;');
   replace("media?.addEventListener?.('change',stopAll,{signal:controller.signal});","media?.addEventListener?.('change',stopAll,{signal:controller.signal});doc.fonts?.addEventListener?.('loadingdone',stopAll,{signal:controller.signal});");
   return source;

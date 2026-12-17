@@ -81,11 +81,16 @@ const documentRows=[['document-upload','등록증 첨부'],['document-mask','등
 // still belong to the same quote workspace used through product navigation.
 const siteReviewRows=[
   ['guest','비회원'],['member-empty','회원 · 저장된 사업장 없음'],['member-saved','회원 · 저장된 사업장 있음'],
-  ['saved-picker','저장된 사업장 추가'],['new-site','신규 사업장 추가'],['address-search','소재지 검색']
+  ['saved-picker','저장된 사업장 추가'],['new-site','신규 사업장 추가'],['address-search','소재지 검색'],
+  ['new-site-save','내 사업장에 저장'],['duplicate-site','중복 사업장'],['no-sites','사업장 미추가']
 ].map(([state,stateLabel])=>Object.freeze({
   ...catalog.find(row=>row.id==='q3/open/email'),id:'q3/'+state+'/email',state,stateLabel,supplemental:true
 }));
-export const researchNativeRows=Object.freeze([...documentRows,resentRow,noticesRow,...consentTermsRows,...accountRows,notificationRow,...managementRows,guestLockRow,adminIconRow,codeLoginRow,...siteReviewRows]);
+const orderMissingDialog=Object.freeze({
+  ...catalog.find(row=>row.id==='q4/missing/email'),id:'q4/missing-dialog/email',
+  state:'missing-dialog',stateLabel:'미설정 팝업',supplemental:true
+});
+export const researchNativeRows=Object.freeze([...documentRows,resentRow,noticesRow,...consentTermsRows,...accountRows,notificationRow,...managementRows,guestLockRow,adminIconRow,codeLoginRow,...siteReviewRows,orderMissingDialog]);
 let runtimeSources;
 async function researchRuntime(family){
   if(family==='researchAdminIcons')return '('+browserFunction(installAdminIconUsage)+')();';
@@ -111,6 +116,7 @@ export async function listResearchAssetPaths(){
 }
 
 export async function researchScene(screen,state='default',variant='email'){
+  if(screen==='q4'&&variant==='email'&&state===orderMissingDialog.state)return {...await researchScene('q4','missing',variant),row:orderMissingDialog};
   if(screen==='q3'&&variant==='email'){
     const row=siteReviewRows.find(item=>item.state===state);
     if(row)return {...await researchScene('q3','open',variant),row};

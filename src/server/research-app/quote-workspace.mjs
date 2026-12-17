@@ -32,6 +32,84 @@ function scopedStorage(storage,prefix){
   });
 }
 
+// The business name and premises identify a branch. Retain genuine branches
+// of the same chain and distinguish two units in the same building.
+export function sameQuoteBusiness(left,right){
+  const key=value=>String(value||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+  if(!key(left.name)||key(left.name)!==key(right.name)||key(left.detail)!==key(right.detail))return false;
+  // Place and road searches can issue different provider IDs for the same
+  // premises. A matching ID is sufficient, a mismatch still needs the road.
+  if(left.providerId&&left.providerId===right.providerId&&left.addressProvider===right.addressProvider)return true;
+  if(left.road||right.road)return key(left.road)===key(right.road);
+  const phone=value=>String(value||'').replace(/\D/g,'');
+  return !!phone(left.contactPhone)&&phone(left.contactPhone)===phone(right.contactPhone);
+}
+
+// Only an injected research directory can receive a write. The quote's
+// generic fetch transport remains read-only. Reuse the directory API's
+// request key and ID if the response or the subsequent draft save is lost.
+function mountSiteDirectoryChoice(root,{mode,context,adapter,signal}){
+  const check=root.querySelector?.('#site-save-directory');
+  if(!check||mode!=='detailed')return null;
+  const account=context.actor?.id,owner=check.closest('label'),error=root.querySelector('#site-directory-error');
+  const active=()=>!signal.aborted&&['qa-fixture','lab'].includes(context.mode)&&
+    context.actor?.authenticated===true&&context.actor.id===account&&typeof adapter?.roleRequest==='function';
+  if(!active())return null;
+  const window=root.ownerDocument.defaultView;
+  let attempt=null;
+  function feedback(text=''){
+    error.textContent=text;error.hidden=!text;
+    check.setAttribute('aria-invalid',String(!!text));
+    return false;
+  }
+  root.querySelector('#site-editor-dialog').addEventListener('input',()=>feedback(),{signal});
+  const directory=async()=>{
+    if(!active())throw Error('AUTHENTICATION_REQUIRED');
+    const result=await adapter.roleRequest('/businesses',null,signal);
+    if(!Array.isArray(result?.businesses))throw Error('BUSINESS_DIRECTORY_UNAVAILABLE');
+    return result.businesses;
+  };
+  const duplicate=()=>feedback('이미 저장된 사업장입니다. 저장된 사업장에서 불러와 주세요.');
+  return {
+    reset(isNew){owner.hidden=!isNew||!active();check.checked=false;attempt=null;feedback();},
+    get checked(){return !owner.hidden&&check.checked;},
+    async example(duplicateEntry){
+      const record=(await directory())[0];
+      if(!record?.profile)return null;
+      check.checked=true;
+      const profile={...record.profile,...(duplicateEntry?{}:{name:'오더 종로 2호점',detail:'별관 2층'}),email:'example+order-qa@gmail.com'};
+      if(sameQuoteBusiness(profile,record.profile))duplicate();
+      return profile;
+    },
+    async save(profile,isCurrent){
+      const current=()=>active()&&this.checked&&isCurrent();
+      const persist=async()=>{
+        if(!current())return false;
+        const rows=await directory();
+        if(!current())return false;
+        const signature=JSON.stringify(profile);
+        const match=rows.find(row=>sameQuoteBusiness(profile,row.profile));
+        if(match)return attempt?.signature===signature&&attempt.body.id===match.id?match.id:duplicate();
+        if(attempt?.signature!==signature){
+          attempt={signature,body:{id:window.crypto.randomUUID(),requestKey:window.crypto.randomUUID(),expectedRevision:0,deleted:false,profile}};
+        }
+        const {body}=attempt;
+        const result=await adapter.roleRequest('/businesses',body,signal);
+        if(!current())return false;
+        if(result?.id!==body.id||result.revision!==1)throw Error('SAVE_UNCONFIRMED');
+        return body.id;
+      };
+      try{
+        const locks=window.navigator.locks;
+        return await (locks?locks.request('order.businesses.'+(context.runId||context.mode)+'.'+account,{signal},persist):persist());
+      }catch{
+        if(current())feedback('사업장을 저장하지 못했습니다. 입력 내용을 확인하고 다시 시도해 주세요.');
+        return false;
+      }
+    }
+  };
+}
+
 /** Legacy quote clients receive only asset reads and their injected domain
  * adapter. A generic browser fetch must never carry an app mutation. */
 export function createResearchQuoteTransport(window,services={}){
@@ -152,6 +230,8 @@ export function createResearchQuoteEnvironment(root,{mode,services={},onNavigate
   const local=services.repository?.storageOptions.localStorage||scopedStorage(services.storage?.localStorage||window.localStorage,'order.app.'+namespace+':');
   const session=services.repository?.storageOptions.sessionStorage||scopedStorage(services.storage?.sessionStorage||window.sessionStorage,'order.app.'+namespace+':');
   const environment={document:scopedDocument,window:scopedWindow,location,history,localStorage:local,sessionStorage:session,fetch:fetcher,
+    siteDirectory:mountSiteDirectoryChoice(root,{mode,context,adapter:services.adapter,signal:controller.signal}),
+    requestDetailedLogin:()=>onNavigate({type:'mode',mode:'detailed'}),
     readQuotePreview:options=>readQuotePreview(services.adapter,{...options,storage:local,crypto:window.crypto,mode}),
     externalHeader,fixtureScope,canFocus,showModal,addressService:services.addressService||services.regular?.addressService||services.address,
     storageOptions:{...services.storage,localStorage:local,sessionStorage:session,locks:services.storage?.locks||window.navigator.locks,crypto:services.storage?.crypto||window.crypto,now:services.now||Date.now,...services.repository?.storageOptions,partition,keyPrefix:'order_application_quote_v1_'},
@@ -231,6 +311,13 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
       return {...draft,lines:draft.lines.map(line=>line.qtyUnit==null&&['10','20','30'].includes(line.pack)
         ?{...line,qtyUnit:line.pack==='30'?'tray':'pack'}:line)};
     }}},environment);
+    // Compare the saved local and mirror checkpoints before the requested
+    // accordion changes "open". A copied member draft may resume Q2 while
+    // the mode switch enters Q1. Opening Q1 is not a second writer.
+    if(sync){
+      await sync.start();
+      if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');
+    }
     let disposed=false;
     const notify=()=>{if(!disposed)onState({...app.researchBridge.inspect(),snapshot:app.researchBridge.snapshot()});};
     const navigate=options=>{const result=app.researchBridge.navigate(options);notify();return result;};
@@ -242,7 +329,7 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
       async applyScenario(value){
         const result=await app.researchBridge.applyScenario(value);
         if(fixtureScope&&result.ok&&value.screen==='q3'&&businessPicker&&
-            ['open','long-name','member-saved','member-empty','saved-picker'].includes(value.state)){
+            ['open','long-name','member-saved','member-empty','saved-picker','no-sites'].includes(value.state)){
           await businessPicker.refreshAvailability();
           if(disposed)return {ok:false,status:'DISPOSED'};
           if(value.state==='saved-picker'){

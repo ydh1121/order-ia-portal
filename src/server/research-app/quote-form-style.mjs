@@ -91,8 +91,8 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] #q2-lines [data-q2-once]{display:inline-flex;margin-inline-start:8px;padding:2px 6px;border-radius:6px;color:#2344ae;background:#e9efff;font-size:var(--type-meta);white-space:nowrap}
 /* The same line box centers both labels against their visible reel. */
 #order-app-quote [data-research-quote] #section-q2 :is(.line-subtotal,#q2-aggregate):not([hidden]){display:flex;align-items:center}
-#order-app-quote [data-research-quote] #section-q2 :is(.line-subtotal,#q2-aggregate)>output:not([hidden]){display:inline-flex;align-items:center;justify-content:flex-end;line-height:var(--reel-cell,1.2em);font-variant-numeric:tabular-nums;letter-spacing:0}
-#order-app-quote [data-research-quote] #section-q2 .t-reel-col{flex:0 0 1ch;width:1ch}
+#order-app-quote [data-research-quote] #section-q2 :is(.line-subtotal,#q2-aggregate)>output:not([hidden]){display:inline-flex;align-items:center;justify-content:flex-end;line-height:var(--reel-cell,1.2em);font-variant-numeric:normal;letter-spacing:inherit}
+#order-app-quote [data-research-quote] #section-q2 .t-reel{font-variant-numeric:inherit;letter-spacing:inherit}
 #order-app-quote [data-research-quote] #page-form #body-q2 .stage-footer{margin:0;padding:0}
 #order-app-quote [data-research-quote] #q2-lines .q2-demand-note:empty{display:none}
 #order-app-quote [data-research-quote=simple] #body-q2 #err-q2:not([hidden]){margin:4px 0 0}
@@ -105,6 +105,7 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] #q2-lines .ui-egg-number>input{flex:1 1 0%;width:100%;font-variant-numeric:tabular-nums;letter-spacing:0;text-align:left}
 @media(max-width:374px){#order-app-quote [data-research-quote] #q2-lines .pair{grid-template-columns:minmax(0,1fr)}}
 #order-app-quote [data-research-quote] #page-form>.stack:has(#q2-lines:focus-within)>.t-acc[data-stored-complete=true][data-valid=true][data-error=false]{outline-color:var(--order-blue,#315de6)}
+#order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-error=false]>.accordion-trigger>.stage-check[data-state=draft-valid]{background:var(--stage-done-icon);color:white}
 #order-app-quote [data-research-quote] #section-q3 :is(.q3-information-group,.q3-contact-grid,.q3-contact-cell,.q3-products-frame,.q3-item-copy){text-align:left;justify-items:start}
 #order-app-quote [data-research-quote] #section-q3 .q3-contact-copy-action{justify-self:start;min-height:40px;padding-block:8px}
 /* Address and contact actions share the regular left-aligned grid. */
@@ -132,6 +133,15 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote .q3-site-accordion .research-site-name{display:inline-block;vertical-align:middle;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #order-app-quote [data-research-quote] .q4-body-subtitle:has(.research-q4-tag){display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 #order-app-quote [data-research-quote] .research-q4-tag[data-kind=method]{color:#34445b;background:#e4eaf0}
+#order-app-quote [data-research-quote] .q4-body-site [data-q4-summary-fields]{display:flex;flex-wrap:wrap;gap:4px;align-items:center;white-space:normal}
+#order-app-quote [data-research-quote] .q4-body-site [aria-invalid=true] .research-q4-tag[data-unset]{background:#fff0f2;color:#b42332}
+/* Give both quantity badges the full row below the 44px unlink target. */
+@media(max-width:370px){
+  #order-app-quote #section-q4 .allocation-summary:has([data-unset]) .allocation-summary-copy{grid-area:1/1/2/-1}
+  #order-app-quote #section-q4 .allocation-summary:has([data-unset]) .allocation-summary-copy>:not(.allocation-quantity){margin-inline-end:48px}
+  #order-app-quote #section-q4 .allocation-summary:has([data-unset]) .q4-site-unlink{grid-area:1/2;align-self:start}
+}
+#order-app-quote [data-research-quote] #q4-method-required{margin:4px 0 0;color:#b42332;font-size:var(--type-small)}
 #order-app-quote [data-research-quote] .q4-item-controls{display:flex;align-items:stretch;gap:8px;padding-bottom:12px}
 #order-app-quote [data-research-quote] .q4-item-controls button{box-sizing:border-box;flex:1 1 0;min-width:0;min-height:44px;margin:0;padding:8px;border:0;border-radius:10px;background:var(--calc-choice-surface,#f1f3f6);color:var(--text-primary,#20272a);font:inherit;font-size:var(--type-small);font-weight:600;display:inline-flex;align-items:center;justify-content:center;text-align:center;word-break:keep-all;cursor:pointer}
 #order-app-quote [data-research-quote] .q4-item-controls .q4-body-assignment-action{background:#e0e9ff;color:#234cc2}
@@ -179,6 +189,16 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] #section-q3 .r3-saved-business-actions:has(>[data-order-saved-business-open]:not([hidden])):not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
 #order-app-quote [data-research-quote] #section-q3 .r3-saved-business-actions[hidden],
 #order-app-quote [data-research-quote] #section-q3 .r3-saved-business-actions>#add-site[hidden]{display:none}
+#order-app-quote #site-directory-choice[hidden]{display:none}
+#order-app-quote #site-directory-choice{margin-top:8px;font-size:14px;gap:8px;min-height:44px}
+#order-app-quote #site-directory-error{font-size:13px}
+#order-app-quote #saved-business-picker [data-directory-guide]{color:#576579;font-size:13px;line-height:1.5;white-space:pre-line;word-break:keep-all}
+#order-app-quote #saved-business-picker .q4-check-row{align-items:center;gap:8px}
+#order-app-quote #saved-business-picker .q4-check-icon{align-self:center;margin-top:0}
+#order-app-quote #saved-business-picker .q4-check-row input{top:50%;transform:translateY(-50%)}
+@media(forced-colors:none){
+  #order-app-quote :is(#site-directory-choice,#saved-business-picker) input:focus-visible+.q4-check-icon{outline:none}
+}
 #order-app-quote [data-research-quote] #section-q3 .q3-site-accordion[data-error=true],
 #order-app-quote [data-research-quote] #section-q3 .q3-site-accordion[data-error=true]>.accordion-trigger,
 #order-app-quote [data-research-quote] #section-q3 .simple-region-field .qa-combo-editable[data-error=true],
@@ -187,6 +207,16 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] #site-editor :is(input,.ui-phone-shell){font-weight:400;font-synthesis:none;translate:none;transition-property:color,background-color,border-color}
 #order-app-quote [data-research-quote] #site-editor-dialog .r3-input-glyphs>span{font-weight:inherit;letter-spacing:inherit}
 #order-app-quote [data-research-quote] #site-editor .ui-phone-shell:is([data-phone-kind=national],[data-phone-kind=unknown])>.ui-phone-part{flex-basis:calc(4ch + 2px);min-width:calc(4ch + 2px)}
+/* The visible X spans 12px in a 20px SVG. Align its ink, not its 44px
+ * target, with the body inset on both edges, independent of title height. */
+#order-app-quote [data-research-quote] dialog .q4-regular-head>.ui-icon-button{
+  --close-inset:calc(var(--ui-modal-inline) - (var(--ui-icon-target) - .75rem)/2);
+  width:var(--ui-icon-target);height:var(--ui-icon-target);top:var(--close-inset);right:var(--close-inset)
+}
+#order-app-quote [data-research-quote] dialog .q4-regular-head>.ui-icon-button svg{width:1.25rem;height:1.25rem}
+#order-app-quote [data-research-quote] #site-editor [data-q3-field=address]:has(#q3-view-map:not([hidden])){grid-template-columns:minmax(0,1fr) auto;align-items:center}
+#order-app-quote [data-research-quote] #site-editor [data-q3-field=address]>:is(button,p){grid-column:1/-1}
+#order-app-quote [data-research-quote] #q3-view-map{font-size:var(--type-small);font-weight:600;color:var(--blue);padding-block:4px;text-underline-offset:3px}
 /* Nested address search leaves the parent edge visible even at 320px. */
 #order-app-quote [data-research-quote] #address-editor-dialog[data-modal-variant]{width:min(calc(var(--ui-modal-editor-width,29rem) - 2rem),calc(100vw - 3.5rem))}
 /* The child can open before the calculator stylesheet arrives. Its initial
