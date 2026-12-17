@@ -87,7 +87,7 @@ test('the immediately preceding artifact hashes keep their exact body and execut
 
 async function hostHarness({initialRecords=[],legacyItems=[],recordPage=null,legacyPage=null,cursorPage=null,viewHash=null,artifactHash=null,viewVersion='current',initialDrafts=[],historicalArtifacts=null,canonicalHost=false,withShell=false,screenRows=null}={}){
   const {w}=setup(approvedShellBody(),'https://order-ia-portal.pages.dev/ia?view=qa-lab&archive=1&screen=login%2Fempty%2Femail&width=390'+(viewVersion==='current'?'':'&version=recorded&artifactHash='+viewHash));
-  const screens=(screenRows||['empty','closed'].map(state=>row(state))).map(entry=>({...entry,hashes:{390:entry.state==='empty'&&viewHash||entry.hashes[390]}})),screen=screens[0];
+  const screens=(screenRows||['empty','closed'].map(state=>row(state))).map(entry=>({...entry,hashes:{...(screenRows&&entry.hashes),390:entry.state==='empty'&&viewHash||entry.hashes[390]}})),screen=screens[0];
   const artifact={hash:screen.hashes[390],version:viewVersion,html:'<!doctype html><html><head><!--R3-POLICY--></head><body><main id="order-single"></main><!--R3-FRAME--></body></html>',editable:'',file:'test.html'};
   const writes=[],records=[...initialRecords],messages=[];let failure=null;
   const close=w.close.bind(w);w.close=()=>{w.dispatchEvent(new w.Event('pagehide'));close();};
@@ -757,5 +757,82 @@ test('a cursor update during a pending detail read still renders the active thre
     head++;w.dispatchEvent(new w.Event('focus'));
     await until(()=>summaries===2);await tick();
     releaseRead();await pending;await until(()=>feedbackCard(w,source.id)?.textContent.includes(reply.data.body));
+  }finally{w.close();}
+});
+
+test('the Q2 menu partitions active roots across visible and retired states without loading past bodies',async()=>{
+  const fixture=(state,digit,qaModes)=>({...row('empty'),id:'q2/'+state+'/email',screen:'q2',application:true,state,stateLabel:state,hashes:{390:digit.repeat(64)},qaModes});
+  const screenRows=[fixture('filled','1'),fixture('mixed','2',['detailed']),fixture('single','3',['detailed']),fixture('unknown','4',['simple'])];
+  const target=state=>({...feedbackTarget(),screen:'q2',state,artifactHash:'a'.repeat(64)});
+  const filled=seedComment('pin',{...target('filled'),artifactHash:screenRows[0].hashes[390]});
+  const mixed=seedComment('mixed',target('mixed')),single=seedComment('single',target('single'));
+  mixed.data.anchor=single.data.anchor=null;mixed.data.body='앞선 의견 <img src=x>';
+  const reply={...seedComment('reply'),kind:'reply',data:{target:target('mixed'),parent:{origin:'current',id:mixed.id},body:'대화 내용'}};
+  const detailed=seedComment('detailed',{...target('unknown'),mode:'detailed'});
+  const initialRecords=[filled,mixed,single,reply,detailed].map((record,i)=>({...record,cursor:i+1}));
+  const original=JSON.stringify(initialRecords),reads=[];
+  const {w,writes}=await hostHarness({canonicalHost:true,withShell:true,screenRows,initialRecords,
+    recordPage:({scope,projection,view,records})=>{
+      reads.push({scope,projection,view});return {items:records,nextCursor:records.length,hasMore:false};
+    }});
+  try{
+    w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+    w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
+    const $=q=>w.document.querySelector(q);
+    const badge=mode=>$('[data-module=q2][data-quote-mode='+mode+'] .nav-comment-count');
+    const chip=()=>$('[data-feedback-group=retired]');
+    assert.equal(badge('simple').textContent,'3');
+    assert.equal(badge('detailed').textContent,'1');
+    assert.equal($('#open-total').textContent,'4');
+    assert.equal($('#state-buttons [data-state=filled] small').textContent,'1');
+    assert.equal($('#state-buttons [data-state=mixed],#state-buttons [data-state=single]'),null);
+    assert.equal(chip().querySelector('small').textContent,'2');
+    assert.equal($('.feedback-breakdown').textContent,'위치 핀 1 · 일반 의견 2');
+    assert.equal(reads.some(r=>r.view&&r.view!=='q2/filled/email/390'),false);
+    await chip().onclick();
+    assert.deepEqual(reads.filter(r=>r.projection==='search').map(r=>r.view).sort(),['q2/mixed/email/390','q2/single/email/390']);
+    assert.equal(w.document.querySelectorAll('#other-feedback article').length,2);
+    const card=feedbackCard(w,mixed.id);
+    assert.ok(card.textContent.includes(mixed.data.body));assert.ok(card.textContent.includes(reply.data.body));
+    assert.equal(card.querySelector('img'),null);
+    const url=new URL(card.querySelector('a').href);
+    assert.equal(url.searchParams.get('screen'),screenRows[1].id);
+    assert.equal(url.searchParams.get('artifactHash'),mixed.data.target.artifactHash);
+    assert.equal(url.searchParams.get('version'),'recorded');
+    assert.equal(writes.length,0);
+    await card.querySelector('[data-feedback-state=resolved]').onclick();
+    assert.equal(writes.length,1);
+    assert.equal(writes[0].body.kind,'feedback');
+    assert.equal(writes[0].body.data.parent.id,mixed.id);
+    assert.equal(writes[0].body.data.target.artifactHash,screenRows[1].hashes[390]);
+    assert.equal(chip().querySelector('small').textContent,'1');
+    assert.equal(badge('simple').textContent,'2');assert.equal(badge('detailed').textContent,'1');
+    assert.equal($('#open-total').textContent,'3');
+    assert.equal($('#other-feedback article').dataset.feedbackId,single.id);
+    $('#other-feedback').close();assert.equal(w.document.activeElement,chip());
+    assert.ok(reads.every(r=>r.scope==='active'));
+    assert.equal(JSON.stringify(initialRecords),original);
+  }finally{w.close();}
+});
+
+test('other widths and variants stay actionable without inflating the selected state badge',async()=>{
+  const empty=row('empty'),desktop={...empty,hashes:{...empty.hashes,1280:'d'.repeat(64)}},compact=row('empty','compact');
+  const pin=seedComment('desktop-pin',{...feedbackTarget(),viewport:1280,artifactHash:'c'.repeat(64)});
+  const alt=seedComment('compact',{...feedbackTarget(),variant:'compact',artifactHash:compact.hashes[390]});
+  alt.cursor=2;alt.data.anchor=null;
+  const {w}=await hostHarness({canonicalHost:true,withShell:true,screenRows:[desktop,compact],initialRecords:[pin,alt]});
+  try{
+    w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+    const $=q=>w.document.querySelector(q);
+    assert.equal($('[data-module=login] .nav-comment-count').textContent,'2');
+    assert.equal($('#state-buttons [data-state=empty] small'),null);
+    assert.equal($('[data-feedback-group=retired]'),null);
+    assert.equal($('[data-feedback-group=other] small').textContent,'2');
+    await $('[data-feedback-group=other]').onclick();
+    const source=feedbackCard(w,pin.id).querySelector('a'),url=new URL(source.href);
+    assert.ok(source.textContent.includes('위치 핀'));
+    assert.equal(url.searchParams.get('width'),'1280');
+    assert.equal(url.searchParams.get('artifactHash'),pin.data.target.artifactHash);
+    assert.equal(new URL(feedbackCard(w,alt.id).querySelector('a').href).searchParams.get('screen'),compact.id);
   }finally{w.close();}
 });

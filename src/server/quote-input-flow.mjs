@@ -63,21 +63,24 @@ export function quoteInputSource(path, source) {
     source=replace(source,'return Object.freeze({render,resetLocal,focusDraft,focusQ3,','return Object.freeze({render,resetLocal,refreshLabels(){if(mounted)renderRegions(get());},focusDraft,focusQ3,');
     source=replace(source,'let date=null,dateMode=null','let paintPeriod;let date=null,dateMode=null');
     source=replace(source,/<div id="simple-shared-region-host"><\/div>(<label class="q4-check-row">[\s\S]*?<\/label>)/, '<label class="q4-check-row"><input id="simple-regions-differ" type="checkbox"><span class="q4-check-icon" aria-hidden="true">✓</span><span class="q4-check-copy">사업장 위치가 여러 곳이에요</span></label><div id="simple-shared-region-host"></div>');
-    source=replace(source,'<div class="qa-mode-choices qa-two" id="simple-flex-basis" role="group" aria-label="소진 시 주문 기준"></div>', '<div id="simple-flex-basis" hidden></div>');
-    source=replace(source,/  \$\('simple-flex-basis'\)\.innerHTML=[^\n]+/,'  paintPeriod=('+browserFunction(bindCalculatorPeriod)+")($('simple-flex-basis'),basis=>{write({...get(),flexBasis:basis});bridge.error('err-q4','');notify();});");
-    source=replace(source,/  \$\('simple-flex-basis'\)\.onclick=[^\n]+/,'');
-    source=replace(source,"orderKind:button.dataset.simpleKind};write(next);paintOrder();",`orderKind:button.dataset.simpleKind};
-    if(next.orderKind==='ONCE'||(next.orderKind==='FIXED'&&['DAILY','TWO_THREE_DAYS'].includes(next.flexBasis)))next.flexBasis='';
-    write(next);bridge.error('err-q4','');paintOrder();`);
-    source=replace(source,/for\(const button of \$\('simple-flex-basis'\)\.querySelectorAll[^\n]+?\$\('simple-consult-fixed'\)\.hidden=value\.orderKind!=='FIXED';/,"paintPeriod(value.flexBasis,value.orderKind);$('simple-consult-fixed').hidden=true;paintOrderFeedback(!$('err-q4').hidden);");
+    source=replace(source,/<div class="qa-mode-choices qa-three" id="simple-order-kinds"[^>]*><\/div><div class="qa-mode-choices qa-two" id="simple-flex-basis"[^>]*><\/div><p id="simple-consult-fixed" hidden>협의<\/p>/,
+      '<div class="simple-order-picker"><div id="simple-order-kinds"></div><div id="simple-flex-basis"></div></div>');
+    source=replace(source,/  \$\('simple-order-kinds'\)\.innerHTML=[^\n]+\n  \$\('simple-flex-basis'\)\.innerHTML=[^\n]+\n  \$\('simple-order-kinds'\)\.onclick=[^\n]+\n  \$\('simple-flex-basis'\)\.onclick=[^\n]+/,
+      '  paintPeriod=('+browserFunction(bindCalculatorPeriod)+`)($('simple-order-kinds'),$('simple-flex-basis'),kinds,(orderKind,flexBasis)=>{
+   write({...get(),orderKind,flexBasis});bridge.error('err-q4','');paintOrder();renderDate();notify();
+  });`);
+    source=replace(source,/ function paintOrder\(\)\{const value=get\(\);[^\n]+/,` function paintOrder(){
+  const value=get();paintPeriod(value.flexBasis,value.orderKind);paintOrderFeedback(!$('err-q4').hidden);
+ }`);
     source=replace(source,' function disposeDate(){',` function paintOrderFeedback(show){
   if(!mounted)return;
-  const value=get(),missing=show&&!value.orderKind;
-  for(const button of $('simple-order-kinds').querySelectorAll('[data-simple-kind]')){
-   button.setAttribute('aria-invalid',String(missing));
-   if(missing)button.setAttribute('aria-describedby','err-q4');else button.removeAttribute('aria-describedby');
+  const value=get();
+  for(const [id,missing] of [['simple-order-kinds',!value.orderKind],['simple-flex-basis',value.orderKind==='FLEX'&&!value.flexBasis]]){
+   const field=$(id).querySelector('[role=listbox]');
+   if(!field)continue;
+   field.setAttribute('aria-invalid',String(!!show&&missing));
+   if(show&&missing)field.setAttribute('aria-describedby','err-q4');else field.removeAttribute('aria-describedby');
   }
-  $('simple-flex-basis').firstElementChild?.setAttribute('aria-invalid',String(show&&value.orderKind==='FLEX'&&!value.flexBasis));
  }
  function disposeDate(){`);
     source=replace(source,'refreshLabels(){if(mounted)',"paintOrderFeedback,showDateError(){date?.setError('날짜를 확인해 주세요.');},refreshLabels(){if(mounted)");
@@ -99,6 +102,7 @@ export function quoteInputSource(path, source) {
     return replace(source, '<div class="ui-field-title">주문 방식</div>', '');
   }
   if (path !== 'web/app.mjs') return source;
+  source=replace(source,"document.querySelector('#simple-order-kinds [data-simple-kind]')", "document.querySelector(S.simpleQuote.orderKind==='FLEX'&&!S.simpleQuote.flexBasis?'#simple-flex-basis [role=listbox]':'#simple-order-kinds [role=listbox]')");
   source=replace(source,'function legacyErrorState(id,message){',`function legacyErrorState(id,message){
  if(id==='err-q4'&&simpleMode)simpleUI?.paintOrderFeedback(!!message);`);
   source=replace(source,"FIXED:'정기 주문 · 협의'","FIXED:'정기 주문'");

@@ -496,7 +496,8 @@ def check_quote_numeric_motion(open_source, receipt):
             trace = field.evaluate_handle("""input=>{
                 const check=document.querySelector('#section-q2 .stage-check');
                 const ink=()=>getComputedStyle(check).backgroundColor,initial=ink();
-                const report={spring:false,overlap:false,blink:false,values:[]};
+                const report={spring:false,overlap:false,blink:false,values:[],counting:[],badOutput:false};
+                const costs=input.closest('#section-q2')?.querySelectorAll('output.order-spinning-counter')||[];
                 let frame;
                 const sample=()=>{
                     const line=document.querySelector('.r3-input-glyphs');
@@ -506,6 +507,13 @@ def check_quote_numeric_motion(open_source, receipt):
                         if(report.values.at(-1)!==input.value)report.values.push(input.value);
                     }
                     report.blink ||= ink()!==initial;
+                    for(const cost of costs){
+                        if(cost.hidden||cost.dataset.counterState!=='rolling')continue;
+                        const reel=cost.querySelector('.t-reel'),target=cost.dataset.counterTarget;
+                        report.badOutput ||= reel.childElementCount!==0||cost.querySelector('.order-counter-value').textContent!==target;
+                        const name=cost.id==='q2-total'?'total':'line';
+                        if(reel.textContent!==target&&!report.counting.includes(name))report.counting.push(name);
+                    }
                     frame=requestAnimationFrame(sample);
                 };
                 sample();return ()=>{cancelAnimationFrame(frame);return report;};
@@ -526,6 +534,7 @@ def check_quote_numeric_motion(open_source, receipt):
             assert field.input_value() in observed['values'], observed
             if screen == 'q2':
                 assert '9,999' in observed['values'], observed
+                assert sorted(observed['counting'])==['line','total'] and not observed['badOutput'], observed
                 for output in page.locator('#section-q2 output.order-spinning-counter:visible').all():
                     expect(output.locator('.t-reel')).to_have_text(output.get_attribute('data-counter-target'))
                     expect(output.locator('.t-reel')).to_have_css('letter-spacing', output.evaluate('el=>getComputedStyle(el.parentElement).letterSpacing'))
@@ -669,14 +678,25 @@ def check_saved_business_picker(open_source, receipt, parent):
 
     for endpoint in ('https://dns.google/resolve?**', 'https://cloudflare-dns.com/dns-query?**'):
         parent.route(endpoint, answer_dns)
-    for state in ('no-sites', 'new-site-save', 'duplicate-site', 'saved-picker'):
+    for state in ('no-sites', 'member-empty', 'new-site-save', 'duplicate-site', 'saved-picker'):
         page, _, _ = open_source('q3', state, 'detailed', 390)
         try:
             page.wait_for_expression("""document.querySelector('link[data-research-quote-style="styles.css"]')?.sheet != null""")
-            if state == 'no-sites':
+            if state in ('no-sites', 'member-empty'):
                 expect(page.locator('#q3-sites .q3-site-accordion')).to_have_count(0)
                 expect(page.locator('#add-site')).to_be_visible()
-                expect(page.locator('[data-order-saved-business-open]')).to_be_visible()
+                launch = page.locator('[data-order-saved-business-open]')
+                if state == 'member-empty':
+                    expect(launch).to_be_hidden()
+                else:
+                    expect(launch).to_be_visible()
+                insets = page.evaluate("""() => {
+                    const box = selector => document.querySelector(selector).getBoundingClientRect();
+                    const panel = box('#section-q3'), row = box('#section-q3 .r3-saved-business-actions');
+                    const button = box('#add-site');
+                    return [row.left-panel.left, panel.right-button.right, panel.bottom-button.bottom];
+                }""")
+                assert min(insets) > 0 and max(insets)-min(insets) <= 1, (state, insets)
             elif state in ('new-site-save', 'duplicate-site'):
                 expect(page.locator('#site-editor-dialog')).to_be_visible()
                 expect(page.locator('#site-directory-choice')).to_be_visible()
@@ -721,6 +741,45 @@ def check_saved_business_picker(open_source, receipt, parent):
                 assert offsets and max(offsets) <= 1, offsets
                 receipt['checks'].append({'check': 'Q3 directory examples and vertically centered picker',
                                           'centerOffsets': offsets, 'guideLines': 3})
+                expect(picker.locator('.qa-copy-target-heading')).to_be_hidden()
+                expect(picker.locator('.q4-check-row')).to_have_count(8)
+                expect(picker.locator('.directory-link')).to_have_css('color', 'rgb(49, 93, 230)')
+                expect(picker.locator('.directory-link svg')).to_be_visible()
+                sites = picker.locator('.directory-sites')
+                assert sites.evaluate('e=>e.scrollHeight>e.clientHeight && getComputedStyle(e).overflowY==="auto"')
+                height = picker.evaluate('e=>e.getBoundingClientRect().height')
+                picker.locator('.directory-next').click()
+                assert sites.evaluate('e=>e.scrollTop>0')
+                scope = picker.locator('.directory-scope select')
+                for folder, count in [('직영점', 3), ('가맹점', 4)]:
+                    scope.select_option('f:' + folder)
+                    choices = picker.locator('.q4-check-row:visible')
+                    expect(choices).to_have_count(count)
+                    choices.first.click()
+                    assert abs(picker.evaluate('e=>e.getBoundingClientRect().height') - height) < 2
+                expect(picker.locator('.directory-count')).to_have_text('2개 선택')
+                expect(picker.locator('input:checked')).to_have_count(2)
+                picker.locator('.directory-link').click()
+                expect(picker).to_be_hidden()
+                expect(page.locator('.directory-item')).to_have_count(8)
+                expect(page.locator('dialog[open]')).to_have_count(0)
+                page.locator('[data-folder-create]').click()
+                page.locator('[data-folder-name=move]').fill('테스트 매장')
+                page.locator('.directory-move .btn.primary').click()
+                expect(page.locator('.directory-location').first).to_have_text('테스트 매장')
+                expect(page.locator('.directory-item:visible')).to_have_count(1)
+                page.locator('[data-business-ref=business-add]').click()
+                expect(page.locator('[data-folder-select=edit]')).to_have_value('f:테스트 매장')
+                page.locator('[data-business-ref=business-name]').fill('테스트 신규점')
+                page.locator('[data-business-ref=business-form] [type=submit]').click()
+                expect(page.locator('.directory-item:visible')).to_have_count(2)
+                page.locator('[data-app-back]').click()
+                page.locator('[data-order-saved-business-open]').click()
+                expect(picker.locator('.q4-check-row')).to_have_count(9)
+                scope.select_option('f:테스트 매장')
+                expect(picker.locator('.q4-check-row:visible')).to_have_count(2)
+                receipt['checks'].append({'check': 'Q3 bounded cross-folder selection, page-only move and add, return to quote'})
+
         finally:
             page.close()
 
@@ -874,7 +933,8 @@ def check_q4_order_fields(open_source, receipt):
             expect(dialog).to_be_visible()
             expect(dialog.locator('[data-choice=delivery][aria-invalid=true][aria-pressed=false]')).to_have_count(3)
             expect(dialog.locator('[data-qty][aria-invalid=true]')).to_have_count(2)
-            expect(dialog.locator('#q4-method-required')).to_be_visible()
+            expect(dialog).not_to_contain_text('주문 방식을 선택해 주세요.')
+            expect(dialog).to_contain_text('월 주문 수량을 입력해 주세요.')
             receipt['checks'].append({'check': 'Q4 incomplete delivery method and quantities', 'source': source})
         finally:
             page.close()
@@ -884,34 +944,42 @@ def check_q4_order_fields(open_source, receipt):
         try:
             if mode == 'detailed':
                 check_editor_close(page, 'q4-regular-close')
-            choices = page.locator('#simple-order-kinds' if mode == 'simple' else '#q4-regular-fields [data-section=delivery] > .qa-mode-choices')
-            expect(choices).to_be_visible()
-            buttons = choices.locator('button')
-            expect(buttons).to_have_count(3)
-            observed[mode] = choices.evaluate("""choices=>{
-                const css=getComputedStyle(choices), button=getComputedStyle(choices.firstElementChild);
-                return [css.backgroundColor, css.paddingLeft, css.columnGap, button.borderTopLeftRadius, button.minHeight];
-            }""")
-            assert observed[mode] == ['rgba(0, 0, 0, 0)', '0px', '8px', '999px', '44px'], observed[mode]
+                choices = page.locator('#q4-regular-fields [data-section=delivery] > .qa-mode-choices')
+                expect(choices).to_be_visible()
+                expect(choices.locator('button')).to_have_count(3)
+                observed[mode] = choices.evaluate("""choices=>{
+                    const css=getComputedStyle(choices), button=getComputedStyle(choices.firstElementChild);
+                    return [css.backgroundColor, css.paddingLeft, css.columnGap, button.borderTopLeftRadius, button.minHeight];
+                }""")
+                assert observed[mode] == ['rgba(0, 0, 0, 0)', '0px', '8px', '999px', '44px'], observed[mode]
             if mode == 'simple':
                 expect(page.locator('#simple-date-clear')).to_have_count(0)
+                methods = page.locator('#simple-order-kinds [role=listbox]')
                 picker = page.locator('#simple-flex-basis [role=listbox]')
-                expect(picker).to_be_visible()
-                expect(picker).to_have_attribute('aria-orientation', 'horizontal')
-                expect(picker.locator('button')).to_have_text(['매일','2 ~ 3일','1주 단위','2주 단위','월 단위'])
+                expect(page.locator('.simple-order-picker button')).to_have_count(0)
+                for wheel in (methods, picker):
+                    expect(wheel).to_be_visible()
+                    expect(wheel).to_have_attribute('aria-orientation', 'vertical')
+                expect(methods.locator('[role=option]')).to_have_text(['소진 시 주문','정기 주문','1회 주문'])
+                expect(picker.locator('[role=option]')).to_have_text(['매일','2 ~ 3일','1주 단위','2주 단위','월 단위'])
                 expect(picker.locator('[aria-selected=true]')).to_have_text('1주 단위')
-                guide = page.locator('#simple-flex-basis .period-guide')
-                expect(guide.locator('span')).to_have_text('좌우로 스크롤 · 3 / 5')
-                # Scroll the native list to an option outside the initial viewport.
-                picker.evaluate('list => list.scrollLeft = list.scrollWidth')
+                observed[mode] = page.locator('.simple-order-picker').evaluate("""root=>{
+                    return [...root.querySelectorAll('[role=listbox]')].map(wheel=>{
+                        const row=wheel.querySelector('[aria-selected=true]').getBoundingClientRect();
+                        const box=wheel.getBoundingClientRect();
+                        return {x:box.x, width:box.width, offset:row.y+row.height/2-box.y-box.height/2};
+                    });
+                }""")
+                assert all(abs(col['offset']) < 1 for col in observed[mode]), observed[mode]
+                left, right = observed[mode]
+                assert left['x'] + left['width'] <= right['x']+1, observed[mode]
+                picker.evaluate('list => list.scrollTop = list.scrollHeight')
                 expect(picker.locator('[aria-selected=true]')).to_have_text('월 단위')
-                expect(guide.locator('span')).to_have_text('좌우로 스크롤 · 5 / 5')
-                expect(guide.locator('[data-period-step="1"]')).to_be_disabled()
-                guide.locator('[data-period-step="-1"]').click()
+                picker.press('ArrowUp')
                 expect(picker.locator('[aria-selected=true]')).to_have_text('2주 단위')
-                picker.locator('[aria-selected=true]').press('Home')
+                picker.press('Home')
                 expect(picker.locator('[aria-selected=true]')).to_have_text('매일')
-                picker.locator('[aria-selected=true]').press('ArrowRight')
+                picker.press('ArrowDown')
                 expect(picker.locator('[aria-selected=true]')).to_have_text('2 ~ 3일')
                 page.locator('#simple-preferred-date [data-order-calendar-open]').click()
                 calendar = page.locator('#order-common-calendar')
@@ -921,20 +989,27 @@ def check_q4_order_fields(open_source, receipt):
                 expect(calendar.locator('[data-order-calendar-nav="1"]')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
                 calendar.locator('[data-order-calendar-close]').click()
                 expect(calendar).to_be_hidden()
-            if mode == 'simple' and page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
-                fixed = choices.locator('[data-simple-kind=FIXED]')
-                fixed.hover()
-                expect(fixed).to_have_attribute('aria-pressed', 'false')
-                expect(fixed).to_have_css('background-color', 'rgb(231, 236, 243)')
-                fixed.click()
-                expect(fixed).to_have_css('background-color', 'rgb(49, 93, 222)')
-                page.mouse.move(0, 0)
-                expect(choices.locator('[aria-pressed=true]')).to_have_attribute('data-simple-kind', 'FIXED')
-                expect(picker).to_be_visible()
-                expect(picker.locator('button')).to_have_text(['1주 단위','2주 단위','월 단위'])
-                choices.locator('[data-simple-kind=ONCE]').click()
-                expect(choices.locator('[aria-pressed=true]')).to_have_attribute('data-simple-kind', 'ONCE')
-                expect(picker).to_be_hidden()
+                # Drag the method wheel by one row. A period specific to the
+                # previous method must never commit after this transition.
+                methods.scroll_into_view_if_needed()
+                rect = methods.bounding_box()
+                x, y = rect['x'] + rect['width']/2, rect['y'] + rect['height']/2
+                page.mouse.move(x,y)
+                page.mouse.down()
+                page.mouse.move(x,y-rect['height']/3,steps=5)
+                page.mouse.up()
+                expect(methods.locator('[aria-selected=true]')).to_have_text('정기 주문')
+                expect(picker.locator('[role=option]')).to_have_text(['1주 단위','2주 단위','월 단위'])
+                expect(picker.locator('[aria-selected=true]')).to_have_count(0)
+                picker.press('Home')
+                picker.hover()
+                page.mouse.wheel(0, 100)
+                expect(picker.locator('[aria-selected=true]')).to_have_text('2주 단위')
+                methods.locator('[data-simple-kind=ONCE]').click()
+                expect(methods.locator('[aria-selected=true]')).to_have_text('1회 주문')
+                expect(picker).to_have_attribute('aria-disabled', 'true')
+                expect(picker).to_have_text('주기 없음')
+                expect(picker.locator('[role=option]')).to_have_count(0)
             if mode == 'detailed':
                 pair = page.locator('.qa-order-quantity-pair').first
                 measure = pair.evaluate("""row=>{
@@ -951,8 +1026,7 @@ def check_q4_order_fields(open_source, receipt):
                 assert abs(measure['unit'] - measure['frequency']) < 2, measure
         finally:
             page.close()
-    assert observed['simple'] == observed['detailed'], observed
-    receipt['checks'].append({'check': 'Q4 detailed and simple use the same independent buttons; quantity and frequency share a baseline',
+    receipt['checks'].append({'check': 'Q4 simple uses linked vertical wheels, detailed keeps buttons and a shared quantity baseline',
                               'choices': observed, 'baseline': measure})
 
 

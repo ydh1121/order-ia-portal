@@ -159,7 +159,7 @@ const researchBridge=Object.freeze({
           }
           if(screen==='q2'&&state==='unknown'){candidate.simpleQuote.specUnknown=true;candidate.simpleQuote.unknownMonthly={qty:'100',unit:'tray',budget:''};}
           if(screen==='q4'){candidate.simpleQuote.orderKind=state==='missing'?'':'FLEX';candidate.simpleQuote.flexBasis=state==='missing'?'':'WEEK';}
-        }else if(screen==='q4'||screen==='q3'&&state!=='no-sites'){
+        }else if(screen==='q4'||screen==='q3'&&!['no-sites','member-empty'].includes(state)){
           // These are editable model fixtures, never asserted address/DNS proof.
           const site={...blankSite(),name:state==='long-name'?'오더 연구 매장 서울 종로구 중앙시장 본점 별관 2층 식자재 입고 담당 사업장':'연구 매장 1',contactPhone:'010-1234-5678',email:'',basicInfoDraft:true};
           if(screen==='q3'&&state==='open')Object.assign(site,{road:sampleRoad,postal:'03172',addressState:'UNVERIFIED'});
@@ -353,8 +353,84 @@ export function researchQuoteResultSource(source){
   return source;
 }
 
+// Keep the real editor's combobox, row IDs and click/keyboard handlers. Its
+// suggestions sit in the top layer so neither parent dialog is remeasured
+// around the results and the editor's scroll area cannot clip the menu.
+function addressSuggestions(dialog,query,view,dismiss){
+  const menu=dialog.querySelector('#address-dropdown');
+  if(!menu)return {sync(){},close(){},get open(){return false;}};
+  const field=query.closest('.ui-search-field'),scroll=dialog.querySelector('#address-scroll');
+  const viewport=view.visualViewport,native=typeof menu.showPopover==='function';
+  if(native)menu.setAttribute('popover','manual');
+  let listening=null;
+  function position(){
+    if(menu.hidden||!native)return;
+    const box=field.getBoundingClientRect(),top=viewport?.offsetTop||0;
+    const below=top+(viewport?.height||view.innerHeight)-box.bottom-14,above=box.top-top-14;
+    const up=below<175&&above>below;
+    menu.dataset.side=up?'above':'below';
+    Object.assign(menu.style,{left:box.left+'px',width:box.width+'px',
+      top:(up?box.top-6:box.bottom+6)+'px',maxHeight:Math.max(0,Math.min(320,up?above:below))+'px'});
+  }
+  function close(){
+    listening?.abort();listening=null;
+    if(native&&menu.matches(':popover-open'))menu.hidePopover();
+    menu.hidden=true;
+  }
+  function sync(){
+    if(!dialog.isConnected||!dialog.open||dialog.classList.contains('is-closing')||
+        !menu.querySelector(':scope > :not([hidden])')){close();return;}
+    if(menu.hidden){
+      menu.hidden=false;menu.scrollTop=0;
+      if(native)menu.showPopover();
+      listening=new AbortController();
+      const on={signal:listening.signal,passive:true};
+      for(const target of [view,viewport])target?.addEventListener('resize',position,on);
+      for(const target of [viewport,scroll])target?.addEventListener('scroll',position,on);
+      dialog.addEventListener('transitionend',position,on);
+      dialog.addEventListener('animationend',position,on);
+    }
+    position();
+  }
+  function outside(event){
+    if(!menu.contains(event.target)&&!field.contains(event.target))dismiss();
+  }
+  dialog.addEventListener('focusin',outside);
+  dialog.addEventListener('pointerdown',outside);
+  dialog.addEventListener('close',close);
+  return {sync,close,get open(){return !menu.hidden;}};
+}
+
 /** Applies explicit integration seams to the *served*, extended regular asset. */
 export function getResearchQuoteSource(path,source){
+  if(path==='web/address-ui.mjs'){
+    // Input can be Korean IME composition. Preserve the ordinary cancellation,
+    // paging, provider, validation and parent-generation checks.
+    source=once(source,'  const counts = {opened:',`  function dismissSuggestions(){
+    if (!session || composing || status === 'RESOLVING' || (!dropdown.open && timer === null)) return;
+    abortSearch(); retryTask = null; status = options.length ? 'RESULTS' : 'EDITING';
+    $('address-next-page').hidden = true; setList(false); showStatus();
+  }
+  const dropdown = (${browserFunction(addressSuggestions)})(dialog, query, doc.defaultView, dismissSuggestions);
+  query.addEventListener('click', () => {
+    if (session && !dropdown.open && !composing && status === 'RESULTS' && normalize(query.value) === requestQuery) setList(true);
+  });
+  const counts = {opened:`);
+    source=once(source,'    list.hidden = !listOpen;',`    list.hidden = !listOpen;
+    $('address-next-page').hidden = !listOpen || !hasMore;
+    dropdown.sync();`);
+    source=once(source,"    list.setAttribute('aria-busy', String(loading));","    list.setAttribute('aria-busy', String(loading)); dropdown.sync();");
+    source=once(source,"    abortSearch(); status = 'CLOSED';","    abortSearch(); dropdown.close(); status = 'CLOSED';");
+    source=once(source,"    if (listOpen) { abortSearch();","    if (dropdown.open || timer !== null) { abortSearch();");
+    source=once(source,"if (listOpen && options.length) choose(active >= 0 ? active : 0);","if (listOpen && options.length) choose(active >= 0 ? active : 0); else if (status === 'EDITING') search();");
+    source=once(source,"function queueSearch() {","function queueSearch(event) {");
+    source=once(source,"timer = setTimeout(() => { timer = null; search(); }, 300);",
+      "timer = setTimeout(() => { timer = null; search(); }, event?.inputType === 'insertFromPaste' ? 0 : 150);");
+    // Rendering the detached list or moving its highlight does not change
+    // dialog geometry. Only the selection can add or remove editor fields.
+    source=once(source,"const mutate = fn => dialog.open &&","const mutate = fn => $('address-selected').hidden === !!draft.road && dialog.open &&");
+    return source;
+  }
   if(path==='web/date-field.mjs'){
     // Native top-layer dialogs keep their DOM parent. Keep the calendar with
     // its quote instance so it inherits the same grid, tokens and focus styles.
@@ -368,15 +444,41 @@ export function getResearchQuoteSource(path,source){
   }
   if(typeof source!=='string')throw TypeError('RESEARCH_QUOTE_SOURCE_REQUIRED');
   if(path==='web/spinning-counter.mjs'){
-    // A settled amount is a single normally kerned text run. The accessible
-    // target, cancellation, visibility and reduced-motion owner stay intact.
-    source=once(source,'const publishState=next=>{state=next;',`const publishState=next=>{
-    if(next==='settled'&&value!==null){columns=[];reel.textContent=value;}
+    // Keep the original entry roll. During edits update one decorative text
+    // node per cost. The owner already publishes the exact semantic value and
+    // cancels stale frames on retarget, hide, reduced motion and destruction.
+    source=once(source,'const publishState=next=>{state=next;',`let displayed=null;
+  function writeAmount(text){
+    if(reel.childNodes.length===1&&reel.firstChild.nodeType===3){
+      if(reel.firstChild.data!==text)reel.firstChild.data=text;
+    }else reel.textContent=text;
+  }
+  const publishState=next=>{
+    if(next!=='rolling')displayed=null;
+    if(next==='settled'&&value!==null){columns=[];writeAmount(value);}
     state=next;`);
-    source=once(source,'function set(next,{visible=true}={})','function set(next,{visible=true,instant=false}={})');
-    source=once(source,'if(!visible){if(raf)settle();','if(!visible||instant){if(raf)settle();');
-    // Skip construction of the ten-cell reels for each digit during editing.
-    return once(source,'const digits=next.replace(',`if(instant){presented=visible;publishState('settled');return true;}
+    source=once(source,'function set(next,{visible=true}={})','function set(next,{visible=true,editing=false}={})');
+    // Use only the validated output strings. Interpolated frames never enter
+    // the quote model, and even large currency amounts retain integer precision.
+    return once(source,'const digits=next.replace(',String.raw`if(editing){
+      columns=[];presented=visible;
+      if(!visible||media?.matches||!view.requestAnimationFrame){settle();return true;}
+      const from=displayed??BigInt(previous?.replace(/\D/g,'')||'0');
+      const to=BigInt(next.replace(/\D/g,'')),token=generation;
+      if(from===to){settle();return true;}
+      const start=doc.timeline?.currentTime??view.performance.now();
+      const paint=amount=>{displayed=amount;writeAmount(amount.toLocaleString('ko-KR')+'원');};
+      const count=time=>{
+        if(destroyed||generation!==token)return;
+        const progress=Math.max(0,(time-start)/240);
+        if(progress>=1||output.isConnected===false){raf=0;publishState('settled');return;}
+        const fraction=BigInt(Math.floor((1-(1-progress)**3)*1000000));
+        paint(from+(to-from)*fraction/1000000n);
+        raf=view.requestAnimationFrame(count);
+      };
+      publishState('rolling');paint(from);raf=view.requestAnimationFrame(count);
+      return true;
+    }
     const digits=next.replace(`);
   }
   if(path==='web/quote-result-screen.mjs')return researchQuoteResultSource(source);
@@ -482,11 +584,10 @@ function scheduleQ2Tracks(){
 function syncQ2Tracks(){`);
     source=once(source,'refreshCompletionBadges();if(orderErrorExposure)renderOrderPageFeedback();syncQ2Tracks();inlineDraft=true;void save(S,{publish:false});',
       'if(orderErrorExposure)renderOrderPageFeedback();scheduleQ2Tracks();inlineDraft=true;void save(S,{publish:false});');
-    // Totals still roll on entry. Show the exact result immediately while
-    // typing or stepping instead of restarting two long reels per keystroke.
+    // Only the computed outputs count. Inputs retain their own spring motion.
     source=once(source,'function paintQ2Costs(){','function paintQ2Costs(editing=false){');
     source=once(source,'stampQ2Line(line);paintQ2Costs();','stampQ2Line(line);paintQ2Costs(true);');
-    source=once(source,'counter.set(w(cost),{visible:current===','counter.set(w(cost),{instant:editing,visible:current===');
+    source=once(source,'counter.set(w(cost),{visible:current===','counter.set(w(cost),{editing,visible:current===');
     // A pending autosave is not a failed check. Preserve the ink of an
     // already valid badge without marking a draft complete or enabling CTA.
     source=once(source,"icon.dataset.state=hasError?'invalid':isComplete?'saved-valid':'empty';",`
@@ -618,7 +719,8 @@ function deliveryQuantityMarkup(line,allocation,review=false){`);
     source=once(source,'?tag(quantity):esc(quantity);',"?tag(quantity):review?q4Unset('회당 수량'):esc(quantity);");
     source=once(source,":'월 수량 —';",":review?q4Unset('월 수량'):'월 수량 —';");
     source=once(source,"return `${monthlyLabel} · ${perDelivery}`;","return review?monthlyLabel+perDelivery:`${monthlyLabel} · ${perDelivery}`;");
-    source=once(source,'data-q4-summary-fields="mode repeat">${esc(deliveryLabel(a))}', 'data-q4-summary-fields="mode repeat">${saved?esc(deliveryLabel(a)):q4Unset("주문 방식")}');
+    source=once(source,'data-q4-summary-fields="mode repeat">${esc(deliveryLabel(a))}',
+      'data-q4-summary-fields="mode repeat">${saved?`<span class="research-q4-tag" data-kind="method">${esc(deliveryLabel(a))}</span>`:q4Unset("주문 방식")}');
     source=once(source,'data-q4-summary-fields="monthly qty min max">${deliveryQuantityMarkup(l,a)}',
       'data-q4-summary-fields="monthly qty min max">${saved?deliveryQuantityMarkup(l,a,true):q4Unset("월 수량")+q4Unset("회당 수량")}');
     source=once(source,'<span class="q4-body-subtitle">${esc(summary)}</span>',
@@ -692,13 +794,7 @@ function deliveryQuantityMarkup(line,allocation,review=false){`);
     source=once(source,"if(k==='delivery'){state.mode=v;", "if(k==='delivery'){state.methodPending=false;state.mode=v;");
     source=once(source,"if(scroller)scroller.scrollTop=sc;",`if(state.methodPending&&state.attempted){
    const group=$('q4-regular-fields').querySelector('[data-section="delivery"] .qa-mode-choices');
-   const note=document.createElement('p');
-   note.id='q4-method-required';note.className='qa-inline-error qa-error';
-   note.textContent='주문 방식을 선택해 주세요.';
-   group.after(note);
-   for(const button of group.querySelectorAll('button')){
-     button.setAttribute('aria-invalid','true');button.setAttribute('aria-describedby',note.id);
-   }
+   for(const button of group.querySelectorAll('button'))button.setAttribute('aria-invalid','true');
  }
  if(scroller)scroller.scrollTop=sc;`);
     source=once(source,'function validateForSave(){',`function validateForSave(){
@@ -819,6 +915,8 @@ export function getResearchQuoteMarkup(){
   body=body.slice(0,from)+body.slice(to+'</header>'.length);
   body=once(body,'<label for="address-query" class="ui-field-title">소재지 검색</label>','');
   body=once(body,'<input id="address-query"','<input id="address-query" aria-label="소재지 검색"');
+  body=once(body,'<div id="address-results"', '<div id="address-dropdown" hidden><div id="address-results"');
+  body=once(body,'id="address-next-page" hidden>주소 더 보기</button>', 'id="address-next-page" hidden>주소 더 보기</button></div>');
   body=once(body,'<button id="q3-address-slot"', '<a id="q3-view-map" target="_blank" rel="noopener noreferrer" aria-label="카카오맵에서 보기 (새 창)" hidden>카카오맵에서 보기</a><button id="q3-address-slot"');
   body=once(body,'<script type="module" src="/main.mjs"></script>','');
   body=once(body,'id="site-email" placeholder="my@order.ooo"','id="site-email" placeholder="example@order.ooo"');
@@ -841,20 +939,109 @@ export function getResearchQuoteStyleSource(path,source){
   return '@scope ('+scope+'){\n'+calendarHeading+headingReset+'\n}\n';
 }
 
+// Filter in place. A checked site in another folder is still selected, and
+// the existing bridge owns loading, revalidation and quantity preservation.
+function attachSavedFolderView(picker,env){
+  const {dialog}=picker,doc=dialog.ownerDocument;
+  const list=dialog.querySelector('.qa-copy-targets'),manage=dialog.querySelector('a.ui-copy-action');
+  const heading=dialog.querySelector('.qa-copy-target-heading');
+  if(heading){heading.hidden=true;heading.textContent='';}
+  list.setAttribute('role','group');list.setAttribute('aria-label','저장된 사업장 목록');
+  list.classList.add('directory-sites');
+  const svg=(path,size)=>{
+    const el=doc.createElementNS('http://www.w3.org/2000/svg','svg');
+    for(const [key,value] of Object.entries({viewBox:'0 0 20 20',width:size,height:size,fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))el.setAttribute(key,value);
+    const line=doc.createElementNS(el.namespaceURI,'path');line.setAttribute('d',path);el.append(line);
+    return el;
+  };
+  manage.className='directory-link';
+  manage.append(svg('M4 16 16 4M5 4h11v11',14));
+  manage.removeAttribute('target');
+  manage.href='/ia?view=research-r3&screen=store-settings&state=list';
+  manage.addEventListener('click',event=>{
+    event.preventDefault();
+    if(!dialog.open||picker.trigger.disabled||dialog.classList.contains('is-closing'))return;
+    // Wait for the native modal to exit before entering the full page.
+    dialog.addEventListener('close',()=>{
+      if(picker.trigger.isConnected&&!dialog.open)env.openBusinessDirectory();
+    },{once:true});
+    dialog.querySelector('[data-copy-cancel]').click();
+  });
+  const header=doc.createElement('div'),box=doc.createElement('label');
+  header.className='directory-toolbar';box.className='directory-scope';
+  const scope=doc.createElement('select');scope.setAttribute('aria-label','사업장 폴더');
+  const counter=doc.createElement('span');counter.className='directory-count';counter.setAttribute('aria-live','polite');
+  const advance=doc.createElement('button');advance.type='button';advance.className='directory-next';
+  advance.append(svg('m5 8 5 5 5-5',18));
+  function scrollHint(){
+    advance.hidden=list.scrollHeight<=list.clientHeight+1;
+    const end=list.scrollTop+list.clientHeight>=list.scrollHeight-2;
+    advance.setAttribute('aria-label',end?'처음 사업장 보기':'다음 사업장 보기');
+    advance.dataset.end=String(end);
+  }
+  list.addEventListener('scroll',scrollHint,{passive:true});
+  advance.onclick=()=>{
+    if(advance.dataset.end==='true')list.scrollTop=0;
+    else list.scrollTop+=Math.max(50,list.clientHeight-58);
+    scrollHint();
+  };
+  box.append(svg('M2 5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5ZM2 8h16',18),
+    scope,svg('m5 8 5 5 5-5',14));
+  header.append(box,counter,advance);list.before(header);
+  const selected=()=>{counter.textContent=list.querySelectorAll('input:checked').length+'개 선택';};
+  const option=(value,label)=>{
+    const node=doc.createElement('option');node.value=value;node.textContent=label;scope.append(node);
+  };
+  const filter=()=>{
+    for(const row of list.querySelectorAll('[data-directory-folder]'))
+      row.hidden=scope.value!=='*'&&scope.value!=='f:'+row.dataset.directoryFolder;
+    list.scrollTop=0;scrollHint();
+  };
+  scope.addEventListener('change',filter);list.addEventListener('change',selected);
+  return {
+    reset(){header.hidden=true;scope.replaceChildren();counter.textContent='';list.scrollTop=0;},
+    refresh(){
+      const rows=list.querySelectorAll('[data-directory-folder]'),folders=new Map();
+      for(const row of rows){
+        const path=row.dataset.directoryFolder;
+        folders.set(path,(folders.get(path)||0)+1);
+        if(path){
+          const folder=doc.createElement('span');folder.className='directory-prefix';folder.textContent=path+' / ';
+          row.querySelector('strong').prepend(folder);
+        }
+      }
+      header.hidden=rows.length<2&&!rows[0]?.dataset.directoryFolder;
+      option('*','전체 폴더 ('+rows.length+')');
+      for(const [folder,n]of folders)option('f:'+folder,(folder||'미분류')+' ('+n+')');
+      selected();filter();env.requestAnimationFrame(scrollHint);
+    }
+  };
+}
+
 /** Existing business/draft integrations, with the same scoped lifetime/IO. */
 export function getResearchQuoteIntegrationSource(){
+  // Carry only the folder label into each existing checkbox. Keep the
+  // same read, record IDs, selection and transactional draft owner.
+  const rows=browserFunction(mountSavedBusinessPicker);
+  const insertion=/list\s*\.\s*append\(\s*label\s*\)/g;
+  if([...rows.matchAll(insertion)].length!==1)throw Error('RESEARCH_DIRECTORY_ROW_CHANGED');
+  const selector=rows.replace(insertion,match=>"label.dataset.directoryFolder=record.profile.folder||'';"+match);
   return `export const createQuoteDraftSync=${browserFunction(createQuoteDraftSync)};
 export function mountSavedBusinessPicker(app,researchEnvironment){${environmentBindings}
-  const picker=(${browserFunction(mountSavedBusinessPicker)})(app);
-  if(!picker||document.documentElement.dataset.r3QuoteMode!=='detailed')return picker;
+  const picker=(${selector})(app);
+  if(!picker)return picker;
+  const folderView=(${browserFunction(attachSavedFolderView)})(picker,researchEnvironment);
+  const detailed=document.documentElement.dataset.r3QuoteMode==='detailed';
   const open=picker.trigger.onclick,status=picker.dialog.querySelector('[role=status]');
   const guide=['견적에 사용할 사업장을 선택해 주세요.','이미 불러온 사업장은 최신 정보로 갱신하며,','납품 수량과 일정은 유지됩니다.'];
   const clearGuide=()=>status.removeAttribute('data-directory-guide');
   picker.dialog.querySelector('[data-copy-apply]').addEventListener('click',clearGuide);
   picker.trigger.onclick=async()=>{
-    clearGuide();
+    clearGuide();folderView.reset();
     await open();
-    if(status.textContent===guide.join(' ')){
+    if(!picker.dialog.open)return;
+    folderView.refresh();
+    if(detailed&&status.textContent===guide.join(' ')){
       status.dataset.directoryGuide='';status.textContent=guide.join('\\n');
     }
   };

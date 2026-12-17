@@ -233,6 +233,40 @@ for(const mode of ['simple','detailed']){
   });
 }
 
+test('Q2 cost changes count up and down on one text node with an exact target and no stale frames',async()=>{
+  const path='web/spinning-counter.mjs',source=getResearchQuoteSource(path,served(path));
+  const {createSpinningCounter}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+  const {window}=new JSDOM('<output></output>');
+  try{
+    const output=window.document.querySelector('output'),frames=new Map();
+    const motion=Object.assign(new window.EventTarget(),{matches:true});
+    let now=0,id=0;
+    const view={matchMedia:()=>motion,performance:{now:()=>now},
+      requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:key=>frames.delete(key)};
+    const advance=ms=>{now+=ms;for(const [key,fn] of [...frames]){frames.delete(key);fn(now);}};
+    const owner=createSpinningCounter(output,{view}),edit=value=>owner.set(value,{editing:true});
+    edit('500,000원');assert.equal(frames.size,0);
+    const reel=output.querySelector('.t-reel'),node=reel.firstChild;
+    assert.equal(node.data,'500,000원');
+    motion.matches=false;edit('1,000,000원');
+    assert.equal(output.querySelector('.order-counter-value').textContent,'1,000,000원');
+    assert.equal(output.dataset.counterState,'rolling');advance(100);
+    const read=()=>Number(node.data.replace(/\D/g,''));
+    const mid=read();assert.ok(mid>500000&&mid<1000000);
+    edit('350,000원');assert.equal(read(),mid);assert.equal(frames.size,1);
+    advance(65);assert.ok(read()<mid&&read()>350000);
+    advance(250);assert.equal(node.data,'350,000원');assert.equal(reel.firstChild,node);
+    assert.equal(reel.childElementCount,0);assert.equal(output.dataset.counterState,'settled');
+    edit('9,007,199,254,740,993원');advance(120);
+    assert.equal(output.dataset.counterTarget,'9,007,199,254,740,993원');
+    motion.matches=true;motion.dispatchEvent(new window.Event('change'));
+    assert.equal(node.data,'9,007,199,254,740,993원');assert.equal(frames.size,0);
+    motion.matches=false;edit('123원');owner.hide();advance(250);
+    assert.equal(output.hidden,true);assert.equal(reel.textContent,'');
+    edit('900원');owner.destroy();assert.equal(frames.size,0);
+  }finally{window.close();}
+});
+
 test('Q2 old simple mixed link keeps one item, detailed single opens a real one-time order',async()=>{
   const f=setup();try{
     const simple=await f.mount('simple',{fixtureScope:true});
@@ -328,6 +362,9 @@ test('research saved-row actions follow actual Q1/Q3/Q4 data without changing va
     assert.equal(new Set(workspace.snapshot().allocations.map(row=>row.mode)).size,2);
     assert.equal(f.root.querySelectorAll('#section-q4 [data-allocation]').length,2);
     assert.equal(f.root.querySelector('.research-q4-tag[data-kind=method]').textContent,'혼합 주문');
+    const methods=[...f.root.querySelectorAll('.q4-body-site [data-q4-summary-fields="mode repeat"] > .research-q4-tag[data-kind=method]')];
+    assert.deepEqual(methods.map(node=>node.textContent),['소진 시 주문','1회 주문']);
+    assert.ok(methods.every(node=>!node.hasAttribute('data-unset')));
     const before=workspace.snapshot(),empty=f.win.JSON.parse(JSON.stringify({...before,locations:[],allocations:[]}));
     assert.equal((await workspace.applyScenario({screen:'q3',state:'closed',payload:empty})).ok,true);await settle();
     assert.equal(f.root.querySelector('#q3-next').hidden,true);assert.equal(f.root.querySelector('#q4-next'),null);
@@ -342,37 +379,45 @@ test('simple Q4 exposes missing fields and commits only periods for the selected
     const workspace=await f.mount('simple',{fixtureScope:true});
     await workspace.applyScenario({screen:'q4',state:'missing'});await settle();
     const all=selector=>[...f.root.querySelectorAll(selector)],one=selector=>f.root.querySelector(selector);
-    assert.equal(all('#simple-order-kinds [aria-invalid=true]').length,3);
+    const methods=one('#simple-order-kinds [role=listbox]'),list=one('#simple-flex-basis [role=listbox]');
+    assert.equal(methods.getAttribute('aria-invalid'),'true');
     assert.equal(all('#simple-preferred-date input[aria-invalid=true]').length,3);
     assert.equal(one('#simple-date-clear'),null);
-    assert.equal(one('#simple-flex-basis').hidden,true);
+    assert.equal(list.getAttribute('aria-disabled'),'true');assert.equal(list.tabIndex,-1);
+    assert.equal(all('.simple-order-picker button').length,0);
+    assert.equal(all('.simple-order-picker [aria-orientation=vertical]').length,2);
+    assert.deepEqual(all('#simple-order-kinds [role=option]').map(el=>el.textContent),['소진 시 주문','정기 주문','1회 주문']);
     const method=async kind=>{one('[data-simple-kind='+kind+']').click();await idle(workspace);};
-    const periods=()=>all('#simple-flex-basis [role=option]').map(button=>button.textContent);
+    const key=async (field,key)=>{field.dispatchEvent(new f.win.KeyboardEvent('keydown',{key,bubbles:true}));await idle(workspace);};
+    const periods=()=>all('#simple-flex-basis [role=option]').map(el=>el.textContent);
     const basis=()=>workspace.snapshot().simpleQuote.flexBasis;
     await method('FLEX');
-    assert.equal(all('#simple-order-kinds [aria-invalid=true]').length,0);
+    assert.equal(methods.getAttribute('aria-invalid'),'false');assert.equal(list.tabIndex,0);
     assert.deepEqual(periods(),['매일','2 ~ 3일','1주 단위','2주 단위','월 단위']);
-    assert.equal(one('#simple-flex-basis [role=listbox]').getAttribute('aria-orientation'),'horizontal');
+    assert.equal(list.getAttribute('aria-disabled'),'false');
     one('[data-simple-basis=DAILY]').click();await idle(workspace);assert.equal(basis(),'DAILY');
-    one('[data-simple-basis=DAILY]').dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
-    await idle(workspace);assert.equal(basis(),'TWO_THREE_DAYS');
+    await key(list,'ArrowDown');assert.equal(basis(),'TWO_THREE_DAYS');
     assert.equal(one('[data-simple-basis=TWO_THREE_DAYS]').getAttribute('aria-selected'),'true');
-    const list=one('#simple-flex-basis [role=listbox]');
-    Object.defineProperty(list,'clientWidth',{value:300});
-    list.scrollLeft=400;list.dispatchEvent(new f.win.Event('scroll'));
+    Object.defineProperty(list,'clientHeight',{value:132});
+    list.scrollTop=176;list.dispatchEvent(new f.win.Event('scroll'));
     await until(()=>basis()==='MONTH');await idle(workspace);
     assert.equal(one('[data-simple-basis=MONTH]').getAttribute('aria-selected'),'true');
-    assert.equal(one('.period-guide span').textContent,'좌우로 스크롤 · 5 / 5');
-    assert.equal(one('[data-period-step="1"]').disabled,true);
-    one('[data-period-step="-1"]').click();await idle(workspace);assert.equal(basis(),'FORTNIGHT');
-    assert.equal(one('.period-guide span').textContent,'좌우로 스크롤 · 4 / 5');
-    one('[data-simple-basis=DAILY]').click();await idle(workspace);
-    list.scrollLeft=100;list.dispatchEvent(new f.win.Event('scroll'));
+    assert.equal(one('#simple-flex-basis .period-label span').textContent,'5 / 5');
+    await key(list,'ArrowUp');assert.equal(basis(),'FORTNIGHT');
+    await key(list,'ArrowLeft');assert.equal(f.win.document.activeElement,methods);
+    await key(methods,'ArrowDown');assert.equal(basis(),'FORTNIGHT');
+    assert.deepEqual(periods(),['1주 단위','2주 단위','월 단위']);
+    assert.equal(one('#simple-flex-basis .period-label span').textContent,'2 / 3');
+    await method('FLEX');one('[data-simple-basis=DAILY]').click();await idle(workspace);
+    list.scrollTop=44;list.dispatchEvent(new f.win.Event('scroll'));
     await method('FIXED');assert.equal(basis(),'');
     assert.deepEqual(periods(),['1주 단위','2주 단위','월 단위']);
-    assert.equal(one('.period-guide span').textContent,'좌우로 스크롤 · 3개');
+    assert.equal(one('#simple-flex-basis .period-label span').textContent,'3개');
+    assert.equal(one('#simple-flex-basis .period-placeholder').textContent,'주기 선택');
+    await key(list,'Home');assert.equal(basis(),'WEEK');
     one('[data-simple-basis=FORTNIGHT]').click();await idle(workspace);assert.equal(basis(),'FORTNIGHT');
-    await method('ONCE');assert.equal(basis(),'');assert.equal(one('#simple-flex-basis').hidden,true);
+    await method('ONCE');assert.equal(basis(),'');assert.equal(list.getAttribute('aria-disabled'),'true');
+    assert.equal(list.tabIndex,-1);assert.equal(list.textContent,'주기 없음');
     assert.deepEqual(periods(),[]);assert.deepEqual(f.failures,[]);workspace.dispose();
   }finally{f.close();}
 });
@@ -385,12 +430,13 @@ test('detailed Q4 missing dialog exposes real editable errors without saving its
     assert.equal(dialog.open,true);
     assert.equal(dialog.querySelectorAll('[data-choice=delivery][aria-pressed=false][aria-invalid=true]').length,3);
     assert.equal(dialog.querySelectorAll('[data-qty][aria-invalid=true]').length,2);
-    assert.equal(dialog.querySelector('#q4-method-required').textContent,'주문 방식을 선택해 주세요.');
+    assert.doesNotMatch(dialog.textContent,/주문 방식을 선택해 주세요/);
+    assert.match(dialog.textContent,/월 주문 수량을 입력해 주세요/);
     dialog.querySelector('#q4-regular-save').click();await settle();
     assert.equal(dialog.open,true);
     dialog.querySelector('[data-choice=delivery][data-value=FLEX]').click();await settle();
     assert.equal(dialog.querySelector('[data-choice=delivery][aria-pressed=true]').dataset.value,'FLEX');
-    assert.equal(dialog.querySelector('#q4-method-required'),null);
+    assert.equal(dialog.querySelector('[data-choice=delivery][aria-invalid=true]'),null);
     assert.deepEqual(workspace.snapshot().allocations,before.allocations);
     assert.deepEqual(f.failures,[]);workspace.dispose();
   }finally{f.close();}
@@ -859,7 +905,12 @@ test('Q3 guest and empty directory use the same real editor only where available
    assert.equal(add.closest('.add-row').hidden,!authenticated);
    if(!authenticated){assert.equal(picker,null);assert.deepEqual(requests,[]);}
    else{
-    assert.ok(picker.hidden);const before=JSON.stringify(workspace.snapshot());
+    assert.ok(picker.hidden);
+    if(mode==='detailed'){
+     assert.equal(workspace.snapshot().locations.length,0);
+     assert.equal(f.root.querySelector('#q3-next').hidden,true);
+    }
+    const before=JSON.stringify(workspace.snapshot());
     add.click();const dialog=f.root.querySelector('#site-editor-dialog');
     assert.equal(dialog.open,true);assert.equal(dialog.querySelector('#site-email').placeholder,'example@order.ooo');
     assert.equal(dialog.querySelector('#site-editor-title').textContent,'사업장 추가');
@@ -917,6 +968,17 @@ test('Q3 sample is editable and becomes a Kakao selection only after an explicit
   assert.equal(f.root.querySelector('label[for=address-query]'),null);
   await until(()=>get('address-option-0'));
   assert.deepEqual(calls,[{query:road,page:1}]);
+  const query=get('address-query'),menu=get('address-dropdown');
+  const press=key=>query.dispatchEvent(new f.win.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+  assert.ok(!menu.hidden&&menu.contains(get('address-option-0')));
+  assert.equal(query.getAttribute('aria-expanded'),'true');
+  press('ArrowDown');assert.equal(query.getAttribute('aria-activedescendant'),'address-option-0');
+  press('Escape');assert.equal(query.getAttribute('aria-expanded'),'false');
+  assert.ok(menu.hidden&&get('address-editor-dialog').open);
+  press('ArrowUp');assert.equal(query.getAttribute('aria-expanded'),'true');
+  assert.equal(query.getAttribute('aria-activedescendant'),'address-option-0');
+  assert.ok(!menu.hidden);
+  assert.equal(calls.length,1,'keyboard reopening must reuse the same result');
   get('address-confirm').click();
   assert.equal(get('address-query').getAttribute('aria-invalid'),'true');
   get('address-option-0').click();get('address-detail').value='검토용 상세 주소';

@@ -231,6 +231,7 @@ export function createResearchQuoteEnvironment(root,{mode,services={},onNavigate
   const session=services.repository?.storageOptions.sessionStorage||scopedStorage(services.storage?.sessionStorage||window.sessionStorage,'order.app.'+namespace+':');
   const environment={document:scopedDocument,window:scopedWindow,location,history,localStorage:local,sessionStorage:session,fetch:fetcher,
     siteDirectory:mountSiteDirectoryChoice(root,{mode,context,adapter:services.adapter,signal:controller.signal}),
+    openBusinessDirectory:()=>onNavigate({type:'application',screen:'store-settings',state:'list'}),
     requestDetailedLogin:()=>onNavigate({type:'mode',mode:'detailed'}),
     readQuotePreview:options=>readQuotePreview(services.adapter,{...options,storage:local,crypto:window.crypto,mode}),
     externalHeader,fixtureScope,canFocus,showModal,addressService:services.addressService||services.regular?.addressService||services.address,

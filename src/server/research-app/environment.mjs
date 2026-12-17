@@ -22,11 +22,20 @@ export function createResearchEnvironment(config, installFixture, installAdapter
     // add-site previews need a blank member directory before the editor opens.
     if(mode==='simple'&&['new-site','address-search'].includes(state))return [];
     const name=state==='long-name'?'오더 연구 매장 서울 종로구 중앙시장 본점 별관 2층 식자재 입고 담당 사업장':'오더 종로점';
-    return [{id:'qa-review-jongno',revision:1,updatedAt:'2026-12-13T00:00:00.000Z',profile:{
+    const base={id:'qa-review-jongno',revision:1,updatedAt:'2026-12-13T00:00:00.000Z',profile:{
       name,road:'서울특별시 종로구 세종대로 175',postal:'03172',detail:'검토용 매장',contactName:'담당자',contactPhone:'010-0000-0000',
       storePhone:'',email:'',dropoff:'',jibun:'',region:'서울특별시 종로구',providerId:'',addressProvider:'',
       regionSelection:{rootCode:'1100000000',leafCode:'1111000000',rootLabel:'서울특별시',leafLabel:'종로구',referenceVersion:'kr-legal-region-code-20261001-observed-20261112'}
-    }}];
+    }};
+    if(state!=='saved-picker')return [base];
+    // The selected sites can span folders and include an unfiled branch.
+    // These are local examples only, and use the same role API as management.
+    return [
+      ['직영점','종로점'],['직영점','종로 2호점'],['직영점','광화문점'],
+      ['가맹점','세종로점'],['가맹점','사직점'],['가맹점','통인점'],
+      ['가맹점','서촌점'],['','종로 물류센터']
+    ].map(([folder,branch],index)=>({...base,id:base.id+'-'+index,
+      profile:{...base.profile,folder,name:'오더 '+branch,detail:'검토용 '+(index+1)+'호'}}));
   }
   // One price ledger per research app. Opening the chart first must read
   // the same applied versions as opening the editor first.
