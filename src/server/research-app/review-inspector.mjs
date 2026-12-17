@@ -193,7 +193,14 @@ export function installResearchInspector(initialSession,options={}) {
     const groups=new Map(),missing=[];
     pins.forEach((pin,i)=>{
       if(!validAnchor(pin.anchor)||!anchors.has(pin.anchor.id)){missing.push(pin.id);return;}
-      const point=position(pin.anchor);if(!point)return;
+      const point=position(pin.anchor);
+      if(!point){
+        // Removed copy can leave an empty live region, or a control may be
+        // collapsed until the user opens it. Offer the original in either
+        // case. Offscreen controls with layout boxes are still scrollable.
+        if(session.version==='current'&&pin.previous&&!anchors.get(pin.anchor.id).getClientRects().length)missing.push(pin.id);
+        return;
+      }
       const key=Math.round(point.x/18)+':'+Math.round(point.y/18);
       if(!groups.has(key))groups.set(key,{...point,pins:[]});
       groups.get(key).pins.push({...pin,ordinal:Number.isSafeInteger(pin.ordinal)&&pin.ordinal>0?pin.ordinal:i+1});
