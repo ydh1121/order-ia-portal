@@ -9,7 +9,7 @@ this file is not a native-browser pass.
 from hashlib import sha256
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlencode, urljoin, urlsplit
+from urllib.parse import quote, urlencode, urljoin, urlsplit
 import json
 import os
 import re
@@ -774,6 +774,30 @@ def address_geometry(page):
 
 
 def check_quote_address(open_source, receipt):
+    page, _, _ = open_source('q3', 'open', 'detailed', 390)
+    # Exercise the real sandboxed frame and host. Stop at the external map
+    # boundary: CI neither contacts Kakao nor asserts provider availability.
+    context = page.native_page.context
+    target = 'https://map.kakao.com/link/search/' + quote('서울 종로구 세종대로 175')
+    def map_destination(route):
+        route.fulfill(status=200, content_type='text/html', body='<title>Map destination</title>')
+    context.route(target, map_destination)
+    try:
+        assert 'allow-popups' not in page.native_page.locator('#frame').get_attribute('sandbox')
+        link = page.locator('#q3-view-map')
+        expect(link).to_have_attribute('href', target)
+        with context.expect_page() as opened:
+            link.click()
+        popup = opened.value
+        try:
+            popup.wait_for_load_state()
+            assert popup.url == target and popup.evaluate('window.opener===null')
+        finally:
+            popup.close()
+        receipt['checks'].append({'check': 'Q3 trusted sandboxed map link opens only the example road', 'destinationIntercepted': True})
+    finally:
+        context.unroute(target, map_destination)
+        page.close()
     for mode, width in [('detailed', 390), ('simple', 320)]:
         page, _, _ = open_source('q3', 'closed', mode, width)
         page.native_page.locator('#state-buttons [data-state="address-search"]').click()

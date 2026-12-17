@@ -311,6 +311,13 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
       return {...draft,lines:draft.lines.map(line=>line.qtyUnit==null&&['10','20','30'].includes(line.pack)
         ?{...line,qtyUnit:line.pack==='30'?'tray':'pack'}:line)};
     }}},environment);
+    // Compare the saved local and mirror checkpoints before the requested
+    // accordion changes "open". A copied member draft may resume Q2 while
+    // the mode switch enters Q1. Opening Q1 is not a second writer.
+    if(sync){
+      await sync.start();
+      if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');
+    }
     let disposed=false;
     const notify=()=>{if(!disposed)onState({...app.researchBridge.inspect(),snapshot:app.researchBridge.snapshot()});};
     const navigate=options=>{const result=app.researchBridge.navigate(options);notify();return result;};
