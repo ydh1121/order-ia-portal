@@ -468,3 +468,25 @@ test('historical pins on a shared page survive direct entry after a workflow wit
     }
   }
 });
+
+test('a retained but hidden target offers its original pin without treating scroll as removal',async t=>{
+  const markup='<main id="order-single"><section id="picker"><p role="status">안내</p></section></main>';
+  const old=harness(t,{markup,initialSession:{...initial,artifact:oldHash}});
+  old.hit(old.root.querySelector('p'));
+  const anchor=old.point(),pin={id:'prior',origin:'current',previous:true,exactOnly:true,sourceArtifactHash:oldHash,anchor:{...anchor,artifactHash:hash}};
+  const {w,root,send,messages}=harness(t,{markup}),status=root.querySelector('p');
+  const saved=JSON.stringify(pin),missing=()=>Array.from(messages('missing').at(-1).payload.ids);
+  status.textContent='';status.hidden=true;
+  send('pins',[pin]);await frame(w);
+  assert.deepEqual(missing(),['prior']);assert.equal(w.document.querySelector('.r3-pin'),null);
+  const rect=status.getBoundingClientRect.bind(status);
+  status.getBoundingClientRect=()=>({...rect(),top:1100,bottom:1150});
+  status.hidden=false;await frame(w);
+  assert.deepEqual(missing(),[]);assert.equal(w.document.querySelector('.r3-pin'),null);
+  status.getBoundingClientRect=rect;w.dispatchEvent(new w.Event('scroll'));await frame(w);
+  assert.ok(w.document.querySelector('.r3-pin.is-previous'));assert.deepEqual(missing(),[]);
+  status.hidden=true;await frame(w);
+  assert.deepEqual(missing(),['prior']);assert.equal(JSON.stringify(pin),saved);
+  send('pins',[{id:'current',anchor:pin.anchor,previous:false}]);await frame(w);
+  assert.deepEqual(missing(),[]);
+});
