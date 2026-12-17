@@ -98,7 +98,7 @@ test('regular Q1→Q2 input and atomic mode copy survive remount without regular
     field.value='10';field.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:'10'}));await idle(workspace);
     assert.equal(workspace.snapshot().lines[0].qty,'10');assert.equal((await workspace.save()).ok,true);
     f.root.querySelector('#quote-mode-switch').click();await settle();const dialog=f.root.querySelector('#quote-mode-dialog');assert.equal(dialog.open,true);
-    const copy=dialog.querySelector('[data-mode-option]');assert.equal(copy.closest('label').hidden,false);assert.equal(copy.checked,false,'copying simple data is opt-in on every opening');assert.match(dialog.querySelector('#quote-mode-description').textContent,/모드별로 최근 작성한 내용 하나씩/);copy.checked=true;dialog.querySelector('[data-mode-confirm]').click();await until(()=>f.navigate.some(value=>value.type==='mode'));
+    const copy=dialog.querySelector('[data-mode-option]');assert.equal(copy.closest('label').hidden,false);assert.equal(copy.checked,false,'copying simple data is opt-in on every opening');assert.match(dialog.querySelector('#quote-mode-description').textContent,/간편 견적과 상세 견적은 각각 마지막으로 작성한 내용만 저장돼요/);copy.checked=true;dialog.querySelector('[data-mode-confirm]').click();await until(()=>f.navigate.some(value=>value.type==='mode'));
     assert.equal(f.navigate.at(-1)?.type,'mode');assert.equal(f.navigate.at(-1)?.mode,'detailed');assert.equal(f.win.location.href,initialURL);
     workspace.dispose();const detailed=await f.mount('detailed');assert.equal(detailed.snapshot().lines.length,1);assert.equal(detailed.snapshot().lines[0].qty,'10');
     f.root.querySelector('#quote-mode-switch').click();await settle();const returnDialog=f.root.querySelector('#quote-mode-dialog');assert.equal(returnDialog.open,true);assert.equal(returnDialog.querySelector('[data-mode-option]').checked,false,'the save notice is shown by default');assert.equal(returnDialog.querySelector('[data-mode-option-label]').textContent,'다시 표시하지 않기');returnDialog.querySelector('[data-mode-cancel]').click();await until(()=>!returnDialog.open);detailed.dispose();
@@ -389,6 +389,8 @@ test('simple Q4 exposes missing fields and commits only periods for the selected
     assert.equal(list.getAttribute('aria-disabled'),'true');assert.equal(list.tabIndex,-1);
     assert.equal(all('.simple-order-picker button').length,0);
     assert.equal(all('.simple-order-picker [aria-orientation=vertical]').length,2);
+    assert.equal(methods.getAttribute('aria-label'),'주문 방식');
+    assert.equal(one('.simple-order-picker .period-label'),null);
     assert.deepEqual(all('#simple-order-kinds [role=option]').map(el=>el.textContent),['소진 시 주문','정기 주문','1회 주문']);
     const method=async kind=>{one('[data-simple-kind='+kind+']').click();await idle(workspace);};
     const key=async (field,key)=>{field.dispatchEvent(new f.win.KeyboardEvent('keydown',{key,bubbles:true}));await idle(workspace);};
@@ -405,20 +407,23 @@ test('simple Q4 exposes missing fields and commits only periods for the selected
     list.scrollTop=176;list.dispatchEvent(new f.win.Event('scroll'));
     await until(()=>basis()==='MONTH');await idle(workspace);
     assert.equal(one('[data-simple-basis=MONTH]').getAttribute('aria-selected'),'true');
-    assert.equal(one('#simple-flex-basis .period-label span').textContent,'5 / 5');
+    assert.equal(list.getAttribute('aria-activedescendant'),one('[data-simple-basis=MONTH]').id);
+    assert.doesNotMatch(one('.simple-order-picker').textContent,/기간 단위|\d+\s*\/\s*\d+/);
     await key(list,'ArrowUp');assert.equal(basis(),'FORTNIGHT');
     await key(list,'ArrowLeft');assert.equal(f.win.document.activeElement,methods);
     await key(methods,'ArrowDown');assert.equal(basis(),'FORTNIGHT');
     assert.deepEqual(periods(),['1주 단위','2주 단위','월 단위']);
-    assert.equal(one('#simple-flex-basis .period-label span').textContent,'2 / 3');
+    assert.equal(list.getAttribute('aria-label'),'정기 주문 주기');
+    assert.equal(list.getAttribute('aria-activedescendant'),one('[data-simple-basis=FORTNIGHT]').id);
     await method('FLEX');one('[data-simple-basis=DAILY]').click();await idle(workspace);
     list.scrollTop=44;list.dispatchEvent(new f.win.Event('scroll'));
     await method('FIXED');assert.equal(basis(),'');
     assert.deepEqual(periods(),['1주 단위','2주 단위','월 단위']);
-    assert.equal(one('#simple-flex-basis .period-label span').textContent,'3개');
+    assert.equal(list.hasAttribute('aria-activedescendant'),false);
+    assert.doesNotMatch(one('.simple-order-picker').textContent,/기간 단위|\d+개|\d+\s*\/\s*\d+/);
     assert.equal(one('#simple-flex-basis .period-placeholder').textContent,'주기 선택');
     await key(list,'Home');assert.equal(basis(),'WEEK');
-    one('[data-simple-basis=FORTNIGHT]').click();await idle(workspace);assert.equal(basis(),'FORTNIGHT');
+    one('[data-simple-basis=FORTNIGHT] span').click();await idle(workspace);assert.equal(basis(),'FORTNIGHT');
     await method('ONCE');assert.equal(basis(),'');assert.equal(list.getAttribute('aria-disabled'),'true');
     assert.equal(list.tabIndex,-1);assert.equal(list.textContent,'주기 없음');
     assert.deepEqual(periods(),[]);assert.deepEqual(f.failures,[]);workspace.dispose();
@@ -497,6 +502,7 @@ test('Q4 mixed QA has two filled, editable site drafts without claiming provider
   const f=setup();try{
     const workspace=await f.mount('detailed',{fixtureScope:true});
     assert.ok((await workspace.applyScenario({screen:'q4',state:'mixed'})).ok);await settle();
+    assert.equal(workspace.snapshot().lines[0].id,"sku-review-mixed-large-30");
     const snapshot=workspace.snapshot(),sites=snapshot.locations;
     assert.equal(new Set(sites.map(row=>row.road)).size,2);
     for(const site of sites){
@@ -512,6 +518,27 @@ test('Q4 mixed QA has two filled, editable site drafts without claiming provider
     assert.ok((await workspace.applyScenario({screen:'q4',state:'mixed',payload:snapshot})).ok);await settle();
     assert.equal(state(),'empty','restored data never inherits a sample indicator');
     assert.deepEqual(f.failures,[]);workspace.dispose();
+  }finally{f.close();}
+});
+
+test('detailed Q4 groups saved site badges above only applicable missing fields',async()=>{
+  const f=setup();try{
+    const workspace=await f.mount('detailed',{fixtureScope:true});
+    await workspace.applyScenario({screen:'q4',state:'mixed'});workspace.navigate({step:'q4'});await settle();
+    const rows=()=>[...f.root.querySelectorAll('.q4-body-site')].map(site=>
+      [...site.querySelectorAll('.q4-summary-line')].map(row=>
+        [...row.querySelectorAll('.research-q4-tag,.saved-quantity-tag')].map(tag=>tag.textContent)));
+    assert.deepEqual(rows(),[[['소진 시 주문','1회 10판'],['월 수량 : 미설정']],[['1회 주문','1회 20판']]]);
+    const fields=f.root.querySelectorAll('.q4-body-site:first-child .q4-summary-line .allocation-quantity');
+    assert.deepEqual([...fields].map(group=>group.dataset.q4SummaryFields),['qty min max','monthly']);
+    const payload=f.win.JSON.parse(JSON.stringify(workspace.snapshot()));
+    payload.lines[0].qty='8000';
+    Object.assign(payload.allocations[0],{monthlyPlanQty:'8000',monthlyPlanSource:'manual',monthlyPlanUnit:'tray',
+      monthlyDemandBasis:'package-plan',monthlyDemandQty:'',monthlyAllocationContract:'2.0.0'});
+    payload.allocations[1].oneTimeDeliveryQty='';
+    assert.ok((await workspace.applyScenario({screen:'q4',state:'mixed',payload})).ok);await settle();
+    assert.deepEqual(rows(),[[['소진 시 주문','월 8,000판','1회 10판']],[['1회 주문'],['회당 수량 : 미설정']]]);
+    workspace.dispose();assert.deepEqual(f.failures,[]);
   }finally{f.close();}
 });
 
@@ -718,6 +745,70 @@ test('quote import and disposal preserve the already installed application conta
     assert.equal(mail.instance(insideEmail),undefined);assert.equal(owner.instance(inside),undefined);assert.equal(regular.inspect().mountedFields,1,'only the parent form owner remains');
     phone.dispose();assert.deepEqual(f.failures,[]);
   }finally{release?.();regular?.dispose();f.close();}
+});
+
+for(const mode of ['simple','detailed']){
+  test(mode+' changing only the expanded step never advances the mirror revision',async()=>{
+    const f=setup();try{
+      const workspace=await f.mount(mode,{services:{...f.services,context:{authenticated:true}}});
+      for(const [field,value]of [['housing','1'],['size','대란'],['pack','30']])f.root.querySelector('[data-pick="'+field+'"][data-value="'+value+'"]').click();
+      await idle(workspace);workspace.navigate({step:'q2'});
+      const qty=f.root.querySelector('[data-line-qty]');qty.value='100';qty.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:'100'}));await idle(workspace);
+      assert.equal((await workspace.flush()).ok,true);
+      const read=()=>workspace.repository.request('/drafts/'+mode),before=await read();
+      assert.equal(before.data.open,'q2');assert.equal(before.data.lines[0].qty,'100');
+      workspace.navigate({step:'q3'});assert.equal(workspace.inspect().step,'q3');
+      assert.equal(workspace.sync.inspect().dirty,false);assert.equal((await workspace.sync.flush()).ok,true);
+      const after=await read();assert.equal(after.revision,before.revision);assert.equal(after.data.open,'q2');
+      workspace.dispose();assert.deepEqual(f.failures,[]);
+    }finally{f.close();}
+  });
+
+  test(mode+' Q2 keeps both copies on conflict and never offers internal draft actions',async()=>{
+    const f=setup();try{
+      const writes=[];
+      const services={...f.services,context:{authenticated:true},draftRequest:async(path,body)=>{
+        if(!body)return {revision:0,data:null};
+        writes.push(body);throw Object.assign(Error('changed'),{status:409});
+      }};
+      const workspace=await f.mount(mode,{services});
+      const status=f.root.querySelector('.r3-draft-status');
+      assert.equal(status.hidden,true);assert.equal(status.childElementCount,0);
+      for(const [field,value]of [['housing','1'],['size','대란'],['pack','30']])f.root.querySelector('[data-pick="'+field+'"][data-value="'+value+'"]').click();
+      await idle(workspace);workspace.navigate({step:'q2'});
+      const qty=f.root.querySelector('[data-line-qty]');qty.value='100';qty.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:'100'}));await idle(workspace);
+      assert.equal((await workspace.flush()).status,'CONFLICT');assert.equal(status.dataset.state,'conflict');
+      assert.equal(status.hidden,true);assert.equal(status.childElementCount,0);assert.equal(status.textContent,'');
+      assert.equal(workspace.sync.inspect().blocked,true);assert.equal((await workspace.sync.flush()).status,'CONFLICT');
+      assert.equal(writes.length,1);assert.equal(workspace.snapshot().lines[0].qty,'100');
+      assert.equal((await workspace.repository.read(mode)).data.lines[0].qty,'100');
+      assert.doesNotMatch(f.root.textContent,/서버 초안|다른 창|다른 탭|모드별 최근 작성/);
+      workspace.dispose();assert.deepEqual(f.failures,[]);
+    }finally{f.close();}
+  });
+}
+
+test('research save failures allow a plain retry and remove the entire notice on success',async()=>{
+  const f=setup();try{
+    const writes=[];let unavailable=true;
+    const services={...f.services,context:{authenticated:true},draftRequest:async(path,body)=>{
+      if(!body)return {revision:0,data:null};
+      writes.push(body);
+      if(unavailable)throw Object.assign(Error('unavailable'),{status:503});
+      return {revision:body.expectedRevision+1,data:body.data};
+    }};
+    const workspace=await f.mount('simple',{services});
+    for(const [field,value]of [['housing','1'],['size','대란'],['pack','30']])f.root.querySelector('[data-pick="'+field+'"][data-value="'+value+'"]').click();
+    await idle(workspace);assert.equal((await workspace.flush()).status,'UNAVAILABLE');
+    const status=f.root.querySelector('.r3-draft-status');
+    assert.equal(status.hidden,false);assert.equal(status.querySelector('[role=status]').textContent,'저장 여부를 확인할 수 없어요.');
+    assert.equal(status.querySelectorAll('button').length,1);assert.equal(status.querySelector('button').textContent,'다시 시도');
+    unavailable=false;status.querySelector('button').click();await until(()=>status.dataset.state==='saved');
+    assert.equal(status.hidden,true);assert.equal(status.childElementCount,0);
+    assert.ok(writes.length>=2);assert.equal(writes[0].requestKey,writes[1].requestKey);assert.equal(writes.at(-1).data.lines.length,1);
+    assert.doesNotMatch(getResearchQuoteIntegrationSource(),/서버 초안|다른 창|모드별 최근 작성/);
+    workspace.dispose();assert.deepEqual(f.failures,[]);
+  }finally{f.close();}
 });
 
 test('authenticated research sync and mode copy use regular storage only, picker uses the fixture adapter, and original restore rejects a stale record',async()=>{

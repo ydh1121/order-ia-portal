@@ -112,13 +112,24 @@ export function installResearchInspector(initialSession,options={}) {
     const key=JSON.stringify([el.localName,...values]);
     return 'k-'+hash(key)+'-'+hash([...key].reverse().join(''));
   }
-  function lookupPin(anchor){
+  function lookupPin(anchor,sourceArtifact){
     if(dirty)index();
     if(anchor.locator){
       const control=controls.get(anchor.locator);
       return control&&elementIds.get(control);
     }
+    // The old mixed fixture regenerated its panel ID even when opening
+    // the recorded release. Its sole 278 × 382.96875 panel was verified on
+    // that release at 390px. Only translate this exact archived path into
+    // the corresponding seeded example. Never use a nearby row or a ratio.
+    if(sourceArtifact==='cbc9eabd5b91f94b2efc868ea72528d3ea88ba80e72170c672f9993fdcae7a0a'&&
+       anchor.id==='a-7fjh70'&&session.screen==='q4'&&session.state==='mixed'&&
+       session.variant==='email'&&session.viewport===390&&session.mode==='detailed'){
+      const panels=root.querySelectorAll('#section-q4 .q4-body-item[data-q4-body-line="sku-review-mixed-large-30"] > .q4-body-panel > .q4-body-panel-inner');
+      return panels.length===1?elementIds.get(panels[0]):null;
+    }
     const el=anchors.get(anchor.id);
+    if(el?.matches('#order-app-page .ob-stage > footer > button[data-company-open]'))return anchor.id;
     return el&&el!==root&&el.closest('[id]:not(#order-single,#order-app-page,#order-app-quote,#order-app-header),[data-action],[data-mf-go],[data-mf-state],[data-op-route],[name],[for],[aria-label]')?anchor.id:null;
   }
   function index(){

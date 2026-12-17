@@ -6,7 +6,7 @@ import {createOrderBrand,mountOrderBrandElement} from '../order-engine/browser/b
 import {createRegularServices} from './regular-services.mjs';
 import {mountResearchQuote} from './quote-workspace.mjs';
 import {mountResearchPriceWorkspace} from './price-workspace.mjs';
-import {researchRoute,researchRouteUrl,AUTH_ROUTES,QUOTE_ROUTES} from './routes.mjs';
+import {researchRoute,researchRouteUrl,AUTH_ROUTES,QUOTE_ROUTES,BUYER_HOME_STATE} from './routes.mjs';
 import {accountPanelStates,accountPanelState} from './account-panel-states.mjs';
 import {mountResearchAccountPanel,researchAccountPanelIds,openAccountNotification} from './account-panels.mjs';
 import {mountResearchBusinessPanel} from './business-panel.mjs';
@@ -131,11 +131,19 @@ export async function mountResearchApplication(config, environment) {
       if(route.screen==='quote-result'&&isQuoteLock(route.state)&&(screen==='signup'||screen==='business')){
         return startQuoteVerification(screen==='signup'?'signup':'verify','preview');
       }
-      if(screen==='onboarding'&&route.kind==='auth'&&quoteVerification&&authenticated()){
-        return navigate({screen:'business',state:'empty',mode:quoteVerification.mode});
+      if(screen==='onboarding'&&route.kind==='auth'){
+        // A requested task takes precedence over the ordinary customer home.
+        if(authenticated()&&quoteVerification)return navigate({screen:'business',state:'empty',mode:quoteVerification.mode});
+        if(authenticated()&&authReturn)return navigate(authReturn);
+        if(route.parent&&route.parent.screen!=='onboarding')return navigate(route.parent);
+        // Both password and email-code logins complete on login/success.
+        // Signup finishes on otp/verified and keeps the original intro step.
+        if(route.screen==='login'&&route.state==='success'&&/^member-[1-4]$/.test(state)&&
+           !['operator','supplier'].includes(context.persona)){
+          return navigate({screen,state:BUYER_HOME_STATE},{replace:true});
+        }
       }
-      const destination=screen==='onboarding'&&route.kind==='auth'&&authenticated()&&authReturn?authReturn:screen==='onboarding'&&route.kind==='auth'&&route.parent?.screen!=='onboarding'?route.parent:{screen,state,...options};
-      return navigate(destination);
+      return navigate({screen,state,...options});
     },
     beginProviderSignup(provider,signal){
       // Provider entry precedes email signup. Neither form credentials nor a
@@ -286,7 +294,7 @@ export async function mountResearchApplication(config, environment) {
       const fixtureScope=scenarioFixtureScope||(!restartQuote&&quoteFixtureScope===true);
       if(workspace&&(workspace.mode!==next.mode||fixtureSelecting||restartQuote||fixtureScope&&!workspace.fixtureScope)){workspace.dispose();workspace=null;quote.replaceChildren();}
       if(!workspace)workspace=await mountResearchQuote(quote,{mode:next.mode,step:next.screen==='quote-review'?'review':next.screen,namespace:environment.namespace||'research',fixtureScope,
-        services:{regular:services,adapter,context,repository,fetcher:environment.quoteFetch||environment.fetcher||win.fetch.bind(win),addressService:services.addressService,quoteProvider:environment.quoteProvider,onAuthRequest:action=>startQuoteVerification(action,'workspace')},
+        services:{companyApi:api,regular:services,adapter,context,repository,fetcher:environment.quoteFetch||environment.fetcher||win.fetch.bind(win),addressService:services.addressService,quoteProvider:environment.quoteProvider,onAuthRequest:action=>startQuoteVerification(action,'workspace')},
         onNavigate:change=>{if(change.type==='back')return back.click();if(change.type==='mode')return navigate({screen:'q1',mode:change.mode},{quoteFixtureScope:fixtureScope});if(change.type==='application')return navigate(change);if(change.type==='quote'&&change.page==='home')return navigate({screen:'onboarding',state:authenticated()?'member-4':'guest-4'});if(change.type==='quote'&&change.page==='result'){markWorkspaceResult(route.mode);updateLocation(true);emit();}},
         onState:state=>{
           if(state.issuedReturn&&route.screen==='quote-result'&&route.kind==='quote'){
@@ -336,7 +344,7 @@ export async function mountResearchApplication(config, environment) {
     // Returning to an existing workspace resumes its own menu and draft. A
     // review scenario remains an explicit, guarded request for another state.
     const resumePrice=!scenario&&priceWorkspace&&['price-workspace','pricing-r3'].includes(requested.screen)&&(!requested.state||requested.state==='default');
-    const next=researchRoute(resumePrice?{...requested,state:priceWorkspace.snapshot().state}:requested,route), sequence=++epoch;notify('');
+    const next=researchRoute(resumePrice?{...requested,state:priceWorkspace.snapshot().state}:requested,route,scenario?null:context), sequence=++epoch;notify('');
     if(next.screen==='onboarding'&&next.state==='member-3'){
       // Fetch the adjacent sealed scene with this page. A failed prefetch is
       // evicted by loadScene and can be retried by the actual navigation.
@@ -392,7 +400,7 @@ export async function mountResearchApplication(config, environment) {
       // This review example represents the completed return, while ordinary
       // sheet cancellation continues to preserve the real session state.
       const target=researchRoute(next.parent||pageRoute||{screen:'onboarding',state:'member-4'},route);
-      const returned=target.screen==='onboarding'?{...target,state:target.state.replace(/^guest-/,'member-')}:target;
+      const returned=target.screen==='onboarding'?{...target,state:BUYER_HOME_STATE}:target;
       authSheet?.close?.({immediate:true});authReturn=null;closedAuthReview=true;route=next;
       await mountPage(returned,sequence);if(sequence!==epoch||disposed)return false;
       refreshBrand();syncHeader(returned);
@@ -404,6 +412,7 @@ export async function mountResearchApplication(config, environment) {
       return await navigate({screen:'login',state:'empty',parent:pageRoute||{screen:'onboarding',state:'guest-4',variant:'email',mode:next.mode}},{replace,history});
     }
     page.dispatchEvent(new win.CustomEvent('order:research-leave'));
+    quote.dispatchEvent(new win.CustomEvent('order:research-leave'));
     drawerDispose?.();drawerDispose=null;
     if(['auth','account','sheet'].includes(next.kind)){
       const parent=researchRoute(next.parent||{},route);

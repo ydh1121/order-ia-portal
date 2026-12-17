@@ -2,10 +2,12 @@
 // owns local validation, edit cancellation and atomic confirmed input commits.
 // This adapter syncs only that app's projected body checkpoint, never dialog
 // fields or prototype data, and never resolves a revision conflict silently.
-export function createQuoteDraftSync({mode,request,bridge,readMeta=()=>null,writeMeta=()=>{},onState=()=>{}}){
+export function createQuoteDraftSync({mode,request,bridge,syncAccordion=true,readMeta=()=>null,writeMeta=()=>{},onState=()=>{}}){
  const clone=value=>structuredClone(value),path='/drafts/'+mode;
  const project=value=>bridge.project(clone(value));
- const signature=value=>{const d=project(value);delete d.allocationRevision;return JSON.stringify(d);};
+ // Research navigation doesn't commit a local edit. Keep the current step
+ // on real saves, but don't advance a mirror revision for opening a panel.
+ const signature=value=>{const d=project(value);delete d.allocationRevision;if(!syncAccordion)delete d.open;return JSON.stringify(d);};
  const meaningful=value=>Boolean(value.lines?.length||value.locations?.length||value.allocations?.length||['housing','size','pack'].some(key=>value.bodyCheckpoint?.q1Selection?.[key])||bridge.hasInput?.(value));
  let revision=null,synced=null,blocked=false,pending=null,remote=null,ready=null,tail=Promise.resolve(),state='loading';
  const publish=(next,extra={})=>{state=next;onState({state:next,revision,blocked,pending:!!pending,...extra});};
@@ -125,25 +127,34 @@ export function createQuoteDraftSync({mode,request,bridge,readMeta=()=>null,writ
  return {start,flush,retry,choose,destinationStore,inspect:()=>({mode,revision,state,blocked,pending:!!pending,dirty:signature(bridge.snapshot())!==synced})};
 }
 
-export function mountQuoteDraftSync(app,createSync){
+// The comparison app offers manual server reconciliation. The research
+// workspace uses a local mirror and supplies its own customer-facing notice.
+export function mountDraftControls(host,getSync){
+ const document=host.ownerDocument;
+ const status=document.createElement('p');status.className='ui-field-error';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+ const action=(label,fn)=>{const b=document.createElement('button');b.type='button';b.className='ui-copy-action';b.textContent=label;b.hidden=true;b.onclick=fn;return b;};
+ const retry=action('자동저장 다시 시도',()=>void getSync().retry());
+ const server=action('서버 초안으로 바꾸기',()=>void getSync().choose('server'));
+ const local=action('현재 입력으로 서버 초안 변경',()=>void getSync().choose('local'));
+ host.append(status,retry,server,local);
+ const messages={loading:'최근 작성 내용을 확인하고 있어요.',ready:'모드별 최근 작성 내용 하나만 자동 저장합니다.',saving:'최근 작성 내용을 저장하고 있어요.',saved:'모드별 최근 작성 내용이 저장됐어요.',conflict:'다른 창의 초안과 현재 입력이 달라요. 현재 입력은 유지했습니다.',failed:'서버 저장을 확인하지 못했어요. 현재 입력은 유지했습니다.',invalid:'작성 중인 입력을 확인해 주세요. 현재 입력은 유지했습니다.'};
+ return state=>{status.textContent=messages[state]||messages.failed;retry.hidden=!['failed','invalid'].includes(state);server.hidden=local.hidden=state!=='conflict';for(const b of [retry,server,local])b.disabled=['loading','saving'].includes(state);};
+}
+
+export function mountQuoteDraftSync(app,createSync,mountStatus){
  const adapter=window.ORDER_APP_ADAPTER,bridge=app.quoteDraftBridge;
  if(!adapter?.request||!bridge||(window.ORDER_APP_CONTEXT?.authenticated??window.ORDER_APP_CONTEXT?.actor?.authenticated??true)===false)return null;
  const mode=document.documentElement.dataset.r3QuoteMode==='simple'?'simple':'detailed';
  const partition=document.documentElement.dataset.r3QuotePartition;
  const key=['order.quote.server-meta.v1',partition,mode,window.ORDER_APP_CONTEXT?.runId||'product',window.ORDER_APP_CONTEXT?.persona||''].join(':');
  const host=document.createElement('div');host.className='add-row r3-draft-status';
- const status=document.createElement('p');status.className='ui-field-error';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
- const action=(label,fn)=>{const b=document.createElement('button');b.type='button';b.className='ui-copy-action';b.textContent=label;b.hidden=true;b.onclick=fn;return b;};
  let sync,timer=null;
- const retry=action('자동저장 다시 시도',()=>void sync.retry());
- const server=action('서버 초안으로 바꾸기',()=>void sync.choose('server'));
- const local=action('현재 입력으로 서버 초안 변경',()=>void sync.choose('local'));
- host.append(status,retry,server,local);document.getElementById('checkpoint-status')?.after(host);
- const messages={loading:'최근 작성 내용을 확인하고 있어요.',ready:'모드별 최근 작성 내용 하나만 자동 저장합니다.',saving:'최근 작성 내용을 저장하고 있어요.',saved:'모드별 최근 작성 내용이 저장됐어요.',conflict:'다른 창의 초안과 현재 입력이 달라요. 현재 입력은 유지했습니다.',failed:'서버 저장을 확인하지 못했어요. 현재 입력은 유지했습니다.',invalid:'작성 중인 입력을 확인해 주세요. 현재 입력은 유지했습니다.'};
+ const render=mountStatus(host,()=>sync);
+ document.getElementById('checkpoint-status')?.after(host);
  sync=createSync({mode,request:async(...args)=>{await adapter.ready;return adapter.request(...args);},bridge,
   readMeta:()=>{try{return JSON.parse(localStorage.getItem(key));}catch{return null;}},
   writeMeta:value=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{}},
-  onState:value=>{host.dataset.state=value.state;status.textContent=messages[value.state]||messages.failed;retry.hidden=!['failed','invalid'].includes(value.state);server.hidden=local.hidden=value.state!=='conflict';for(const b of [retry,server,local])b.disabled=['loading','saving'].includes(value.state);}
+  onState:({state})=>{host.dataset.state=state;render(state);}
  });
  window.ORDER_QUOTE_DRAFT_SYNC=sync;
  const schedule=event=>{if(event?.target?.closest?.('.r3-draft-status'))return;clearTimeout(timer);timer=setTimeout(()=>{if(bridge.canSave())void sync.flush();},500);};
