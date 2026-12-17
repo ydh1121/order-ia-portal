@@ -9,7 +9,7 @@ this file is not a native-browser pass.
 from hashlib import sha256
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import quote, urlencode, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit
 import json
 import os
 import re
@@ -645,7 +645,30 @@ def core_checks(open_source, receipt):
         page.close()
 
 
-def check_saved_business_picker(open_source, receipt):
+def check_saved_business_picker(open_source, receipt, parent):
+    # Keep external DNS and the daily IANA feed out of the local directory
+    # write test. Use the shipped TLD snapshot within its validity window
+    # after the time-sensitive calendar and motion checks are finished.
+    parent.clock.set_fixed_time('2026-12-03T03:00:00Z')
+    domains = set()
+
+    def answer_dns(route):
+        params = parse_qs(urlsplit(route.request.url).query)
+        name = params['name'][0]
+        kind = params['type'][0]
+        if kind == 'MX':
+            assert name in ('gmail.com', 'example.com')
+            domains.add(name)
+            rrtype, answer = 15, '0 .' if name == 'example.com' else '10 mail.example.test.'
+        else:
+            assert name == 'mail.example.test'
+            rrtype, answer = {'A': (1, '192.0.2.10'), 'AAAA': (28, '2001:db8::10')}[kind]
+        route.fulfill(status=200, headers={'access-control-allow-origin': '*'}, content_type='application/dns-json',
+                      json={'Status': 0, 'Question': [{'name': name + '.', 'type': rrtype}],
+                            'Answer': [{'name': name + '.', 'type': rrtype, 'TTL': 60, 'data': answer}]})
+
+    for endpoint in ('https://dns.google/resolve?**', 'https://cloudflare-dns.com/dns-query?**'):
+        parent.route(endpoint, answer_dns)
     for state in ('no-sites', 'new-site-save', 'duplicate-site', 'saved-picker'):
         page, _, _ = open_source('q3', state, 'detailed', 390)
         try:
@@ -664,6 +687,16 @@ def check_saved_business_picker(open_source, receipt):
                     expect(page.locator('#site-editor-dialog')).to_be_visible()
                 else:
                     expect(page.locator('#site-directory-error')).to_be_hidden()
+                    mail = page.locator('#site-email')
+                    expect(mail).to_have_value('example+order-qa@gmail.com')
+                    mail.fill('store@example.com')
+                    mail.press('Tab')
+                    expect(mail).to_have_attribute('data-domain-state', 'MAIL_DISABLED')
+                    page.locator('#save-site').click()
+                    expect(mail).to_have_attribute('aria-invalid', 'true')
+                    expect(page.locator('#site-editor-dialog')).to_be_visible()
+                    mail.fill('example+order-qa@gmail.com')
+                    mail.press('Tab')
                     page.locator('#save-site').click()
                     expect(page.locator('#site-editor-dialog')).to_be_hidden()
                     page.locator('[data-order-saved-business-open]').click()
@@ -690,6 +723,10 @@ def check_saved_business_picker(open_source, receipt):
                                           'centerOffsets': offsets, 'guideLines': 3})
         finally:
             page.close()
+
+
+    assert domains == {'gmail.com', 'example.com'}, domains
+    receipt['checks'].append({'check': 'Q3 rejects Null MX and accepts the example domain', 'dnsFixture': True})
 
 
 def check_quote_phone(open_source, receipt):
@@ -1192,7 +1229,6 @@ def main():
                 'sameQaIframeRetained': True, 'sourceMutatedForCapture': False}
 
         qa_mode_navigation_checks(open_source, receipt)
-        check_saved_business_picker(open_source, receipt)
         check_quote_phone(open_source, receipt)
         check_quote_address(open_source, receipt)
         check_q4_order_fields(open_source, receipt)
@@ -1381,6 +1417,7 @@ def main():
             receipt['waitErrorControls']['quote-wait-offline-simple-320'] = wait_error_controls(narrow, 320, 'offline')
         finally:
             narrow.close()
+        check_saved_business_picker(open_source, receipt, parent)
         resource_hashes()
         assert not forbidden_writes, forbidden_writes
         assert not errors, errors

@@ -77,7 +77,7 @@ function mountSiteDirectoryChoice(root,{mode,context,adapter,signal}){
       const record=(await directory())[0];
       if(!record?.profile)return null;
       check.checked=true;
-      const profile={...record.profile,...(duplicateEntry?{}:{name:'오더 종로 2호점',detail:'별관 2층'}),email:'store@example.com'};
+      const profile={...record.profile,...(duplicateEntry?{}:{name:'오더 종로 2호점',detail:'별관 2층'}),email:'example+order-qa@gmail.com'};
       if(sameQuoteBusiness(profile,record.profile))duplicate();
       return profile;
     },
