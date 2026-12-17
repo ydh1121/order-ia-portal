@@ -2,7 +2,7 @@ import {mountSelectionControls,selectionControlsCss,directionalControlsCss} from
 import {quoteInputSource} from './quote-input-flow.mjs';
 import {browserFunction} from './browser-source.mjs';
 import {createSavedBusinessBridge,mountSavedBusinessPicker} from './r3-saved-business-client.mjs';
-import {createQuoteDraftSync,mountQuoteDraftSync} from './r3-quote-draft-client.mjs';
+import {createQuoteDraftSync,mountQuoteDraftSync,mountDraftControls} from './r3-quote-draft-client.mjs';
 import {extendBrandAccountSource} from './r3-brand-account-extension.mjs';
 
 export const quoteExtension='r1-production-drafts-20261120-v2';
@@ -12,7 +12,7 @@ export function extendQuoteSource(path,source){
  source=quoteInputSource(path,source);
  if(path==='web/styles.css')return source+selectionControlsCss+directionalControlsCss;
  const brand=extendBrandAccountSource(path,source);if(brand!==null)return brand;
- if(path==='web/main.mjs')return source+`\nwindow.addEventListener('pagehide',(${browserFunction(mountSelectionControls)})(document),{once:true});\n(${browserFunction(mountSavedBusinessPicker)})(app);\n(${browserFunction(mountQuoteDraftSync)})(app,${browserFunction(createQuoteDraftSync)});\n`;
+ if(path==='web/main.mjs')return source+`\nwindow.addEventListener('pagehide',(${browserFunction(mountSelectionControls)})(document),{once:true});\n(${browserFunction(mountSavedBusinessPicker)})(app);\n(${browserFunction(mountQuoteDraftSync)})(app,${browserFunction(createQuoteDraftSync)},${browserFunction(mountDraftControls)});\n`;
  if(path==='web/quote-mode-switch.mjs'){
   const marker='export function bindQuoteModeSwitch({simple,dialog,trigger,shell,source,guard,saveCurrent,detailedStore,navigate,preference}){';
   if(source.split(marker).length!==2)throw Error('QUOTE_MODE_EXTENSION_SOURCE_MISMATCH');

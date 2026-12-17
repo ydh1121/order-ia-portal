@@ -150,6 +150,10 @@ const researchBridge=Object.freeze({
       const noSpec=screen==='q1'&&['before','error'].includes(state)||screen==='q2'&&state==='empty';
       if(!noSpec){
         const line={...empty(),housing:'1',size:'대란',pack:'30',qty:screen==='q2'&&state==='error'?'':'100',price:screen==='q2'&&state==='error'?'':'5000',qtyUnit:'tray'};
+        // The mixed review example is one known SKU. A fresh UUID on each
+        // mount breaks the aria-controls path for every saved position inside
+        // its order panel. Real drafts and supplied payloads keep their IDs.
+        if(useExamples&&state==='mixed')line.id='sku-review-mixed-large-30';
         candidate.lines=[line];candidate.current=line.id;
         if(screen==='q2'&&state==='mixed'&&!simpleMode){
           candidate.lines.push({...empty(),housing:'2',size:'특란',pack:'10',qty:'',price:'',qtyUnit:'pack'});
@@ -503,6 +507,7 @@ export function getResearchQuoteSource(path,source){
   }
   if(path==='web/quote-result-screen.mjs')return researchQuoteResultSource(source);
   if(path==='web/app.mjs'){
+    source=once(source,'다른 탭에서 입력이 변경되었습니다. 새로고침 후 다시 확인해 주세요.','저장된 내용이 달라졌어요. 입력한 내용을 확인해 주세요.');
     // Keep the application's glyph animation. The old quote editor also
     // translated the input itself on every key, including masked fields.
     source=once(source,'function animateEntry(input,deleting){',`function animateEntry(input,deleting){
@@ -737,22 +742,41 @@ function syncQ2Tracks(){`);
   const modes=[...new Set(selectedModes.map(a=>a.mode))];`);
     source=once(source,"const modeLabel=modes.length>1?'혼합 주문'", "const modeLabel=selectedModes.length&&selectedModes.length<rows.length?'일부 미설정':modes.length>1?'혼합 주문'");
     source=once(source,'q4ReviewUI.open({revision:', 'q4ReviewUI.open({previewMissing:researchQ4Missing,exposeMissing:researchQ4Missing||orderErrorExposure,revision:');
-    // The default FLEX used in a draft is not an explicit selection. Scope
-    // the new badges to Q4 and leave the Q3 saved-product summaries alone.
+    // Keep Q3's quantity string and Q4's existing number and range formatting.
+    // Missing values stay distinct from an ONCE order, which has no monthly badge.
     source=once(source,'function deliveryQuantityMarkup(line,allocation){',`function q4Unset(label){
  return '<span class="research-q4-tag" data-unset>'+esc(label)+' : 미설정</span>';
 }
+function q4SiteSummary(line,a,saved){
+ const method='<span class="q4-body-site-detail" data-q4-summary-fields="mode repeat">'+
+  (saved?'<span class="research-q4-tag" data-kind="method">'+esc(deliveryLabel(a))+'</span>':q4Unset('주문 방식'))+'</span>';
+ const fields=saved?deliveryQuantityMarkup(line,a,true):{monthly:null,perDelivery:null};
+ function row(complete){
+  const mode=complete===Boolean(saved)?method:'';
+  const keys=[],badges=[];
+  function quantity(value,key,label){
+   if(Boolean(value)!==complete)return;
+   keys.push(key);badges.push(value||q4Unset(label));
+  }
+  if('monthly' in fields)quantity(fields.monthly,'monthly','월 수량');
+  quantity(fields.perDelivery,'qty min max','회당 수량');
+  if(!mode&&!badges.length)return '';
+  const tags=badges.length?'<span class="allocation-quantity q4-body-site-detail" data-q4-summary-fields="'+keys.join(' ')+'">'+badges.join('')+'</span>':'';
+  return '<span class="q4-summary-line">'+mode+tags+'</span>';
+ }
+ return '<div class="q4-summary-lines">'+row(true)+row(false)+'</div>';
+}
 function deliveryQuantityMarkup(line,allocation,review=false){`);
-    source=once(source,"let perDelivery='회당 수량 미설정';","let perDelivery=review?q4Unset('회당 수량'):'회당 수량 미설정';");
-    source=once(source,'?tag(quantity):esc(quantity);',"?tag(quantity):review?q4Unset('회당 수량'):esc(quantity);");
-    source=once(source,":'월 수량 —';",":review?q4Unset('월 수량'):'월 수량 —';");
-    source=once(source,"return `${monthlyLabel} · ${perDelivery}`;","return review?monthlyLabel+perDelivery:`${monthlyLabel} · ${perDelivery}`;");
-    source=once(source,'data-q4-summary-fields="mode repeat">${esc(deliveryLabel(a))}',
-      'data-q4-summary-fields="mode repeat">${saved?`<span class="research-q4-tag" data-kind="method">${esc(deliveryLabel(a))}</span>`:q4Unset("주문 방식")}');
-    source=once(source,'data-q4-summary-fields="monthly qty min max">${deliveryQuantityMarkup(l,a)}',
-      'data-q4-summary-fields="monthly qty min max">${saved?deliveryQuantityMarkup(l,a,true):q4Unset("월 수량")+q4Unset("회당 수량")}');
+    source=once(source,"let perDelivery='회당 수량 미설정';","let perDelivery=review?null:'회당 수량 미설정';");
+    source=once(source,'return valid(allocation.oneTimeDeliveryQty)?tag(quantity):esc(quantity);',
+      'const onceQuantity=valid(allocation.oneTimeDeliveryQty)?tag(quantity):null;return review?{perDelivery:onceQuantity}:onceQuantity||esc(quantity);');
+    source=once(source,"if(allocation.mode==='ONCE')return perDelivery;","if(allocation.mode==='ONCE')return review?{perDelivery}:perDelivery;");
+    source=once(source,":'월 수량 —';",":review?null:'월 수량 —';");
+    source=once(source,"return `${monthlyLabel} · ${perDelivery}`;","return review?{monthly:monthlyLabel,perDelivery}:`${monthlyLabel} · ${perDelivery}`;");
+    source=once(source,'<span class="q4-body-site-detail" data-q4-summary-fields="mode repeat">${esc(deliveryLabel(a))}</span><span class="allocation-quantity q4-body-site-detail" data-q4-summary-fields="monthly qty min max">${deliveryQuantityMarkup(l,a)}</span></div>${actions}',
+      '</div>${actions}${q4SiteSummary(l,a,saved)}');
     source=once(source,'<span class="q4-body-subtitle">${esc(summary)}</span>',
-      '<span class="q4-body-subtitle"><span class="research-q4-tag">${new Set(rows.map(a=>a.locationId)).size}개 사업장</span><span class="research-q4-tag" data-kind="method">${esc(modeLabel)}</span></span>');
+      '<span class="q4-body-subtitle"><span class="research-q4-tag">${new Set(rows.map(a=>a.locationId)).size}개 사업장</span><span class="research-q4-tag" data-kind="method"${selectedModes.length===rows.length&&rows.length?"":" data-unset"}>${esc(modeLabel)}</span></span>');
     source=once(source,"}).join('');$('q3-empty').hidden=S.locations.length>0;",`}).join('');$('q3-empty').hidden=S.locations.length>0;$('q3-next').hidden=!S.locations.length;
  if(!orderErrorExposure&&exampleSites.size)for(const row of S.locations){
    if(!isExampleSite(row)||siteEditing?.id===row.id)continue;
@@ -776,6 +800,8 @@ function deliveryQuantityMarkup(line,allocation,review=false){`);
     return once(source,'export {CODE1_UI,CODE1_ORDER_VALIDATION,CODE1_ORDER_ERRORS};','}\n');
   }
   if(path==='web/quote-mode-switch.mjs'){
+    source=once(source,'다른 탭에서 입력이 변경되었습니다.','입력한 내용을 저장하지 못했어요. 견적을 다시 확인해 주세요.');
+    source=source.replaceAll('다른 탭에서 상세 견적이 변경되었습니다.','상세 견적이 변경됐어요. 내용을 다시 확인해 주세요.');
     source=once(source,'export function bindQuoteModeSwitch({simple,dialog,trigger,shell,source,guard,saveCurrent,detailedStore,navigate,preference}){','export function bindQuoteModeSwitch({simple,dialog,trigger,shell,source,guard,saveCurrent,detailedStore,navigate,preference,researchEnvironment}){'+environmentBindings);
     // Ask the application to sign in before the switch can even inspect or
     // copy a member-only detailed draft.
@@ -1011,6 +1037,7 @@ export function getResearchQuoteMarkup(){
   body=once(body,'<div id="address-results"', '<div id="address-dropdown" hidden><div id="address-results"');
   body=once(body,'id="address-next-page" hidden>주소 더 보기</button>', 'id="address-next-page" hidden>주소 더 보기</button></div>');
   body=once(body,'<button id="q3-address-slot"', '<a id="q3-view-map" target="_blank" rel="noopener noreferrer" aria-label="카카오맵에서 보기 (새 창)" hidden>카카오맵에서 보기</a><button id="q3-address-slot"');
+  body=once(body,'간편·상세 견적은 모드별로 최근 작성한 내용 하나씩 저장됩니다.','간편 견적과 상세 견적은 각각 마지막으로 작성한 내용만 저장돼요.');
   body=once(body,'<script type="module" src="/main.mjs"></script>','');
   body=once(body,'id="site-email" placeholder="my@order.ooo"','id="site-email" placeholder="example@order.ooo"');
   body=once(body,'<p id="site-editor-error"',`<label hidden class="q4-check-row" id="site-directory-choice"><input type="checkbox" id="site-save-directory" aria-describedby="site-directory-error"><span class="q4-check-icon" aria-hidden="true">✓</span><span class="q4-check-copy">내 사업장에 저장</span></label><p id="site-directory-error" class="ui-field-error" role="alert" hidden></p><p id="site-editor-error"`);
@@ -1122,6 +1149,24 @@ function attachSavedFolderView(picker,env,mountFilter){
   };
 }
 
+// The editor owns input validation and saving. Never offer to replace either
+// copy of an unresolved edit. Show only actionable, retryable save failures.
+function mountQuoteSaveNotice(host,getSync){
+  const doc=host.ownerDocument;
+  host.hidden=true;
+  return state=>{
+    host.hidden=state!=='failed'&&state!=='invalid';
+    host.replaceChildren();
+    if(host.hidden)return;
+    const message=doc.createElement('p'),retry=doc.createElement('button');
+    message.className='ui-field-error';message.setAttribute('role','status');
+    message.textContent=state==='invalid'?'입력한 내용을 확인해 주세요.':'저장 여부를 확인할 수 없어요.';
+    retry.type='button';retry.className='ui-copy-action';retry.textContent='다시 시도';
+    retry.onclick=()=>void getSync().retry();
+    host.append(message,retry);
+  };
+}
+
 /** Existing business/draft integrations, with the same scoped lifetime/IO. */
 export function getResearchQuoteIntegrationSource(){
   // Carry only the folder label into each existing checkbox. Keep the
@@ -1153,6 +1198,6 @@ export function mountSavedBusinessPicker(app,researchEnvironment,mountFilter){${
   return picker;
 }
 export function mountQuoteDraftSync(app,researchEnvironment){${environmentBindings}
-  return (${browserFunction(mountQuoteDraftSync)})(app,createQuoteDraftSync);
+  return (${browserFunction(mountQuoteDraftSync)})(app,options=>createQuoteDraftSync({...options,syncAccordion:false}),${browserFunction(mountQuoteSaveNotice)});
 }\n`;
 }

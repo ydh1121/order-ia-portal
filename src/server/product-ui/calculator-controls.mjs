@@ -86,34 +86,27 @@ ${surface} :is(${choices},${actions}):is(:disabled,[aria-disabled=true]){border:
 /* The detailed delivery editor keeps its three independent choices. */
 :is(.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;background:transparent}
 :is(.q4-regular-dialog [data-section="delivery"]>.qa-mode-choices,.q4-regular-dialog .qa-site-mode>.qa-mode-choices) button{border-radius:999px;min-width:0;min-height:44px;padding-inline:3px;line-height:1.3;word-break:keep-all}
-/* Simple Q4. Three equal rows per column keep the selected text centered at
- * every responsive width. The stationary highlight is shared by both columns. */
+/* Both simple order wheels share a single fixed selection row. */
 #page-form .simple-order-picker{
   --period-row:max(44px,2.75rem);
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;min-width:0;
 }
-#page-form .simple-order-picker :is(#simple-order-kinds,#simple-flex-basis){
-  display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;
+#page-form .simple-order-picker :is(#simple-order-kinds,#simple-flex-basis){min-width:0}
+#page-form .period-track{position:relative;isolation:isolate}
+#page-form .period-track::before{
+  content:'';position:absolute;z-index:-1;inset:var(--period-row) 0;
+  background:#edf2ff;border-radius:12px 0 0 12px;
 }
-#page-form .period-label{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:var(--type-small,.875rem);font-weight:600;color:var(--ink,#20272b);padding-inline-end:12px}
-#page-form #simple-flex-basis .period-label{padding-inline:12px 0}
-#page-form .period-label span{font-size:var(--type-meta,.75rem);font-weight:500;color:#617387;white-space:nowrap;font-variant-numeric:tabular-nums}
-#page-form .period-label span:not(:empty){position:relative;padding-inline-start:14px}
-#page-form .period-label span:not(:empty)::before,#page-form .period-label span:not(:empty)::after{
-  content:"";position:absolute;left:1px;top:calc(50% - 5px);width:5px;height:5px;
-  border-top:1.5px solid currentColor;border-left:1.5px solid currentColor;transform:rotate(45deg)
-}
-#page-form .period-label span:not(:empty)::after{top:calc(50% - 1px);transform:rotate(225deg)}
-#page-form .period-track{position:relative;isolation:isolate;overflow:hidden;background:#f5f7fa;border-radius:12px 0 0 12px}
-#page-form #simple-flex-basis .period-track{border-radius:0 12px 12px 0}
-#page-form .period-track::before{content:'';position:absolute;z-index:-1;inset:var(--period-row) 0;background:#e5edff}
+#page-form #simple-flex-basis .period-track::before{border-radius:0 12px 12px 0}
 #page-form .period-track:has([aria-invalid=true])::before{background:#fff0f2}
-#page-form .period-track:has([aria-disabled=true])::before{background:#edf0f5}
-#page-form #simple-flex-basis .period-track::after{content:'';position:absolute;top:50%;left:0;height:18px;width:1px;background:#c8d4ed;transform:translateY(-50%)}
+#page-form #simple-flex-basis .period-track::after{
+  content:'';position:absolute;top:50%;left:0;height:16px;width:1px;background:#c6d4f2;
+  transform:translateY(-50%);pointer-events:none;
+}
 #page-form .period-wheel{
   position:relative;height:calc(3 * var(--period-row));box-sizing:border-box;overflow-y:auto;overscroll-behavior-y:contain;
   scroll-snap-type:y mandatory;scrollbar-width:none;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;
-  mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);font-variant-numeric:tabular-nums;cursor:grab;
+  mask-image:linear-gradient(transparent,#000 20%,#000 80%,transparent);font-variant-numeric:tabular-nums;cursor:grab;
 }
 #page-form .period-wheel::-webkit-scrollbar{display:none}
 #page-form .period-wheel::before,#page-form .period-wheel::after{content:'';display:block;height:var(--period-row)}
@@ -121,13 +114,27 @@ ${surface} :is(${choices},${actions}):is(:disabled,[aria-disabled=true]){border:
 #page-form .period-wheel[aria-disabled=true]{overflow:hidden;cursor:default;touch-action:auto}
 #page-form .period-wheel :is(.period-option,.period-placeholder){
   display:grid;place-items:center;height:var(--period-row);scroll-snap-align:center;
-  font-size:var(--type-small,.875rem);line-height:1.35;white-space:nowrap;color:#526174;
+  font-size:1rem;line-height:1.35;white-space:nowrap;color:#617387;font-weight:500;
 }
+#page-form .period-option>span{display:grid;place-items:center;height:100%;transform:scale(.9)}
+#page-form .period-option[aria-selected=true]>span{transform:none;color:#264fce;font-weight:700}
 #page-form .period-placeholder[hidden]{display:none!important}
-#page-form .period-wheel .period-placeholder{color:#617387}
-#page-form .period-wheel [aria-selected=true]{color:#234cc2;font-weight:700}
+#page-form .period-wheel .period-placeholder{font-size:var(--type-small,.875rem);font-weight:600}
 #page-form .period-wheel[aria-invalid=true] .period-placeholder{color:#b42332}
-@media(hover:hover){#page-form .period-wheel:not([data-dragging]) [aria-selected=false]:hover{color:#234cc2;cursor:pointer}}
+@media(hover:hover){
+  #page-form .period-wheel:not([data-dragging]) [aria-selected=false]:hover{color:#264fce;cursor:pointer}
+}
+/* Move the emphasis with the text, including during native touch inertia.
+ * The middle of three rows covers 50% of each caption's view timeline. */
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+  @supports(animation-timeline:view()){
+    @keyframes order-period-roll{
+      0%,25%,75%,100%{transform:scale(.9);color:inherit;font-weight:500}
+      47%,53%{transform:scale(1);color:#264fce;font-weight:700}
+    }
+    #page-form .period-option>span{animation:order-period-roll auto linear both;animation-timeline:view(block)}
+  }
+}
 @media(forced-colors:none){#page-form .period-wheel:focus-visible{outline:0;box-shadow:none}}
 @media(forced-colors:active){#page-form .period-wheel{mask-image:none}#page-form .period-wheel [aria-selected=true]{outline:2px solid SelectedItem;outline-offset:-2px}}
 /* Keep the approved date-field.css sizing, grid, weekend and holiday colors. */

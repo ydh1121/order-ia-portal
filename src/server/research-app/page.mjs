@@ -37,7 +37,7 @@ import {getResearchBusinessPanelSource} from './business-panel-source.mjs';
 import {researchAuthSheetSource} from './auth-sheet-source.mjs';
 import {researchInputMotionSource} from './input-polish-source.mjs';
 import {researchBrandSource} from './brand-source-adapter.mjs';
-import {researchOnboardingMarkup,researchOnboardingCss,researchGooeySource} from './onboarding-polish.mjs';
+import {quoteCompanyTemplate,researchOnboardingMarkup,researchOnboardingCss,researchGooeySource} from './onboarding-polish.mjs';
 import {researchInteractionCss} from './interaction-polish.mjs';
 import {researchAuthPolishCss} from './auth-polish.mjs';
 import {researchNotificationsCss} from './notifications-style.mjs';
@@ -184,7 +184,7 @@ export async function serveResearchAsset(path,env,origin='https://order-ia-porta
   else if(name==='bridge/contact-ui.mjs')body=await regularContactModuleSource();
   else if(name==='bridge/business-directory.mjs')body=await getResearchBusinessPanelSource();
   else if(name==='assets/iana-reference.json'){body=regularIanaReferenceJson;type='application/json; charset=utf-8';}
-  else if(name==='research/quote-document.html'){body=await getResearchQuoteMarkup();type='text/html; charset=utf-8';}
+  else if(name==='research/quote-document.html'){body=await getResearchQuoteMarkup()+quoteCompanyTemplate((await researchScene('onboarding','member-4','email')).html);type='text/html; charset=utf-8';}
   else if(name==='research/quote-integrations.mjs')body=getResearchQuoteIntegrationSource();
   else if(name==='research/price-integrations.mjs')body=await getResearchPriceModuleSource();
   else if(/^runtime\/[\w-]+\.mjs$/.test(name)){

@@ -1064,7 +1064,10 @@ def check_q4_order_fields(open_source, receipt):
                 expect(page.locator('#simple-date-clear')).to_have_count(0)
                 methods = page.locator('#simple-order-kinds [role=listbox]')
                 picker = page.locator('#simple-flex-basis [role=listbox]')
-                expect(page.locator('.simple-order-picker button')).to_have_count(0)
+                expect(page.locator('.simple-order-picker button, .simple-order-picker .period-label')).to_have_count(0)
+                expect(methods).to_have_accessible_name('주문 방식')
+                expect(picker).to_have_accessible_name('소진 시 주문 주기')
+                assert not re.search(r'기간 단위|\d+\s*/\s*\d+', page.locator('.simple-order-picker').inner_text())
                 for wheel in (methods, picker):
                     expect(wheel).to_be_visible()
                     expect(wheel).to_have_attribute('aria-orientation', 'vertical')
@@ -1149,6 +1152,20 @@ def check_delivery_insets(open_source, receipt):
         expect(toggle).to_have_attribute('aria-expanded', 'false')
         toggle.click()
         expect(toggle).to_have_attribute('aria-expanded', 'true')
+        lines = item.locator('.q4-body-site').first.locator('.q4-summary-line')
+        expect(lines).to_have_count(2)
+        ready = lines.first.locator('.research-q4-tag, .saved-quantity-tag')
+        expect(ready).to_have_text(['소진 시 주문', '1회 10판'])
+        pending = lines.last.locator('[data-unset]')
+        expect(pending).to_have_text('월 수량 : 미설정')
+        for tag in ready.all():
+            expect(tag).to_have_css('color', 'rgb(52, 68, 91)')
+            expect(tag).to_have_css('background-color', 'rgb(223, 230, 239)')
+        expect(pending).to_have_css('background-color', 'rgb(232, 237, 243)')
+        top, next_top, bottom = item.locator('.q4-body-site').first.locator(
+            '.q4-summary-line :is(.research-q4-tag, .saved-quantity-tag)').evaluate_all(
+                'tags => tags.map(tag => tag.getBoundingClientRect().top)')
+        assert top == next_top < bottom, (top, next_top, bottom)
         controls = item.locator('.q4-item-controls')
         edit = controls.get_by_role('button', name='수정하기')
         reassign = controls.get_by_role('button', name='납품 사업장 변경')

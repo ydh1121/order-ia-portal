@@ -490,3 +490,28 @@ test('a retained but hidden target offers its original pin without treating scro
   send('pins',[{id:'current',anchor:pin.anchor,previous:false}]);await frame(w);
   assert.deepEqual(missing(),[]);
 });
+
+test('an exact company footer path survives a release without admitting other anonymous buttons',async t=>{
+  const markup='<main id="order-single"><section id="order-app-page"><div class="ob-stage"><footer><button data-company-open>사업자 정보</button></footer></div></section></main>';
+  const old=harness(t,{markup,initialSession:{...initial,artifact:oldHash}}),anchor=old.point();
+  const pin={id:'footer',previous:true,origin:'current',exactOnly:true,sourceArtifactHash:oldHash,anchor:{...anchor,artifactHash:hash}};
+  for(const [html,expected] of [[markup,1],[markup.replace('data-company-open',''),0],[markup.replace('</footer>','<button data-company-open></button></footer>'),0]]){
+    const h=harness(t,{markup:html});h.send('pins',[pin]);await frame(h.w);
+    assert.equal(h.w.document.querySelectorAll('.r3-pin.is-previous').length,expected);
+  }
+});
+
+test('the verified mixed panel migration only matches its old artifact and the unique QA example',async t=>{
+  const sourceArtifactHash='cbc9eabd5b91f94b2efc868ea72528d3ea88ba80e72170c672f9993fdcae7a0a';
+  const session={...initial,screen:'q4',state:'mixed',mode:'detailed'};
+  const row='<section class="q4-body-item" data-q4-body-line="sku-review-mixed-large-30"><div class="q4-body-panel"><div class="q4-body-panel-inner"></div></div></section>';
+  for(const [html,source,state,expected] of [[row,sourceArtifactHash,'mixed',1],[row+row,sourceArtifactHash,'mixed',0],
+    [row.replace('sku-review-mixed-large-30','real'),sourceArtifactHash,'mixed',0],[row,oldHash,'mixed',0],[row,sourceArtifactHash,'closed',0]]){
+    const h=harness(t,{initialSession:{...session,state},markup:'<main id="order-single"><div id="section-q4">'+html+'</div></main>'});
+    const anchor={id:'a-7fjh70',instance:'q4',mode:'detailed',viewport:{width:390,height:844},artifactHash:hash,x:.3,y:.32};
+    const pin={id:'panel',previous:true,origin:'current',exactOnly:true,sourceArtifactHash:source,anchor};
+    const original=JSON.stringify(pin);h.send('pins',[pin]);await frame(h.w);
+    assert.equal(h.w.document.querySelectorAll('.r3-pin.is-previous').length,expected);
+    assert.equal(JSON.stringify(pin),original);
+  }
+});

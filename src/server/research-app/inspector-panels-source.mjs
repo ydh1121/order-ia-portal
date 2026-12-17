@@ -28,6 +28,7 @@ export function getResearchPinProjectionModule(){
   adapted=once(adapted,"for(const el of node.querySelectorAll('*')){","for(const el of node.querySelectorAll('*')){if(qaOverlay(el))continue;");
   adapted=once(adapted,'function changed(){current=null;notifyChanged();}','function changed(records){if(records&&!records.some(productMutation))return;current=null;notifyChanged();}');
   adapted=once(adapted,'if(observer.takeRecords().length)changed();','const pending=observer.takeRecords();if(pending.length)changed(pending);');
+  adapted=once(adapted,'lookupPin(pin.anchor)','lookupPin(pin.anchor,pin.sourceArtifactHash)');
   const labelPattern=/text\((el|exact|other)\.textContent\)/g;
   if([...source.matchAll(labelPattern)].length!==6)throw Error('RESEARCH_PROJECTION_LABEL_SEAM');
   // Only the original comparisons change; the new helper still reads text.

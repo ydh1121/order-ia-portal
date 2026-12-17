@@ -16,16 +16,13 @@ export function bindCalculatorPeriod(methodHost,periodHost,kinds,commit){
     const element=className=>{
       const el=doc.createElement('div');el.className=className;return el;
     };
-    const heading=element('period-label'),counter=doc.createElement('span');
-    heading.setAttribute('aria-hidden','true');
-    heading.append(field==='simpleKind'?'방식':'기간 단위',counter);
     const track=element('period-track'),list=element('period-wheel'),empty=element('period-placeholder');
     list.tabIndex=0;
     list.setAttribute('role','listbox');
     list.setAttribute('aria-label',label);
     list.setAttribute('aria-orientation','vertical');
     empty.setAttribute('aria-hidden','true');
-    track.append(list);host.replaceChildren(heading,track);
+    track.append(list);host.replaceChildren(track);
     let items=[],selected=-1,timer=0,drag=null,programmatic=null,lastSmallWheel=-Infinity;
 
     const rowHeight=()=>list.clientHeight/3;
@@ -51,7 +48,6 @@ export function bindCalculatorPeriod(methodHost,periodHost,kinds,commit){
     function mark(index,animate){
       const wasEmpty=selected<0;
       selected=index;empty.hidden=index>=0;
-      counter.textContent=items.length?(index<0?'':(index+1)+' / ')+items.length+(index<0?'개':''):'';
       items.forEach((item,i)=>item.setAttribute('aria-selected',String(i===index)));
       if(index<0)list.removeAttribute('aria-activedescendant');
       else list.setAttribute('aria-activedescendant',items[index].id);
@@ -107,7 +103,7 @@ export function bindCalculatorPeriod(methodHost,periodHost,kinds,commit){
       choose(Math.max(0,Math.min(items.length-1,selected+Math.sign(event.deltaY))));
     };
     list.onclick=event=>{
-      const index=items.indexOf(event.target);
+      const index=items.indexOf(event.target.closest('[role=option]'));
       if(index<0)return;
       list.focus({preventScroll:true});choose(index);
     };
@@ -149,7 +145,9 @@ export function bindCalculatorPeriod(methodHost,periodHost,kinds,commit){
         items=rows.map(([id,text])=>{
           const item=element('period-option');
           item.id=host.id+'-'+id;item.dataset[field]=id;
-          item.setAttribute('role','option');item.textContent=text;
+          item.setAttribute('role','option');
+          // Keep the entire row tappable, even as its label rolls into view.
+          const caption=doc.createElement('span');caption.textContent=text;item.append(caption);
           return item;
         });
         list.replaceChildren(empty,...items);mark(-1,false);
