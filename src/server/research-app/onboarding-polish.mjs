@@ -1,3 +1,5 @@
+import {browserFunction} from '../browser-source.mjs';
+import {createCompanySheet} from './company-footer.mjs';
 import {actionPressScale} from './interaction-polish.mjs';
 import {onboardingCardResizeSource} from '../product-ui/onboarding-card-resize.mjs';
 import {onboardingMarketChartSource} from '../product-ui/onboarding-market-chart.mjs';
@@ -156,7 +158,7 @@ export function researchOnboardingSource(source){
   // Remove guest captions from the runtime renderer as well as first paint.
   // Keep needs-login and the original login destination for feedback pins.
   source=once(source,"+(!member?'<small>'+(simple?'비회원도 가능해요':'회원만 가능해요')+'</small>':'')",'');
-  source=onboardingMarketChartSource(onboardingCardResizeSource(source));
+  source=onboardingMarketChartSource(onboardingCardResizeSource(source),{keepBell:true});
   // Slides 1–3 replace the CTA tray, unlike the 3↔4 member morph. Restore
   // the corresponding control so another arrow key still reaches the scene.
   source=once(source,'      const restore=main.contains(document.activeElement);',`      const restore=main.contains(document.activeElement);
@@ -220,9 +222,6 @@ export function researchOnboardingSource(source){
       shell.append(ghost);`);
   source=once(source,"borderRadius:radius,opacity:.92","borderRadius:radius,opacity:button.querySelector('[data-intro-icon]') ? .32 : .92");
   source=once(source,"'<h2>사업자 정보</h2><dl>'","'<dl>'");
-  source=once(source,"    const prefix=shell.classList.contains('member')?'member':'guest';",`    const prefix=shell.classList.contains('member')?'member':'guest';
-    let companyHeaderInert=null,companyMotion=null,companyEpoch=0;
-    const restoreCompanyHeader=()=>{const header=api.applicationHeader?.element;if(header&&companyHeaderInert!==null){header.inert=companyHeaderInert;companyHeaderInert=null;}};`);
   source=once(source,"      if(badge){badge.textContent=count>99?'99+':String(count);badge.hidden=!count;}",`      if(badge){
         badge.classList.add('t-badge');badge.hidden=false;badge.setAttribute('aria-hidden','true');
         let dot=badge.querySelector('.t-badge-dot');if(!dot){dot=document.createElement('span');dot.className='t-badge-dot';badge.replaceChildren(dot);}
@@ -242,47 +241,12 @@ export function researchOnboardingSource(source){
   source=once(source,'    if(quick){\n      noticeState(brandMenu?.inspect());',`    const unsubscribeNotice=api.applicationHeader?.subscribe?.(noticeState);
     if(quick){
       noticeState(brandMenu?.inspect());`);
-  source=section(source,'    function show(open){',"    on(shell,'click',e=>{",`    function show(open,{immediate=false,restoreFocus=true}={}){
-      const wasHidden=shade.hidden||companyEpoch===0,version=++companyEpoch;
-      const fromOpacity=wasHidden?'0':getComputedStyle(shade).opacity;
-      const fromTransform=wasHidden?'translateY(100%)':getComputedStyle(modal).transform;
-      companyMotion?.cancel();companyMotion=null;
-      const header=api.applicationHeader?.element;
-      if(open){
-        if(header){if(companyHeaderInert===null)companyHeaderInert=Boolean(header.inert);header.inert=true;}
-        quickMenu?.close();endDrag();controller?.activate();magnetic?.reset();modeIcons?.pause();pill?.pause();brandMenu?.pause();
-        if(wasHidden){
-          paused=stage.getAnimations?.({subtree:true}).filter(a=>a.playState==='running')||[];
-          for(const animation of paused)animation.pause();
-          for(const svg of stage.querySelectorAll('svg'))svg.pauseAnimations?.();
-        }
-        shade.hidden=false;shade.setAttribute('popover','manual');
-        if(shade.showPopover&&!shade.matches(':popover-open'))shade.showPopover();
-        stage.inert=true;shell.classList.add('footer-open');
-      }
-      shade.dataset.researchOpen=String(open);
-      shade.style.opacity=open?'1':'0';modal.style.transform=open?'none':'translateY(100%)';
-      const finish=()=>{
-        if(version!==companyEpoch||ctl.signal.aborted)return;
-        companyMotion=null;
-        if(open){controller?.reset();grip.focus({preventScroll:true});return;}
-        if(shade.hidePopover&&shade.matches(':popover-open'))shade.hidePopover();shade.hidden=true;shade.style.removeProperty('opacity');modal.style.removeProperty('transform');
-        controller?.deactivate();controller?.reset();restoreCompanyHeader();stage.inert=false;shell.classList.remove('footer-open');
-        modeIcons?.resume();pill?.resume();brandMenu?.resume();
-        for(const animation of paused)animation.play();paused=[];
-        for(const svg of stage.querySelectorAll('svg'))svg.unpauseAnimations?.();
-        if(restoreFocus&&opener.isConnected)opener.focus({preventScroll:true});
-      };
-      if(immediate||api.reduced?.()||!shade.animate){finish();return;}
-      const timing={duration:open?300:240,easing:'cubic-bezier(0.22, 1, 0.36, 1)',fill:'both'};
-      const motions=[shade.animate([{opacity:fromOpacity},{opacity:open?1:0}],timing),
-        modal.animate([{transform:fromTransform},{transform:open?'translateY(0)':'translateY(100%)'}],timing)];
-      companyMotion={cancel(){for(const animation of motions)animation.cancel();}};
-      Promise.allSettled(motions.map(animation=>animation.finished)).then(()=>{
-        if(version!==companyEpoch||ctl.signal.aborted)return;
-        for(const animation of motions)animation.cancel();finish();
-      });
-    }
+  source=once(source,'    let paused=[];','');
+  source=section(source,'    const controller=w.ORDER_QA_SHEET?.(modal,[grip]',"    on(shell,'click',e=>{",`    const show=${browserFunction(createCompanySheet)}({
+      shell,stage,api,signal:ctl.signal,
+      pause(){quickMenu?.close();endDrag();magnetic?.reset();modeIcons?.pause();pill?.pause();brandMenu?.pause();},
+      resume(){modeIcons?.resume();pill?.resume();brandMenu?.resume();}
+    });
 `);
   source=once(source,"const [target,s]=b.dataset.mfGo.split('/');",`const [target,s]=b.dataset.mfGo.split('/');
         if(target==='terms'&&!shade.hidden){
@@ -290,9 +254,8 @@ export function researchOnboardingSource(source){
           show(false,{immediate:true,restoreFocus:false});
           root.dispatchEvent(new CustomEvent('order:footer-terms',{bubbles:true,detail:{height,restore(){if(!ctl.signal.aborted){show(true,{immediate:true});b.focus({preventScroll:true});}}}}));
         }`);
-  source=once(source,'return ()=>{endDrag();clearTimeout(clickReset);cancelMode();','return ()=>{restoreCompanyHeader();unsubscribeNotice?.();endDrag();clearTimeout(clickReset);cancelMode();');
+  source=once(source,'return ()=>{endDrag();clearTimeout(clickReset);cancelMode();','return ()=>{if(api.applicationHeader)brandMenu?.resume();unsubscribeNotice?.();endDrag();clearTimeout(clickReset);cancelMode();');
   source=once(source,"    if(state==='company')show(true);","    on(root,'order:research-leave',()=>{if(!shade.hidden)show(false);});\n    if(state==='company')show(true);");
-  source=once(source,'return ()=>{restoreCompanyHeader();',"return ()=>{companyEpoch++;companyMotion?.cancel();if(shade.hidePopover&&shade.matches(':popover-open'))shade.hidePopover();if(api.applicationHeader)brandMenu?.resume();restoreCompanyHeader();");
   return source;
 }
 
@@ -306,13 +269,22 @@ export const researchOnboardingCss=String.raw`
 #order-single #order-app-header .obm-brand[data-authenticated=false]{gap:4px}
 #order-single #order-app-header .obm-brand .obm-trigger:is(:hover,:active){background:transparent;box-shadow:none}
 #order-app-page .ob{isolation:auto}
+#order-single .ob footer>[data-company-open]{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 12px;background:none;border:0;box-shadow:none;font-family:inherit;font-size:13px;line-height:20px;font-weight:500;color:#617387;cursor:pointer}
+#order-single .ob footer>[data-company-open]::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:translateY(2px) rotate(-45deg)}
+@media(hover:hover){#order-single .ob footer>[data-company-open]:hover{color:#315de6}}
+#order-app-quote:not([hidden]):has(#page-form.active:not([hidden])){display:flex;flex-direction:column}
+#order-app-quote .quote-company{width:100%;max-width:none;margin:auto 0 0;padding:12px 0 max(16px,env(safe-area-inset-bottom));box-sizing:border-box}
+#order-single #order-app-quote [data-research-quote] .main:has(#page-form.active:not([hidden])){padding-bottom:0}
+#order-app-quote .quote-company footer{text-align:center}
+#order-app-quote:not(:has(#page-form.active:not([hidden]))) .quote-company{display:none}
+#order-app-quote .ob-drawer{box-sizing:border-box;scrollbar-width:none}
 @media(hover:hover) and (pointer:fine){
   #order-app-page .ob :is(.ob-login,.ob-mode.detail):hover>[data-magnetic-material]{background-color:var(--action-hover-blue)!important;border-color:var(--action-hover-blue)!important}
 }
 #order-app-page .ob.footer-open .ob-stage>:not(header){filter:none;transform:none;border-radius:0}
-#order-app-page .ob .ob-shade{position:fixed;inset:0;z-index:100;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgb(22 29 36 / 35%);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);overflow:hidden}
-#order-app-page .ob .ob-shade::backdrop{background:transparent}
-#order-app-page .ob .ob-drawer{max-height:82dvh;animation:none}
+#order-single .ob .ob-shade{position:fixed;inset:0;z-index:100;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgb(22 29 36 / 35%);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);overflow:hidden}
+#order-single .ob .ob-shade::backdrop{background:transparent}
+#order-single .ob .ob-drawer{max-height:82dvh;animation:none}
 #order-app-page .ob .ob-art-caption,#order-app-page .ob .ob-art-caption .ob-art-detail,#order-app-page .ob .ob-art-caption small{font-size:14px;line-height:24px}
 /* The member artboards already include the introduction copy's top inset.
    The shared live header occupies its original 78px grid row. */
@@ -420,3 +392,14 @@ ${dialDiscs(dialPress)}{fill:#204399}
 #order-app-page .ob .quick-unread .t-badge-dot{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;padding:0;border:0;border-radius:999px;font:600 11px/1 system-ui;font-variant-numeric:tabular-nums}
 #order-app-page .ob .quick-unread .t-badge-dot[data-capped=true]{font-size:9px}
 `;
+
+// Reuse the approved footer, its policy links, and only the drawer's own
+// styles. The calculator never mounts the introduction or its account menu.
+export function quoteCompanyTemplate(html){
+  const footer=html.match(/<footer><button [^>]*data-company-open[\s\S]*?<\/footer>/)?.[0];
+  const drawer=html.match(/<section class="ob-shade" hidden>[\s\S]*?<p class="ob-copyright">[^<]*<\/p><\/section><\/section>/)?.[0];
+  const styles=html.match(/\.ob \.ob-shade\{position:absolute;[\s\S]*?\.ob \[hidden\]\{display:none!important\}/)?.[0];
+  const logo=html.match(/\.ob \.ob-dots-logo\{[\s\S]*?(?=\.ob\.footer-open \.ob-stage \*)/)?.[0];
+  if(!footer||!drawer||!styles||!logo)throw Error('RESEARCH_COMPANY_TEMPLATE_CHANGED');
+  return '<template data-quote-company>'+footer+'<style>'+(styles+logo).replaceAll('.ob ','.ob.quote-company ')+'</style>'+drawer+'</template>';
+}

@@ -633,6 +633,9 @@ def check_notification_pin(page, screens):
     white = 'rgb(255, 255, 255)'
     blue, hover = 'rgb(49, 93, 230)', 'rgb(40, 79, 189)'
     expect(bell.locator('.ob-notice-icon')).to_have_css('stroke', white)
+    expect(bell.locator('svg.ob-notice-icon path').first).to_have_attribute('d','M10.268 21a2 2 0 0 0 3.464 0')
+    expect(bell.locator('[data-order-pass-icon]')).to_have_count(0)
+    expect(actions.nth(0).locator('[data-order-pass-icon]')).to_have_count(1)
     circles = frame.locator('.pm-gooey-surface circle')
     expect(circles).to_have_count(4)
     page.mouse.move(0,0)

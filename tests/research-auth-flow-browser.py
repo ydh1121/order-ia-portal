@@ -34,6 +34,10 @@ Object.defineProperty(window, 'ORDER_CREATE_RESEARCH_ENV', {
     env.auth={async perform(action,detail){
       actions.push([action,detail.provider||null]);
       if(action==='signup-provider')return {started:true};
+      if(action==='submit-login'&&detail.root.querySelector('[name=email]').value==='member11@example.com'){
+        await env.configure({screen:'login',state:'success'},detail.adapter);
+        return {confirmed:true};
+      }
       if(action==='submit-login')return new Promise(resolve=>{
         window.finishLogin=()=>resolve({confirmed:false,error:'SERVICE_UNAVAILABLE'});
       });
@@ -149,6 +153,20 @@ def verify(context, origin):
     page.evaluate("finishLogin()")
     expect(email).to_be_editable()
 
+    open_screen('onboarding', 'guest-2')
+    page.locator('.ob-login').click()
+    email.fill('member11@example.com')
+    sheet.locator('[name=password]').fill('Simulated-entry-11!')
+    button('submit-login').click()
+    expect(page.locator('html')).to_have_attribute('data-product-state', 'member-4')
+    expect(page.locator('.ob-mode')).to_have_count(2)
+    expect(header.locator('[data-app-auth]')).to_be_hidden()
+    assert page.evaluate('actions') == [['submit-login', None]]
+    page.reload()
+    expect(page.locator('html')).to_have_attribute('data-product-state', 'member-4')
+    expect(sheet).to_have_count(0)
+    assert page.evaluate('actions') == []
+
     open_screen('onboarding', 'guest-3')
     page.locator('.ob-login').click()
     button('reset-password').click()
@@ -166,10 +184,11 @@ def verify(context, origin):
     page.keyboard.type('678901')
     button('verify-otp').click()
     expect(header).to_have_attribute('data-app-route', 'onboarding')
-    expect(page.locator('html')).to_have_attribute('data-product-state', 'member-3')
+    expect(page.locator('html')).to_have_attribute('data-product-state', 'member-4')
+    expect(page.locator('.ob-main')).to_contain_text('견적 모드를')
     assert page.evaluate('actions.map(([action])=>action)') == ['send-login-code', 'send-login-code', 'verify-login-code']
     assert not errors, errors
-    print('PASS OTP, sheet dismissal, signup entry, terms, pending email, recovery code', page.evaluate('ORDER_RESEARCH_APP.build'))
+    print('PASS OTP, sheet dismissal, signup entry, terms, pending email, password, reload, recovery code', page.evaluate('ORDER_RESEARCH_APP.build'))
 
 
 def verify_returns(context, origin):
@@ -185,10 +204,14 @@ def verify_returns(context, origin):
             expect(tab.locator('.product-auth-sheet')).to_have_attribute('data-auth-screen', action)
             tab.evaluate("target=>ORDER_RESEARCH_APP.inspectRoute(target)", target)
             expect(tab.locator('#order-app-header')).to_have_attribute('data-app-route', 'onboarding')
-            expect(tab.locator('html')).to_have_attribute('data-product-state', f'member-{step}')
+            expected = 'member-4' if action == 'login' else f'member-{step}'
+            expect(tab.locator('html')).to_have_attribute('data-product-state', expected)
+            if action == 'login':
+                expect(tab.locator('.ob-main')).to_contain_text('견적 모드를')
+                expect(tab.locator('.ob-mode')).to_have_count(2)
             expect(tab.locator('.product-auth-sheet')).to_have_count(0)
             tab.close()
-    print('PASS 4 signup and 4 login introduction returns')
+    print('PASS 4 signup intro returns and 4 login arrivals at buyer home')
 
 
 def verify_customer_entry(browser):

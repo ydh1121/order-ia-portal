@@ -156,6 +156,7 @@ test('a fresh customer enters quote mode without coercing QA or explicit introdu
  assert.equal(initialResearchRoute({screen:'onboarding',state:'member-2'},buyer).state,'member-2');
  assert.equal(initialResearchRoute({screen:'onboarding'},null).state,'guest-1');
  assert.equal(initialResearchRoute({screen:'onboarding'},{...buyer,persona:'guest',actor:{authenticated:false}}).state,'guest-1');
+ for(const persona of ['operator','supplier'])assert.equal(initialResearchRoute({screen:'onboarding'},{...buyer,persona}).state,'guest-1');
  assert.equal(initialResearchRoute({screen:'login',state:'empty'},buyer).state,'empty');
 });
 
@@ -209,6 +210,29 @@ test('actual introduction and auth controls retain email focus through regular m
   assert.equal(f.doc.getElementById('order-app-header'),header);assert.equal(header.querySelector('svg'),brand);
   assert.equal(f.doc.querySelectorAll('#order-single').length,1);assert.equal(f.doc.querySelectorAll('iframe').length,0);assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
+});
+
+test('a successful sign-in from an intro opens buyer home except when resuming a requested task',async()=>{
+ for(const requested of [null,'notifications']){
+  const f=await setup({screen:'onboarding',state:'guest-1'});try{
+   await f.app.navigate({screen:requested||'login',state:requested?'list':'empty'});
+   assert.equal(f.app.snapshot().route.screen,'login');
+   await f.app.inspectRoute({screen:'login',state:'success'});
+   await waitFor(()=>f.app.snapshot().pageRoute?.screen===(requested||'onboarding')&&
+     f.app.snapshot().pageRoute?.state===(requested?'list':'member-4'));
+   assert.equal(f.doc.querySelector('.product-auth-sheet'),null);
+   assert.equal(f.win.history.state.authReturn,undefined);
+   if(!requested){
+    await f.app.navigate({screen:'onboarding',state:'member-2'});
+    assert.equal(f.app.snapshot().pageRoute.state,'member-2');
+    await f.app.navigate('onboarding');
+    assert.equal(f.app.snapshot().pageRoute.state,'member-4');
+    await f.app.inspectRoute({screen:'onboarding',state:'guest-1'});
+    assert.equal(f.app.snapshot().pageRoute.state,'guest-1');
+   }
+   assert.deepEqual(f.failures,[]);
+  }finally{await f.close();}
+ }
 });
 
 test('company sheet restores its retained header and lets signup open over the same parent when dismissed',async()=>{
@@ -978,7 +1002,7 @@ test('only the explicit closed-login review shows an authenticated return, while
   assert.equal(f.app.snapshot().pageRoute.state,'guest-3');assert.ok(f.doc.querySelector('[data-action="open-login"],[data-mf-go="login/empty"]'));
   await f.app.inspectRoute({screen:'login',state:'closed'});await settle();
   assert.equal(f.app.snapshot().route.screen,'login',JSON.stringify(f.app.snapshot()));assert.equal(f.app.snapshot().route.state,'closed');
-  assert.equal(f.app.snapshot().pageRoute.state,'member-3');assert.equal(f.doc.querySelector('.product-auth-sheet'),null);
+  assert.equal(f.app.snapshot().pageRoute.state,'member-4');assert.equal(f.doc.querySelector('.product-auth-sheet'),null);
   assert.equal(f.doc.querySelector('[data-action="open-login"],[data-mf-go="login/empty"]'),null);assert.equal(f.doc.querySelector('.research-order-trigger').disabled,false);assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
@@ -1144,16 +1168,23 @@ test('a complete authorized zero-offer snapshot uses the recoverable error page,
  }finally{await f.close();fixture.db.close();}
 });
 
-test('retained Quick menu refreshes destinations for supplier and campaign and marks both delivery faces',async()=>{
+test('retained Quick menu keeps the notification bell when switching between buyer, supplier and campaign',async()=>{
  const f=await setup();try{
   const inspect=async persona=>{await f.app.inspectRoute({screen:'onboarding',state:'member-3',fixture:{persona}});await settle();};
   const actions=()=>Array.from(f.doc.querySelectorAll('.pm-gooey-action'),b=>b.dataset.productGooeyAction);
   await inspect('buyer');const trigger=f.doc.querySelector('.pm-gooey-trigger');
-  assert.ok(trigger.querySelector('[data-order-pass-icon]'));
+  const bell=trigger.querySelector('svg.ob-notice-icon');
+  assert.equal(bell.querySelector('path').getAttribute('d'),'M10.268 21a2 2 0 0 0 3.464 0');
+  assert.equal(bell.getAttribute('aria-hidden'),'true');
+  assert.match(trigger.getAttribute('aria-label'),/^알림/);
+  assert.equal(trigger.querySelector('[data-order-pass-icon]'),null);
+  assert.ok(f.doc.querySelector('[data-product-gooey-action=order-pass] [data-order-pass-icon]'));
   assert.deepEqual(actions(),['order-pass','market-price','pass-order']);
   await inspect('supplier');assert.equal(f.doc.querySelector('.pm-gooey-trigger'),trigger);
   assert.deepEqual(actions(),['delivery-request','market-price']);
   await inspect('campaign');assert.deepEqual(actions(),['delivery-request','market-price']);
+  assert.equal(trigger.querySelector('svg'),bell);
+  assert.equal(f.doc.querySelector('[data-order-pass-icon]'),null);
   trigger.click();f.doc.querySelector('[data-product-gooey-action=delivery-request]').click();
   await waitFor(()=>f.doc.querySelector('.qa-pass-back [data-pass-barcode]'));
   const flip=f.doc.querySelector('[data-pass-card]');
@@ -1212,4 +1243,31 @@ test('detailed deep links and mode switches require login before a guest can mou
   assert.equal(f.doc.querySelector('[data-research-quote=detailed]'),null);
   assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
+});
+
+test('the small company link follows each quote body and shares the introduction drawer without disturbing entries',async()=>{
+ for(const mode of ['simple','detailed']){
+  const f=await setup({screen:'onboarding',state:'member-4'});try{
+   await f.app.inspectRoute({screen:'q2',state:'filled',mode});await settle();
+   const root=f.doc.getElementById('order-app-quote'),stage=root.querySelector('[data-research-quote]');
+   const opener=root.querySelector('footer [data-company-open]'),header=f.doc.getElementById('order-app-header');
+   assert.equal(root.querySelectorAll('[data-company-open]').length,1);
+   assert.ok(stage.nextElementSibling.contains(opener));
+   assert.equal(root.querySelector('dialog [data-company-open]'),null);
+   const values=()=>Array.from(stage.querySelectorAll('input'),input=>input.value),before=values();
+   opener.click();
+   const shade=root.querySelector('.ob-shade');
+   assert.equal(shade.hidden,false);assert.equal(header.inert,true);assert.equal(stage.inert,true);
+   assert.equal(f.doc.activeElement,shade.querySelector('[data-company-close]'));
+   shade.querySelector('[data-action=delivery-policy]').click();
+   assert.equal(shade.querySelector('.ob-policy').hidden,false);
+   f.doc.activeElement.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+   assert.equal(shade.hidden,true);assert.equal(header.inert,false);assert.equal(stage.inert,false);
+   assert.equal(f.doc.activeElement,opener);assert.deepEqual(values(),before);
+   opener.click();assert.equal(root.querySelectorAll('.ob-shade').length,1);
+   await f.app.navigate({screen:'onboarding',state:'member-4'});await settle();
+   assert.equal(header.inert,false);assert.equal(shade.hidden,true);
+   assert.deepEqual(f.failures,[]);
+  }finally{await f.close();}
+ }
 });

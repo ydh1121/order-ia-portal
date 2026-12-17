@@ -15,7 +15,7 @@ export const researchQuoteFormCss=`
 #order-app-quote [data-research-quote]:not(.ui-modal-locked):not(.ui-modal-body-locked){overflow:visible}
 [data-research-quote] .main{width:min(calc(100% - 48px),var(--max));margin:0 auto;padding-bottom:40px}
 [data-research-quote] #form-back{display:none}
-#order-app-quote [data-research-quote] .r3-draft-status:is([data-state=loading],[data-state=ready],[data-state=saving],[data-state=saved])>.ui-field-error{color:#526579}
+#order-app-quote [data-research-quote] .r3-draft-status[hidden]{display:none}
 /* C622's recorded pin identifies this duplicate switch. The application header
  * still invokes the original bound trigger and its opt-in save/copy dialog. */
 #order-app-quote [data-research-quote] #page-form>.nav,#order-app-quote [data-research-quote] #quote-mode-switch{display:none}
@@ -145,15 +145,25 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote .q3-site-accordion>.accordion-trigger .qcopy{min-width:0}
 #order-app-quote .q3-site-accordion .research-site-name{display:inline-block;vertical-align:middle;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #order-app-quote [data-research-quote] .q4-body-subtitle:has(.research-q4-tag){display:flex;flex-wrap:wrap;align-items:center;gap:4px}
-#order-app-quote [data-research-quote] .research-q4-tag[data-kind=method]{color:#34445b;background:#e4eaf0}
-#order-app-quote [data-research-quote] .q4-body-site [data-q4-summary-fields]{display:flex;flex-wrap:wrap;gap:4px;align-items:center;white-space:normal}
-#order-app-quote [data-research-quote] .q4-body-site .research-q4-tag[data-kind=method]{max-width:100%;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
-#order-app-quote [data-research-quote] .q4-body-site [aria-invalid=true] .research-q4-tag:is([data-unset],[data-kind=method]){background:#fff0f2;color:#b42332}
-/* Give both quantity badges the full row below the 44px unlink target. */
-@media(max-width:370px){
-  #order-app-quote #section-q4 .allocation-summary:has([data-unset]) .allocation-summary-copy{grid-area:1/1/2/-1}
-  #order-app-quote #section-q4 .allocation-summary:has([data-unset]) .allocation-summary-copy>:not(.allocation-quantity){margin-inline-end:48px}
-  #order-app-quote #section-q4 .allocation-summary:has([data-unset]) .q4-site-unlink{grid-area:1/2;align-self:start}
+/* The unlink control shares the address row. Summary lines get the full
+ * content width without covering the control or clipping long quantities. */
+#order-app-quote [data-research-quote] #section-q4 .q4-body-site .allocation-summary{row-gap:var(--q4-body-copy-gap)}
+#order-app-quote [data-research-quote] .q4-summary-lines{grid-column:1/-1;display:grid;min-width:0;gap:4px}
+#order-app-quote [data-research-quote] .q4-summary-line,
+#order-app-quote [data-research-quote] .q4-summary-line [data-q4-summary-fields]{display:flex;align-items:stretch;min-width:0;gap:4px}
+#order-app-quote [data-research-quote] .q4-summary-line :is(.saved-quantity-tag,.research-q4-tag){
+ display:inline-flex;align-items:center;justify-content:center;min-width:0;padding:3px 7px;border-radius:6px;
+ font-size:var(--type-meta,.75rem);line-height:var(--info-line-height);font-weight:var(--type-weight-information,400);
+ white-space:normal;word-break:keep-all;overflow-wrap:anywhere;text-align:center;
+}
+/* Keep each quantity with its unit. Reserve 58px plus the gap for a long order method. */
+#order-app-quote [data-research-quote] .q4-summary-line [data-q4-summary-fields]:has([data-kind=method])+.allocation-quantity{min-width:auto;max-width:calc(100% - 62px)}
+#order-app-quote [data-research-quote] .q4-summary-line .allocation-quantity .saved-quantity-tag{overflow-wrap:break-word}
+#order-app-quote [data-research-quote] :is(.research-q4-tag,.q4-summary-line .saved-quantity-tag):not([data-unset]){color:#34445b;background:#dfe6ef}
+#order-app-quote [data-research-quote] .q4-summary-line [aria-invalid=true] .research-q4-tag:is([data-unset],[data-kind=method]){background:#fff0f2;color:#b42332}
+@media(max-width:389px){
+ #order-app-quote [data-research-quote] .q4-summary-line:has([data-unset]){flex-wrap:wrap}
+ #order-app-quote [data-research-quote] .q4-summary-line :is(.saved-quantity-tag,.research-q4-tag){padding-inline:5px}
 }
 #order-app-quote [data-research-quote] .q4-item-controls{display:flex;align-items:stretch;gap:8px;padding-bottom:12px}
 #order-app-quote [data-research-quote] .q4-item-controls button{box-sizing:border-box;flex:1 1 0;min-width:0;min-height:44px;margin:0;padding:8px;border:0;border-radius:10px;background:var(--calc-choice-surface,#f1f3f6);color:var(--text-primary,#20272a);font:inherit;font-size:var(--type-small);font-weight:600;display:inline-flex;align-items:center;justify-content:center;text-align:center;word-break:keep-all;cursor:pointer}

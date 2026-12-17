@@ -6,16 +6,16 @@ export const ACCOUNT_PANELS = Object.freeze({
   profile:'profile.personal', 'account-settings':'profile.account', 'store-settings':'manage.business',
   'saved-quote':'manage.quotes', 'delivery-schedule':'manage.delivery',
 });
-// Only use a server-issued customer session for a fresh entry. Explicit
-// introduction links and read-only QA/recorded scenarios retain their state.
+// Returning buyers start at the estimate mode chooser, irrespective of
+// which introduction card opened sign-in. Separate signup and cancel flows
+// keep their own origin. A route alone never authenticates the account.
+export const BUYER_HOME_STATE='member-4';
+// Fresh entries and in-app home links use the same customer rule. Only
+// server-issued sessions are supplied to the fresh entry point.
 export function initialResearchRoute(input,accountRun){
-  const customer=accountRun?.persona==='buyer'&&accountRun.actor?.authenticated===true;
-  if(customer&&(!input.screen||input.screen==='onboarding')&&(!input.state||input.state==='default')){
-    return researchRoute({...input,state:'member-4'});
-  }
-  return researchRoute(input);
+  return researchRoute(input,{},accountRun);
 }
-export function researchRoute(input={}, previous={}) {
+export function researchRoute(input={}, previous={},accountRun) {
   if (typeof input==='string') input={screen:input};
   let screen=input.screen||'onboarding', state=input.state||'default';
   const mode=input.mode==='detailed'||screen==='detailed-r3'?'detailed':input.mode==='simple'||screen==='simple-r3'?'simple':previous.mode||'simple';
@@ -33,7 +33,10 @@ export function researchRoute(input={}, previous={}) {
   if(screen==='role-delivery'){screen='delivery-request';state='ready';}
   if(screen==='role-case'){screen='proof';state='empty';}
   if(state==='default')state=({q1:'before',q2:'empty',q3:'open',q4:'open','quote-review':'normal','account-settings':'normal','quote-result':'saving','quote-wait':'entry','saved-quote':'list','store-settings':'list','delivery-schedule':'calendar','delivery-request':'ready','admin-campaigns':'normal','admin-icon-library':'list','price-workspace':'costs',passes:'grid',drawer:'info',business:'empty',proof:'empty',notifications:'list'})[screen]||state;
-  if(screen==='onboarding'&&state==='default')state='guest-1';
+  if(screen==='onboarding'&&state==='default'){
+    const buyer=accountRun?.persona==='buyer'&&accountRun.actor?.authenticated===true;
+    state=buyer?BUYER_HOME_STATE:'guest-1';
+  }
   const variant=/^[\w-]{1,100}$/.test(input.variant||'')?input.variant:'email';
   if(!/^[\w-]{1,100}$/.test(screen)||!/^[\w-]{1,100}$/.test(state))throw TypeError('INVALID_RESEARCH_ROUTE');
   // The Gooey action opens passes in the existing account stack. A direct
