@@ -147,7 +147,9 @@ def compare(name, original, candidate, drawer, mode):
     # navStateCounts keys collapse both calculator entries to the last
     # mode. Sum non-calculator modules separately so order cannot hide drift.
     other_count = sum(count for module,count in state_counts.items() if module not in calculator_modules)
-    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and other_count==540,"expected all 540 non-calculator states to be preserved")
+    # Two redundant wallet pages now resolve through the list and the live ticket.
+    require(state_counts.get("saved-quote")==4, "the wallet must retain list, empty, expired and denied")
+    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and state_counts.get("password")==10 and other_count==541,"expected all 541 non-calculator states to be preserved")
     require(state_counts.get("business")==11,"business must retain all eight previous states and add upload, mask and site selection")
     require(state_counts.get("signup")==8 and state_counts.get("otp")==7 and state_counts.get("terms")==4,"consent variants reuse existing terms while notices and resend add a state")
     require(candidate["navGroups"]==["mvp","future"],"MVP and future accordions missing")

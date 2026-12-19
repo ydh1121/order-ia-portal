@@ -8,10 +8,11 @@ export function createResearchEnvironment(config, installFixture, installAdapter
   const namespace=run?'research:lab:'+run.runId+':'+run.persona:config.inspection?.version==='recorded'?'research:recorded:'+config.build.slice(0,16):'research:v1', storageKey='order-research-session-v1:'+namespace;
   let adapter=null, session=null, saved=null,ownerSession=null,scenarioBackup=null;
   try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch{}
-  let directoryBackup=null;
+  let directoryBackup=null, accountBackup=null;
   const persist=()=>{
     if(!adapter?.fixture)return;
-    const value=adapter.fixture.inspect(),data=scenarioBackup||value.data;
+    const value=adapter.fixture.inspect(),active=scenarioBackup||value.data;
+    const data=accountBackup?{...active,...accountBackup}:active;
     const controls=directoryBackup?.controls||value.controls;
     try{sessionStorage.setItem(storageKey,JSON.stringify({controls:{...controls,scenario:'normal'},
       data:directoryBackup?{...data,businesses:directoryBackup.businesses}:data,selectedPurchaseId:value.selectedPurchaseId}));}catch{}
@@ -107,10 +108,42 @@ export function createResearchEnvironment(config, installFixture, installAdapter
       };
       signal.addEventListener('abort',persist,{once:true});return adapter;
     },
+    async readSavedQuotes(state,signal){
+      // Real lab runs always read the buyer's scoped projection. Review
+      // fixtures are local to this view and never enter purchase/role storage.
+      const sample=!run&&adapter.fixture?.inspect().source.kind==='dummy';
+      if(sample&&(state==='denied'||adapter.context.persona!=='buyer'))throw Object.assign(Error('ACCESS_DENIED'),{status:403});
+      if(sample&&state==='empty')return {quotes:[],businesses:[],emptyExample:true};
+      const source=await adapter.roleRequest('/workspace',null,signal);
+      if(!sample||source.quotes?.length!==1||source.quotes[0].id!=='qa-existing-quote')return source;
+      const today=Date.now(),date=offset=>new Date(today+offset*86400000).toISOString().slice(0,10)+'T09:00:00Z';
+      const pass=(id,businessName,days,total,...items)=>({
+        id:'example-'+id,businessName,issued_at:date(days-7),expires_at:date(days),total,
+        lines:items.map(([productName,quantity])=>({productName,quantity,unit:'tray'}))
+      });
+      return {businesses:[],quotes:[
+        pass(1,'오더 종로점',2,'234000',['특란 30구',40]),
+        pass(2,'오더 광화문점',5,'332000',['대란 30구',40],['특란 30구',20]),
+        pass(3,'오더 종로점',-5,null,['특란 30구',30]),
+        pass(4,'오더 광화문점',-12,null,['대란 30구',60])
+      ]};
+    },
+    // The product session is scoped to a fixture or an isolated run. Never
+    // sign the reviewer out of the IA portal or change its identity cookie.
+    endSession(destination){
+      if(run){
+        const url=new URL('/ia',location.origin);
+        url.search=new URLSearchParams({view:'research-r3',labRun:run.runId,persona:'guest',
+          screen:destination.screen,state:destination.state,variant:destination.variant,mode:destination.mode}).toString();
+        location.replace(url.href);return 'redirect';
+      }
+      adapter.fixture.configure({authenticated:false,persona:'guest'});
+      persist();return 'guest';
+    },
     async configure(route,current,fixture){
       if(run)return;
       Object.assign(session,route);
-      const authenticated=['login','signup','otp','password','terms'].includes(route.screen)?['success','verified'].includes(route.state)||route.screen==='login'&&route.state==='closed':route.screen==='onboarding'?route.state.startsWith('member-'):route.state!=='qa-guest'&&!(route.screen==='quote-result'&&route.state==='locked-guest')&&!(route.screen==='price-workspace'&&route.state==='guest');
+      const authenticated=['login','signup','otp','password','terms'].includes(route.screen)?['success','verified'].includes(route.state)||route.screen==='login'&&route.state==='closed':route.screen==='onboarding'?route.state.startsWith('member-'):!(route.screen==='account-settings'&&route.state==='closed')&&route.state!=='qa-guest'&&!(route.screen==='quote-result'&&route.state==='locked-guest')&&!(route.screen==='price-workspace'&&route.state==='guest');
       const scenario=({'qa-loading':'loading','qa-error':'error','qa-empty':'empty'})[route.state]||'normal';
       // Campaign is a delivery channel of the supplier in this in-memory
       // fixture. Do not introduce a new account grant or a server persona.
@@ -126,8 +159,23 @@ export function createResearchEnvironment(config, installFixture, installAdapter
         directoryBackup=null;
       }
       const selectedScenario=fixture?.scenario||scenario;
+      if(accountBackup){
+        current.fixture.configure({data:accountBackup});
+        accountBackup=null;
+      }
       if(selectedScenario==='empty'&&!scenarioBackup)scenarioBackup=current.fixture.inspect().data;
       const restore=selectedScenario!=='empty'&&scenarioBackup?scenarioBackup:null;
+      // This sample has linked methods and no orders. Keep the user's
+      // fixture separate so withdrawal cannot alter other review states.
+      const accountReview=config.inspect&&selectedScenario==='normal'&&!fixture?.data&&
+        (route.screen==='profile'&&['default','profile-menu','account','connections'].includes(route.state)||
+        route.screen==='account-settings'&&route.state==='withdraw');
+      if(accountReview){
+        const {account,purchases}=restore||current.fixture.inspect().data;
+        accountBackup={account,purchases};
+        const profile={name:'오더 회원',phone:'010-0000-0000',email:'member@example.invalid',emailLogin:true,connections:['kakao','naver','google']};
+        fixture={...fixture,data:{...restore,account:{revision:1,state:'ACTIVE',profile},purchases:[]}};
+      }
       if(siteReview){
         const before=current.fixture.inspect();
         directoryBackup??={businesses:(restore||before.data).businesses,controls:before.controls};

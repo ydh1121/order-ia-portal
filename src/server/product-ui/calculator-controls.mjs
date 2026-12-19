@@ -95,12 +95,11 @@ ${surface} :is(${choices},${actions}):is(:disabled,[aria-disabled=true]){border:
 #page-form .period-track{position:relative;isolation:isolate}
 #page-form .period-track::before{
   content:'';position:absolute;z-index:-1;inset:var(--period-row) 0;
-  background:#edf2ff;border-radius:12px 0 0 12px;
+  border-block:1px solid #dce3eb;pointer-events:none;
 }
-#page-form #simple-flex-basis .period-track::before{border-radius:0 12px 12px 0}
-#page-form .period-track:has([aria-invalid=true])::before{background:#fff0f2}
+#page-form .period-track:has([aria-invalid=true])::before{border-color:#efabb5;background:#fff0f2}
 #page-form #simple-flex-basis .period-track::after{
-  content:'';position:absolute;top:50%;left:0;height:16px;width:1px;background:#c6d4f2;
+  content:'';position:absolute;top:50%;left:0;height:16px;width:1px;background:#dce3eb;
   transform:translateY(-50%);pointer-events:none;
 }
 #page-form .period-wheel{

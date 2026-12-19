@@ -28,6 +28,9 @@ export function researchRoute(input={}, previous={},accountRun) {
   if(screen==='business-manage')screen='store-settings';
   if(screen==='pricing-r3')screen='price-workspace';
   if(screen==='quote-history')screen='saved-quote';
+  // Older unpinned links return to the wallet. Sealed releases still use
+  // their original route, state and pin coordinates.
+  if(screen==='saved-quote'&&['detail','previous'].includes(state))state='list';
   if(screen==='role-work'){screen=state==='consult'?'drawer':state==='delivery'?'delivery-request':state==='business'?'business':state==='case'?'proof':'saved-quote';state='default';}
   if(screen==='role-consult'){screen='drawer';state='info';}
   if(screen==='role-delivery'){screen='delivery-request';state='ready';}
@@ -43,10 +46,13 @@ export function researchRoute(input={}, previous={},accountRun) {
   // passes route still owns a full page; its prior route never implies a panel.
   const scenePanel=screen==='passes'&&input.panel==='manage.research.passes.'+state?input.panel:null;
   const consultationSheet=screen==='drawer'||screen==='consultation'&&state==='choose';
-  const managementPage=screen==='delivery-schedule'&&state==='detail' || screen==='payment-settlements'&&state==='list' || screen==='store-settings'&&['list','add','edit','detail'].includes(state);
+  const managementPage=screen==='account-settings'&&['withdraw','closed'].includes(state) || screen==='delivery-schedule'&&state==='detail' || screen==='payment-settlements'&&state==='list' || screen==='store-settings'&&['list','add','edit','detail'].includes(state);
   const kind=managementPage?'page':AUTH_ROUTES.has(screen)?'auth':QUOTE_ROUTES.has(screen)?'quote':screen==='price-workspace'?'pricing':ACCOUNT_PANELS[screen]||scenePanel?'account':consultationSheet?'sheet':'page';
   const parent=kind==='auth'||kind==='account'||kind==='sheet'?(input.parent||previous.parent||(!['auth','account','sheet'].includes(previous.kind)&&previous.screen?{screen:previous.screen,state:previous.state,variant:previous.variant,mode:previous.mode}:kind==='sheet'?{screen:'passes',state:'grid',variant:'email',mode}:{screen:'onboarding',state:kind==='account'?'member-4':'guest-4',variant:'email',mode})):null;
   let panel=managementPage?null:scenePanel||ACCOUNT_PANELS[screen]||null;
+  // Initial URLs and history already carry a normalized panel ID. Keep the
+  // selected state through the account stack instead of reopening its list.
+  if(screen==='saved-quote')panel='manage.research.saved-quote.'+state;
   if(screen==='profile'){
     if(state==='menu')panel=null;
     if(state==='empty'||state==='notification')panel='notifications';

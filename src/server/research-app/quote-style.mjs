@@ -1,3 +1,4 @@
+import {issuedPassCss} from './issued-pass.mjs';
 import {researchQuoteFormCss} from './quote-form-style.mjs';
 import {researchQuoteModeCss} from './quote-mode-presentation.mjs';
 
@@ -36,6 +37,8 @@ export const researchQuoteCss=`
 /* Figma 1025:14915 is the missing-quote error view despite the old NO-CURRENT frame name. */
 #order-single [data-order-result][data-state=no-offer] .oq-heading{top:17.75%}
 #order-single [data-order-result][data-state=no-offer] .oq-sub{display:none}
+#order-app-page .mf-wait-avatar.is-error>.mf-wait-failure{visibility:hidden}
+#order-app-page .mf-wait-avatar.is-error::after,
 #order-single [data-order-result][data-state=no-offer]::after{
   content:"";position:absolute;left:50%;top:49.4%;transform:translate(-50%,-50%);
   width:22px;height:104px;pointer-events:none;
@@ -97,11 +100,13 @@ export const researchQuoteCss=`
 #order-single [data-order-result] .oq-guide{
   left:calc(50% + 10px);bottom:calc(170px + var(--tall)*var(--offer-level) + 73px);
   transform:none;width:max-content;max-width:calc(50% - 18px);min-height:32px;
-  padding:6px 10px;border-radius:9px;font-size:12px;line-height:18px;z-index:1;
+  padding:7px 13px;border-radius:15px;font-size:12px;line-height:18px;z-index:1;
+  filter:drop-shadow(0 3px 5px rgb(22 31 49 / 12%));
 }
 #order-single [data-order-result] .oq-guide::after{
-  content:"";position:absolute;top:100%;left:18px;width:13px;height:7px;
-  background:inherit;clip-path:polygon(0 0,100% 0,15% 100%);
+  content:"";position:absolute;top:calc(100% - 1px);left:23px;width:20px;height:10px;
+  background:inherit;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 10'%3E%3Cpath d='M0 0h20C14 1 13 6 11 9Q10 10.5 9 9C7 6 6 1 0 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 @media(max-height:720px){#order-single [data-order-result] .oq-guide{bottom:calc(156px + var(--tall)*var(--offer-level) + 73px)}}
 @media(prefers-reduced-motion:no-preference){
@@ -112,37 +117,72 @@ export const researchQuoteCss=`
 #order-single [data-order-result] .oq-number{letter-spacing:-2.54px}
 #order-single [data-order-result] .oq-unit-space:not(:empty){font-size:44px;font-weight:700;line-height:56px;letter-spacing:-1.54px;white-space:pre}
 #order-single [data-order-result] .oq-unit{letter-spacing:0}
-#order-single [data-order-result] [data-kind=proposed] .oq-clock{background:none;border-radius:0;color:var(--blue);font-size:16px;font-variant-numeric:tabular-nums;letter-spacing:0;pointer-events:none}
+/* The savings chip and expiry row have independent roles. Keep the timer
+   and its helper in normal flow so short screens never stack them on top. */
+#order-single [data-order-result] [data-kind=proposed][data-front=true] .oq-card-copy{
+  padding:clamp(8px,2.2svh,18px) 8px clamp(8px,1.6svh,14px);justify-content:center
+}
+#order-single [data-order-result][data-state=saving] [data-kind=proposed] .oq-card-name{
+  display:flex;align-items:center;justify-content:center;gap:6px
+}
+#order-single [data-order-result][data-state=saving] [data-kind=proposed] .oq-card-name::before{
+  content:"";display:block;width:24px;height:21px;
+  background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 40'%3E%3Cpath d='M7 7h16l15 15-14 14L7 19z' fill='%23b4c7ff' transform='rotate(-14 22 21)'/%3E%3Cpath d='M5 11q0-3 3-3h14q2 0 4 2l11 11q3 3 0 6L26 38q-2 2-5 0L7 24q-2-2-2-4Z' fill='%23315de6'/%3E%3Ccircle cx='13' cy='15' r='3' fill='white'/%3E%3Ccircle cx='35' cy='14' r='11' fill='%23ffb51d'/%3E%3Cpath d='M35 8v12m-5-5 5 5 5-5' fill='none' stroke='white' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+}
+@media(min-height:786px){
+  #order-single [data-order-result][data-state=saving] [data-kind=proposed] .oq-card-name{flex-direction:column;gap:3px}
+  #order-single [data-order-result][data-state=saving] [data-kind=proposed] .oq-card-name::before{height:29px;width:35px}
+}
+#order-single [data-order-result] [data-kind=proposed] .oq-rate:not(:empty){
+  display:inline-flex;align-items:center;gap:5px;padding:5px 10px;margin-top:10px;
+  background:#eaf0ff;color:#234ecb;border-radius:18px;font-weight:600
+}
+#order-single [data-order-result] [data-kind=proposed] .oq-rate::before,
+#order-single [data-order-result] [data-kind=proposed] .oq-clock::before{
+  content:"";display:block;flex:none;width:16px;height:16px;background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 6 7 7 4-4 7 8m0-7v7h-7'/%3E%3C/svg%3E") center / contain no-repeat
+}
+#order-single [data-order-result] [data-kind=proposed] .oq-expiry-note{
+  position:static;order:1;margin:5px 0 0;color:#626f82;font-size:10px
+}
+#order-single [data-order-result] [data-kind=proposed] .oq-clock:not(:empty){
+  position:static;display:flex;justify-content:center;align-items:center;gap:6px;
+  margin-top:auto;width:90%;height:auto;min-height:30px;border-top:1px dashed #d3dbea;
+  padding-top:10px;background:none;border-radius:0;color:#34445b;font-size:15px;
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em;pointer-events:none
+}
+#order-single [data-order-result] [data-kind=proposed] .oq-clock::before{
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E")
+}
+@media(max-height:720px),(max-width:359px){
+  #order-single [data-order-result] [data-kind=proposed][data-front=true] .oq-card-copy{padding:6px}
+  #order-single [data-order-result] [data-kind=proposed] .oq-rate:not(:empty){padding:3px 8px;margin-top:5px}
+  #order-single [data-order-result] [data-kind=proposed] .oq-clock:not(:empty){font-size:13px;padding-top:4px;width:96%;gap:4px}
+}
 @media(max-height:720px){#order-single [data-order-result] .oq-unit-space:not(:empty){font-size:38px;line-height:44px}}
 #order-single [data-order-result] :is(.oq-number,.oq-unit){transition:color 230ms ease}
 #order-single [data-order-result] :is(.oq-unit,.oq-price-unit,.oq-card-unit){white-space:pre}
 @media(prefers-reduced-motion:reduce){#order-single [data-order-result] :is(.oq-number,.oq-unit){transition:none}}
-#order-single [data-order-result] .oq-dialog[data-kind=recompare][open]{width:min(400px,calc(100% - 32px));max-width:calc(100% - 32px);padding:28px 24px 24px;column-gap:10px;row-gap:28px;border-radius:20px}
-#order-single [data-order-result] .oq-dialog[data-kind=recompare] .oq-dialog-title{font-size:20px;line-height:28px}
+#order-single [data-order-result] .oq-dialog[data-kind=recompare][open]{width:min(320px,calc(100% - 32px));max-width:calc(100% - 32px);padding:28px 24px 24px;column-gap:10px;row-gap:28px;border-radius:20px}
+#order-single [data-order-result] .oq-dialog[data-kind=recompare] .oq-dialog-title{font-size:18px;line-height:26px;text-align:center}
 #order-single [data-order-result] .oq-dialog[data-kind=recompare] .oq-choice{min-height:48px}
 #order-single [data-order-result][data-state=expired] .oq-notice{bottom:194px;font-size:12px;line-height:18px}
 #order-single [data-order-result][data-state=expired] .oq-note{white-space:pre-line}
 #order-single [data-order-result][data-state=expired] .oq-basis:empty{display:none}
 #order-single [data-order-result] .oq-expired-details{position:absolute;left:50%;bottom:140px;transform:translateX(-50%);padding:0;background:none;color:#535f70;font-size:14px;line-height:18px;white-space:nowrap;text-decoration:none}
-#order-single [data-order-result] .oq-dialog-copy{grid-column:1/-1;margin:0 0 12px;color:#535f70;font-size:14px;line-height:22px;text-align:left;white-space:pre-line}
-#order-single [data-order-result] .oq-dialog[data-kind=previous][open]{
-  width:min(380px,calc(100% - 32px));padding:16px;border-radius:24px;gap:16px 8px;
-}
-#order-single [data-order-result] .oq-dialog[data-kind=previous]::backdrop{
-  background:rgb(22 31 49 / 38%);backdrop-filter:blur(7px);
-}
-#order-single [data-order-result] .oq-previous-pass{
-  grid-column:1/-1;border-radius:16px;padding:20px;background:#e3e6ea;color:#58626e;text-align:left;
-}
-#order-single [data-order-result] .oq-pass-status{display:block;font-size:14px;margin-bottom:20px}
-#order-single [data-order-result] .oq-pass-amount{font-size:16px;font-weight:700;margin:4px 0;overflow-wrap:anywhere}
-#order-single [data-order-result] .oq-previous-pass .oq-dialog-copy{margin:16px 0 0;padding-top:16px;border-top:1px dashed #9eaab7}
-@media(prefers-reduced-motion:no-preference){
-  #order-single [data-order-result] .oq-dialog[data-kind=previous][open]{animation:oq-pass-enter .34s cubic-bezier(.2,.72,.25,1) backwards}
-}
-@keyframes oq-pass-enter{from{translate:0 52vh;opacity:0}to{translate:0 0;opacity:1}}
+${issuedPassCss}
 @media(max-height:720px){#order-single [data-order-result][data-state=expired] .oq-heading{top:94px}#order-single [data-order-result][data-state=expired] .oq-plot{top:220px;max-height:calc(100% - 430px)}#order-single [data-order-result][data-state=expired] .oq-notice{bottom:166px}#order-single [data-order-result] .oq-expired-details{bottom:126px}}
-@keyframes research-result-error-enter{0%{opacity:0;transform:translate(-50%,-50%) scale(.65) rotate(-8deg)}65%{opacity:1;transform:translate(-50%,-50%) scale(1.08) rotate(3deg)}100%{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(0)}}
-@media(prefers-reduced-motion:no-preference){#order-single [data-order-result][data-state=no-offer]::after{animation:research-result-error-enter 640ms cubic-bezier(.22,1,.36,1) both}}
+@keyframes research-result-error-enter{
+  0%,28%,100%{transform:translate(-50%,-50%)}
+  7%{transform:translate(-50%,-58%) rotate(-5deg)}
+  14%{transform:translate(-50%,-48%) rotate(4deg) scale(1.03,.97)}
+  21%{transform:translate(-50%,-53%) rotate(-2deg)}
+}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-review-reduced]) #order-app-page .mf-wait-avatar.is-error::after,
+  html:not([data-review-reduced]) #order-single [data-order-result][data-state=no-offer]::after{
+    animation:research-result-error-enter 2.3s ease-in-out infinite
+  }
+}
 ${researchQuoteFormCss}
 `;

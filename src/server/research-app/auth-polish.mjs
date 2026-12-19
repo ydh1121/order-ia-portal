@@ -1,3 +1,4 @@
+import {signupCss} from './auth-signup.mjs';
 import {researchAuthMotionCss} from './auth-motion.mjs';
 
 /** Research-owned presentation and response fixtures for the preserved auth
@@ -44,6 +45,19 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .recovery-methods label{display:flex;align-items:center;gap:10px;min-height:48px;margin:6px 0;padding:10px 14px;border:1px solid #e5e8eb;border-radius:14px;background:#f9fafb;font-size:14px;cursor:pointer}
 .ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:checked){border-color:var(--order-control-active);background:#fff;color:var(--order-control-active)}
 .ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:focus-visible){outline:0}@media(forced-colors:active){.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:focus-visible){outline:2px solid Highlight;outline-offset:2px}}
+/* Keep saved credentials on the same input surface. A browser may lock its
+   autofill background, so paint the inside only. Retain native forced colors. */
+@media(forced-colors:none){
+ .ds .product-auth-sheet[data-auth-screen=login] .auth-sheet .input-shell:focus-within{--login-autofill-surface:#fff}
+ .ds .product-auth-sheet[data-auth-screen=login] .auth-sheet .field .input-shell input:is(:autofill,:-webkit-autofill){box-shadow:inset 0 0 0 100vmax var(--login-autofill-surface,#f2f4f6)!important;-webkit-text-fill-color:var(--ink,#20272b);caret-color:var(--ink,#20272b)}
+}
+.ds .product-auth-sheet[data-auth-screen=login] .auth-sheet .field .input-shell:has(input:disabled){background:#f2f4f6}
+.ds .product-auth-sheet[data-auth-screen=login] .auth-sheet .field .input-shell input:disabled{opacity:1;color:#586574;-webkit-text-fill-color:#586574}
+/* Repeated submissions can sample the prior transparent morph frame. The
+   primary face must retain its contrast throughout a retry. */
+.ds .product-auth-sheet .auth-sheet [data-action=submit-login][data-async-phase] .r3-motion-pill{background:var(--order-control-active,#315de6);border-color:transparent;color:white}
+.ds .product-auth-sheet[data-auth-screen=password] .auth-sheet .sheet-title[aria-hidden=true]{visibility:hidden}
+.ds .product-auth-sheet[data-auth-screen=password] .auth-sheet .empty p{word-break:keep-all;text-wrap:balance}
 .ds .product-auth-sheet[data-auth-screen=login][data-auth-state=limited] .auth-sheet [data-action=submit-login]:disabled:not([aria-busy=true]),.ds .product-auth-sheet .auth-sheet [data-action=submit-login][data-auth-rate-limited]{background:#20272b;color:#fff;opacity:1}
 .ds .product-auth-sheet .auth-sheet .recovery-methods input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--blue)}
 .ds .product-auth-sheet .auth-account-lookup{margin-top:14px;text-align:center}.ds .product-auth-sheet .auth-account-lookup [hidden]{display:none!important}.ds .product-auth-sheet .lookup-link,.ds .product-auth-sheet .lookup-providers button{border:0;background:transparent;color:#526176;min-height:40px;padding:6px 12px;font:inherit;font-size:13px}.ds .product-auth-sheet .lookup-providers{display:flex;justify-content:center;gap:6px}.ds .product-auth-sheet .lookup-providers button{border-radius:18px;background:#edf1f5}.ds .product-auth-sheet .auth-account-lookup p{font-size:13px;color:#526176;line-height:1.5}.ds .product-auth-sheet .auth-account-lookup [role=status]:empty{display:none}
@@ -97,7 +111,7 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 @keyframes research-check-rise{from{translate:0 40px}to{translate:0 0}}
 @keyframes research-check-draw{from{stroke-dashoffset:var(--auth-check-length,20)}to{stroke-dashoffset:0}}
 @media(prefers-reduced-motion:reduce){.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark,.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{animation:none}.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark{opacity:1}.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{stroke-dashoffset:0}.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]:not([data-async-source])::after{animation:none;transform:translate(-50%,-50%)}}
-`;
+`+signupCss;
 
 export function installResearchAuthPolish(win=window){
   if(win.ORDER_RESEARCH_AUTH_POLISH)return win.ORDER_RESEARCH_AUTH_POLISH;
@@ -124,9 +138,9 @@ export function installResearchAuthPolish(win=window){
       }
       choice.showPopover?.();choice.querySelector('button')?.focus({preventScroll:true});
     }
-    const observer=new win.MutationObserver(sync);observer.observe(choice,{attributes:true,attributeFilter:['hidden']});
+    const observer=new win.MutationObserver(sync);observer.observe(choice,{attributes:true,attributeFilter:['hidden']});sync();
     choice.addEventListener('keydown',event=>{
-      if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();choice.hidden=true;sync();}
+      if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();delete choice.dataset.fromTerms;choice.hidden=true;sync();}
       if(event.key==='Tab'){
         const buttons=[...choice.querySelectorAll('button:not(:disabled)')],index=buttons.indexOf(win.document.activeElement);
         event.preventDefault();event.stopImmediatePropagation();buttons[(index+(event.shiftKey?-1:1)+buttons.length)%buttons.length]?.focus();
@@ -135,7 +149,7 @@ export function installResearchAuthPolish(win=window){
     signal.addEventListener('abort',()=>{observer.disconnect();if(open)choice.hidePopover?.();restore();},{once:true});
   }
   function polishTerms(root,api){
-    if(api.screen!=='terms')return;
+    if(api.screen!=='terms'){delete root.dataset.policyIndex;return;}
     root.querySelector('.terms-page>.page-title')?.remove();
     root.querySelector('.terms-page>[data-policy-meta]')?.remove();
     const current=root.querySelector('[data-term="'+(root.dataset.authState==='missing'?'required':root.dataset.authState)+'"]');
@@ -155,7 +169,27 @@ export function installResearchAuthPolish(win=window){
   function mountRecovery(root,api,signal){
     // A challenge belongs to one open sheet. Signup OTP and a later visit must
     // never inherit the login-code challenge from an earlier request.
-    if(api.screen!=='otp')challenges.delete(root);
+    const state=root.dataset.authState;
+    if(api.authPurpose!=='login-code'&&!(api.screen==='password'&&state==='sent-code'))challenges.delete(root);
+    if(api.screen==='password'&&state==='lookup'&&api.reviewScenario)root.querySelector('.auth-account-lookup .lookup-link')?.click();
+    if(api.screen==='password'&&['sent','sent-code','sent-temporary','complete'].includes(state)){
+      // Keep the title's space so the original sheet does not jump in height.
+      root.querySelector('.sheet-title')?.setAttribute('aria-hidden','true');
+      const receipt=root.querySelector('.empty'),button=receipt.querySelector('button');
+      const [title,body,label]={
+        'sent':['메일함을 확인해 주세요','가입 정보와 일치하면 새 비밀번호를 설정할 수 있는 링크를 보내드려요.','새 비밀번호 설정하기'],
+        'sent-code':['로그인 코드를 확인해 주세요','가입 정보와 일치하면 이메일로 6자리 로그인 코드를 보내드려요.','로그인 코드 입력하기'],
+        'sent-temporary':['임시 비밀번호를 확인해 주세요','가입 정보와 일치하면 이메일로 임시 비밀번호를 보내드려요.','로그인하러 가기'],
+        'complete':['비밀번호를 바꿨어요','새 비밀번호로 로그인해 주세요.','로그인하러 가기']
+      }[state];
+      receipt.querySelector('h2').textContent=title;receipt.querySelector('p').textContent=body;
+      root.querySelector('[role=dialog]').setAttribute('aria-label',title);button.textContent=label;
+      if(state==='sent-temporary')button.dataset.action='login';
+      if(state==='sent-code'){
+        button.dataset.action='open-login-code';
+        button.addEventListener('click',()=>api.select('otp','empty',{variant:'login-code'}),{signal});
+      }
+    }
     if(api.screen==='login'){
       const link=root.querySelector('[data-action=reset-password]');
       if(link)link.textContent='비밀번호 찾기';
@@ -185,20 +219,53 @@ export function installResearchAuthPolish(win=window){
   function observeLoginFailures(root,api,signal){
     const submit=root.querySelector('[data-action=submit-login]');
     if(api.screen!=='login'||!submit)return;
+    const email=root.querySelector('[name=email]'),password=root.querySelector('[name=password]'),remember=root.querySelector('.check-row input');
+    const controls=[email,password,remember,root.querySelector('[data-action=password-visibility]')].filter(Boolean);
+    const state=root.dataset.authState;
+    // Direct QA links have no preceding form. Use only non-secret example
+    // values in these fixtures and discard them before a retry is allowed.
+    const fixture=api.reviewScenario===true&&['loading','limited'].includes(state)&&!email.value&&!password.value;
+    if(fixture){
+      email.value='my@order.ooo';password.value='•'.repeat(12);remember.checked=true;
+      win.QAUI.syncField(email);win.QAUI.syncField(password);
+    }
+    let locked=null;
+    function lock(value){
+      if(value&&!locked){
+        locked=controls.map(input=>[input,input.disabled]);
+        for(const input of controls)input.disabled=true;
+        if(password.type==='text'){
+          password.type='password';
+          const eye=root.querySelector('[data-action=password-visibility]');
+          eye?.classList.remove('is-visible');eye?.setAttribute('aria-pressed','false');eye?.setAttribute('aria-label','비밀번호 보기');
+        }
+      }else if(!value&&locked){
+        for(const [input,disabled]of locked)input.disabled=disabled;
+        locked=null;
+        if(fixture){
+          email.value=password.value='';remember.checked=false;
+          win.QAUI.syncField(email);win.QAUI.syncField(password);
+        }
+      }
+    }
+    if(state==='loading'||state==='limited')lock(submit.disabled);
     let retryAt=0,timer;
     function update(){
       win.clearTimeout(timer);
       if(!retryAt)return;
       const left=Math.max(0,Math.ceil((retryAt-Date.now())/1000));
-      if(!left){retryAt=0;delete submit.dataset.authRateLimited;submit.textContent='로그인';submit.disabled=submit.hasAttribute('aria-busy');return;}
-      submit.disabled=true;submit.dataset.authRateLimited='';
+      if(!left){retryAt=0;lock(false);delete submit.dataset.authRateLimited;submit.textContent='로그인';submit.disabled=submit.getAttribute('aria-busy')==='true';return;}
+      if(!submit.disabled)submit.disabled=true;submit.dataset.authRateLimited='';
       submit.textContent=String(Math.floor(left/60)).padStart(2,'0')+'분 '+String(left%60).padStart(2,'0')+'초 후 로그인 가능해요';
       timer=win.setTimeout(update,Math.max(1,retryAt-Date.now()-(left-1)*1000));
     }
     // The canonical submit releases its busy flag once the request settles.
     // A server deadline remains in force after that release.
-    const observer=new win.MutationObserver(update);
-    observer.observe(submit,{attributes:true,attributeFilter:['aria-busy']});
+    const observer=new win.MutationObserver(()=>{
+      if(retryAt)update();
+      else if(state==='limited'&&!submit.disabled)lock(false);
+    });
+    observer.observe(submit,{attributes:true,attributeFilter:['aria-busy','disabled']});
     loginFailures.set(root,result=>{
       const field=result?.reason==='password_incorrect'?'password':result?.reason==='email_unknown'?'email':null;
       if(field){
@@ -209,10 +276,12 @@ export function installResearchAuthPolish(win=window){
       const attempts=result?.failedAttempts,remaining=result?.remainingAttempts;
       if(Number.isSafeInteger(attempts)&&attempts>0){
         api.toast(attempts+'회 연속 로그인에 실패했어요.'+(Number.isSafeInteger(remaining)&&remaining>0?' '+remaining+'회 더 실패하면 로그인이 제한돼요.':''));
-      }else if(result?.error==='AUTH_PROVIDER_UNAVAILABLE')api.toast('로그인 서비스가 아직 연결되지 않았어요.');
+      }else if(result?.error==='AUTH_PROVIDER_UNAVAILABLE')api.toast('로그인하지 못했어요. 잠시 후 다시 시도해 주세요.');
       const deadline=typeof result?.retryAt==='number'?result.retryAt:Date.parse(result?.retryAt);
       if(Number.isFinite(deadline)&&deadline>Date.now()){
-        retryAt=deadline;update();
+        // Retire the previous animation before replacing its contents with a
+        // countdown. The canonical cleanup may still release its busy flag.
+        pendingViews.get(root)?.stopMotion();lock(true);retryAt=deadline;update();
         if(!Number.isSafeInteger(attempts)||attempts<1)api.toast('로그인이 일시적으로 제한됐어요.');
       }
     });
@@ -270,6 +339,7 @@ export function installResearchAuthPolish(win=window){
       if(pending)return;
       pending={controls:[],fields:[],eyes:[]};root.dataset.authPending='';
       for(const input of root.querySelectorAll('input,textarea,select')){
+        if(input.matches('.otp-digit'))continue; // OTP maintains its own expiry and verification locks.
         pending.controls.push({input,readOnly:input.readOnly,disabled:input.disabled});
         if(input.matches('input:not([type=checkbox]):not([type=radio]),textarea'))input.readOnly=true;
         else input.disabled=true;
@@ -279,11 +349,17 @@ export function installResearchAuthPolish(win=window){
         placeholder.textContent=input.name.includes('password')?'•'.repeat(Array.from(input.value).length)||input.placeholder:input.value||input.placeholder;
         shell.dataset.authPendingField='';shell.append(placeholder);pending.fields.push({shell,placeholder});
       }
-      for(const button of root.querySelectorAll('[data-action=password-visibility]')){pending.eyes.push({button,disabled:button.disabled});button.disabled=true;}
+      for(const button of root.querySelectorAll('[data-action=password-visibility],[data-action=open-terms],[data-submit-action=submit-signup] .integrated-provider')){pending.eyes.push({button,disabled:button.disabled});button.disabled=true;}
     }
-    const submitMotion=['login','signup'].includes(api.screen)
-      ? win.ORDER_ASYNC_MOTION?.mount(root,{source:api.adapter?.fixture?'qa-fixture':'server'}) : null;
-    pendingViews.set(root,{beginPending,submitMotion});
+    if(api.screen==='login'&&api.reviewScenario&&root.dataset.authState==='loading')beginPending();
+    let submitMotion;
+    pendingViews.set(root,{beginPending,
+      get submitMotion(){
+        if(!['login','signup'].includes(api.screen))return null;
+        return submitMotion??=win.ORDER_ASYNC_MOTION?.mount(root,{source:api.adapter?.fixture?'qa-fixture':'server'});
+      },
+      stopMotion(){endPending();submitMotion?.destroy();submitMotion=null;}
+    });
     const busyObserver=new win.MutationObserver(()=>{if(!root.querySelector('.btn[aria-busy=true]'))endPending();});
     busyObserver.observe(root,{subtree:true,attributes:true,attributeFilter:['aria-busy']});
     const auth=api.authState;
@@ -299,7 +375,7 @@ export function installResearchAuthPolish(win=window){
         const expires=deadline(signupExpiry.get(root)??auth?.otpExpiresAt);
         const timerChip=win.document.createElement('span'),help=win.document.createElement('span'),resend=win.document.createElement('button');
         copy.classList.add('signup-mail-info');timerChip.className='auth-expiry-time';timerChip.setAttribute('role','timer');help.className='signup-mail-help';help.textContent='메일이 오지 않으면 스팸메일함을 확인해 주세요.';
-        resend.type='button';resend.className='signup-mail-resend';resend.textContent='인증번호 다시 받기';
+        resend.type='button';resend.className='signup-mail-resend';resend.textContent='인증번호 재전송';
         copy.replaceChildren(timerChip,help,resend);
         if(Number.isFinite(expires)){copy.dataset.authExpiry='';copy.dataset.otpExpiresAt=String(expires);}
       }
@@ -334,7 +410,18 @@ export function installResearchAuthPolish(win=window){
     pending?.beginPending();
     let response=request;
     if(pending?.submitMotion&&detail.button&&['submit-login','submit-signup'].includes(action)){
-      response=pending.submitMotion.run(detail.button,()=>request,{
+      // Start the service immediately. Only a fast result waits for the
+      // contraction and a visible turn of the spinner, never reduced motion.
+      let display=request;
+      if(action==='submit-login'&&!view?.reduced?.()&&!win.matchMedia?.('(prefers-reduced-motion:reduce)').matches){
+        const minimum=new Promise(resolve=>{
+          const finish=()=>{win.clearTimeout(timer);detail.signal.removeEventListener('abort',finish);resolve();};
+          const timer=win.setTimeout(finish,650);
+          detail.signal.addEventListener('abort',finish,{once:true});
+        });
+        display=Promise.resolve(request).finally(()=>minimum);
+      }
+      response=pending.submitMotion.run(detail.button,()=>display,{
         releaseBusy:true,confirmed:result=>result?.confirmed===true,labels:{error:'다시 시도'}
       }).then(async result=>{
         // The next sheet replaces this DOM; allow the confirmed mark to draw first.
@@ -346,7 +433,10 @@ export function installResearchAuthPolish(win=window){
       });
     }
     if(action==='submit-signup')return Promise.resolve(response).then(result=>{
-      if(!detail.signal.aborted&&result?.confirmed===true)signupExpiry.set(root,result.otpExpiresAt||result.expiresAt);
+      if(!detail.signal.aborted&&result?.confirmed===true){
+        signupExpiry.set(root,result.otpExpiresAt||result.expiresAt);
+        win.ORDER_ACCOUNT_FEEDBACK?.issued(root,result);
+      }
       return result;
     });
     if(action==='submit-login'&&loginFailures.has(root)){
@@ -368,7 +458,7 @@ export function installResearchAuthPolish(win=window){
           const email=root.querySelector('[name=email]');
           win.QAUI.setFieldError(email,'등록된 이메일 정보가 없어요.');
           win.QAUI.shake(email.closest('.field'));
-        }else if(result?.error==='AUTH_PROVIDER_UNAVAILABLE')view.toast('이메일 복구 서비스가 아직 연결되지 않았어요.');
+        }else if(result?.error==='AUTH_PROVIDER_UNAVAILABLE')view.toast('이메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.');
         else if(result?.error!=='INVALID_CONTACT')failed();
         return result;
       }
@@ -378,14 +468,13 @@ export function installResearchAuthPolish(win=window){
         if(operation==='resend-login-code'){
           const value=result.otpExpiresAt??result.expiresAt,until=typeof value==='number'?value:Date.parse(value);
           if(!Number.isFinite(until)||until<=win.Date.now())return {confirmed:false};
-        }else successSteps.set(detail.button,()=>view.select('otp','empty'));
+        }else successSteps.set(detail.button,()=>view.select('password','sent-code'));
+        if(operation==='send-login-code')win.ORDER_ACCOUNT_FEEDBACK?.issued(root,result);
         challenges.set(root,id);
       }else if(operation==='verify-login-code'){
         successSteps.set(detail.button,()=>view.select('login','success'));
       }else if(operation==='send-temporary-password'){
-        successSteps.set(detail.button,()=>{
-          view.select('login','empty');view.toast('가입 정보와 일치하면 임시 비밀번호를 이메일로 보내드려요.');
-        });
+        successSteps.set(detail.button,()=>view.select('password','sent-temporary'));
       }
       return result;
     },error=>{

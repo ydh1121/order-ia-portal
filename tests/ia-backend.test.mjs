@@ -156,7 +156,7 @@ test('public entry remains nonconfidential and private releases are confined to 
  const productRows=supplementalRows.filter(row=>productIds.has(row.id));
  assert.equal(boards.length,30);
  assert.deepEqual(new Set(productRows.map(row=>row.id)),productIds);
- // OTP and integrated login share the updated account source. Their six
+ // OTP and integrated login share the updated account source. Their
  // scenario aliases carry the parent's content identity and their own route hash.
  const accountSources=authoredCatalog.filter(row=>['accountFeedback','integratedLogin','termsNotice'].includes(row.runtimeFamily));
  assert.equal(accountSources.length,34);
@@ -165,6 +165,7 @@ test('public entry remains nonconfidential and private releases are confined to 
  for(const [alias,parent] of [
   ['otp/empty/login-code','otp/empty/email'],['otp/resent/email','otp/empty/email'],
   ['signup/notices/email','signup/filled/email'],
+  ['password/lookup/email','password/request/email'],['password/sent-code/email','password/sent/email'],['password/sent-temporary/email','password/sent/email'],
   ...['required','privacy','optional'].map(state=>['terms/'+state+'/signup-consent','terms/'+state+'/email'])
  ]){
   assert.ok(refreshedHashes.has(parent));
@@ -178,6 +179,9 @@ test('public entry remains nonconfidential and private releases are confined to 
   const previous=pr30Catalogs[mode]=JSON.parse(bytes),current=currentCatalogs[mode];
   assert.equal(previous.items.length,mode==='simple'?543:430);
   const expected=structuredClone(previous);
+  // Only the live wallet retires the two duplicated screens. Historical
+  // inventories and their hashes must retain both of their original entries.
+  expected.items=expected.items.filter(row=>row.id!=='saved-quote/detail/email'&&row.id!=='saved-quote/previous/email');
   expected.navigationDefaults.assignments['admin-icon-library']='future';
   expected.navigationDefaults.assignments['payment-settlements']='mvp';
   const member=previous.items.find(row=>row.id==='quote-result/locked/email');
@@ -230,7 +234,11 @@ test('public entry remains nonconfidential and private releases are confined to 
   ].map(([state,stateLabel])=>({...siteSource,id:'q3/'+state+'/email',state,stateLabel,supplemental:true}));
   const orderDialog={...previous.items.find(row=>row.id==='q4/missing/email'),
    id:'q4/missing-dialog/email',state:'missing-dialog',stateLabel:'미설정 팝업',supplemental:true};
-  expected.items.push(settlements,guest,iconLibrary,loginCode,...sitePreviews,orderDialog);
+  const recovery=[['lookup','가입 이메일 찾기 팝업'],['sent-code','로그인 코드 발송 안내'],['sent-temporary','임시 비밀번호 발송 안내']].map(([state,stateLabel])=>({
+    ...previous.items.find(row=>row.id===(state==='lookup'?'password/request/email':'password/sent/email')),
+    id:'password/'+state+'/email',state,stateLabel,supplemental:true
+  }));
+  expected.items.push(settlements,guest,iconLibrary,loginCode,...sitePreviews,orderDialog,...recovery);
   // Mode-specific menu visibility must not remove or rename any old pin route.
   for(const [id,allowed] of [
    ['q2/unknown/email','simple'],['q2/single/email','detailed'],
@@ -239,6 +247,8 @@ test('public entry remains nonconfidential and private releases are confined to 
    ['q4/mixed/email','detailed'],['q4/missing-dialog/email','detailed']
   ])expected.items.find(row=>row.id===id).qaModes=[allowed];
   for(const row of expected.items){
+   if(row.screen==='password'&&row.state==='sent')row.stateLabel='재설정 링크 발송 안내';
+   if(row.screen==='otp'&&row.state==='sending')row.stateLabel='재전송 대기';
    const widths=Object.keys(row.hashes);
    if(row.application){
     assert.ok(sealedRowsByBuild.get(deliveryBuild).has(row.id));
@@ -282,6 +292,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // PR54 remains addressable after introducing new account and pass review states.
+  ['006f02258c2eff6c2e8fa0e0f44589b5ab6cd53ccf004eefb9d058ca4b562dd2',{
+   pack:'6cd599d72840832582b8f6c42375326ccf11b3d8051390a19e9bbe908a7b9257',
+   simple:'80f06ab26621713a666b173b0984b63a55efd6f6023ee616049d234317a9b798',detailed:'a6257d6177acab1d914bd311657031aa28e52a5d507563fb0ac95f77bc37d785'
+  }],
   // Keep the PR53 review pack and both catalogs, including the hidden-pin fallback.
   ['2ce67dbb94440a095e4f904fca30331e1ddb679ea4598c0cec68e9131ef0fd43',{
    pack:'dd55f5f229e348642b8a148de78487611e5d02b2037f7e7df18ed1b2c591b163',
