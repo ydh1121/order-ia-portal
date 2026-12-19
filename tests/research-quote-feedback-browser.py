@@ -342,6 +342,9 @@ def wait_error_controls(page, width, state):
     expect(scene).to_have_attribute('data-phase', 'offline' if state == 'offline' else 'error')
     seen = scene.evaluate("""el => {
         const avatar = getComputedStyle(el.querySelector('.mf-wait-avatar'));
+        const mark = getComputedStyle(el.querySelector('.mf-wait-avatar'), '::after');
+        const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches ||
+            document.documentElement.hasAttribute('data-review-reduced');
         const footer = el.querySelector('.mf-actions');
         const buttons = [...footer.querySelectorAll('button')].map(button => {
             const box = button.getBoundingClientRect(), css = getComputedStyle(button);
@@ -351,9 +354,12 @@ def wait_error_controls(page, width, state):
                 fontSize: css.fontSize, fontWeight: css.fontWeight, hit: button.contains(center)};
         });
         return {viewport: innerWidth, viewportHeight: innerHeight, outline: avatar.outlineStyle, opacity: avatar.opacity,
+            motionOK: reduced ? mark.animationName === 'none' :
+                mark.animationName === 'research-result-error-enter' && mark.animationIterationCount === 'infinite',
             width: footer.getBoundingClientRect().width, buttons};
     }""")
     assert seen['viewport'] == width and seen['outline'] == 'none' and abs(float(seen['opacity']) - .72) < .001, seen
+    assert seen['motionOK'], seen
     back, retry = seen['buttons']
     assert [back['label'], retry['label']] == ['돌아가기', '다시 비교하기'], seen
     assert [back['bg'], retry['bg']] == ['rgb(241, 243, 246)', 'rgb(49, 93, 230)'], seen
@@ -1075,6 +1081,11 @@ def check_q4_order_fields(open_source, receipt):
                 for wheel in (methods, picker):
                     expect(wheel).to_be_visible()
                     expect(wheel).to_have_attribute('aria-orientation', 'vertical')
+                    guide = wheel.evaluate("""el => {
+                        const css = getComputedStyle(el.closest('.period-track'), '::before');
+                        return [css.backgroundColor,css.borderTopWidth,css.borderBottomWidth];
+                    }""")
+                    assert guide == ['rgba(0, 0, 0, 0)', '1px', '1px'], guide
                 expect(methods.locator('[role=option]')).to_have_text(['소진 시 주문','정기 주문','1회 주문'])
                 expect(picker.locator('[role=option]')).to_have_text(['매일','2 ~ 3일','1주 단위','2주 단위','월 단위'])
                 expect(picker.locator('[aria-selected=true]')).to_have_text('1주 단위')
@@ -1515,9 +1526,10 @@ def main():
                 if screen == 'quote-wait' and state in ('entry', 'comparing', 'delayed', 'fast-response', 'slow-response'):
                     expect(page.locator('#order-app-header [data-app-back]')).to_be_hidden()
                 if screen == 'quote-result' and state == 'recompare':
-                    expect(page.locator('dialog[open]')).to_have_accessible_name('동일한 조건으로 다시 비교하겠어요?')
+                    expect(page.locator('dialog[open]')).to_have_accessible_name('어떤 조건으로 다시 비교할까요?')
                     appearance = confirmation_presentation(page)
-                    assert appearance['width'] == min(width - 32, 400) and appearance['gap'] == '10px'
+                    expect(page.locator('dialog[open] .oq-dialog-title')).to_have_css('text-align', 'center')
+                    assert appearance['width'] == min(width - 32, 320) and appearance['gap'] == '10px'
                     assert appearance['padding'] == ['28px', '24px', '24px', '24px']
                     assert all(button['height'] >= 48 for button in appearance['buttons'])
                     captured['commonConfirmation'] = appearance
@@ -1600,7 +1612,14 @@ def main():
                     # The expired pass may repeat the two already disclosed bar amounts.
                     shown = dialog.locator('.oq-pass-amount').all_text_contents()
                     assert len(shown) == len(bars) and all(line.endswith(bar['price']) for line, bar in zip(shown, bars)), shown
-                    assert dialog.locator('button').all_text_contents() == ['닫기', '동일한 조건']
+                    assert dialog.locator('button').all_text_contents() == ['닫기', '뒷면 보기', '동일한 조건']
+                    settle(page)
+                    flip = dialog.locator('.oq-pass-flip')
+                    flip.click()
+                    expect(dialog.locator('.oq-previous-pass')).to_have_attribute('data-side', 'back')
+                    expect(flip).to_have_text('앞면 보기')
+                    flip.click()
+                    expect(dialog.locator('.oq-previous-pass')).to_have_attribute('data-side', 'front')
                     settle(page)
                     detail_label = 'quote-result-expired-details-simple-390'
                     detail = page.evaluate(CAPTURE, {'expected': source, 'label': detail_label})

@@ -998,12 +998,13 @@ def existing_presentation_probe(page, capture):
     signup.locator('[data-action=open-terms]').click()
     terms.locator('[data-action=terms-done]').click()
     missing_chip = terms.locator('[data-term=required]')
-    expect(missing_chip).to_be_focused()
+    expect(check).to_be_focused()
     expect(missing_chip).to_have_attribute('aria-pressed', 'true')
     expect(missing_chip).to_have_css('color', 'rgb(255, 255, 255)')
-    expect(missing_chip).to_have_css('background-color', 'rgb(32, 39, 43)')
-    expect(terms.locator('.check-row')).to_have_css('color', 'rgb(217, 45, 62)')
-    expect(check).to_have_css('accent-color', 'rgb(217, 45, 62)')
+    expect(missing_chip).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+    expect(terms.locator('.policy-thumb')).to_have_css('background-color', 'rgb(32, 39, 43)')
+    expect(terms.locator('.check-row')).to_have_css('color', 'rgb(25, 31, 40)')
+    expect(terms.locator('.check-row .order-choice-mark')).to_have_css('background-color', 'rgb(255, 240, 242)')
     expect(check).to_have_attribute('aria-invalid', 'true')
     for stage in ('privacy', 'optional'):
         expect(check).to_be_enabled()
@@ -1011,6 +1012,8 @@ def existing_presentation_probe(page, capture):
         expect(terms.locator('[data-term=' + stage + ']')).to_have_attribute('aria-pressed', 'true')
     expect(check).not_to_be_checked()
     terms.locator('[data-action=terms-done]').click()
+    expect(signup.locator('[data-opt-choice]')).to_be_visible()
+    signup.locator('[data-action=skip-notices]').click()
     expect(signup.locator('[name=required-consent]')).to_be_checked()
     expect(signup.locator('[name=marketing-consent]')).not_to_be_checked()
     # A fresh authored read route has no retained signup terms session.
@@ -1027,13 +1030,21 @@ def existing_presentation_probe(page, capture):
         tab = rail.locator('[data-term=' + active + ']')
         tab.press('Enter')
         expect(tab).to_have_attribute('aria-pressed', 'true')
+        # The three labels share a single moving background. Measure it
+        # under the active label after each actual keyboard change.
+        thumb = rail.locator('.policy-thumb')
+        expect(thumb).to_have_css('background-color', 'rgb(32, 39, 43)')
+        expect(tab).to_have_css('color', 'rgb(255, 255, 255)')
+        rail.evaluate("e=>Promise.allSettled(e.getAnimations({subtree:true}).map(a=>a.finished))")
+        centre = lambda box: box['x'] + box['width']/2
+        assert abs(centre(thumb.bounding_box()) - centre(tab.bounding_box())) < 1
         readings = tabs.evaluate_all('''nodes => nodes.map(n => ({
             term:n.dataset.term, pressed:n.getAttribute('aria-pressed'),
             background:getComputedStyle(n).backgroundColor, color:getComputedStyle(n).color
         }))''')
         for item in readings:
             if item['term'] == active:
-                assert (item['pressed'], item['background'], item['color']) == ('true', 'rgb(32, 39, 43)', 'rgb(255, 255, 255)'), readings
+                assert (item['pressed'], item['background'], item['color']) == ('true', 'rgba(0, 0, 0, 0)', 'rgb(255, 255, 255)'), readings
             else:
                 assert (item['pressed'], item['background'], item['color']) == ('false', 'rgba(0, 0, 0, 0)', 'rgb(88, 101, 116)'), readings
         filters.append(readings)

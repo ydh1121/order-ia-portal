@@ -1,6 +1,7 @@
 import {ianaTransportExpression} from './regular-iana-reference.mjs';
 import {quoteInputMarkup} from '../quote-input-flow.mjs';
 import {quoteTemplate,quoteCommit} from '../r3-product-sources.mjs';
+import {mountIssuedPass} from './issued-pass.mjs';
 import {browserFunction} from '../browser-source.mjs';
 import {mountQuoteLock,quoteLockMarkup,quoteLockCss} from './quote-preview.mjs';
 import {mountSavedBusinessPicker} from '../r3-saved-business-client.mjs';
@@ -70,17 +71,13 @@ const expiredResultDetailsSource=String.raw`
     dialog.setAttribute('aria-label','이전 견적서 상세보기');
     dialog.dataset.kind='previous';
     const ticket=node('article','previous-pass',dialog);
-    text(node('b','pass-status',ticket),'오더 패스 · 만료');
+    const own=dialog,amounts=[];
     // Reuse only what the authorized history graph has already disclosed.
     for(const {button,name,priceValue} of Object.values(series)){
-      if(!button.hidden&&priceValue.textContent)text(node('p','pass-amount',ticket),name.textContent+' '+priceValue.textContent+' 원');
+      if(!button.hidden&&priceValue.textContent)amounts.push({label:name.textContent,value:priceValue.textContent});
     }
-    text(node('p','dialog-copy',ticket),note.textContent);
-    for(const [kind,label] of [['close','닫기'],['same','동일한 조건']]){
-      const button=node('button','choice',dialog);button.type='button';text(button,label);
-      button.onclick=()=>{dialog.close();if(kind==='same')options.onAction?.('same');};
-    }
-    const own=dialog;
+    (${browserFunction(mountIssuedPass)})(doc,ticket,{amounts,validity:note.textContent,
+      onClose:()=>own.close(),onSame:()=>{own.close();options.onAction?.('same');}});
     own.addEventListener('close',()=>{ticket.textContent='';own.remove();if(dialog===own)dialog=null;},{once:true});
     showResearchDialog(own);
   }
@@ -293,12 +290,19 @@ export function researchQuoteResultSource(source){
   source=once(source,"text(s.priceUnit,formatted?'원':''); text(s.detailUnit,formatted?'원':'');","text(s.priceUnit,formatted?' 원':''); text(s.detailUnit,formatted?' 원':'');");
   // Keep the graph and the exact money reel on one decelerating timeline.
   source=once(source,"const fractionDone=Math.min(1000000,Math.max(0,Math.round((t-start)*1000000/460)));",
-    `const elapsed=Math.min(1,Math.max(0,(t-start)/460));
+    `const elapsed=Math.min(1,Math.max(0,(t-start)/1200));
       const fractionDone=Math.round((1-(1-elapsed)**2)*1000000);`);
   source=once(source,"  text(guide,'그래프를 눌러 상세 가격을 확인하세요');",`  text(guide,'눌러서 상세 가격 보기');
   guide.setAttribute('aria-label','그래프를 눌러 상세 가격을 확인하세요');`);
   source=once(source,"    const freshGraph=",`    guide.style.setProperty('--offer-level',series.proposed.button.style.getPropertyValue('--level'));
     const freshGraph=`);
+  // Count the first presentation, including visitors who leave without
+  // touching the guide. A repeat render must not dismiss a visible guide.
+  source=once(source,"    guide.hidden=!(active && !detail && !guideSeen && (options.guide===true || m.guide===true));",
+    `    const keepGuide=same && !guide.hidden;
+    guide.hidden=!(active && !detail && !guideSeen && (keepGuide || options.guide===true || m.guide===true));
+    if(!guide.hidden&&!keepGuide)options.onGuideSeen?.();`);
+  source=once(source,'guideSeen = true; guide.hidden = true; options.onGuideSeen?.();','guideSeen = true; guide.hidden = true;');
   // A route echo can render exactly the same selection during the exit phase.
   // Reuse the in-flight transition, but cancel it on reversal or disposal.
   source=once(source,"  const meta = node('div','meta',stage);",`  const swaps=new Map();
@@ -341,6 +345,7 @@ export function researchQuoteResultSource(source){
   });
   function tick() {`);
   source=once(source,"    dialog.setAttribute('aria-label','동일한 조건으로 다시 비교하겠어요?');","    dialog.dataset.kind='recompare';dialog.setAttribute('aria-label','동일한 조건으로 다시 비교하겠어요?');");
+  source=source.replaceAll('동일한 조건으로 다시 비교하겠어요?','어떤 조건으로 다시 비교할까요?').replaceAll('절감율 약 ','절감률 약 ');
   if(source.includes("if(state==='expired'||state==='recompare')return {now:end,model:{state:'expired',end,issued}};")){
     source=once(source,"      guide:false,","      get guide(){return currentState==='saving';},");
     source=once(source,"if(state==='expired'||state==='recompare')return {now:end,model:{state:'expired',end,issued}};","");

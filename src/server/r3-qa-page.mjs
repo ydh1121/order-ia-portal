@@ -16,7 +16,7 @@ import {getQaSupplemental,qaMvpCss} from './r3-qa-assets.mjs';
 import {defaultQaNavigation} from './r3-qa-navigation.mjs';
 import * as supplementalHistory from './r3-ui/supplemental-history.gen.mjs';
 import {isProductLiveTarget} from './product-lab-page.mjs';
-import {qaReviewHash,qaReviewHashes,withQaReviewRuntime} from './r3-qa-review-runtime.mjs';
+import {qaReviewHash,qaReviewHashes,previousReviewHash,withQaReviewRuntime} from './r3-qa-review-runtime.mjs';
 import {isReviewedEpochTarget,readReviewedEpochArtifact,readReviewedEpochBody} from './r3-qa-epoch-history.mjs';
 import {isResearchRow,isRetiredResearchRow,researchNativeRows,researchArtifactHash,researchArtifact,archivedResearchTarget,archivedResearchArtifact} from './research-app/page.mjs';
 
@@ -50,11 +50,12 @@ export async function isR3ReviewTarget(target,revision=release,env,origin){
   if(preserved?.hashes[target.viewport]===target.artifactHash)return true;
   const additional=(await getQaSupplemental()).documents.get([target.screen,target.state,target.variant].join('/'));
   if(additional?.hashes[target.viewport]===target.artifactHash)return true;
-  if(additional&&await qaReviewHash(additional.row,additional.hashes[target.viewport])===target.artifactHash)return true;
+  if(additional&&target.artifactHash&&(await qaReviewHash(additional.row,additional.hashes[target.viewport])===target.artifactHash||
+      await previousReviewHash(additional.row,additional.hashes[target.viewport])===target.artifactHash))return true;
   const row=catalog.find(f=>f.screen===target.screen&&f.state===target.state&&f.variant===target.variant);
   if(!row)return false;
   const [current,previous]=await Promise.all(['current','previous'].map(version=>approvedHash(row,target.viewport,version)));
-  if(await qaReviewHash(row,current)===target.artifactHash)return true;
+  if(target.artifactHash&&(await qaReviewHash(row,current)===target.artifactHash||await previousReviewHash(row,current)===target.artifactHash))return true;
   if(current===target.artifactHash||previous===target.artifactHash)return true;
   for(const archive of [beforeLogoCorrection.archivedRows,beforeBrand.archivedRows,beforeInteraction.archivedRows,beforeMotion.publishedRows,archivedRows,beforeRework.archivedRows,beforeMotion.archivedRows,beforeMotion.stageRows]){
     const preserved=archive[row.id];if(preserved&&await approvedHash(preserved,target.viewport,'current')===target.artifactHash)return true;
@@ -97,7 +98,7 @@ export async function serveR3Artifact(request,env){
         ||screen==='q3'&&['new-site-save','duplicate-site','no-sites'].includes(state)
         ||screen==='q4'&&['mixed','missing-dialog'].includes(state);
       const qaModes=simpleOnly?['simple']:detailedOnly?['detailed']:null;
-      return {hashes,contentHashes,application,id,screen,state,variant,group,label:screen==='admin-analytics'?'매출 현황':screen==='q2'?'Q2 구매량·현재 가격':label,stateLabel,defaultWidth,phase,role,...(qaModes?{qaModes}:{}),
+      return {hashes,contentHashes,application,id,screen,state,variant,group,label:screen==='admin-analytics'?'매출 현황':screen==='q2'?'Q2 구매량·현재 가격':label,stateLabel:screen==='password'&&state==='sent'?'재설정 링크 발송 안내':screen==='otp'&&state==='sending'?'재전송 대기':stateLabel,defaultWidth,phase,role,...(qaModes?{qaModes}:{}),
         description:row.description||reference?.description||'',routeIds:reference?.routeIds||[],variantLabel:reference?.variants?.[variant]||variant,
         authoredChange:Boolean(authoredChange),supplemental:Boolean(supplemental),...(['q1','q2'].includes(screen)?{reviewHold:'hi-fi-simple-and-detailed'}:{})};
     }));
@@ -138,21 +139,24 @@ export async function serveR3Artifact(request,env){
   if(supplement&&approvedWidths.includes(Number(q.get('width')))&&['current','recorded'].includes(q.get('version'))&&[...q.keys()].every(k=>['id','width','version','artifactHash'].includes(k))){
     const width=Number(q.get('width')),artifactHash=supplement.hashes[width],pinned=q.get('artifactHash');
     const reviewHash=await qaReviewHash(supplement.row,artifactHash);
-    if((q.get('version')==='current'&&!pinned)||pinned===artifactHash||pinned===reviewHash){
+    const prior=Boolean(pinned)&&pinned===await previousReviewHash(supplement.row,artifactHash);
+    if((q.get('version')==='current'&&!pinned)||pinned===artifactHash||pinned===reviewHash||prior){
       const css=await styles('current'),extraCss=supplement.css||qaMvpCss,title=esc(supplement.row.label+' · '+supplement.row.stateLabel),body=supplement.body;
       const common='<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>'+title+'</title>';
       const meta=js({release,artifactHash,version:'current',screen:supplement.row.screen,state:supplement.row.state,variant:'email',viewport:width,bodySha256:await sha(body),cssSha256:await sha(css+extraCss)});
       const html=common+'<!--R3-POLICY--><style>'+css+extraCss+frameStyle+'</style></head><body>'+body+'<!--R3-FRAME--></body></html>';
       const editable=common+'<meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';img-src data:;form-action \'none\';base-uri \'none\'"><style>'+css+extraCss+'\nbody{max-width:'+width+'px}</style></head><body>'+body+'<script type="application/json" id="frame-meta">'+meta+'</script></body></html>';
       const result={release,version:'current',hash:artifactHash,html,editable,viewport:width,exportHash:await sha(editable),mount:supplement.mount,file:release+'_'+supplement.row.id.replaceAll('/','_')+'_'+width+'.html'};
-      return json(!pinned||pinned===reviewHash?await withQaReviewRuntime(result,supplement.row):result);
+      return json(!pinned||pinned===reviewHash||prior?await withQaReviewRuntime(result,supplement.row,prior):result);
     }
   }
   const r=catalog.find(f=>f.id===q.get('id')); const width=Number(q.get('width'));let version=q.get('version');
   if(!r||!approvedWidths.includes(width)||!['current','previous','prior-r3','recorded'].includes(version)||[...q.keys()].some(k=>!['id','width','version','artifactHash'].includes(k)))return json({error:'UNKNOWN_REVIEW_TARGET'},404);
   const requestedHash=q.get('artifactHash'),currentReviewHash=await qaReviewHash(r,await approvedHash(r,width,'current'));
-  const useRuntime=(!requestedHash&&version==='current')||requestedHash===currentReviewHash;
-  const pinned=requestedHash===currentReviewHash?await approvedHash(r,width,'current'):requestedHash;
+  const prior=Boolean(requestedHash)&&['current','recorded'].includes(version)&&
+    requestedHash===await previousReviewHash(r,await approvedHash(r,width,'current'));
+  const useRuntime=(!requestedHash&&version==='current')||requestedHash===currentReviewHash||prior;
+  const pinned=requestedHash===currentReviewHash||prior?await approvedHash(r,width,'current'):requestedHash;
   const history=[beforeLogoCorrection.archivedRows[r.id],beforeBrand.archivedRows[r.id],beforeInteraction.archivedRows[r.id],beforeMotion.publishedRows[r.id],archivedRows[r.id],beforeRework.archivedRows[r.id],beforeMotion.archivedRows[r.id],beforeMotion.stageRows[r.id]].filter(Boolean);
   let archived=null;
   if(version==='prior-r3'&&!pinned)archived=archivedRows[r.id]||null;
@@ -202,6 +206,6 @@ export async function serveR3Artifact(request,env){
   if(brandArchive)replayFrame=await (brandBootstrap??=inflate(beforeBrand.replayFrameGzip));
   if(logoCorrectionArchive)replayFrame=await (logoCorrectionBootstrap??=inflate(beforeLogoCorrection.replayFrameGzip));
   const result={release,version,hash:artifactHash,html:page,editable,viewport:width,exportHash:await sha(editable),mount,...(archived||sourceVersion==='previous'?{replayFrame}:{}),file:release+'_'+r.id.replaceAll('/','_')+'_'+width+'.html'};
-  return json(useRuntime&&!archived&&sourceVersion==='current'?await withQaReviewRuntime(result,r):result);
+  return json(useRuntime&&!archived&&sourceVersion==='current'?await withQaReviewRuntime(result,r,prior):result);
 }
 export {renderR3Qa} from './r3-qa-shell.mjs';

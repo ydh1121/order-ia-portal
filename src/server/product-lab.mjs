@@ -259,7 +259,7 @@ export async function handleProductLab({request,env,actor,path,csrf,clock=()=>ne
    if(suffix==='/session'&&request.method==='GET')return json({csrf,expiresAt:actor.expiresAt,practiceAllowed:false,mode:'lab',runId:product[1],persona:product[2]});
    const dest=new URL(request.url);dest.pathname='/api/ia/'+(product[3]==='product'?'product':'r3-'+product[3])+suffix;
    const forwarded=new Request(dest,request),ctx={request:forwarded,env:context.env,actor:context.actor,path:suffix,clock};
-   if(product[3]==='product')return handleProductOperations(ctx);
+   if(product[3]==='product')return handleProductOperations({...ctx,isolatedRun:true});
    if(product[3]==='price')return handleR3Price(ctx);
    if(suffix==='/businesses')return handleSavedBusinesses(ctx);
    return handleR3Role(ctx);

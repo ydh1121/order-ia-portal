@@ -10,8 +10,10 @@ const root=fileURLToPath(new URL('../',import.meta.url)),directory=path.join(roo
 const serverOnly=new Set(['assets.gen.mjs','releases.gen.mjs','release-store.mjs','page.mjs','regular-service-assets.mjs','quote-source-adapter.mjs','price-source-adapter.mjs','environment.mjs','inspector-panels-source.mjs','business-panel-source.mjs','scene-source-adapter.mjs','auth-sheet-source.mjs','brand-source-adapter.mjs','regular-address-handler.mjs','research-address-api.mjs','export-snapshot.mjs','regular-iana-reference.mjs']);
 serverOnly.add('notification-fixture-source.mjs');
 serverOnly.add('evidence-fixture-source.mjs');
+serverOnly.add('account-fixture-source.mjs');
 serverOnly.add('onboarding-polish.mjs');
 serverOnly.add('auth-polish.mjs');
+serverOnly.add('auth-signup.mjs');
 serverOnly.add('auth-provider-assets.mjs');
 serverOnly.add('auth-motion.mjs');
 serverOnly.add('input-polish-source.mjs');
@@ -32,7 +34,7 @@ const hash=value=>createHash('sha256').update(value).digest('hex'),identities={}
 for(const name of (await readdir(directory)).filter(name=>serverOnly.has(name)&&!['assets.gen.mjs','releases.gen.mjs'].includes(name)))sources.push('src/server/research-app/'+name);
 sources.push('src/server/product-ui/business-directory.mjs',...['page','client','model','xlsx','import','tree','defaults','qa'].map(name=>'src/server/r3-price-workspace-'+name+'.mjs'));
 sources.push('public/vendor/research/nts-industry-2025-edfa839b2a2d90fc.json');
-sources.push('src/server/product-ui/auth-feedback.mjs');
+sources.push('src/server/product-ui/auth-feedback.mjs','src/server/account-sign-in.mjs');
 sources.push('src/server/product-ui/egg-market-chart.mjs','src/server/product-ui/egg-market-chart-style.mjs','src/server/product-ui/onboarding-market-chart.mjs','src/server/product-ui/market-price-icon.mjs');
 sources.push('src/server/product-ui/onboarding-gooey-style.mjs','src/server/product-fonts.mjs','public/vendor/fonts/pretendard-variable-9599f12fd42f.woff2','public/vendor/fonts/Pretendard-LICENSE.txt');
 sources.push('src/server/product-ui/pass-search-tag.mjs','src/server/product-ui/selection-controls.mjs',...priceMarketReleaseFiles);
