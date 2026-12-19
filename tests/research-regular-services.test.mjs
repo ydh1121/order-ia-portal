@@ -160,6 +160,17 @@ test('email proof gates actual commit, expires with clock, preserves local case 
   } finally {f.close();}
 });
 
+test('a temporary email check failure offers a retry and preserves the address', async () => {
+  const f = await setup({fetcher: async () => json({}, 503)});
+  try {
+    const email = f.services.mountEmail(f.input('email'), {autoValidate: false});
+    email.set('case@example.com');
+    assert.equal((await email.commit()).ok, false);
+    assert.equal(email.error(), '이메일 확인이 안 돼요. 다시 시도해 주세요.');
+    assert.equal(email.get(), 'case@example.com');
+  } finally {f.close();}
+});
+
 test('zero TTL evidence belongs to the active validation and late responses cannot revive disposed forms', async () => {
   const f = await setup({fetcher: async url => doh(url, {ttl: 0})}); try {
     const email = f.services.mountEmail(f.input('email'), {autoValidate: false}); email.set('a@example.com');
@@ -355,7 +366,7 @@ test('account and connections panels reuse account reads without inventing email
     assert.equal(p.container.querySelector('dd').textContent, 'member@example.com');
     assert.equal(p.container.querySelector('input[type=email]'), null);
     p.container.querySelector('[data-action="research-open-connections"]').click();
-    assert.deepEqual(pushed[1], ['profile.connections', '연결된 계정']); account();
+    assert.deepEqual(pushed[1], ['profile.connections', '간편 로그인']); account();
     const connections = mountResearchAccountPanel({id: 'profile.connections', container: p.container, adapter: p.adapter, services: f.services}); cleanups.push(connections); await connections.ready;
     assert.match(p.container.textContent, /카카오/); assert.match(p.container.textContent, /kept@example\.com/);
     assert.equal(p.container.querySelector('button, form'),null);

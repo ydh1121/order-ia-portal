@@ -35,6 +35,18 @@ test('locked audiences use the same finite server-selected geometry, including p
   assert.equal(graph(quoteLockMarkup('guest',{band:'garbage',direction:'<script>'})),graph(quoteLockMarkup('guest')));
 });
 
+test('locked graph follows the real plot geometry and direction without varying its price stencil',()=>{
+ const make=direction=>JSDOM.fragment(quoteLockMarkup('guest',{band:'medium',direction})).querySelector('.oq-lock-graph');
+ for(const direction of ['lower','higher']){
+  const svg=make(direction),bars=[...svg.children].slice(2);
+  assert.equal(svg.getAttribute('viewBox'),'0 0 327 309');
+  assert.deepEqual(bars.map(bar=>bar.getAttribute('fill')),direction==='lower'?['#dadada','#315de6']:['#315de6','#dadada']);
+  assert.match(bars[0].getAttribute('d'),/^M95 309/);
+  assert.match(bars[1].getAttribute('d'),/^M180 309/);
+  assert.equal(svg.children[0].querySelector('g').innerHTML,svg.children[1].querySelector('g').innerHTML);
+ }
+});
+
 test('explicit guest comparison creates one receipt, reuses it on reload, and keeps edited drafts and issued results separate',async()=>{
  const saved=new Map(),storage={getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v)};
  const calls=[],reference='75dadb65-7790-405e-a2e2-f738cf36f40d';

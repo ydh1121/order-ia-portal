@@ -102,7 +102,7 @@ export async function createRegularServices(environment = {}) {
         const state = {...read(), discarded: !!result?.discarded || !!signal?.aborted || disposed};
         if (state.discarded) state.valid = false;
         if (expose && !disposed && !state.discarded) error.set(state.valid ? '' :
-          !contact.email.parse(input.value).valid || contact.domain.isHard(result) ? '이메일 주소를 확인해 주세요.' : '이메일 도메인을 현재 확인할 수 없습니다. 다시 시도해 주세요.');
+          !contact.email.parse(input.value).valid || contact.domain.isHard(result) ? '이메일 주소를 확인해 주세요.' : '이메일 확인이 안 돼요. 다시 시도해 주세요.');
         return state;
       },
       async commit(options) {const result = await api.validate(options); return {ok: result.valid, value: result.value, proof: result.proof, result, ...noGrants};},

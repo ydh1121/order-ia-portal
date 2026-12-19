@@ -145,6 +145,26 @@ ${outlineMode}:is(:active,[data-touch-pressed]){color:var(--action-hover-blue);b
 #order-single .obm-panel .obm-row .t-badge{position:static;inset:auto;display:flex;align-items:center;justify-content:center;flex:none;margin:0}
 #order-single .obm-panel .obm-row .t-badge-dot{display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:20px;height:20px;padding:0 5px;line-height:1;border-radius:999px}
 #order-single .obm-panel .research-account-panel>.ops-panel{background:#f3f4f6;border:0;box-shadow:none}
+#order-single .research-account-panel .account-session-actions{display:grid;gap:4px;margin-top:16px;padding-top:12px;border-top:1px solid #e9ebee}
+#order-single .research-account-panel .account-session-actions button{min-height:44px;width:100%}
+#order-single .research-account-panel :is([data-action=research-withdraw],[data-action=research-disconnect-confirm]){background:transparent;color:#b52b35}
+#order-single .research-account-panel .account-provider{display:grid;gap:8px;padding:14px;margin:0 0 12px;overflow-wrap:anywhere;border-radius:14px}
+#order-single .research-account-panel .account-provider p{margin:0;line-height:1.45;word-break:keep-all}
+#order-single .research-account-panel .account-provider button{min-height:44px;background:#fff}
+#order-single .research-account-panel .account-provider [hidden]{display:none}
+#order-single .research-account-panel [role=status]:empty{display:none}
+#order-single .research-account-panel[data-research-account-panel="profile.account"]>.mf-actions{margin-top:16px}
+#order-app-page [data-application-scene]:has([data-withdraw-form]),#order-app-page .mf-page:has([data-withdraw-form]){min-height:0}
+#order-app-page .mf-page:has([data-withdraw-form])>.page-title{margin:16px 0 20px}
+#order-app-page .mf-withdraw-box{grid-template-columns:auto minmax(0,1fr);column-gap:16px;row-gap:4px;justify-items:start;align-items:center;padding:18px 20px;margin:0 0 20px;text-align:left;border-radius:16px}
+#order-app-page .mf-withdraw-box>svg{grid-row:span 2}
+#order-app-page .mf-withdraw-box :is(h2,p){margin:0;overflow-wrap:anywhere;text-align:left}
+#order-app-page .mf-withdraw-box p{color:#526176}
+#order-app-page [data-withdraw-form] .mf-actions{margin-top:8px}
+#order-app-page:has([data-withdraw-form]){min-height:calc(100dvh - 122px)}
+#order-app-page [data-withdraw-dialog]{position:fixed;background:transparent;inset:0;width:100%;height:100%;min-height:0;z-index:80}
+#order-app-page [data-application-scene]:has([data-withdraw-dialog][open]){overflow:visible;z-index:80}
+html:has(#order-app-page [data-withdraw-dialog][open]){overflow:hidden}
 /* Restore the protected Figma Guest/Member frames only in this research header.
    Both words are [26,23.015625,71,25]; the independent Guest period reserves
    its original 9px in the 80px group. Member and account hit frames start at

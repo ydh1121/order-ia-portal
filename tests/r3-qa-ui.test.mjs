@@ -11,9 +11,14 @@ const read=async(q='')=>await(await serveR3Artifact(new Request(url+q))).json();
 const row=(id,width=390,version='current')=>read('?'+new URLSearchParams({id,width:String(width),version}));
 test('the QA menu covers the complete pinned state inventory without copying review decisions',async()=>{
   const list=await read(),original=list.items.filter(row=>!row.supplemental);
-  // The 6 retired review states and 2 retired result states keep their pinned
-  // archive identities, but have no current QA catalogue entries.
-  assert.equal(original.length,490);assert.equal(new Set(original.map(r=>r.screen+'/'+r.state)).size,488);
+  // Six review states, two results and two duplicate wallet states are archived.
+  assert.equal(original.length,488);assert.equal(new Set(original.map(r=>r.screen+'/'+r.state)).size,486);
+  assert.deepEqual(original.filter(r=>r.screen==='saved-quote').map(r=>r.state).sort(),['denied','empty','expired','list']);
+  for(const state of ['detail','previous']){
+    const id='saved-quote/'+state+'/email';
+    assert.equal((await row(id)).error,'RETIRED_REVIEW_TARGET');
+    assert.match((await preservedReviewArtifact(id)).source.contentHash,/^[a-f0-9]{64}$/);
+  }
   assert.equal(new Set(original.map(r=>r.screen)).size,96);
   assert.equal(original.some(row=>row.screen==='quote-review'||row.screen==='quote-result'&&['new-only-detail','no-current'].includes(row.state)),false);
   assert.ok(original.filter(row=>['q1','q2'].includes(row.screen)).every(row=>row.reviewHold==='hi-fi-simple-and-detailed'));
@@ -25,7 +30,7 @@ test('the QA menu covers the complete pinned state inventory without copying rev
   const nativeIds=[...documentIds,...signupIds,...panelIds,'notifications/list/email','payment-settlements/list/email',
     'quote-result/locked-guest/email','admin-icon-library/list/email','otp/empty/login-code',
     ...['guest','member-empty','member-saved','saved-picker','new-site','address-search','new-site-save','duplicate-site','no-sites'].map(state=>'q3/'+state+'/email'),
-    'q4/missing-dialog/email'];
+    'q4/missing-dialog/email','password/lookup/email','password/sent-code/email','password/sent-temporary/email'];
   assert.equal(new Set(list.items.map(row=>row.id)).size,list.items.length,'each destination appears only once');
   assert.deepEqual(list.items.slice(-nativeIds.length).map(row=>row.id),nativeIds);
   assert.deepEqual(list.items.filter(row=>row.supplemental).map(row=>row.id).sort(),[...pinnedSupplemental,...nativeIds].sort());
@@ -170,4 +175,18 @@ test('account feedback keeps explicit R1 login replay and masked loading fixture
   assert.equal(disabled,6);
   const complete = await preservedReviewArtifact('otp/verified/email');
   assert.doesNotMatch(complete.html,/data-action="login"/);
+});
+
+test('a PR54 pin retains its exact shared renderer while the unpinned screen moves forward',async()=>{
+  const target={screen:'common',state:'default',variant:'email',viewport:320,
+    artifactHash:'af0b934bc8289e574e3e88f5ea0c06835b16141cf8f005921c32adbd64883dff'};
+  const id='common/default/email';
+  assert.equal(await isR3ReviewTarget(target,'MSG0585-R3'),true);
+  const response=await serveR3Artifact(new Request(url+'?'+new URLSearchParams({
+    id,width:'320',version:'recorded',artifactHash:target.artifactHash})));
+  assert.equal(response.status,200);
+  assert.equal(createHash('sha256').update(await response.text()).digest('hex'),
+    '88d93a817befbe526a56f5111a23268fa2918cb4e7757b6fb1f6d48a8b6a9f34');
+  assert.notEqual((await row(id,320)).hash,target.artifactHash);
+  assert.equal(await isR3ReviewTarget({...target,viewport:390},'MSG0585-R3'),false);
 });

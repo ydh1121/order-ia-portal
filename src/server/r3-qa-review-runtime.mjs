@@ -1,16 +1,20 @@
 // R1 owns review/navigation. Product modules own UI. This layer supplies only
 // deterministic, in-memory QA state and source identity to the opaque frame.
 import {qaReviewRuntimeGzip,qaReviewRuntimeDigest,qaReviewRuntimeSources} from './r3-ui/qa-review-runtime.gen.mjs';
+// The previous renderer is used only when the caller supplies its exact row,
+// width and review hash. Current views always use the new account controls.
+import * as previous from './r3-ui/qa-review-runtime-pr54.mjs';
 import {approvedWidths} from './r3-ui/approved-width-list.mjs';
 
 const enc=new TextEncoder(),identities=new Map();
-let decodedRuntime;
-async function readRuntime(){
-  if(decodedRuntime)return decodedRuntime;
-  const bytes=Uint8Array.from(atob(qaReviewRuntimeGzip),char=>char.charCodeAt(0));
+const current={qaReviewRuntimeGzip,qaReviewRuntimeDigest,qaReviewRuntimeSources};
+const decoded=new Map();
+async function readRuntime(runtime){
+  if(decoded.has(runtime))return decoded.get(runtime);
+  const bytes=Uint8Array.from(atob(runtime.qaReviewRuntimeGzip),char=>char.charCodeAt(0));
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const pair=await new Response(stream).json();
-  return decodedRuntime??=pair;
+  decoded.set(runtime,pair);return pair;
 }
 const sha=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(value))),v=>v.toString(16).padStart(2,'0')).join('');
 export function qaFixtureForRow(row){
@@ -23,26 +27,28 @@ export function qaFixtureForRow(row){
   return {authenticated:!guest,persona,scenario,
     arrival:row.screen==='onboarding'&&row.state==='member-4'||authComplete,...row.fixture};
 }
-export async function qaReviewHash(row,contentHash){
+export const previousReviewHash=(row,contentHash)=>qaReviewHash(row,contentHash,previous);
+export async function qaReviewHash(row,contentHash,runtime=current){
   if(!contentHash)return undefined;
-  const value=JSON.stringify(['order-r1-review-runtime/v1',contentHash,qaReviewRuntimeDigest,qaFixtureForRow(row)]);
+  const value=JSON.stringify(['order-r1-review-runtime/v1',contentHash,runtime.qaReviewRuntimeDigest,qaFixtureForRow(row)]);
   if(!identities.has(value))identities.set(value,sha(value));
   return identities.get(value);
 }
 export async function qaReviewHashes(row,hashes){
   return Object.fromEntries(await Promise.all(approvedWidths.filter(width=>hashes[width]).map(async width=>[width,await qaReviewHash(row,hashes[width])])));
 }
-export function qaSourceForRow(row,contentHash){
+export function qaSourceForRow(row,contentHash,runtime=current){
   const files=row.sourceFiles||row.provenance?.files||
     (row.screen==='price-workspace'?['src/server/r3-price-workspace-page.mjs','src/server/r3-price-workspace-client.mjs','src/server/r3-price-workspace-model.mjs']:
       row.runtimeFamily?['src/server/product-ui/runtime.gen.mjs',...({integratedLogin:['scripts/r3/authored/account.js','scripts/r3/authored/integrated-login.mjs'],accountFeedback:['scripts/r3/authored/account.js'],account:['scripts/r3/authored/account.js'],onboarding:['scripts/r3/authored/onboarding.js'],navigation:['scripts/r3/authored/navigation.js'],business:['scripts/r3/authored/business.js'],questions:['scripts/r3/authored/questions.js'],quoteJourney:['scripts/r3/authored/quote-journey.mjs'],sharedQuoteResult:['src/server/r3-quote-result.mjs'],adminCommon:['scripts/r3/authored/admin-common.mjs'],adminLoading:['scripts/r3/authored/admin-common.mjs','scripts/r3/authored/selected-loading.mjs']}[row.runtimeFamily]||[])]:
       ['src/server/product-ui/documents.mjs','src/server/product-ui/modules.mjs']);
-  return {format:'order-qa-source/v1',mode:'controlled-qa',contentHash,runtimeDigest:qaReviewRuntimeDigest,
-    files:[...new Set(files)],sharedFiles:qaReviewRuntimeSources,persistence:'frame-memory',...(row.provenance?{provenance:row.provenance}:{})};
+  return {format:'order-qa-source/v1',mode:'controlled-qa',contentHash,runtimeDigest:runtime.qaReviewRuntimeDigest,
+    files:[...new Set(files)],sharedFiles:runtime.qaReviewRuntimeSources,persistence:'frame-memory',...(row.provenance?{provenance:row.provenance}:{})};
 }
-export async function withQaReviewRuntime(artifact,row){
-  const contentHash=artifact.hash,hash=await qaReviewHash(row,contentHash),source=qaSourceForRow(row,contentHash),fixture=qaFixtureForRow(row);
-  const [qaReviewRuntimeScript,qaReviewRuntimeCss]=await readRuntime();
+export async function withQaReviewRuntime(artifact,row,prior=false){
+  const runtime=prior?previous:current;
+  const contentHash=artifact.hash,hash=await qaReviewHash(row,contentHash,runtime),source=qaSourceForRow(row,contentHash,runtime),fixture=qaFixtureForRow(row);
+  const [qaReviewRuntimeScript,qaReviewRuntimeCss]=await readRuntime(runtime);
   let html=artifact.html.replace('</style>','\n'+qaReviewRuntimeCss+'</style>');
   let editable=artifact.editable.replace('</style>','\n'+qaReviewRuntimeCss+'</style>');
   // Static exports retain the same source identity without executable transports.
