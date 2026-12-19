@@ -68,11 +68,50 @@ test('saved quote panel lists only actual regular mode drafts and forwards the s
   const f=setup();let panel;try{
     const repository=await f.api.createResearchQuoteRepository({window:f.window,namespace:'research:panel'}),opened=[];
     await writeCurrent(f,repository,'detailed',input('상세 사업장'));
-    panel=f.api.mountResearchSavedQuotePanel({container:f.window.document.getElementById('panel'),repository,onOpenDraft:async record=>{opened.push(clone(record));return {ok:false,status:'CONFLICT'};}});
-    assert.equal(await panel.ready,true);assert.equal(f.window.document.querySelectorAll('[data-quote-draft-mode]').length,2);
+    panel=f.api.mountResearchSavedQuotePanel({container:f.window.document.getElementById('panel'),repository,readIssued:async()=>({quotes:[]}),onOpenDraft:async record=>{opened.push(clone(record));return {ok:false,status:'CONFLICT'};}});
+    assert.equal(await panel.ready,true);assert.equal(f.window.document.querySelectorAll('[data-open-quote-draft]').length,1);
     const simple=f.window.document.querySelector('[data-open-quote-draft="simple"]'),detailed=f.window.document.querySelector('[data-open-quote-draft="detailed"]');
-    assert.equal(simple.textContent,'새로 시작하기');assert.equal(detailed.textContent,'이어서 작성하기');detailed.click();await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(simple,null);assert.equal(detailed.textContent,'상세 견적 이어서 작성하기');detailed.click();await new Promise(resolve=>setImmediate(resolve));
     assert.equal(opened.length,1);assert.equal(opened[0].data.locations[0].name,'상세 사업장');assert.equal(opened[0].revision,1);assert.match(opened[0].versionToken,/^[a-f0-9]{64}$/);assert.match(f.window.document.querySelector('[role=status]').textContent,/내용이 바뀌었어요/);
     assert.equal(f.calls.length,0);panel();assert.equal(f.window.document.querySelectorAll('[data-open-quote-draft]').length,0);repository.dispose();
+  }finally{panel?.();f.close();}
+});
+
+test('saved passes sort by expiry, search every line, suppress expired prices and fail closed after access changes',async()=>{
+  const f=setup();let panel;try{
+    const doc=f.window.document,container=doc.getElementById('panel');
+    const now=Date.now(),expires=seconds=>new Date(now+seconds*1000).toISOString();
+    const workspace={
+      businesses:[{org_id:'other',site_id:'local',businessName:'다른 조직'},{org_id:'ours',site_id:'local',businessName:'광화문점'}],
+      quotes:[...Array.from({length:5},(_,index)=>({
+        id:'receipt-'+index,org_id:'ours',site_id:'local',total:12000-index,expires_at:expires((5-index)*300),
+        lines:[{productName:'특란 30구',quantity:6,unit:'tray'},...(index===1?[{productName:'대란 15구',quantity:10,unit:'pack'}]:[])]
+      })),{id:'old',expires_at:expires(-60),total:997712,productName:'지난 품목'}]
+    };
+    let requests=0,denied=false,unavailable=false;
+    const options={container,repository:{async list(){requests++;return [];}},
+      readIssued:async()=>{
+        if(denied)throw Object.assign(Error('not allowed'),{status:403});
+        if(unavailable)throw Object.assign(Error('service down'),{status:503});
+        return workspace;
+      },onOpenDraft:()=>assert.fail('no drafts available')};
+    panel=f.api.mountResearchSavedQuotePanel(options);
+    assert.equal(await panel.ready,true);assert.equal(panel.inspect().rows,5);
+    assert.match(container.querySelector('.sq-site').textContent,/광화문점/);
+    assert.equal(container.querySelector('.sq-total').textContent,'11,996원');
+    assert.doesNotMatch(container.textContent,/지난 품목|다른 조직|997,712/);
+    const input=container.querySelector('input[type=search]');input.value='대란15';input.dispatchEvent(new f.window.Event('input'));
+    assert.equal(container.querySelectorAll('.sq-entry:not([hidden])').length,1);
+    assert.equal(container.querySelector('.sq-entry:not([hidden]) .sq-total').textContent,'11,999원');
+    input.value='없는 품목';input.dispatchEvent(new f.window.Event('input'));assert.equal(container.querySelector('.sq-empty-search').hidden,false);
+    unavailable=true;assert.equal(await panel.refresh(),false);assert.equal(container.querySelector('[data-saved-state=error] button.sq-action').hidden,false);
+    denied=true;assert.equal(await panel.refresh(),false);
+    assert.ok(container.querySelector('[data-saved-state=denied]'));
+    assert.equal(container.querySelector('[data-saved-pass],.sq-list,.sq-search,.sq-drafts'),null);
+    assert.doesNotMatch(container.textContent,/광화문점|특란|지난 품목|다른 조직|997,712/);assert.equal(requests,1);
+    panel();denied=unavailable=false;
+    panel=f.api.mountResearchSavedQuotePanel({...options,state:'expired'});
+    assert.equal(await panel.ready,true);assert.equal(panel.inspect().rows,1);
+    assert.equal(requests,1);assert.match(container.textContent,/지난 품목/);assert.doesNotMatch(container.textContent,/11,996|997,712|광화문점/);
   }finally{panel?.();f.close();}
 });

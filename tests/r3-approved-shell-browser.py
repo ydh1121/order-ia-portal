@@ -9,7 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from time import monotonic
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -147,7 +147,9 @@ def compare(name, original, candidate, drawer, mode):
     # navStateCounts keys collapse both calculator entries to the last
     # mode. Sum non-calculator modules separately so order cannot hide drift.
     other_count = sum(count for module,count in state_counts.items() if module not in calculator_modules)
-    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and other_count==540,"expected all 540 non-calculator states to be preserved")
+    # Two redundant wallet pages now resolve through the list and the live ticket.
+    require(state_counts.get("saved-quote")==4, "the wallet must retain list, empty, expired and denied")
+    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and state_counts.get("password")==10 and other_count==541,"expected all 541 non-calculator states to be preserved")
     require(state_counts.get("business")==11,"business must retain all eight previous states and add upload, mask and site selection")
     require(state_counts.get("signup")==8 and state_counts.get("otp")==7 and state_counts.get("terms")==4,"consent variants reuse existing terms while notices and resend add a state")
     require(candidate["navGroups"]==["mvp","future"],"MVP and future accordions missing")
@@ -296,6 +298,50 @@ def verify_review_controls(browser, auth, origin):
             "legacyWidth":{"fixture":"one invented prior fix","sourceWidth":390,"startWidth":320,
                            "globalPreviousCount":1,"startWidthVerdict":"unreviewed","openedLegacyWidth":390}}
 
+def verify_retired_links(browser, state, origin):
+    # Public identifiers of retained research artifacts only. No comments,
+    # account data or historical annotation coordinates are seeded here.
+    cases = [
+        ("saved-quote/detail/email", "saved-quote/list/email", "4a1e3a3090a66185547620d10314e0127eead85d3d55a8a3b1e0108dd1fd9d9b"),
+        ("saved-quote/previous/email", "saved-quote/list/email", "4227b2bd0a6578958a8bee0100e37785fea1c3f241101fe0af7bacfabf3522ac"),
+        ("quote-result/no-current/email", "q2/empty/email", "e013c0a5b54bbbff8299b4af676d4450b9e721a7fe229d652b1e273c3e9999e1"),
+        ("quote-result/new-only-detail/email", "q2/empty/email", "705af61e41837bbe53f9b902c284f3d4d2719e4201c93269618ace90fe9d1bf6"),
+    ]
+    ctx = browser.new_context(viewport={"width":1440,"height":900}, reduced_motion="reduce", storage_state=state)
+    try:
+        page = ctx.new_page()
+        frame = page.frame_locator("#frame")
+        for source, live, artifact in cases:
+            for recorded in (False, True):
+                expected = source if recorded else live
+                screen, case, variant = expected.split("/")
+                query = {"view":"qa-lab", "screen":source, "width":"390"}
+                if recorded:
+                    query.update(version="recorded", artifactHash=artifact)
+                page.goto(origin + "/ia?" + urlencode(query))
+                frame.locator("#r3-veil").wait_for(state="attached")
+                expect(page.locator("#frame")).to_have_js_property("inert", False)
+                url = parse_qs(urlsplit(page.url).query)
+                assert url["screen"] == [expected] and url["width"] == ["390"], url
+                session = frame.locator("#order-single").evaluate("el=>el.__orderResearchInspector.inspect().session")
+                assert [session["screen"],session["state"],session["variant"]] == [screen,case,variant], session
+                assert session["viewport"] == 390
+                if recorded:
+                    assert session["artifact"] == artifact and session["version"] == "recorded", session
+                    assert url["artifactHash"] == [artifact] and url["version"] == ["recorded"], url
+                    expect(page.locator("#version")).to_have_value("recorded")
+                    expect(page.locator("#new")).to_be_disabled()
+                    expect(page.locator(f'#state-buttons [data-state="{case}"]')).to_have_count(0)
+                    page.locator("#state-buttons [data-state]").first.click()
+                    expect(page.locator("#version")).to_have_value("current")
+                    expect(page).not_to_have_url(re.compile(r"artifactHash="))
+                else:
+                    assert session["version"] == "current" and "artifactHash" not in url and "version" not in url
+        return {"aliases":len(cases), "originals":len(cases)}
+    finally:
+        ctx.close()
+
+
 def make_pair(browser, first, second, out, viewport, height):
     page=browser.new_page(viewport={"width":viewport*2,"height":height},device_scale_factor=1)
     img=lambda b:"data:image/png;base64,"+base64.b64encode(b).decode("ascii")
@@ -357,6 +403,7 @@ def main():
                 write_json(OUT/"geometry.json",results)
             try:
                 results["controls"]=verify_review_controls(browser,state,cfg["url"])
+                results["retiredLinks"]=verify_retired_links(browser,state,cfg["url"])
             except Exception as exc:
                 results["errors"].append(f"review controls: {exc}")
             write_json(OUT/"geometry.json",results)

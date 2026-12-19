@@ -1,3 +1,4 @@
+import {accountSignIn} from './account-sign-in.mjs';
 import {purchaseMember,purchaseNotice,transactionNoticeVisible} from './transaction-notifications.mjs';
 import {readAccountContext,switchAccountContext,workingMemberships,workingRevision} from './product-account-context.mjs';
 // One product service, used by the business route and by the isolated lab.
@@ -54,18 +55,26 @@ async function commit(db,actorId,b,kind,entityId,mutation,result,now,extras=[]){
  catch(e){const saved=await replay(db,actorId,b,kind);if(saved)return saved;throw e;}
  const saved=await replay(db,actorId,b,kind);if(!saved)fail('REVISION_CONFLICT',409);return saved;
 }
-async function account(db,actor,b,now){
+async function account(db,actor,b,now,isolatedRun){
+ // Only the lab handler can supply this flag, after selecting its namespaced
+ // database and persona. Review actions must never reach an IA identity.
+ if(!isolatedRun&&['disconnect','withdraw'].includes(b?.action))fail('ISOLATED_RUN_REQUIRED',403);
  const current=await sql(db,'SELECT * FROM order_account WHERE actor_id=?',actor.id).first();
  const existing=current?JSON.parse(current.profile_json):{name:'',phone:'',email:actor.email||'',connections:[]};
- if(!b){const [grants,context]=await Promise.all([readRoleScope(db,actor.id),readAccountContext(db,actor.id)]);return {context,revision:current?.revision||0,state:current?.state||'ACTIVE',profile:existing,capabilities:{dashboard:grants.some(g=>g.role==='OPERATOR'),accountSwitch:context.options.length>1||context.options.length===1&&!context.selected}};}
+ if(!b){const [grants,context]=await Promise.all([readRoleScope(db,actor.id),readAccountContext(db,actor.id)]);return {context,revision:current?.revision||0,state:current?.state||'ACTIVE',profile:existing,capabilities:{...(isolatedRun?accountSignIn(existing,actor.email):{}),dashboard:grants.some(g=>g.role==='OPERATOR'),accountSwitch:context.options.length>1||context.options.length===1&&!context.selected}};}
  const previous=await replay(db,actor.id,b,'account');if(previous)return previous;
  if(current?.state==='WITHDRAWN')fail('ACCOUNT_WITHDRAWN',403);
- if(!['update','withdraw'].includes(b.action))fail('INVALID_ACTION');
+ if(!['update','withdraw','disconnect'].includes(b.action))fail('INVALID_ACTION');
  let profile=existing,state='ACTIVE';
  if(b.action==='update'){
   const p=b.profile;if(!p||Object.keys(p).some(k=>!['name','phone'].includes(k))||!text(p.name,80)||typeof p.phone!=='string'||p.phone.length>40||!/^[-+() 0-9]*$/.test(p.phone))fail('INVALID_PROFILE');
   profile={...existing,name:p.name.trim(),phone:p.phone.trim()};
+ }else if(b.action==='disconnect'){
+  const result=accountSignIn(existing,actor.email,b);
+  if(result.error)fail(result.error,409);
+  profile=result.profile;
  }else{
+  if(!accountSignIn(existing,actor.email).emailLogin)fail('EMAIL_LOGIN_REQUIRED',403);
   if(b.phrase!=='회원탈퇴'||!['service','price','privacy','other'].includes(b.reason)||typeof (b.note??'')!=='string'||(b.note||'').length>2000||(b.reason==='other'&&!b.note?.trim()))fail('WITHDRAWAL_CONFIRMATION_REQUIRED');
   const pending=await sql(db,"SELECT 1 FROM order_operation WHERE kind='purchase' AND created_by=? AND state NOT IN ('RECEIVED','CANCELLED') LIMIT 1",actor.id).first();
   if(pending)fail('ACTIVE_ORDERS_EXIST',409);
@@ -239,7 +248,7 @@ async function documents(db,actor,documentId){
  const item=await getOperation(db,actor.id,'purchase',documentId);if(!item)fail('NOT_FOUND',404);
  const p=project(item);return {purchaseId:p.id,quoteId:p.quoteId,receiptId:p.receiptId,quote:{number:p.quoteId,issuedAt:p.createdAt,product:p.product,quantity:p.quantity,unitPrice:p.unitPrice,total:p.total},receipt:p.receiptId?{number:p.receiptId,issuedAt:p.paymentConfirmedAt,paymentMethod:p.paymentMethod,paid:p.paid,reference:p.paymentReference}:null};
 }
-export async function handleProductOperations({request,env,actor,path='/',clock=()=>new Date().toISOString()}){
+export async function handleProductOperations({request,env,actor,path='/',isolatedRun=false,clock=()=>new Date().toISOString()}){
  if(!actor?.id)return json({error:'ACCESS_DENIED'},403);
  const db=env.ORDER_PRODUCT_DB||env.ORDER_QA_DB;if(!db)return json({error:'PRODUCT_DB_UNAVAILABLE'},503);
  if(!['GET','POST'].includes(request.method))return json({error:'METHOD_NOT_ALLOWED'},405);
@@ -252,7 +261,7 @@ export async function handleProductOperations({request,env,actor,path='/',clock=
    if(!b)return json(await readAccountContext(db,actor.id));
    return json(await switchAccountContext(db,actor,b,now,{sql,replay,commit,fail}));
   }
-  if(path==='/account')return json(await account(db,actor,b,now));
+  if(path==='/account')return json(await account(db,actor,b,now,isolatedRun===true));
   if(path==='/notifications')return json(await notifications(db,actor,b,now));
   if(path==='/notification-preferences')return json(await notificationPreferences({db,env,actor,body:b,now},{sql,replay,commit,fail}));
   if(path==='/notification-push')return json(await notificationPush({db,env,actor,body:b,now},{sql,replay,commit,fail}));

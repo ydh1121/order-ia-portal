@@ -857,7 +857,7 @@ test('result recompare keeps the native modal and gives initial focus only to an
     w.eval(scene.mount);dispose=w.ORDER_DESIGN_MODULES.find(r=>r.id==='quote-result').mount(root,'recompare',{select(){}});
    }
    const dialog=doc.querySelector('dialog');assert.ok(dialog?.open,entry);
-   assert.equal(dialog.getAttribute('aria-label'),'동일한 조건으로 다시 비교하겠어요?');
+   assert.equal(dialog.getAttribute('aria-label'),'어떤 조건으로 다시 비교할까요?');
    assert.equal(opens.length,1);assert.equal(opens[0].dialog,dialog);assert.equal(opens[0].inert,!(focused||activated));
    assert.equal(attempts.length,focused||activated?1:0,entry+' must preserve inactive parent focus');
    assert.equal(dialog.hasAttribute('inert'),false,'native modal remains interactive after its synchronous open');
@@ -903,6 +903,51 @@ test('result footer keeps native labels for every action, including both deliver
  }finally{dom.window.close();}
 });
 
+test('result graph and exact amount use one decelerating 1.2 second animation',()=>{
+ const dom=new JSDOM('<main></main>',{runScripts:'outside-only',pretendToBeVisual:true});
+ const w=dom.window,host=w.document.querySelector('main');
+ let frame;
+ w.requestAnimationFrame=fn=>{frame=fn;return 1;};
+ w.matchMedia=()=>({matches:false});
+ w.performance.now=()=>0;
+ try{
+  const path='web/quote-result-screen.mjs',source=getResearchQuoteSource(path,served(path));
+  const mount=w.eval(source.replace(/^export /gm,'')+'\nmountQuoteResult');
+  const view=mount(host,{brand:false});
+  view.show({state:'saving',current:'12000',proposed:'10000',difference:'2000'});
+  const bar=host.querySelector('[data-kind=proposed]');
+  for(const [t,price] of [[300,4375],[600,7500],[900,9375],[1200,10000]]){
+   frame(t);
+   assert.equal(Number(bar.style.getPropertyValue('--grow')),price/10000);
+   assert.equal(Number(bar.querySelector('.oq-price-value').textContent.replaceAll(',','')),price);
+  }
+  assert.equal(bar.querySelector('.oq-price-reel'),null);
+  view.clear();
+ }finally{dom.window.close();}
+});
+
+test('result guide counts its first view even if the user leaves without tapping',()=>{
+ const dom=new JSDOM('<main></main>',{runScripts:'outside-only',pretendToBeVisual:true});
+ const w=dom.window,host=w.document.querySelector('main');
+ w.matchMedia=()=>({matches:true});
+ try{
+  const path='web/quote-result-screen.mjs',source=getResearchQuoteSource(path,served(path));
+  const mount=w.eval(source.replace(/^export /gm,'')+'\nmountQuoteResult');
+  let impressions=0;
+  const options={brand:false,reducedMotion:()=>true,get guide(){return !impressions;},onGuideSeen(){impressions++;}};
+  const model={state:'saving',current:'1200',proposed:'1100',difference:'100'};
+  const first=mount(host,options);
+  first.show(model);first.show(model);
+  assert.equal(host.querySelector('.oq-guide').hidden,false);
+  assert.equal(impressions,1);
+  first.clear();
+  const returning=mount(host,options);
+  returning.show(model);
+  assert.equal(host.querySelector('.oq-guide').hidden,true);
+  returning.clear();
+ }finally{dom.window.close();}
+});
+
 test('issued and expiry dates appear together only when disclosed on the regular and review result screens',async()=>{
  const {researchScene}=await import('../src/server/research-app/page.mjs');
  const dom=new JSDOM('<main><div data-review-result></div></main>',{runScripts:'outside-only',pretendToBeVisual:true});
@@ -924,8 +969,16 @@ test('issued and expiry dates appear together only when disclosed on the regular
    assert.equal(dialog.getAttribute('aria-label'),'이전 견적서 상세보기');
    assert.ok(dialog.textContent.includes(host.querySelector('.oq-note').textContent));
    assert.doesNotMatch(host.textContent,/11,?940,?000/,'expired prices stay absent even when supplied to the renderer');
-   assert.deepEqual([...dialog.querySelectorAll('button')].map(button=>button.textContent),['닫기','동일한 조건']);
-   dialog.querySelector('button:last-child').click();assert.equal(host.querySelector('dialog'),null);
+   assert.deepEqual([...dialog.querySelectorAll('button')].map(button=>button.textContent),['닫기','뒷면 보기','동일한 조건']);
+   const flip=dialog.querySelector('.oq-pass-flip');
+   const faces=dialog.querySelectorAll('.oq-pass-face');
+   for(const side of ['back','front']){
+    flip.click();
+    assert.equal(dialog.querySelector('.oq-previous-pass').dataset.side,side);
+    assert.equal(faces[0].hasAttribute('inert'),side==='back');
+    assert.equal(faces[1].getAttribute('aria-hidden'),String(side!=='back'));
+   }
+   dialog.querySelector('.oq-pass-cta').click();assert.equal(host.querySelector('dialog'),null);
   }
   assert.deepEqual(actions,Array(5).fill('same'),'the previous quote action retains the caller’s conditions handler');
   view.show({state:'expired',issued,end,historyGraph:{state:'offer',proposed:'11940000'}});

@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import {posix} from 'node:path';
 import {webcrypto} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {renderResearchApplication,researchScene,serveResearchAsset,researchAssetBase,researchArtifact,listResearchRows,isResearchRow} from '../src/server/research-app/page.mjs';
+import {renderResearchApplication,researchScene,serveResearchAsset,researchAssetBase,researchArtifact,researchArtifactHash,listResearchRows,isResearchRow} from '../src/server/research-app/page.mjs';
 import {regularIanaReference} from '../src/server/research-app/regular-iana-reference.mjs';
 import {catalog} from '../src/server/product-ui/catalog.gen.mjs';
 import {mvpScreens} from '../src/server/r3-qa-navigation.mjs';
@@ -730,19 +730,89 @@ test('locked research preview contains only public shapes and recompare has two 
  }finally{await f.close();}
 });
 
-test('account routes keep their actual parent and open the original withdrawal workflow in the shared menu',async()=>{
- const f=await setup();try{
-  await f.app.inspectRoute({screen:'onboarding',state:'member-4'});await settle();
-  const parent=f.doc.querySelector('#order-app-page .ob'),brand=f.doc.querySelector('#order-app-header svg');
-  await f.app.navigate({screen:'account-settings',state:'withdraw'});await waitFor(()=>f.doc.querySelector('.obm-panel [data-withdraw-form]'));await settle();
-  assert.equal(f.doc.querySelector('#order-app-page .ob'),parent);
+const reviewAccount=async(state='account')=>setup({screen:'profile',state,variant:'email',inspect:'1',
+ channel:'11111111-1111-4111-8111-111111111111',artifact:await researchArtifactHash({id:'profile/'+state+'/email'},390)});
+function startWithdrawal(f){
+ const byName=name=>f.doc.querySelector('[name=withdraw-'+name+']');
+ const fill=(name,value)=>{const field=byName(name);field.value=value;field.dispatchEvent(new f.win.Event('input',{bubbles:true}));};
+ const start=f.doc.querySelector('#order-app-page [data-withdraw-start]');
+ assert.ok(start);assert.equal(f.doc.querySelector('.obm-panel [data-withdraw-form]'),null);
+ assert.equal(start.disabled,true);fill('reason','privacy');fill('phrase','회원탈퇴 ');assert.equal(start.disabled,true);
+ fill('phrase','회원탈퇴');assert.equal(start.disabled,false);start.click();
+ assert.equal(f.doc.querySelector('[data-withdraw-dialog]').hidden,false);
+}
+test('email withdrawal runs on the main page, can be cancelled and waits for a confirmed operation',async()=>{
+ const f=await reviewAccount();try{
+  const open=async()=>{
+   await waitFor(()=>f.doc.querySelector('[data-action=research-withdraw]'));
+   f.doc.querySelector('[data-action=research-withdraw]').click();
+   await waitFor(()=>f.doc.querySelector('#order-app-page [data-withdraw-form]'));await settle();
+   assert.equal(f.app.snapshot().route.kind,'page');
+  };
+  const brand=f.doc.querySelector('#order-app-header svg');
+  await open();startWithdrawal(f);
+  f.doc.querySelector('[data-withdraw-cancel]').click();await settle();
+  assert.equal(f.app.adapter.fixture.inspect().data.account.state,'ACTIVE');
+  f.doc.querySelector('[data-qa-go="account-settings"]').click();
+  await waitFor(()=>f.app.snapshot().route.state==='account');await settle();
+  assert.equal(f.doc.querySelector('[data-withdraw-form]'),null);
+  await open();startWithdrawal(f);f.doc.querySelector('[data-withdraw-confirm]').click();
+  await waitFor(()=>f.app.snapshot().route.state==='closed');await settle();
   assert.equal(f.doc.querySelector('#order-app-header svg'),brand);
-  assert.ok(f.doc.querySelector('.obm-panel [data-withdraw-form]'));
+  assert.equal(f.app.adapter.fixture.inspect().data.account.state,'WITHDRAWN');
+  assert.equal(f.app.adapter.context.actor.authenticated,false);
+  f.doc.querySelector('[data-mf-go="onboarding/guest-1"]').click();
+  await waitFor(()=>f.app.snapshot().route.state==='guest-1');await settle();
   assert.equal(f.doc.querySelectorAll('#order-single').length,1);assert.equal(f.doc.querySelectorAll('.brand').length,1);
-  const oldRevision=f.app.adapter.fixture.inspect().data.account.revision;
-  f.doc.querySelector('[data-withdraw-start]').click();await settle();
-  assert.equal(f.app.adapter.fixture.inspect().data.account.revision,oldRevision);
+  await f.app.inspectRoute({screen:'onboarding',state:'member-4'});await settle();
+  assert.equal(f.app.adapter.fixture.inspect().data.account.state,'ACTIVE');
+  assert.ok(f.app.adapter.fixture.inspect().data.purchases.length);
   assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+test('an active order blocks withdrawal and preserves the current account',async()=>{
+ const f=await setup({screen:'profile',state:'account'});try{
+  f.doc.querySelector('[data-action=research-withdraw]').click();await waitFor(()=>f.doc.querySelector('[data-withdraw-form]'));await settle();
+  startWithdrawal(f);f.doc.querySelector('[data-withdraw-confirm]').click();
+  await waitFor(()=>f.doc.querySelector('[data-withdraw-dialog-status]').textContent.includes('진행 중인 주문'));
+  assert.equal(f.app.adapter.fixture.inspect().data.account.state,'ACTIVE');
+  assert.equal(f.app.adapter.context.actor.authenticated,true);assert.equal(f.app.snapshot().route.state,'withdraw');
+  assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+test('logout in either profile or account returns to the guest home and keeps account data',async()=>{
+ for(const state of ['account','profile-menu']){
+  const f=await reviewAccount(state);try{
+   const before=f.app.adapter.fixture.inspect().data.account;
+   f.doc.querySelector(state==='account'?'[data-action=research-logout]':'[data-obm-item="profile.logout"]').click();
+   await waitFor(()=>f.app.snapshot().route.state==='guest-1');await settle();
+   assert.equal(f.app.adapter.context.actor.authenticated,false);
+   assert.deepEqual(f.app.adapter.fixture.inspect().data.account,before);
+   assert.equal(f.doc.querySelector('[data-app-auth]').hidden,false);
+   await f.app.navigate({screen:'account-settings',state:'withdraw'});await settle();
+   assert.equal(f.app.snapshot().route.screen,'login');assert.equal(f.doc.querySelector('[data-withdraw-form]'),null);
+   assert.deepEqual(f.failures,[]);
+  }finally{await f.close();}
+ }
+});
+test('simple sign-in removes only the confirmed method and protects the last login',async()=>{
+ const f=await reviewAccount();try{
+  const account=()=>f.app.adapter.fixture.inspect().data.account;
+  f.doc.querySelector('[data-action=research-open-connections]').click();
+  await waitFor(()=>f.doc.querySelector('[data-action=research-disconnect]'));
+  const click=selector=>f.doc.querySelector(selector).click();
+  click('[data-action=research-disconnect]');click('[data-action=research-disconnect-cancel]');
+  assert.equal(account().profile.connections.length,3);
+  click('[data-action=research-disconnect]');click('[data-action=research-disconnect-confirm]');
+  await waitFor(()=>f.doc.querySelector('[data-research-account-panel="profile.connections"] [role=status]')?.textContent.includes('해제했어요'));
+  assert.equal(account().profile.connections.join(','),'naver,google');
+  const last={...account(),profile:{...account().profile,emailLogin:false,connections:['google']}};
+  await f.app.inspectRoute({screen:'profile',state:'connections',fixture:{data:{account:last}}});await settle();
+  assert.equal(f.doc.querySelector('[data-action=research-disconnect]'),null);
+  assert.match(f.doc.querySelector('[data-research-account-panel="profile.connections"]').textContent,/유일한 로그인 방법/);
+  await assert.rejects(f.app.adapter.request('/account',{action:'disconnect',provider:'google',expectedRevision:last.revision,requestKey:webcrypto.randomUUID()}),/LAST_LOGIN_METHOD/);
+  await f.app.navigate({screen:'profile',state:'account'});await settle();
+  assert.equal(f.doc.querySelector('[data-action=research-withdraw]'),null);assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
 
@@ -794,15 +864,78 @@ test('authentication keeps the quote parent while internal signup and dismissal 
  }finally{await f.close();}
 });
 
-test('saved quote panel reads the real shared repository and opens the same app workspace',async()=>{
+test('saved quote panel reuses the scoped buyer workspace and opens the selected pass over its original list',async()=>{
  const f=await setup();try{
-  await f.app.inspectRoute({screen:'onboarding',state:'member-4'});await f.app.navigate({screen:'saved-quote',state:'list'});
-  await waitFor(()=>f.doc.querySelectorAll('[data-open-quote-draft]').length===2);
+  await f.app.inspectRoute({screen:'onboarding',state:'member-4'});
+  const calls=[],read=f.app.adapter.roleRequest;
+  f.app.adapter.roleRequest=async(...args)=>{
+    calls.push(args.slice(0,2));
+    const source=await read(...args);
+    return {...source,quotes:[{...source.quotes[0],id:'scoped-quote',productName:'사업장별 견적',total:'13900',expires_at:'2099-01-01T00:00:00Z'}]};
+  };
+  await f.app.navigate({screen:'saved-quote',state:'list'});
+  await waitFor(()=>f.doc.querySelector('[data-saved-pass=active]'));
   const instance=f.app.instance,header=f.doc.getElementById('order-app-header');
   assert.equal(f.doc.querySelector('[data-draft-source]').dataset.draftSource,'regular-stored-payload');
-  f.doc.querySelector('[data-open-quote-draft="simple"]').click();await waitFor(()=>f.doc.querySelector('#order-app-quote #app'));
-  assert.equal(f.app.snapshot().route.screen,'q1');assert.equal(f.app.snapshot().route.mode,'simple');assert.equal(f.app.instance,instance);
+  assert.equal(f.doc.querySelectorAll('[data-open-quote-draft]').length,0);
+  assert.deepEqual(calls,[['/workspace',null]]);
+  const card=f.doc.querySelector('[data-saved-pass=active]');card.focus();card.click();
+  const dialog=f.doc.querySelector('dialog[open]'),pass=dialog.querySelector('.oq-previous-pass');
+  assert.equal(pass.dataset.side,'front');
+  pass.querySelector('.oq-pass-flip').click();assert.equal(pass.dataset.side,'back');
+  assert.match(pass.querySelector('.oq-pass-lines').textContent,/사업장별 견적/);
+  assert.match(pass.querySelector('.oq-pass-value').textContent,/13,900/);
+  assert.equal(await f.app.navigate({screen:'onboarding',state:'member-4'}),false);
+  assert.ok(dialog.open);
+  dialog.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  assert.equal(f.doc.activeElement,card);
+  assert.equal(f.app.snapshot().route.screen,'saved-quote');assert.equal(f.app.instance,instance);
   assert.equal(f.doc.getElementById('order-app-header'),header);assert.equal(f.doc.querySelectorAll('iframe').length,0);assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+
+test('direct saved quote URLs keep the selected panel through startup and history normalization',async()=>{
+ for(const state of ['expired','empty','denied']){
+  const f=await setup({screen:'saved-quote',state});try{
+   await waitFor(()=>f.doc.querySelector('.research-saved-quote-panel')?.dataset.savedState===state);
+   assert.equal(f.app.snapshot().route.state,state);
+   assert.equal(f.doc.querySelector('[data-saved-pass=active],[data-open-quote-draft]'),null);
+   assert.equal(f.doc.querySelectorAll('[data-saved-pass=expired]').length,state==='expired'?2:0);
+   assert.equal(f.win.history.state.route.panel,'manage.research.saved-quote.'+state);
+   assert.deepEqual(f.failures,[]);
+  }finally{await f.close();}
+ }
+});
+
+test('saved quotes present separate current and expired lists, no rows in empty or denied, and preserve previous URLs',async()=>{
+ const f=await setup();try{
+  const inspect=async state=>{await f.app.inspectRoute({screen:'saved-quote',state});await settle();};
+  const panel=()=>f.doc.querySelector('.research-saved-quote-panel');
+  for(const state of ['detail','previous']){
+   await inspect(state);
+   assert.equal(f.app.snapshot().route.state,'list');
+   assert.equal(panel().querySelectorAll('[data-saved-pass=active]').length,2);
+   assert.equal(panel().querySelector('[data-saved-pass=expired]'),null);
+   assert.doesNotMatch(panel().textContent,/최근 작성 견적|마지막으로 저장한 내용|새로 시작하기/);
+  }
+  const origin=panel(),archive=origin.querySelector('[data-open-expired-passes]');archive.focus();archive.click();
+  await waitFor(()=>panel()?.dataset.savedState==='expired');
+  assert.equal(f.app.snapshot().route.state,'expired');assert.equal(new URL(f.win.location).searchParams.get('state'),'expired');
+  assert.equal(panel().querySelectorAll('[data-saved-pass=expired]').length,2);
+  assert.equal(panel().querySelector('[data-saved-pass=active],.sq-total,[data-open-quote-draft]'),null);
+  panel().querySelector('[data-saved-pass]').click();
+  assert.equal(panel().querySelector('.oq-pass-status').textContent,'만료');
+  panel().querySelector('.oq-pass-close').click();
+  f.doc.querySelector('[data-obm-back]').click();await waitFor(()=>panel()===origin);
+  assert.equal(f.app.snapshot().route.state,'list');
+  for(const state of ['empty','denied']){
+   await inspect(state);assert.equal(panel().dataset.savedState,state);
+   assert.equal(panel().querySelector('[data-saved-pass],[data-open-quote-draft],[data-open-expired-passes],.sq-list'),null);
+   assert.match(panel().textContent,state==='empty'?/아직 오더 패스가 없어요/:/권한이 없어요/);
+   panel().querySelector('.sq-action').click();
+   await waitFor(()=>f.app.snapshot().route.screen===(state==='empty'?'onboarding':'account-settings'));
+  }
+  assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
 
@@ -1207,7 +1340,8 @@ test('resuming a same-tab saved quote preserves the selected stage and does not 
    f.doc.querySelector(trigger).click();
    await waitFor(()=>!previous?.isConnected&&f.doc.querySelector('.r3-draft-status[data-state="saved"]'));
   };
-  await open();
+  // A blank mode is not an issued quote. Start in its existing editor.
+  await f.app.navigate({screen:'q1',mode:'simple'});await settle();
   for(const [name,value] of [['housing','2'],['size','특란'],['pack','30']]){
    f.doc.querySelector('[data-pick="'+name+'"][data-value="'+value+'"]').click();await settle();
   }
@@ -1270,4 +1404,16 @@ test('the small company link follows each quote body and shares the introduction
    assert.deepEqual(f.failures,[]);
   }finally{await f.close();}
  }
+});
+
+test('opening default profile with real motion preserves the requested route through parent construction',async()=>{
+ const f=await setup({screen:'profile',state:'default'},(_env,win)=>{
+  win.matchMedia=()=>Object.assign(new win.EventTarget(),{matches:false,media:'(prefers-reduced-motion: reduce)'});
+ });try{
+  const routes=[];f.win.addEventListener('order:research-route',e=>routes.push(e.detail.state));
+  await waitFor(()=>f.doc.querySelector('[data-research-account-panel="profile.personal"] input'));
+  await settle();
+  assert.equal(f.app.snapshot().route.state,'default',routes.join(' → '));
+  assert.ok(routes.every(state=>state==='default'));assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
 });

@@ -36,7 +36,7 @@ export async function mountResearchApplication(config, environment) {
   const isQuoteLock=state=>state==='locked'||state==='locked-guest';
   // A guest following a saved link must sign in before the personal order
   // or evidence editor loads. The adapter still owns access decisions.
-  const requiresSignIn=target=>['notifications','drawer','proof','signature','delivery-request'].includes(target?.screen)||
+  const requiresSignIn=target=>target?.screen==='account-settings'&&target.state==='withdraw'||['notifications','drawer','proof','signature','delivery-request'].includes(target?.screen)||
     QUOTE_ROUTES.has(target?.screen)&&target.mode==='detailed';
   // History carries only navigation intent. Prices and authorization come from
   // the issued-quote service each time the customer reopens the result.
@@ -93,7 +93,7 @@ export async function mountResearchApplication(config, environment) {
     for(const [input,field] of fields)if(scope.contains(input)&&!input.disabled&&!input.readOnly)validations.push(field.validate());
     const checked=await Promise.all(validations);
     if(checked.some(result=>result?.valid===false||result?.ok===false))return {confirmed:false,error:'INVALID_CONTACT'};
-    if(!environment.auth?.perform){if(!['verify-otp','verify-login-code','resend','resend-login-code'].includes(action))notify('이메일 발송·인증 서버가 아직 연결되지 않았어요. 입력은 그대로 유지됩니다.');return {confirmed:false,error:'AUTH_PROVIDER_UNAVAILABLE'};}
+    if(!environment.auth?.perform){if(!['verify-otp','verify-login-code','resend','resend-login-code'].includes(action))notify('요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');return {confirmed:false,error:'AUTH_PROVIDER_UNAVAILABLE'};}
     const response=await environment.auth.perform(action,{...detail,signal:detail.signal||signal,services,adapter});
     if(response?.confirmed!==true)return {...response,confirmed:false};
     await adapter.refreshSession?.();refreshBrand();return response;
@@ -122,6 +122,10 @@ export async function mountResearchApplication(config, environment) {
   }
   const api={readQuotePreview:readLockedResult,mode:'product',interactive:true,adapter,readMarketChart:(query,options)=>environment.priceWorkspace.readChart(query,options),variant:'email',get screen(){return route.screen;},get reviewScenario(){return fixtureSelecting;},get brandAccount(){return win.ORDER_BRAND_ACCOUNT_CONTEXT;},applicationHeader:{element:header,get menu(){return brandMenu;},subscribe(listener){brandListeners.add(listener);if(brandMenu)listener(brandMenu.inspect());return()=>brandListeners.delete(listener);}},signal,
     reduced:()=>win.matchMedia('(prefers-reduced-motion: reduce)').matches,select:(screen,state,options={})=>{
+      if(route.screen==='account-settings'&&route.state==='withdraw'&&screen==='account-settings'){
+        if(state==='closed')return navigate({screen,state},{replace:true,endSession:true});
+        if(state==='normal')return returnToAccount();
+      }
       // Only the isolated result examples seed calculator examples. A real
       // issued receipt returns through its own workspace and draft guard.
       if(route.screen==='quote-result'&&page.querySelector('[data-review-result]')&&
@@ -152,8 +156,17 @@ export async function mountResearchApplication(config, environment) {
       return environment.auth?.perform?.('signup-provider',{provider,purpose:'signup',signal});
     },
     localState,toast:notify,performAction,demoSuccess(){notify('연결된 서비스의 응답을 확인하지 못했어요.');return Promise.resolve({confirmed:false,error:'SERVICE_UNCONNECTED'});}};
+  let withdrawalParent=null;
+  const returnToAccount=()=>navigate({screen:'profile',state:'account',parent:withdrawalParent||{screen:'onboarding',state:BUYER_HOME_STATE}},{replace:true});
+  function logout(){
+    if(!authenticated()||navigating)return false;
+    if(priceWorkspace?.snapshot().model?.dirty){
+      notify('로그아웃하기 전에 단가표 변경을 저장하거나 되돌려 주세요.');return false;
+    }
+    return navigate({screen:'onboarding',state:'guest-1'},{replace:true,endSession:true});
+  }
   const originalBrandContext=win.ORDER_BRAND_ACCOUNT_CONTEXT||{};
-  const panelTitles={'account-settings':'계정 설정','saved-quote':'내 견적','delivery-schedule':'납품 일정',passes:'오더 패스'};
+  const panelTitles={'account-settings':'계정 설정','saved-quote':'오더 패스','delivery-schedule':'납품 일정',passes:'오더 패스'};
   function panelRoute(id){
     const state=accountPanelState(id);if(state)return {screen:'profile',state};
     const match=/^(?:profile|manage)\.research\.([\w-]+)\.([\w-]+)$/.exec(id||'');
@@ -176,10 +189,12 @@ export async function mountResearchApplication(config, environment) {
   }
   const brandContext={...originalBrandContext,navigate:navigatePanelDestination,onStateChange:accountState,
     renderPanel(args){
-      if(researchAccountPanelIds.includes(args.id))return mountResearchAccountPanel({...args,adapter,services,bindToolbarMenu:environment.bindToolbarMenu,beforeSwitch:()=>!doc.querySelector('dialog[open]')&&(!workspace||workspace.canLeave())&&(!priceWorkspace||priceWorkspace.canLeave()&&!priceWorkspace.snapshot().model?.dirty),onNavigate:navigate,setUnread:count=>brandMenu?.setUnread(count)});
+      if(researchAccountPanelIds.includes(args.id))return mountResearchAccountPanel({...args,adapter,services,bindToolbarMenu:environment.bindToolbarMenu,beforeSwitch:()=>!doc.querySelector('dialog[open]')&&(!workspace||workspace.canLeave())&&(!priceWorkspace||priceWorkspace.canLeave()&&!priceWorkspace.snapshot().model?.dirty),onNavigate:navigate,onLogout:logout,setUnread:count=>brandMenu?.setUnread(count)});
       if(args.id==='manage.business')return mountResearchBusinessPanel({...args,adapter,services,onNavigate:navigate,loadModule:environment.loadBusinessModule,initialState:route.screen==='store-settings'?route.state:'list',businessId:reviewSelecting||config.inspect?adapter.fixture?.inspect().data.businesses.find(item=>item.id==='qa-business-01')?.id:undefined});
       const target=panelRoute(args.id);
-      if(target?.screen==='saved-quote')return mountResearchSavedQuotePanel({...args,repository,onOpenDraft:async record=>{
+      if(target?.screen==='saved-quote')return mountResearchSavedQuotePanel({...args,repository,state:target.state,
+        readIssued:signal=>environment.readSavedQuotes?.(target.state,signal)??adapter.roleRequest('/workspace',null,signal),
+        onNavigate:navigate,onOpenDraft:async record=>{
         // Starting a saved Q2–Q4 at Q1 changes the checkpoint during initial sync.
         const screen=record.hasInput&&/^q[1-4]$/.test(record.data?.open)?record.data.open:'q1';
         if(!await navigate({screen,mode:record.mode},{restartQuote:true}))return {ok:false,status:'NAVIGATION_CANCELLED'};
@@ -213,9 +228,10 @@ export async function mountResearchApplication(config, environment) {
   refreshBrand();await adapter.ready;refreshBrand();
   const headerStyle=doc.createElement('style');headerStyle.dataset.researchBrandCss='';
   headerStyle.textContent=doc.querySelector('[data-order-brand-header-css]').textContent.replaceAll('.order-product-brand','#order-app-header .order-product-brand');doc.head.append(headerStyle);
-  const back=header.querySelector('[data-app-back]');back.onclick=()=>{if(route.screen==='business'&&quoteVerification)return returnToLockedQuote();if(workspace&&route.kind==='quote'&&workspace.back())return;if(!route.parent&&win.history.state?.hasAppPrevious){win.history.back();return;}return route.kind==='quote'&&/^q[2-4]$/.test(route.screen)?navigate({screen:'q'+(Number(route.screen.slice(1))-1),mode:route.mode}):navigate(route.parent||{screen:'onboarding',state:authenticated()?'member-4':'guest-4'});};
+  const back=header.querySelector('[data-app-back]');back.onclick=()=>{if(route.screen==='account-settings'&&route.state==='withdraw')return returnToAccount();if(route.screen==='business'&&quoteVerification)return returnToLockedQuote();if(workspace&&route.kind==='quote'&&workspace.back())return;if(!route.parent&&win.history.state?.hasAppPrevious){win.history.back();return;}return route.kind==='quote'&&/^q[2-4]$/.test(route.screen)?navigate({screen:'q'+(Number(route.screen.slice(1))-1),mode:route.mode}):navigate(route.parent||{screen:'onboarding',state:authenticated()?'member-4':'guest-4'});};
   authSheet=win.ORDER_AUTH_SHEET?.attach(root,api,{getState:()=>pageRoute?.screen==='onboarding'&&/^(guest|member)-[1-4]$/.test(pageRoute.state)?pageRoute.state:authenticated()?'member-4':'guest-4'});
   function navigatePanelDestination(destination){
+    if(destination==='profile.logout')return logout();
     if(typeof destination==='object')return navigate(destination);
     const scene=panelRoute(destination);if(scene?.screen==='passes'&&scene.panel)return navigate(scene);
     const map={'profile.personal':'profile','profile.account':'account-settings','profile.connections':'account-settings','manage.business':'store-settings','manage.quotes':'saved-quote','manage.delivery':'delivery-schedule','manage.payments':'store-purchase','manage.dashboard':'admin-analytics',notifications:'profile'};
@@ -333,13 +349,20 @@ export async function mountResearchApplication(config, environment) {
     sharedDispose=win.QAUI?.sharedMount?.(page,mountedApi);
     const mountState=purchaseEntry?'select':presentation.state;
     const release=win.ORDER_PRODUCT_UI?.mount(module,page,mountState,mountedApi)||module?.mount?.(page,mountState,mountedApi);
+    if(next.screen==='account-settings'&&next.state==='closed'){
+      const home=page.querySelector('[data-mf-go="onboarding/guest-1"]');
+      if(home)home.onclick=()=>navigate({screen:'onboarding',state:'guest-1'},{replace:true});
+    }
+    const withdrawDialog=page.querySelector('[data-withdraw-dialog]');
+    const modalObserver=withdrawDialog&&new win.MutationObserver(()=>{header.inert=!withdrawDialog.hidden;});
+    modalObserver?.observe(withdrawDialog,{attributes:true,attributeFilter:['hidden']});
     const disposeSkeleton=readyState?mountSceneSkeleton(page,next,api.select):null;
-    pageDispose=()=>{disposeSkeleton?.();disposeFilter?.();if(linksDispose)linksDispose();entryDispose?.();release?.();};
+    pageDispose=()=>{if(modalObserver){modalObserver.disconnect();header.inert=false;}disposeSkeleton?.();disposeFilter?.();if(linksDispose)linksDispose();entryDispose?.();release?.();};
     page.dataset.researchSceneConnection=module||entryDispose?'connected':linksDispose?'navigation':'unconnected';
     pageRoute=next;
     if(!module&&!entryDispose&&!linksDispose)notify('이 화면의 동작은 아직 서비스에 연결되지 않았어요.');
   }
-  async function navigate(input,{replace=false,history=true,scenario=false,restartQuote=false,quoteFixtureScope=false,resumeIssued=false}={}){
+  async function navigate(input,{replace=false,history=true,scenario=false,restartQuote=false,quoteFixtureScope=false,resumeIssued=false,endSession=false}={}){
     const requested=typeof input==='string'?{screen:input}:input;
     // Returning to an existing workspace resumes its own menu and draft. A
     // review scenario remains an explicit, guarded request for another state.
@@ -394,6 +417,14 @@ export async function mountResearchApplication(config, environment) {
       const accepted=await brandMenu.requestClose({focus:false,immediate:true});
       if(!accepted||sequence!==epoch){if(!history)updateLocation(true);return false;}
     }
+    if(endSession){
+      const outcome=environment.endSession?.(next);
+      if(outcome==='redirect')return true;
+      if(outcome!=='guest'||authenticated()){notify('로그아웃하지 못했어요. 다시 시도해 주세요.');return false;}
+      activeAccountPanel=authReturn=quoteVerification=withdrawalParent=null;
+      workspace?.dispose();workspace=null;priceWorkspace?.dispose();priceWorkspace=null;
+      refreshBrand();
+    }
     if(scenario)quoteVerification=null;
     if(scenario&&environment.configure){await environment.configure(next,adapter,input.fixture);refreshBrand();}
     if(scenario&&next.screen==='login'&&next.state==='closed'){
@@ -416,7 +447,7 @@ export async function mountResearchApplication(config, environment) {
     drawerDispose?.();drawerDispose=null;
     if(['auth','account','sheet'].includes(next.kind)){
       const parent=researchRoute(next.parent||{},route);
-      if(!pageRoute)await mountPage(parent,sequence);
+      if(!pageRoute||pageRoute.screen==='account-settings'&&pageRoute.state==='withdraw'&&next.screen==='profile')await mountPage(parent,sequence);
       if(sequence!==epoch)return false;
       route=next;
       if(next.kind==='auth'){
@@ -430,7 +461,7 @@ export async function mountResearchApplication(config, environment) {
         const workingAccount=config.accountRun&&(next.screen==='profile'&&next.state==='restricted'||next.screen==='account-settings'&&next.state==='normal');
         const panel=workingAccount?'profile.account':input.panel||(next.screen==='profile'?next.panel:next.screen==='account-settings'&&next.state==='edit'?'profile.personal':['account-settings','saved-quote','delivery-schedule'].includes(next.screen)?(next.screen==='account-settings'?'profile':'manage')+'.research.'+next.screen+'.'+next.state:next.panel);
         if(!authenticated())return await navigate({screen:'login',state:'empty',parent});
-        activeAccountPanel=panel||'root';brandMenu?.open?.(panel,{title:accountPanelStates[next.state]?.[1]||panelTitles[next.screen]||null,parents:true});
+        activeAccountPanel=panel||'root';brandMenu?.open?.(panel,{title:panel==='profile.connections'?'간편 로그인':next.screen==='saved-quote'&&next.state==='expired'?'만료된 오더 패스':accountPanelStates[next.state]?.[1]||panelTitles[next.screen]||null,parents:true});
       }else{
         authSheet?.close?.({immediate:true});brandMenu?.close?.({immediate:true});
         // Both entry paths open the same working booking controller. Keep the
@@ -450,6 +481,7 @@ export async function mountResearchApplication(config, environment) {
     }else{
       authSheet?.close?.({immediate:true});brandMenu?.close?.({immediate:true});
       const retained=!resumeIssued&&!scenario&&!restartQuote&&pageRoute&&['screen','state','variant','mode'].every(key=>next[key]===pageRoute[key]);
+      if(next.screen==='account-settings'&&next.state==='withdraw')withdrawalParent=route.kind==='account'?route.parent:null;
       const previousRoute=route;route=next;
       if(!retained&&await mountPage(next,sequence,{restartQuote,introScene,priceSelected,quoteFixtureScope,resumeIssued})===false){route=previousRoute;if(!history)updateLocation(true);return false;}
     }
@@ -465,7 +497,8 @@ export async function mountResearchApplication(config, environment) {
     back.hidden=hideHeaderBack(current);header.dataset.appRoute=current.screen;
   }
   function hideHeaderBack(current){
-    return current.kind==='quote'||['onboarding','quote-result'].includes(current.screen)||
+    if(current.screen==='saved-quote'&&pageRoute)current=pageRoute;
+    return current.screen==='account-settings'&&current.state==='closed'||current.kind==='quote'||['onboarding','quote-result'].includes(current.screen)||
       current.screen==='quote-wait'&&['entry','comparing','delayed','fast-response','slow-response'].includes(current.state);
   }
   function mountFields(){

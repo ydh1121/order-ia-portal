@@ -270,7 +270,6 @@ export const researchOnboardingCss=String.raw`
 #order-single #order-app-header .obm-brand .obm-trigger:is(:hover,:active){background:transparent;box-shadow:none}
 #order-app-page .ob{isolation:auto}
 #order-single .ob footer>[data-company-open]{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 12px;background:none;border:0;box-shadow:none;font-family:inherit;font-size:13px;line-height:20px;font-weight:500;color:#617387;cursor:pointer}
-#order-single .ob footer>[data-company-open]::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:translateY(2px) rotate(-45deg)}
 @media(hover:hover){#order-single .ob footer>[data-company-open]:hover{color:#315de6}}
 #order-app-quote:not([hidden]):has(#page-form.active:not([hidden])){display:flex;flex-direction:column}
 #order-app-quote .quote-company{width:100%;max-width:none;margin:auto 0 0;padding:12px 0 max(16px,env(safe-area-inset-bottom));box-sizing:border-box}

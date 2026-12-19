@@ -685,6 +685,9 @@ def main():
         receipt['checks'].append('the member header has one visible account opener; Escape dismisses the painted-logo-aligned account panel and the next trusted Order-selector click opens Order')
 
         phase = 'qa-company-sheet-to-account'
+        company_button = frame.locator('#order-app-page [data-company-open]')
+        assert company_button.evaluate("el => getComputedStyle(el,'::after').content") == 'none'
+        assert company_button.bounding_box()['height'] >= 44
         frame_click(page, frame.locator('#order-app-page [data-company-open]'))
         expect(frame.locator('.ob-shade')).to_be_visible()
         expect(header).to_have_js_property('inert', True)

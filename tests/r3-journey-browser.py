@@ -258,7 +258,7 @@ def check_motion(page, origin):
     # Release on recompare to exercise the actual CTA and its native dialog.
     page.mouse.up();expect(view.locator('dialog[open]')).to_have_count(1)
     dialog=view.locator('dialog[open]')
-    expect(dialog).to_have_accessible_name('동일한 조건으로 다시 비교하겠어요?')
+    expect(dialog).to_have_accessible_name('어떤 조건으로 다시 비교할까요?')
     expect(dialog.locator('button')).to_have_count(2)
     expect(dialog.get_by_role('button',name='새로운 견적',exact=True)).to_be_visible()
     expect(dialog.get_by_role('button',name='동일한 조건',exact=True)).to_be_visible()
@@ -289,7 +289,7 @@ def check_motion(page, origin):
         expect(action).to_have_css('scale', '0.98')
         touch.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
         expect(action).to_have_css('scale', 'none')
-        expect(dialog).to_have_accessible_name('동일한 조건으로 다시 비교하겠어요?')
+        expect(dialog).to_have_accessible_name('어떤 조건으로 다시 비교할까요?')
         dialog.get_by_role('button', name='동일한 조건', exact=True).press('Escape')
         expect(dialog).to_have_count(0)
         observed['recompare']['touchReleaseOpenedDialog'] = True

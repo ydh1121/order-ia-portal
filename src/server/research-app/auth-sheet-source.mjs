@@ -1,6 +1,7 @@
 import {browserFunction} from '../browser-source.mjs';
 import {installResearchAuthPolish} from './auth-polish.mjs';
 import {installResearchAuthMotion} from './auth-motion.mjs';
+import {signupSource} from './auth-signup.mjs';
 import {authProviderVectors} from './auth-provider-assets.mjs';
 
 /** The ordinary product sheet keeps its guarded entry. An explicitly selected
@@ -24,6 +25,14 @@ export function researchAuthSheetSource(source){
   };
   let result=source.replace(entryGuard,match=>match.replace(/if\s*\(/,'if(!api.reviewScenario&&'))
     .replace(emailValidity,'!w.OrderEmail.parse(input.value).valid');
+  // Reuse the approved request and receipt markup without letting an ordinary
+  // entry point open a delivery receipt before a successful provider response.
+  result=replaceSyntax(result,/const\s+sample\s*=\s*api\.reviewScenario\s*===\s*true\s*&&/g,
+    "const sample=id==='password'&&(!initial||api.reviewScenario===true)&&['lookup','sent-code','sent-temporary'].includes(next)?(next==='lookup'?'request':'sent'):api.reviewScenario===true&&");
+  // Pass the login-code purpose only for the explicit receipt CTA. Switching
+  // from a review receipt to signup OTP must not inherit a login challenge.
+  result=replaceSyntax(result,/render\(target,\s*value\);/g,
+    "render(target,value,false,target==='otp'&&rest[0]?.variant==='login-code'?rest[0]:{});");
   const providerAssignment=/window\.ORDER_QA_PROVIDER_BUTTONS=([^\n]+);\n/g;
   const providers=[...result.matchAll(providerAssignment)];
   if(providers.length!==1)throw Error('RESEARCH_AUTH_PROVIDER_SOURCE_CHANGED');
@@ -41,7 +50,7 @@ export function researchAuthSheetSource(source){
 
   result=replaceOne(result,'비밀번호를 확인해 주세요.','비밀번호가 틀렸어요.');
   result=replaceOne(result,'이메일을 확인해 주세요.','등록된 이메일 정보가 없어요.');
-  result=replaceOne(result,"const c=new AbortController(),session=pendingTermsSession,check=root.querySelector('[name=terms-check]');",`const c=new AbortController(),session=pendingTermsSession||(api.reviewScenario&&(s==='missing'||api.consentReview)?{checks:{},review:true}:null),check=root.querySelector('[name=terms-check]');
+  result=replaceOne(result,"const c=new AbortController(),session=pendingTermsSession,check=root.querySelector('[name=terms-check]');",`const c=new AbortController(),session=pendingTermsSession||(api.reviewScenario&&(s==='missing'||api.consentReview)?{checks:{required:['privacy','optional'].includes(s),privacy:s==='optional'},review:true}:null),check=root.querySelector('[name=terms-check]');
     root.dataset.termsContext=session?'consent':'read';
     if(session?.draft){session.checks.required??=session.draft.required;session.checks.privacy??=session.draft.required;session.checks.optional??=session.draft.marketing;}`);
   result=replaceOne(result,"if(session?.draft&&interactive(api))check.checked=session.checks[s]??(s==='optional'?session.draft.marketing:session.draft.required);",
@@ -50,9 +59,14 @@ export function researchAuthSheetSource(source){
   result=replaceOne(result,"if(!ready)return;","if(!ready)return;if(!session){api.select('login','closed');return;}");
   result=replaceOne(result,"if(session?.draft){if(s==='optional')session.draft.marketing=check.checked;else session.draft.required=true;}",`session.checks[policyId]=check.checked;
         const missing=['required','privacy'].find(id=>!session.checks[id]);
-        if(missing){openTerms(api,session,missing);return;}
+        if(missing){
+          if(missing===policyId)signupPresentation.markMissing(root,check,api);
+          else {session.missing=missing;openTerms(api,session,missing);}
+          return;
+        }
         if(policyId!=='optional'){openTerms(api,session,'optional');return;}
-        if(session.draft){session.draft.required=true;session.draft.marketing=check.checked;}`);
+        session.draft??={email:'',password:'',confirm:''};
+        session.draft.required=true;session.draft.marketing=check.checked;session.draft.offer=!check.checked;`);
   result=replaceOne(result,"root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}},{signal:c.signal});",
     `root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}
       if(!ready||!session)return;session.checks[policyId]=check.checked;
@@ -63,11 +77,12 @@ export function researchAuthSheetSource(source){
   result=result.replaceAll("meetsPasswordRule(p.value)?'':passwordRule", "meetsPasswordRule(p.value)?'':p.value&&Array.from(p.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':passwordRule");
   result=result.replaceAll('영문·숫자·특수문자를 포함해 10자 이상 입력해 주세요.','영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요.')
     .replaceAll('이메일 양식을 확인해 주세요.','이메일 양식을 확인해 주세요')
-    // The static empty confirmation fixture uses the requested prompt.
-    // A non-empty conflicting value must keep the original mismatch message.
-    .replaceAll("s==='mismatch'?'입력한 비밀번호가 달라요.'", "s==='mismatch'?'비밀번호를 입력해 주세요'")
+    .replace("s==='mismatch'?'입력한 비밀번호가 달라요.'","s==='mismatch'?'입력한 비밀번호가 달라요'")
+    .replace("p.value!==q.value?'입력한 비밀번호가 달라요.'","p.value!==q.value?'입력한 비밀번호가 달라요'")
+    .replaceAll("s==='mismatch'?'입력한 비밀번호가 달라요.'","s==='mismatch'?'비밀번호를 입력해 주세요'")
     .replaceAll('비밀번호를 한 번 더 입력해 주세요.','비밀번호를 입력해 주세요')
-    .replace('[선택] 시세 변동 알림·소식·혜택 받기','[선택] 시세 변동 알림·소식·혜택 받기 (마케팅 수신 동의)')
-    .replace('계란 시세가 바뀌면 알려드려요. 시세 변동 알림을 받으실까요?','계란 시세가 바뀔 때 꼭 필요한 소식만 알려드려요. 알림을 끄면 시세 변동은 직접 확인하셔야 해요. 받아보실까요?');
+    .replace('[선택] 시세 변동 알림·소식·혜택 받기','<span>[선택] 시세 변동 알림·소식·혜택 받기 <span class="marketing-label">(마케팅 수신 동의)</span></span>')
+    .replace('계란 시세가 바뀌면 알려드려요. 시세 변동 알림을 받으실까요?','계란 시세가 바뀌거나 꼭 필요한 소식만 알려드려요.');
+  result=signupSource(result,replaceOne,replaceSyntax);
   return '('+browserFunction(installResearchAuthMotion)+')(window);\n('+browserFunction(installResearchAuthPolish)+')(window);\n'+result;
 }
