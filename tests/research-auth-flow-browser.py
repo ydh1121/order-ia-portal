@@ -46,6 +46,7 @@ Object.defineProperty(window, 'ORDER_CREATE_RESEARCH_ENV', {
         return email==='member11@example.com'?{confirmed:true,challengeId:'isolated',otpExpiresAt:Date.now()+90000}:
           {confirmed:false,reason:'email_unknown'};
       }
+      if(action==='verify-otp')return {confirmed:false,error:'OTP_INVALID'};
       if(action==='verify-login-code'){
         const code=[...detail.root.querySelectorAll('.otp-digit')].map(d=>d.value).join('');
         return {confirmed:detail.challengeId==='isolated'&&code==='678901'};
@@ -56,6 +57,75 @@ Object.defineProperty(window, 'ORDER_CREATE_RESEARCH_ENV', {
   };}
 });
 """.replace("__COLLECTED_AT__", COLLECTED_AT)
+
+
+def verify_signup_and_terms(context, origin):
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.add_init_script(script=FIXTURE)
+    page.goto(f"{origin}/ia?view=research-r3&screen=signup&state=empty")
+    sheet = page.locator('.product-auth-sheet')
+    expect(sheet).to_have_attribute('data-auth-screen', 'signup')
+
+    def action(name):
+        return sheet.locator(f'[data-action="{name}"]')
+
+    for width in (320, 390):
+        page.set_viewport_size({'width': width, 'height': 844})
+        for state in ('loading', 'mismatch', 'empty'):
+            page.evaluate("s=>ORDER_RESEARCH_APP.inspectRoute({screen:'signup',state:s,variant:'email'})", state)
+            expect(sheet).to_have_attribute('data-auth-state', state)
+            if state == 'loading':
+                expect(sheet.locator('.meter-label')).to_be_hidden()
+                expect(sheet.locator('[name=email]')).to_have_value('my@order.ooo')
+                expect(sheet.locator('[type=checkbox]:disabled:checked')).to_have_count(2)
+                assert sheet.locator('[name=password]').input_value() == ''
+            if state == 'mismatch':
+                expect(sheet.locator('.field.shows-message')).to_contain_text('입력한 비밀번호가 달라요')
+                sheet.locator('[name=password-confirm]').click()
+                expect(sheet.locator('.field.shows-message')).to_have_count(0)
+        expect(action('social-google')).to_have_css('border-top-width', '0px')
+        password = sheet.locator('[name=password]')
+        confirm = sheet.locator('[name=password-confirm]')
+        password.fill('Test-phrase')
+        confirm.focus()
+        expect(sheet.locator('[data-requirement=missing]')).to_have_text('숫자')
+        password.fill('Test-phrase-100')
+        expect(sheet.locator('.meter-label')).to_be_hidden()
+        action('open-terms').click()
+        body = sheet.locator('.terms-body')
+        expect(body).to_have_attribute('aria-busy', 'false')
+        rail = sheet.locator('.pm-scroll-index')
+        expect(rail).to_be_visible()
+        rail.hover()
+        box = rail.bounding_box()
+        page.mouse.move(box['x']+24, box['y']+20)
+        page.mouse.down()
+        page.mouse.move(box['x']+24, box['y']+box['height']*.7, steps=12)
+        page.mouse.up()
+        assert body.evaluate('el=>el.scrollTop') > 0
+        sheet.locator('[data-term=optional]').click()
+        action('terms-done').click()
+        expect(sheet).to_have_attribute('data-auth-state', 'required')
+        checkbox = sheet.locator('[name=terms-check]')
+        expect(checkbox).to_have_attribute('aria-invalid', 'true')
+        expect(sheet.locator('.terms-invalid')).to_have_count(0)
+        for state in ('privacy', 'optional'):
+            checkbox.click()
+            expect(sheet).to_have_attribute('data-auth-state', state)
+        action('terms-done').click()
+        expect(sheet.locator('[data-opt-choice]')).to_be_visible()
+        expect(sheet.locator('.notice-image')).to_be_visible()
+        action('skip-notices').click()
+        expect(sheet.locator('[name=required-consent]')).to_be_checked()
+        expect(sheet.locator('[name=marketing-consent]')).not_to_be_checked()
+        expect(password).to_have_value('Test-phrase-100')
+        assert page.evaluate('actions') == []
+        assert page.evaluate('()=>document.documentElement.scrollWidth<=innerWidth')
+    assert not errors, errors
+    page.close()
+    print('PASS signup and consent, policy navigation and optional decline at 320px and 390px')
 
 
 def verify(context, origin):
@@ -79,7 +149,11 @@ def verify(context, origin):
     page.keyboard.type('12')
     page.keyboard.press('Backspace')
     expect(digit.nth(1)).to_be_focused()
-    assert digit.nth(1).evaluate('el=>[el.selectionStart,el.selectionEnd]') == [1, 1]
+    expect(digit.nth(1)).to_have_value('')
+    assert digit.nth(1).evaluate('el=>[el.selectionStart,el.selectionEnd]') == [0, 0]
+    expect(button('verify-otp')).to_be_hidden()
+    assert digit.nth(1).evaluate('el=>getComputedStyle(el).caretColor') != 'rgba(0, 0, 0, 0)'
+    assert 'inset' in digit.nth(1).evaluate('el=>getComputedStyle(el).boxShadow')
     page.keyboard.type('5')
     expect(digit.nth(1)).to_have_value('5')
     expect(digit.nth(2)).to_be_focused()
@@ -94,7 +168,16 @@ def verify(context, origin):
         el.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}))}""")
     assert digit.evaluate_all("els=>els.map(el=>el.value).join('')") == "012345"
     expect(sheet.locator('.auth-otp-glyph')).to_have_text(list('012345'))
-    assert page.evaluate("actions") == []
+    expect(sheet.locator('.otp-action-status')).to_contain_text('맞지 않아요')
+    expect(sheet.locator('.otp-digit[aria-invalid=true]')).to_have_count(6)
+    page.keyboard.type('8')
+    expect(digit.last).to_have_value('5')
+    assert page.evaluate("actions") == [['verify-otp', None]]
+    page.keyboard.press('Backspace')
+    page.keyboard.press('Backspace')
+    expect(digit.nth(4)).to_be_focused()
+    expect(digit.nth(4)).to_have_value('')
+    expect(digit.last).to_have_value('')
 
     open_screen('onboarding', 'guest-2')
     header = page.locator('#order-app-header')
@@ -180,9 +263,10 @@ def verify(context, origin):
     expect(sheet.locator('.field').first).to_contain_text('등록된 이메일 정보가 없어요')
     email.fill('member11@example.com')
     button('send-reset').click()
+    expect(sheet).to_have_attribute('data-auth-state','sent-code')
+    button('open-login-code').click()
     digit.first.click()
     page.keyboard.type('678901')
-    button('verify-otp').click()
     expect(header).to_have_attribute('data-app-route', 'onboarding')
     expect(page.locator('html')).to_have_attribute('data-product-state', 'member-4')
     expect(page.locator('.ob-main')).to_contain_text('견적 모드를')
@@ -271,6 +355,7 @@ try:
         login.close()
         verify(context, cfg['url'])
         verify_returns(context, cfg['url'])
+        verify_signup_and_terms(context, cfg['url'])
         context.close()
         verify_customer_entry(browser)
         browser.close()

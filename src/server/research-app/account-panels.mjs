@@ -13,7 +13,7 @@ let panelSequence = 0;
 
 /** A product panel, shared by the research app and its QA frame. The adapter
  * selects real or fixture transport; this module never manufactures success. */
-export function mountResearchAccountPanel({id, container, signal, push, adapter, services, onNavigate, setUnread, bindToolbarMenu, beforeSwitch} = {}) {
+export function mountResearchAccountPanel({id, container, signal, push, adapter, services, onNavigate, onLogout, setUnread, bindToolbarMenu, beforeSwitch} = {}) {
   if (!researchAccountPanelIds.includes(id)) throw TypeError('RESEARCH_ACCOUNT_PANEL_UNSUPPORTED');
   if (!container?.ownerDocument || typeof adapter?.request !== 'function' || (!services && id.startsWith('profile.'))) throw TypeError('RESEARCH_ACCOUNT_PANEL_CONTEXT');
   if(id==='notifications.device')return mountNotificationPush({container,adapter,signal,standalone:true});
@@ -54,7 +54,11 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
   root = node('section', undefined, 'research-account-panel'); root.dataset.researchAccountPanel = id;
   const status = node('p', '불러오는 중이에요.', 'muted'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   root.append(status); container.replaceChildren(root);
-  const message = error => ({ACCOUNT_RESPONSE_INVALID: '저장 결과를 확인하지 못했어요. 입력을 보존했으니 다시 시도해 주세요.',
+  const message = error => ({
+    LAST_LOGIN_METHOD:'다른 로그인 방법을 등록한 뒤 해제해 주세요.',
+    INVALID_LOGIN_PROVIDER:'이미 해제됐거나 연결을 확인할 수 없어요. 다시 열어 확인해 주세요.',
+    DISCONNECT_NOT_CONFIRMED:'해제 결과를 확인하지 못했어요. 다시 시도해 주세요.',
+    ACCOUNT_RESPONSE_INVALID: '저장 결과를 확인하지 못했어요. 입력을 보존했으니 다시 시도해 주세요.',
     NOTIFICATIONS_RESPONSE_INVALID: '알림 목록을 확인하지 못했어요. 다시 시도해 주세요.',
     NOTIFICATION_RESPONSE_INVALID: '읽음 처리 결과를 확인하지 못했어요. 다시 시도해 주세요.'})[error?.message] || adapter.message?.(error) || error?.userMessage || '요청을 처리하지 못했어요. 입력을 보존했으니 다시 시도해 주세요.';
   function field(label, name, value, options = {}) {
@@ -91,26 +95,86 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
     if (!Number.isSafeInteger(current?.revision) || current.revision < 0 || !current.profile || typeof current.profile !== 'object') throw Error('ACCOUNT_RESPONSE_INVALID');
     root.replaceChildren();
     if (id === 'profile.connections') {
-      const connections = Array.isArray(current.profile.connections) ? current.profile.connections : [];
-      if (!connections.length) root.append(node('p', '연결된 간편 로그인 계정이 없어요.', 'muted'));
-      const labels = {google: 'Google', kakao: '카카오', naver: '네이버', apple: 'Apple', email: '이메일'};
-      for (const connection of connections) {
-        const provider = typeof connection === 'string' ? connection : connection?.provider ?? connection?.name;
-        const title = labels[provider] ?? (typeof provider === 'string' ? provider : '간편 로그인');
-        const card = node('article', undefined, 'ops-panel'); card.append(node('strong', title));
-        if (typeof connection?.email === 'string') card.append(node('p', connection.email, 'muted'));
-        root.append(card);
+      const labels = {google: 'Google', kakao: '카카오', naver: '네이버', apple: 'Apple'};
+      const providerOf = link => typeof link === 'string' ? link : link?.provider;
+      let pending = false;
+      function renderLinks(account, notice = '') {
+        const links = Array.isArray(account.profile.connections) ? account.profile.connections.filter(link => providerOf(link) !== 'email') : [];
+        root.replaceChildren();
+        if (!links.length) root.append(node('p', '연결된 간편 로그인 계정이 없어요.', 'muted'));
+        const actions = [];
+        for (const link of links) {
+          const provider = providerOf(link);
+          if (typeof provider !== 'string') continue;
+          const title = Object.hasOwn(labels,provider) ? labels[provider] : provider;
+          const card = node('article', undefined, 'ops-panel account-provider');
+          card.append(node('strong', title));
+          if (typeof link?.email === 'string') card.append(node('p', link.email, 'muted'));
+          root.append(card);
+          if (account.capabilities?.lastLogin?.includes(provider)) {
+            card.append(node('p','유일한 로그인 방법이에요. 다른 방법을 등록한 후 해제해 주세요.','muted'));
+          }
+          if (!Object.hasOwn(labels,provider) || !Array.isArray(account.capabilities?.disconnect) || !account.capabilities.disconnect.includes(provider)) continue;
+          const requestKey = window.crypto.randomUUID();
+          const ask = button('연결 해제','research-disconnect',()=>{
+            for (const action of actions) action.disabled = true;
+            ask.hidden = true; confirmation.hidden = false; cancel.focus();
+          });
+          ask.setAttribute('aria-label',title+' 연결 해제'); actions.push(ask);
+          const confirmation = node('div'); confirmation.hidden = true;
+          confirmation.append(node('p', title+'로 로그인할 수 없게 돼요. 연결을 해제할까요?'));
+          const controls = node('div',undefined,'mf-actions');
+          const cancel = button('취소','research-disconnect-cancel',()=>{
+            if (pending) return;
+            confirmation.hidden = true; ask.hidden = false; status.textContent = '';
+            for (const action of actions) action.disabled = false;
+            ask.focus();
+          });
+          const confirm = button('해제하기','research-disconnect-confirm',async()=>{
+            if (pending || confirmation.hidden) return;
+            pending = true; confirm.disabled = cancel.disabled = true; status.textContent = '연결 해제 중이에요.';
+            try {
+              const result = await adapter.request('/account',{action:'disconnect',provider,expectedRevision:account.revision,requestKey},controller.signal);
+              if (!alive()) return;
+              if (result?.revision !== account.revision+1 || result.state !== 'ACTIVE' || !Array.isArray(result.profile?.connections) ||
+                  result.profile.connections.some(item=>providerOf(item)===provider)) throw Error('DISCONNECT_NOT_CONFIRMED');
+              // Refresh capabilities too. The remaining link may now be the only sign-in.
+              const saved = await adapter.request('/account',null,controller.signal);
+              if (!alive()) return;
+              if (saved?.revision !== result.revision || !Array.isArray(saved.profile?.connections) ||
+                  saved.profile.connections.some(item=>providerOf(item)===provider)) throw Error('DISCONNECT_NOT_CONFIRMED');
+              renderLinks(saved,title+' 연결을 해제했어요.');status.focus();
+            } catch (error) {if (alive()) status.textContent = message(error);}
+            finally {pending = false; if (alive()) confirm.disabled = cancel.disabled = false;}
+          });
+          controls.append(cancel,confirm); confirmation.append(controls); card.append(ask,confirmation);
+        }
+        status.tabIndex = -1; status.textContent = notice; root.append(status);
       }
+      renderLinks(current);
       return true;
     }
     if (id === 'profile.account') {
-      const identity=node('dl',undefined,'account-login-summary');identity.append(node('dt','로그인 이메일'),node('dd',current.profile.email||'—'));root.append(identity);
+      const identity=node('dl',undefined,'account-login-summary');identity.append(node('dt',current.capabilities?.emailLogin===false?'연락 이메일':'로그인 이메일'),node('dd',current.profile.email||'—'));root.append(identity);
       adapter.mountAccountSwitcher?.(root,current,controller.signal,beforeSwitch);
       const actions = node('div', undefined, 'mf-actions');
       actions.append(button('개인정보', 'research-open-personal', () => navigate('profile.personal', '개인정보')),
-        button('연결된 계정', 'research-open-connections', () => navigate('profile.connections', '연결된 계정')));
+        button('간편 로그인', 'research-open-connections', () => navigate('profile.connections', '간편 로그인')));
       root.append(actions);
       container.ownerDocument.defaultView.ORDER_REGISTER_RECOVERY_PASSKEY?.(actions,{adapter,signal:controller.signal});
+      const sessionActions = node('div',undefined,'account-session-actions');
+      if (typeof onLogout === 'function') {
+        const logout = button('로그아웃','research-logout',async()=>{
+          logout.disabled = true;
+          try {await onLogout();}
+          finally {if (alive()) logout.disabled = false;}
+        });
+        sessionActions.append(logout);
+      }
+      if (current.state==='ACTIVE' && current.capabilities?.emailLogin && typeof onNavigate === 'function') {
+        sessionActions.append(button('이메일 계정 탈퇴','research-withdraw',()=>onNavigate({screen:'account-settings',state:'withdraw'})));
+      }
+      if (sessionActions.childElementCount) root.append(sessionActions);
       return true;
     }
     mountReadonlyEmail(current.profile);

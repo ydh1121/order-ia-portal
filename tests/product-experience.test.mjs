@@ -263,3 +263,40 @@ test('quick order scope and amount remain bound to a verified pass through price
   assert.deepEqual((await product('buyer','/pass-order-options')).body.passes,[]);
   assert.equal((await product('buyer','/purchases',{...submit,requestKey:crypto.randomUUID()})).body.error,'PASS_UNAVAILABLE');
 });
+
+test('account disconnection is scoped, replayable and preserves the last sign-in method',async t=>{
+  const {product,command,db}=await workspace(t);
+  const buyer=(await product('buyer','/account')).body, supplier=(await product('supplier','/account')).body;
+  const seed=profile=>db.prepare('UPDATE order_account SET profile_json=? WHERE actor_id=?').bind(JSON.stringify(profile),'lab-buyer').run();
+  const submit=body=>product('buyer','/account',body);
+  await seed({...buyer.profile,connections:['kakao',{provider:'naver'}]});
+  const disconnect=command('disconnect',{provider:'kakao',expectedRevision:buyer.revision});
+  assert.equal((await submit({...disconnect,actorId:'lab-supplier'})).body.error,'INVALID_LOGIN_PROVIDER');
+  assert.equal((await submit({...disconnect,provider:'email'})).body.error,'INVALID_LOGIN_PROVIDER');
+  assert.equal((await submit({...disconnect,expectedRevision:0})).status,409);
+  const result=await submit(disconnect);
+  assert.equal(result.status,200);assert.deepEqual(result.body.profile.connections,[{provider:'naver'}]);
+  assert.deepEqual(await submit(disconnect),result);
+  assert.equal((await submit({...disconnect,provider:'naver'})).body.error,'IDEMPOTENCY_CONFLICT');
+  assert.deepEqual((await product('supplier','/account')).body,supplier);
+  await seed({...result.body.profile,emailLogin:false});
+  const last=command('disconnect',{provider:'naver',expectedRevision:result.body.revision});
+  assert.equal((await submit(last)).body.error,'LAST_LOGIN_METHOD');
+  assert.equal((await submit(command('withdraw',{phrase:'회원탈퇴',reason:'privacy',expectedRevision:result.body.revision}))).body.error,'EMAIL_LOGIN_REQUIRED');
+  const protectedAccount=(await product('buyer','/account')).body;
+  assert.equal(protectedAccount.state,'ACTIVE');assert.deepEqual(protectedAccount.profile.connections,[{provider:'naver'}]);
+});
+
+test('destructive account commands require a server-selected isolated run and exact confirmation',async t=>{
+  const {product,direct,command}=await workspace(t);
+  const account=(await product('buyer','/account')).body;
+  const withdrawal=command('withdraw',{phrase:'회원탈퇴',reason:'privacy',expectedRevision:account.revision});
+  for(const command of [withdrawal,{...withdrawal,action:'disconnect',provider:'kakao'}]){
+    const attempt=await direct('lab-buyer','/account',{...command,isolatedRun:true});
+    assert.equal(attempt.status,403);assert.equal(attempt.body.error,'ISOLATED_RUN_REQUIRED');
+  }
+  assert.equal((await product('guest','/account',withdrawal)).status,401);
+  assert.equal((await product('buyer','/account',{...withdrawal,phrase:'회원탈퇴 '})).body.error,'WITHDRAWAL_CONFIRMATION_REQUIRED');
+  assert.equal((await product('buyer','/account')).body.state,'ACTIVE');
+  assert.equal((await product('buyer','/account',withdrawal)).body.state,'WITHDRAWN');
+});

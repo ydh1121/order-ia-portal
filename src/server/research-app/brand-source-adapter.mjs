@@ -88,6 +88,20 @@ export function researchBrandSource(original) {
   source = once(source,
     "      delete slider.dataset.obmDragging;const from=pages.pop(),to=pages.at(-1);from.abort.abort();from.dispose?.();pageTransition(from,to,true,true,true,progress);return;",
     "      if(researchLeaveGuards([pages.at(-1)]).length){delete slider.dataset.obmDragging;settlePages();void requestBack();return;}\n      delete slider.dataset.obmDragging;const from=pages.pop(),to=pages.at(-1);from.abort.abort();from.dispose?.();pageTransition(from,to,true,true,true,progress);return;");
+  // During an animated deep link, the intermediate parent exists only to
+  // support Back. Publishing it as a selection loses the requested route
+  // (profile/default and profile/personal share one panel).
+  source = once(source,'function notify(){options.onStateChange?.(inspect());}',
+    'let constructingParent=false;function notify(){if(!constructingParent)options.onStateChange?.(inspect());}');
+  source = once(source,'push(parent);return push(section,null,title);',
+    '{constructingParent=true;try{push(parent);}finally{constructingParent=false;}}return push(section,null,title);');
+  source = once(source,"'profile.connections':'연결된 계정'","'profile.connections':'간편 로그인'");
+  source = once(source,"    return entry;",`
+    if(id==='profile'&&options.navigate){
+      const logout=button('','profile.logout');logout.append(create('span','obm-label','로그아웃'));
+      logout.onclick=()=>options.navigate('profile.logout');node.querySelector('.obm-panel-content').append(logout);
+    }
+    return entry;`);
   // Auth may complete while the sheet owns the background pause. Store
   // only the latest origin. The first resume consumes it once, before idle.
   source = once(source, '  function setAuthenticated(value,{animate:shouldAnimate=true}={}){',
@@ -112,5 +126,12 @@ export function researchBrandSource(original) {
   source = once(source, '  function destroy(){\n    if(destroyed)return;', '  function destroy(){\n    if(destroyed)return;researchDestroying=true;');
   source = once(source, 'const api={setAuthenticated,setUnread,update,open,close,back:pop,show:push,pause,resume,arrival,destroy,inspect,trigger,panel};',
     'const api={setAuthenticated,setUnread,update,open,close,requestClose,requestBack,back:pop,show:push,pause,resume,arrival,destroy,inspect,trigger,panel};');
+  // Preserve the ordinary stack and its swipe/back behavior for the wallet.
+  // The separate full-page purchase and receipt history stays reachable.
+  source=once(source,"if(key==='manage.quotes'||key==='manage.business'){options.navigate?.(key==='manage.quotes'?{screen:'passes',state:'grid'}:{screen:'store-settings',state:'list'});}",
+    "if(key==='manage.business'){options.navigate?.({screen:'store-settings',state:'list'});}");
+  // Capture a nested action before the stack detaches its outgoing page.
+  source=once(source,'push:(nextId,nextTitle)=>push(nextId,null,nextTitle)',
+    'push:(nextId,nextTitle,opener=null)=>push(nextId,opener,nextTitle)');
   return source;
 }
