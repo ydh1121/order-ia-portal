@@ -48,7 +48,13 @@ function signupPresentation(win){
     function describe(){
       if(!label)return;
       const results=requirements.map(([,test])=>test(password.value));
-      label.hidden=state==='loading'||preview||results.every(Boolean);
+      const complete=results.every(Boolean);
+      if(!complete)label.style.removeProperty('min-height');
+      else if(!label.hidden&&label.offsetHeight)label.style.minHeight=label.offsetHeight+'px';
+      label.hidden=state==='loading'||preview||complete;
+      // Keep the measured hint slot when a keystroke completes the rules.
+      // Moving the sheet here would detach the animated glyphs for one frame.
+      label.toggleAttribute('data-reserved',!preview&&state!=='loading'&&label.hidden);
       label.replaceChildren();
       if(label.hidden)return;
       if(!started){label.textContent='비밀번호를 입력해 주세요';return;}
@@ -163,6 +169,7 @@ export const signupCss=String.raw`
 .ds .product-auth-sheet[data-auth-screen=signup] .meter-label [data-requirement=met]{color:var(--blue,#2563eb)}
 .ds .product-auth-sheet[data-auth-screen=signup] .meter-label [data-requirement=missing]{color:var(--danger,#d33443)}
 .ds .product-auth-sheet[data-auth-screen=signup] .meter-label[hidden],.ds .product-auth-sheet[data-auth-screen=signup]:is([data-auth-pending],[data-auth-state=loading]) .password-meter{display:none!important}
+.ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .meter-label[hidden][data-reserved]{display:block!important;visibility:hidden;min-height:1.55em}
 .ds .product-auth-sheet .auth-sheet .consent-choice[data-choice-open=true] h2{grid-column:1/-1;text-align:center;margin:2px 0 0;font-size:22px;font-weight:700;line-height:1.4;letter-spacing:-.035em}
 .ds .product-auth-sheet .auth-sheet .consent-choice[data-choice-open=true] .notice-image{grid-column:1/-1;display:grid;place-items:center;height:96px;margin:2px auto}
 .ds .product-auth-sheet .auth-sheet .consent-choice .notice-image svg{display:block;width:76px;height:76px;padding:15px;box-sizing:border-box;border-radius:50%;background:#edf2ff;color:var(--blue,#315de6);transform:rotate(-12deg)}
