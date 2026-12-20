@@ -36,6 +36,8 @@ for(const name of (await readdir(directory)).filter(name=>serverOnly.has(name)&&
 sources.push('src/server/product-ui/business-directory.mjs',...['page','client','model','xlsx','import','tree','defaults','qa'].map(name=>'src/server/r3-price-workspace-'+name+'.mjs'));
 sources.push('public/vendor/research/nts-industry-2025-edfa839b2a2d90fc.json');
 sources.push('src/server/product-ui/auth-feedback.mjs','src/server/account-sign-in.mjs');
+// The auth sheet also ships the recovery bootstrap and its separate styles.
+sources.push('src/server/account-recovery-bootstrap.mjs','src/server/product-ui/account-recovery.mjs');
 sources.push('src/server/product-ui/egg-market-chart.mjs','src/server/product-ui/egg-market-chart-style.mjs','src/server/product-ui/onboarding-market-chart.mjs','src/server/product-ui/market-price-icon.mjs');
 sources.push('src/server/product-ui/onboarding-gooey-style.mjs','src/server/product-fonts.mjs','public/vendor/fonts/pretendard-variable-9599f12fd42f.woff2','public/vendor/fonts/Pretendard-LICENSE.txt');
 sources.push('src/server/product-ui/pass-search-tag.mjs','src/server/product-ui/selection-controls.mjs',...priceMarketReleaseFiles);
