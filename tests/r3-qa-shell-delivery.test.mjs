@@ -68,7 +68,9 @@ test('the approved QA shell renders its original HTML without loading the catalo
   const beforeHiddenStates=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','52a9d23ba6b876fe9bd952053a21c571ba2592be62e278b902b8ea286a3a0432')).join(nonce);
   assert.equal(createHash('sha256').update(beforeHiddenStates).digest('hex'),'da7f431ae018cbbb7cff155f1b817d2de7b803453915a0478afc746f512760fc');
   assert.equal(previousMarkup,beforeHiddenStates.slice(0,beforeHiddenStates.indexOf('<script')));
-  assert.equal(createHash('sha256').update(html).digest('hex'),'b86a8f9d1b9bceee20ddbcdefde7dc7d434e9592ee44ac0451dd580c6dfb4391');
+  const beforeLogin=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','1ec2797c1a1c59e8893d6f7ce587304cb37b0f5f97e953a982d5cc9419d0fe21')).join(nonce);
+  assert.equal(createHash('sha256').update(beforeLogin).digest('hex'),'b86a8f9d1b9bceee20ddbcdefde7dc7d434e9592ee44ac0451dd580c6dfb4391');
+  assert.equal(createHash('sha256').update(html).digest('hex'),'ae2c56d3f5724f7edfcba5706d5647f8362647e620ac21ddd1f4bdb75b04234f');
   assert.equal(createHash('sha256').update(previousModes).digest('hex'),'e1c6ef4e0b23a9fab2c9951554babab2bff280086b7224686d98e60e4a0986d0');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);

@@ -11,6 +11,20 @@ export function installAccountFeedback(win=window){
     const retryAt=Math.max(win.Date.now()+cooldown,expiry(result.retryAt)||0);
     receipts.set(root,{deadline,retryAt});
   }
+  const notices=new WeakMap();
+  function toast(root,message,signal){
+    notices.get(root)?.();
+    const el=root.ownerDocument.createElement('div');
+    el.className='account-toast';el.setAttribute('role','status');el.setAttribute('aria-live','polite');
+    root.append(el);el.textContent=message;
+    const timer=win.setTimeout(close,3200);
+    function close(){
+      win.clearTimeout(timer);el.remove();notices.delete(root);
+      signal?.removeEventListener('abort',close);
+    }
+    signal?.addEventListener('abort',close,{once:true});
+    notices.set(root,close);
+  }
   function bindOtp(root,api){
     const perform=api.performAction;
     api.performAction=async(action,detail)=>{
@@ -30,8 +44,8 @@ export function installAccountFeedback(win=window){
       const choice=root.querySelector('[data-opt-choice]');
       if(choice&&!choice.querySelector('h2')){
         const heading=doc.createElement('h2');heading.textContent='소식을 받아보세요';
-        const media=doc.createElement('div');media.className='notice-image';media.setAttribute('aria-hidden','true');
-        media.innerHTML=win.QAUI?.icon?.('bell',46)||'';
+        const media=choice.querySelector('.notice-image')||doc.createElement('div');media.className='notice-image';media.setAttribute('aria-hidden','true');
+        if(!media.firstChild)media.innerHTML=win.QAUI?.icon?.('bell',46)||'';
         choice.prepend(heading,media);choice.setAttribute('aria-label',heading.textContent);
         const copy=choice.querySelector('p');
         if(copy)copy.replaceChildren('계란 시세가 바뀌거나 ',doc.createElement('br'),'꼭 필요한 소식만 알려드려요.');
@@ -62,7 +76,7 @@ export function installAccountFeedback(win=window){
     let retryAt=preview&&['sending','resent'].includes(state)?win.Date.now()+cooldown:prior?.retryAt||0;
     meta.dataset.resendControls='';button.className='signup-mail-resend';button.dataset.action='resend';clock.setAttribute('role','timer');
     const status=doc.createElement('span');status.className='otp-action-status';status.setAttribute('role','status');meta.append(status);
-    const expiredText='인증번호가 만료됐어요.',sentText='새 인증번호를 이메일로 보냈어요.';
+    const expiredText='인증번호가 만료됐어요',sentText='새 인증번호를 이메일로 보냈어요.';
     if(preview&&state==='resent')status.textContent=sentText;
     if(state==='error'&&feedback)status.textContent=feedback.textContent;
     function tick(){
@@ -142,6 +156,7 @@ export function installAccountFeedback(win=window){
     async function resend(event){
       event.stopImmediatePropagation();event.preventDefault();
       if(busy||verifying||signal?.aborted||button.disabled||retryAt>win.Date.now())return;
+      notices.get(root)?.();
       busy=true;retryAt=win.Date.now()+cooldown;status.textContent='';lock(true);tick();
       let receipt;
       try{
@@ -157,7 +172,8 @@ export function installAccountFeedback(win=window){
       }catch{
         if(!signal?.aborted){
           retryAt=expiry(receipt?.retryAt)||0;
-          status.textContent='인증번호를 다시 보내지 못했어요. 다시 시도해 주세요.';
+          const message='인증번호를 다시 보내지 못했어요. 다시 시도해 주세요.';
+          if(signup)toast(root,message,signal);else status.textContent=message;
         }
       }finally{
         busy=false;if(!signal?.aborted){lock(false);tick();}
@@ -167,7 +183,7 @@ export function installAccountFeedback(win=window){
     button.addEventListener('click',resend,{capture:true,signal});
     signal?.addEventListener('abort',()=>win.clearTimeout(timer),{once:true});
   }
-  return win.ORDER_ACCOUNT_FEEDBACK={mount,bindOtp,issued};
+  return win.ORDER_ACCOUNT_FEEDBACK={mount,bindOtp,issued,toast};
 }
 
 export const accountFeedbackCss=`
@@ -175,6 +191,12 @@ export const accountFeedbackCss=`
 .ds [data-resend-controls] [role=timer]{color:#111!important;font-variant-numeric:tabular-nums}
 .ds [data-resend-controls] button.signup-mail-resend{display:inline-flex;align-items:center;justify-content:center;width:100%;min-width:0;height:auto;min-height:50px;margin-top:12px;padding:10px 16px;border:0;border-radius:14px;background:#e8f0ff;color:#2357c8;font:inherit;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;text-decoration:none;cursor:pointer}
 .ds [data-resend-controls] button.signup-mail-resend:disabled{color:#526176;background:#f1f3f6;opacity:1;cursor:default}
+.ds .otp-meta[data-resend-controls] button.signup-mail-resend:not(:disabled){background:#191f28;color:#fff}
+.ds .signup-mail-info[data-resend-controls] button.signup-mail-resend{width:auto;min-height:40px;padding:8px 16px;margin:2px 0 0;border-radius:11px;background:#f0f2f4;color:#414c5b;font-size:14px}
+.ds .signup-mail-info[data-resend-controls] button.signup-mail-resend:disabled{background:#f5f6f8;color:#687380}
+.ds .account-toast{position:fixed;z-index:1001;inset:auto auto calc(20px + env(safe-area-inset-bottom)) 50%;translate:-50% 0;width:max-content;max-width:calc(100% - 40px);box-sizing:border-box;padding:13px 17px;pointer-events:none;border-radius:14px;background:#20272b;color:white;font-size:14px;line-height:1.5;text-align:center;word-break:keep-all;box-shadow:0 6px 24px #12182422}
+@media(prefers-reduced-motion:no-preference){.ds .account-toast{animation:account-toast-in 180ms ease-out}}
+@keyframes account-toast-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .ds .otp-wrap .otp-digit::selection{background:transparent}
 .ds .otp-wrap:not([aria-busy]) .otp-digit:focus{outline:none!important;box-shadow:inset 0 0 0 2.5px #2765ed!important;caret-color:#1a50c4!important}
 .ds .otp-wrap:not(.is-error) .otp-digit:focus{background-color:#f2f4f6}

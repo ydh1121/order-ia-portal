@@ -190,7 +190,11 @@ def check_login_input_layout(page, frame):
     expect(message).to_be_visible()
     expect(message).to_have_text('이메일 양식을 확인해 주세요')
     expect(email).to_have_attribute('aria-invalid', 'true')
-    expect(message).to_be_hidden(timeout=3500)
+    # An input error must stay legible beyond the old 3.5s timeout,
+    # then restore the untouched value after the five-second message.
+    page.wait_for_timeout(3650)
+    assert message.is_visible()
+    expect(message).to_be_hidden(timeout=3000)
     expect(email).to_have_value('invalid-layout-address')
     expect(email).to_have_attribute('aria-invalid', 'true')
     expect(password).to_have_value('LayoutOnly!2026')

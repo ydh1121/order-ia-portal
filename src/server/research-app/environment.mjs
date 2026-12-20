@@ -61,6 +61,32 @@ export function createResearchEnvironment(config, installFixture, installAdapter
     return priceLoading;
   }
   return {kind:run?'research-lab':'research-fixture',namespace,
+    // The review account is deliberately separate from real credentials,
+    // authenticated lab personas and the portal owner's session. Ordinary
+    // addresses and passwords never enter this request, storage or logs.
+    async loginFixture(root,signal){
+      const failed={confirmed:false,error:'AUTH_PROVIDER_UNAVAILABLE'};
+      if(run||!adapter?.fixture||config.inspection?.version==='recorded')return failed;
+      const address=root.querySelector('[name=email]').value.trim().toLowerCase();
+      const sample=['my@order.ooo','buyer@example.com'].includes(address)?'buyer':'missing';
+      const password=root.querySelector('[name=password]').value;
+      const code=sample==='buyer'&&/^OrderQA![0-9]{4}$/.test(password)?password:'';
+      const settings={credentials:'same-origin',cache:'no-store',redirect:'error',signal};
+      try{
+        const session=await fetch('/api/ia/auth/me',settings);
+        if(!session.ok)return failed;
+        const {csrf}=await session.json();if(!csrf)return failed;
+        const response=await fetch('/api/ia/research-login',{...settings,method:'POST',
+          headers:{'Content-Type':'application/json','X-IA-CSRF':csrf},body:JSON.stringify({sample,code})});
+        if(!response.ok&&response.status!==429)return failed;
+        const result=await response.json();
+        if(signal?.aborted||disposed)return failed;
+        if(response.ok&&result?.confirmed===true&&result.fixture===true&&sample==='buyer'){
+          adapter.fixture.configure({authenticated:true,persona:'buyer'});persist();return result;
+        }
+        return {...result,confirmed:false};
+      }catch{return failed;}
+    },
     priceWorkspace:{
       async createTransport({scenario='normal'}={}){
         const store=await prices(scenario);
@@ -125,7 +151,9 @@ export function createResearchEnvironment(config, installFixture, installAdapter
         pass(1,'오더 종로점',2,'234000',['특란 30구',40]),
         pass(2,'오더 광화문점',5,'332000',['대란 30구',40],['특란 30구',20]),
         pass(3,'오더 종로점',-5,null,['특란 30구',30]),
-        pass(4,'오더 광화문점',-12,null,['대란 30구',60])
+        pass(4,'오더 광화문점',-12,null,['대란 30구',60]),
+        pass(5,'오더 종로점',-19,null,['대란 30구',30],['특란 30구',20]),
+        pass(6,'오더 광화문점',-26,null,['왕란 30구',20])
       ]};
     },
     // The product session is scoped to a fixture or an isolated run. Never

@@ -147,6 +147,12 @@ export function installResearchInspector(initialSession,options={}) {
         (values.at(-1)===''||values.at(-1)==='research-workflow')){
         fingerprints.add([...values.slice(0,-1),values.at(-1)?'':'research-workflow'].join('|'));
       }
+      // A simple order prompt can be pinned during its validation shake.
+      // Accept just that wheel's two class states, without moving the pin.
+      if(el.matches('#simple-order-kinds > .period-track > .period-wheel[role=listbox]')){
+        const classes=[...el.classList].filter(name=>name!=='code1-validation-shake').join(' ');
+        for(const value of [classes,classes+' code1-validation-shake'])fingerprints.add([...values.slice(0,-1),value].join('|'));
+      }
       // Auth inputs may finish mounting before or after native autofocus. The
       // product's known field focus class must not invalidate an already saved
       // pin on reload. Retain its original id and add exact-path aliases for

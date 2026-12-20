@@ -30,7 +30,8 @@ test('the QA menu covers the complete pinned state inventory without copying rev
   const nativeIds=[...documentIds,...signupIds,...panelIds,'notifications/list/email','payment-settlements/list/email',
     'quote-result/locked-guest/email','admin-icon-library/list/email','otp/empty/login-code',
     ...['guest','member-empty','member-saved','saved-picker','new-site','address-search','new-site-save','duplicate-site','no-sites'].map(state=>'q3/'+state+'/email'),
-    'q4/missing-dialog/email','password/lookup/email','password/sent-code/email','password/sent-temporary/email'];
+    'q4/missing-dialog/email','password/lookup/email','password/sent-code/email','password/sent-temporary/email',
+    'password/lookup-passkey/email','password/lookup-social/email','password/lookup-document/email','otp/motion/email','login/unregistered/email'];
   assert.equal(new Set(list.items.map(row=>row.id)).size,list.items.length,'each destination appears only once');
   assert.deepEqual(list.items.slice(-nativeIds.length).map(row=>row.id),nativeIds);
   assert.deepEqual(list.items.filter(row=>row.supplemental).map(row=>row.id).sort(),[...pinnedSupplemental,...nativeIds].sort());
@@ -53,6 +54,20 @@ test('the QA menu covers the complete pinned state inventory without copying rev
     assert.equal(source.application,true);
     assert.equal((await row(id)).hash,source.hashes['390']);
     assert.notEqual(source.hashes['390'],list.items.find(entry=>entry.id===(source.screen==='q3'?'q3/open/email':'q4/missing/email')).hashes['390']);
+  }
+});
+test('OTP motion has its own guest QA route in both modes and keeps the original six-digit input source',async()=>{
+  const {qaFixtureForRow}=await import('../src/server/r3-qa-review-runtime.mjs');
+  for(const mode of ['simple','detailed']){
+    const menu=await read('?mode='+mode),entry=menu.items.find(item=>item.id==='otp/motion/email');
+    const empty=menu.items.find(item=>item.id==='otp/empty/email');
+    assert.equal(entry.stateLabel,'인증 완료 애니메이션');
+    assert.equal(qaFixtureForRow(entry).authenticated,false);
+    assert.equal(qaFixtureForRow(entry).arrival,false);
+    assert.deepEqual(entry.contentHashes,empty.contentHashes);
+    assert.notEqual(entry.hashes['390'],empty.hashes['390']);
+    const artifact=await read('?'+new URLSearchParams({id:entry.id,width:'390',version:'current',mode}));
+    assert.equal(artifact.hash,entry.hashes['390']);
   }
 });
 test('stable target is bound to width, variant, release and generated artifact',async()=>{

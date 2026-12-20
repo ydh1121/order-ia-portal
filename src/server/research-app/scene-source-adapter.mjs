@@ -1,3 +1,5 @@
+import {browserFunction} from '../browser-source.mjs';
+import {playQuoteCompletion} from './quote-completion.mjs';
 import {researchQuoteResultSource} from './quote-source-adapter.mjs';
 import {researchOnboardingSource} from './onboarding-polish.mjs';
 import {researchPassesSource,researchDeliveryPassSource} from './passes-source.mjs';
@@ -25,6 +27,20 @@ export function researchSceneSource(screen,source){
     source=once(source,'brandMenu?.destroy();ctl.abort();','if(!api.applicationHeader)brandMenu?.destroy();ctl.abort();');
     source=once(source,"run:()=>brandMenu.open('manage.quotes')","run:()=>brandMenu.open('manage.research.passes.grid',{title:'오더 패스'})");
     source=researchOnboardingSource(source);
+  }
+  if(screen==='quoteWait'){
+    const terminal=source.match(/    if\(state==='complete'\)\{\n      runner\.stop\('complete'\);[\s\S]*?\n    }\n    else \{start\(/g);
+    if(terminal?.length!==1)throw Error('RESEARCH_WAIT_COMPLETION_SOURCE_CHANGED');
+    source=once(source,terminal[0],`    function finish(target,preview=false){
+      const id=serial;
+      terminalPlayer=(${browserFunction(playQuoteCompletion)})(root,host,montages.complete,()=>{
+        if(!ended&&serial===id)api.select?.('quote-result',target);
+      },preview);
+    }
+    if(state==='complete'){runner.stop('complete');finish('saving',true);}
+    else {start(`);
+    source=once(source,"if(!ended && id===serial && result)api.select?.('quote-result',result.canView===true?'saving':'locked');",
+      "if(!ended&&id===serial&&result)finish(result.canView===true?'saving':'locked');");
   }
   if(screen==='quote-result'){
     source=researchQuoteResultSource(source);

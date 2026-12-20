@@ -163,9 +163,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  const refreshedAuthoredRows=[authoredCatalog.find(row=>row.id==='common/default/email'),...accountSources,...boards,...productRows];
  const refreshedHashes=new Map(await Promise.all(refreshedAuthoredRows.map(async row=>[row.id,await reviewHashes(row)])));
  for(const [alias,parent] of [
-  ['otp/empty/login-code','otp/empty/email'],['otp/resent/email','otp/empty/email'],
-  ['signup/notices/email','signup/filled/email'],
-  ['password/lookup/email','password/request/email'],['password/sent-code/email','password/sent/email'],['password/sent-temporary/email','password/sent/email'],
+  ['otp/empty/login-code','otp/empty/email'],['otp/resent/email','otp/empty/email'],['otp/motion/email','otp/empty/email'],
+  ['signup/notices/email','signup/filled/email'],['login/unregistered/email','login/error/email'],
+  ['password/lookup/email','password/request/email'],
+  ...['lookup-passkey','lookup-social','lookup-document'].map(state=>['password/'+state+'/email','password/request/email']),
+  ['password/sent-code/email','password/sent/email'],['password/sent-temporary/email','password/sent/email'],
   ...['required','privacy','optional'].map(state=>['terms/'+state+'/signup-consent','terms/'+state+'/email'])
  ]){
   assert.ok(refreshedHashes.has(parent));
@@ -234,11 +236,14 @@ test('public entry remains nonconfidential and private releases are confined to 
   ].map(([state,stateLabel])=>({...siteSource,id:'q3/'+state+'/email',state,stateLabel,supplemental:true}));
   const orderDialog={...previous.items.find(row=>row.id==='q4/missing/email'),
    id:'q4/missing-dialog/email',state:'missing-dialog',stateLabel:'미설정 팝업',supplemental:true};
-  const recovery=[['lookup','가입 이메일 찾기 팝업'],['sent-code','로그인 코드 발송 안내'],['sent-temporary','임시 비밀번호 발송 안내']].map(([state,stateLabel])=>({
-    ...previous.items.find(row=>row.id===(state==='lookup'?'password/request/email':'password/sent/email')),
+  const recovery=[['lookup','가입 이메일 찾기 팝업'],['sent-code','로그인 코드 발송 안내'],['sent-temporary','임시 비밀번호 발송 안내'],
+  ['lookup-passkey','패스키로 찾기'],['lookup-social','소셜 로그인으로 찾기'],['lookup-document','사업자등록증으로 찾기']].map(([state,stateLabel])=>({
+    ...previous.items.find(row=>row.id===(state.startsWith('lookup')?'password/request/email':'password/sent/email')),
     id:'password/'+state+'/email',state,stateLabel,supplemental:true
   }));
-  expected.items.push(settlements,guest,iconLibrary,loginCode,...sitePreviews,orderDialog,...recovery);
+  const otpMotion={...resent,id:'otp/motion/email',state:'motion',stateLabel:'인증 완료 애니메이션'};
+  expected.items.push(settlements,guest,iconLibrary,loginCode,...sitePreviews,orderDialog,...recovery,otpMotion,
+    {...previous.items.find(row=>row.id==='login/error/email'),id:'login/unregistered/email',state:'unregistered',stateLabel:'미등록 이메일',supplemental:true});
   // Mode-specific menu visibility must not remove or rename any old pin route.
   for(const [id,allowed] of [
    ['q2/unknown/email','simple'],['q2/single/email','detailed'],
@@ -247,6 +252,8 @@ test('public entry remains nonconfidential and private releases are confined to 
    ['q4/mixed/email','detailed'],['q4/missing-dialog/email','detailed']
   ])expected.items.find(row=>row.id===id).qaModes=[allowed];
   for(const row of expected.items){
+   if(row.screen==='login'&&row.state==='error')row.stateLabel='비밀번호 오류';
+   if(row.screen==='login'&&row.state==='email-error')row.stateLabel='이메일 형식 오류';
    if(row.screen==='password'&&row.state==='sent')row.stateLabel='재설정 링크 발송 안내';
    if(row.screen==='otp'&&row.state==='sending')row.stateLabel='재전송 대기';
    const widths=Object.keys(row.hashes);
@@ -292,6 +299,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // PR55 remains recoverable including the original login layouts and account review pins.
+  ['3c3746d540e2b85eb142a444f2987300b3d336b54b8322e8d2c417e52a73301e',{
+   pack:'4da6ddc4c70af20fbf742f518ab9d56c15a181b26915e07f3f76b174e620446a',
+   simple:'a8a884dbe5553144df5e6fc5e8069f1069f1985b957ca268d8a3733c57d6cdd1',detailed:'b9550104678a00ed60735aabba84e402d7a3c8aebb8638d4ed05acf856f311d7'
+  }],
   // PR54 remains addressable after introducing new account and pass review states.
   ['006f02258c2eff6c2e8fa0e0f44589b5ab6cd53ccf004eefb9d058ca4b562dd2',{
    pack:'6cd599d72840832582b8f6c42375326ccf11b3d8051390a19e9bbe908a7b9257',
