@@ -17,7 +17,7 @@ for(const file of readdirSync(resolve(dir,'migrations')).filter(n=>n.endsWith('.
 }
 const store={
   prepare(sql){return {first:async()=>db.prepare(sql).get(),bind(...args){const st=db.prepare(sql);return {
-    first:async()=>st.get(...args),run:()=>({meta:st.run(...args)}),all:async()=>({results:st.all(...args)})};}};},
+    first:async()=>st.get(...args),run:()=>st.columns().length?{results:st.all(...args)}:{meta:st.run(...args)},all:async()=>({results:st.all(...args)})};}};},
   async batch(statements){
     db.exec('BEGIN');
     try{const rows=statements.map(statement=>statement.run());db.exec('COMMIT');return rows;}
