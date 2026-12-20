@@ -31,7 +31,7 @@ test('the QA menu covers the complete pinned state inventory without copying rev
     'quote-result/locked-guest/email','admin-icon-library/list/email','otp/empty/login-code',
     ...['guest','member-empty','member-saved','saved-picker','new-site','address-search','new-site-save','duplicate-site','no-sites'].map(state=>'q3/'+state+'/email'),
     'q4/missing-dialog/email','password/lookup/email','password/sent-code/email','password/sent-temporary/email',
-    'password/lookup-passkey/email','password/lookup-social/email','password/lookup-document/email','otp/motion/email','login/unregistered/email'];
+    'password/lookup-passkey/email','password/lookup-passkey-success/email','password/lookup-passkey-failed/email','password/lookup-social/email','password/lookup-document/email','otp/motion/email','login/unregistered/email'];
   assert.equal(new Set(list.items.map(row=>row.id)).size,list.items.length,'each destination appears only once');
   assert.deepEqual(list.items.slice(-nativeIds.length).map(row=>row.id),nativeIds);
   assert.deepEqual(list.items.filter(row=>row.supplemental).map(row=>row.id).sort(),[...pinnedSupplemental,...nativeIds].sort());

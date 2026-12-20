@@ -48,8 +48,8 @@ export function mountResearchArrowMotion(document, {signal} = {}) {
 // Rubber-band and content transitions have their own timing. Button text and
 // its surface must be pressed by the same amount, exactly once.
 export const actionPressScale=0.98;
-const activeAction='#order-single :is(.btn,.ob.member .ob-mode,.ob.guest .ob-mode.card,.ob-login,.stage-submit,.ui-choice,.q4-item-controls button,.ui-transaction-action,.code1-text-action,.oq-actions button,.research-q2-lock button,.mf-mode-cards>button,.qa-admin .qa-number-pad button,#page-form .primary):not(:disabled,[aria-disabled=true],[data-magnetic-action])';
-const blueAction='#order-single :is(.btn.primary,.oq-actions .oq-primary[data-action=recompare],.ob-login,.ob .ob-mode.detail,.stage-submit,.ui-transaction-action--primary,#page-form .primary):not(:disabled,[aria-disabled=true])';
+const activeAction='#order-single :is(.btn,.otp-meta .signup-mail-resend,.ob.member .ob-mode,.ob.guest .ob-mode.card,.ob-login,.stage-submit,.ui-choice,.q4-item-controls button,.ui-transaction-action,.code1-text-action,.oq-actions button,.research-q2-lock button,.mf-mode-cards>button,.qa-admin .qa-number-pad button,#page-form .primary):not(:disabled,[aria-disabled=true],[data-magnetic-action])';
+const blueAction='#order-single :is(.btn.primary,.otp-meta .signup-mail-resend,.oq-actions .oq-primary[data-action=recompare],.ob-login,.ob .ob-mode.detail,.stage-submit,.ui-transaction-action--primary,#page-form .primary):not(:disabled,[aria-disabled=true])';
 // The dial presses its icon and background disc separately. Scaling the
 // translating button itself would also change its distance from the trigger.
 const touchAction=activeAction+',#order-single .pm-gooey-menu :is(.pm-gooey-trigger,.pm-gooey-action):not(:disabled,[aria-disabled=true])';

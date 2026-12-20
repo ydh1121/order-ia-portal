@@ -129,7 +129,11 @@ export async function mountResearchApplication(config, environment) {
     const stored=quoteId?null:await repository.read(route.mode||'simple',{signal});
     return readQuotePreview(adapter,{quoteId,state:stored?.data,crypto:win.crypto,storage:repository.storageOptions.localStorage,mode:route.mode,signal});
   }
-  const api={readQuotePreview:readLockedResult,mode:'product',interactive:true,adapter,readMarketChart:(query,options)=>environment.priceWorkspace.readChart(query,options),variant:'email',get screen(){return route.screen;},get reviewScenario(){return fixtureSelecting;},get brandAccount(){return win.ORDER_BRAND_ACCOUNT_CONTEXT;},applicationHeader:{element:header,get menu(){return brandMenu;},subscribe(listener){brandListeners.add(listener);if(brandMenu)listener(brandMenu.inspect());return()=>brandListeners.delete(listener);}},signal,
+  const api={
+    // Only the isolated review adapter receives the draft. Real runs retain
+    // the server's publication, version and failure checks.
+    ...(adapter.fixture?{loadPolicy:async id=>(await import('./service-policies.mjs')).reviewPolicy(id)}:{}),
+    readQuotePreview:readLockedResult,mode:'product',interactive:true,adapter,readMarketChart:(query,options)=>environment.priceWorkspace.readChart(query,options),variant:'email',get screen(){return route.screen;},get reviewScenario(){return fixtureSelecting;},get brandAccount(){return win.ORDER_BRAND_ACCOUNT_CONTEXT;},applicationHeader:{element:header,get menu(){return brandMenu;},subscribe(listener){brandListeners.add(listener);if(brandMenu)listener(brandMenu.inspect());return()=>brandListeners.delete(listener);}},signal,
     reduced:()=>win.matchMedia('(prefers-reduced-motion: reduce)').matches,select:(screen,state,options={})=>{
       if(route.screen==='account-settings'&&route.state==='withdraw'&&screen==='account-settings'){
         if(state==='closed')return navigate({screen,state},{replace:true,endSession:true});

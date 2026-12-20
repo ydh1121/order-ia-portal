@@ -37,7 +37,7 @@ export function researchAuthSheetSource(source){
   // Reuse the approved request and receipt markup without letting an ordinary
   // entry point open a delivery receipt before a successful provider response.
   result=replaceSyntax(result,/const\s+sample\s*=\s*api\.reviewScenario\s*===\s*true\s*&&/g,
-    "const sample=id==='login'&&api.reviewScenario===true&&next==='unregistered'?'empty':id==='otp'&&next==='motion'&&api.reviewScenario===true?'empty':id==='password'&&(!initial||api.reviewScenario===true)&&['lookup','lookup-passkey','lookup-social','lookup-document','sent-code','sent-temporary'].includes(next)?(next.startsWith('lookup')?'request':'sent'):api.reviewScenario===true&&");
+    "const sample=id==='login'&&api.reviewScenario===true&&next==='unregistered'?'empty':id==='otp'&&next==='motion'&&api.reviewScenario===true?'empty':id==='password'&&(!initial||api.reviewScenario===true)&&['lookup','lookup-passkey','lookup-passkey-success','lookup-passkey-failed','lookup-social','lookup-document','sent-code','sent-temporary'].includes(next)?(next.startsWith('lookup')?'request':'sent'):api.reviewScenario===true&&");
   // Pass the login-code purpose only for the explicit receipt CTA. Switching
   // from a review receipt to signup OTP must not inherit a login challenge.
   result=replaceSyntax(result,/render\(target,\s*value\);/g,
@@ -56,18 +56,22 @@ export function researchAuthSheetSource(source){
   result=replaceSyntax(result,/const\s+viewApi\s*=\s*\{\s*\.\.\.api\s*,\s*screen\s*:\s*id\s*,/g,"const viewApi={...api,authState:window.ORDER_RESEARCH_AUTH_POLISH.state(api,id,next),performAction:typeof api.performAction==='function'?(...args)=>window.ORDER_RESEARCH_AUTH_POLISH.performAction(api,holder,...args):undefined,screen:id,");
   result=replaceSyntax(result,/namespace\s*\(\s*scene\s*,\s*id\s*\)\s*;/g,'namespace(scene,id);disposePolish=window.ORDER_RESEARCH_AUTH_POLISH.mount(holder,viewApi);');
   result=replaceOne(result,"if(!signal?.aborted&&result?.confirmed===true)callback?.();","if(!signal?.aborted&&result?.confirmed===true)return w.ORDER_RESEARCH_AUTH_POLISH.finish(btn,callback,signal);");
+  // The signup receipt and OTP sheet share one transient failure notice.
+  // A missing login challenge has its own instructions and never sends mail.
+  result=replaceSyntax(result,/if\s*\(\s*signup\s*\)\s*toast\(\s*root\s*,\s*message\s*,\s*signal\s*\);\s*else\s+status\.textContent\s*=\s*message;/g,
+    "if(receipt?.error!=='LOGIN_CHALLENGE_REQUIRED')toast(root,message,signal);");
 
   result=replaceOne(result,'비밀번호를 확인해 주세요.','비밀번호가 틀렸어요.');
   result=replaceOne(result,'이메일을 확인해 주세요.','등록된 이메일 정보가 없어요.');
   result=replaceOne(result,"const c=new AbortController(),session=pendingTermsSession,check=root.querySelector('[name=terms-check]');",`const c=new AbortController(),session=pendingTermsSession||(api.reviewScenario&&(s==='missing'||api.consentReview)?{checks:{required:['privacy','optional'].includes(s),privacy:s==='optional'},review:true}:null),check=root.querySelector('[name=terms-check]');
     root.dataset.termsContext=session?'consent':'read';
-    if(session?.draft){session.checks.required??=session.draft.required;session.checks.privacy??=session.draft.required;session.checks.optional??=session.draft.marketing;}`);
+    if(session?.draft){session.checks.required??=session.draft.required;session.checks.privacy??=false;session.checks.optional??=session.draft.marketing;}`);
   result=replaceOne(result,"if(session?.draft&&interactive(api))check.checked=session.checks[s]??(s==='optional'?session.draft.marketing:session.draft.required);",
     "if(session&&interactive(api))check.checked=Boolean(session.checks[s==='missing'?'required':s]);");
   result=replaceOne(result,"if(session)session.checks[s]=check.checked;","if(session)session.checks[policyId]=check.checked;");
   result=replaceOne(result,"if(!ready)return;","if(!ready)return;if(!session){api.select('login','closed');return;}");
   result=replaceOne(result,"if(session?.draft){if(s==='optional')session.draft.marketing=check.checked;else session.draft.required=true;}",`session.checks[policyId]=check.checked;
-        const missing=['required','privacy'].find(id=>!session.checks[id]);
+        const missing=session.checks.required?null:'required';
         if(missing){
           if(missing===policyId)signupPresentation.markMissing(root,check,api);
           else {session.missing=missing;openTerms(api,session,missing);}
@@ -79,7 +83,7 @@ export function researchAuthSheetSource(source){
   result=replaceOne(result,"root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}},{signal:c.signal});",
     `root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}
       if(!ready||!session)return;session.checks[policyId]=check.checked;
-      if(session.draft){session.draft.required=Boolean(session.checks.required&&session.checks.privacy);session.draft.marketing=Boolean(session.checks.optional);}
+      if(session.draft){session.draft.required=Boolean(session.checks.required);session.draft.marketing=Boolean(session.checks.optional);}
       if(check.checked&&policyId!=='optional')openTerms(api,session,policyId==='required'?'privacy':'optional');},{signal:c.signal});`);
   result=replaceOne(result,'[필수] 내용을 확인하고 동의해요','[필수] 내용을 확인하고 동의해주세요');
   result=replaceSyntax(result,/function mountMeter\(root,c,api\) \{[\s\S]*?\n  \}\n  function exitSheet\(/g,
@@ -93,8 +97,22 @@ export function researchAuthSheetSource(source){
     .replace("p.value!==q.value?'입력한 비밀번호가 달라요.'","p.value!==q.value?'입력한 비밀번호가 달라요'")
     .replaceAll("s==='mismatch'?'입력한 비밀번호가 달라요.'","s==='mismatch'?'비밀번호를 입력해 주세요'")
     .replaceAll('비밀번호를 한 번 더 입력해 주세요.','비밀번호를 입력해 주세요')
-    .replace('[선택] 시세 변동 알림·소식·혜택 받기','<span>[선택] 시세 변동 알림·소식·혜택 받기 <span class="marketing-label">(마케팅 수신 동의)</span></span>')
-    .replace('계란 시세가 바뀌면 알려드려요. 시세 변동 알림을 받으실까요?','계란 시세가 바뀌거나 꼭 필요한 소식만 알려드려요.');
+    .replace('[선택] 시세 변동 알림·소식·혜택 받기','<span>[선택] 광고성 웹 푸시 수신 동의</span>')
+    .replace('계란 시세가 바뀌면 알려드려요. 시세 변동 알림을 받으실까요?','할인·이벤트 광고를 웹 푸시로 받을 수 있어요.');
   result=signupSource(result,replaceOne,replaceSyntax);
+  // Viewing the privacy notice never grants a processing or advertising consent.
+  result=replaceOne(result,"[필수] 이용약관·개인정보 처리방침 동의","[필수] 오더 이용약관 동의");
+  result=replaceOne(result,"[필수] 내용을 확인하고 동의해주세요","[필수] 오더 이용약관에 동의해요");
+  result=replaceOne(result,"[선택] 소식과 혜택을 받아볼게요","[선택] 광고성 웹 푸시 수신 동의");
+  result=replaceOne(result,'<div class="consent-block', '<div class="policy-links"><button type="button" data-action="read-privacy">개인정보 처리방침</button><button type="button" data-action="read-optional">선택 동의 내용</button></div><div class="consent-block');
+  result=replaceOne(result,"if(a==='open-terms')openTerms(api,{draft:captureSignup(root),checks:{}},'required');",
+    "if(['open-terms','read-privacy','read-optional'].includes(a))openTerms(api,{draft:captureSignup(root),checks:{}},a==='read-privacy'?'privacy':a==='read-optional'?'optional':'required');");
+  result=replaceOne(result,"marketing:root.querySelector('[name=marketing-consent]').checked", "adUse:root.querySelector('[name=ad-use]').checked,marketing:root.querySelector('[name=marketing-consent]').checked");
+  result=replaceOne(result,"signupPresentation.rail(root,api,policyId);",
+    "signupPresentation.rail(root,api,policyId);signupPresentation.policyOptions(root,session,check,policyId,c.signal);");
+  result=replaceOne(result,"status.hidden=true;check.dataset.policyVersion=policy.version;",
+    "signupPresentation.reader(content,policy,fixture,c.signal);status.hidden=true;check.dataset.policyVersion=policy.version;");
+  result=replaceOne(result,"session.draft.required=true;session.draft.marketing=check.checked;",
+    "session.draft.required=true;session.draft.adUse=Boolean(session.checks.adUse??session.draft.adUse);session.draft.marketing=check.checked;");
   return '('+browserFunction(installResearchAuthMotion)+')(window);\n('+browserFunction(installResearchAuthPolish)+')(window);\n'+result;
 }

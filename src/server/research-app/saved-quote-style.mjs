@@ -9,9 +9,11 @@ export const savedQuoteCss=`
 #order-single .sq-body :is(button.sq-archive,button.sq-show-all){font-size:13px;color:#53627a;display:flex;align-items:center;gap:4px;padding:0 2px}
 #order-single .sq-body>button.sq-show-all{margin:4px 0 0 auto}
 #order-single .research-saved-quote-panel .sq-list{display:grid;gap:10px}
-#order-single .sq-list button.sq-ticket{display:grid;grid-template-columns:72px minmax(0,1fr) 20px;align-items:center;width:100%;gap:10px;padding-right:10px;background:white;border-radius:15px;overflow:hidden;min-height:96px;box-shadow:inset 0 0 0 1px #dce1e9;
-mask:radial-gradient(circle 5px at 72px 0,transparent 4px,#000 5px) top /100% 51% no-repeat,radial-gradient(circle 5px at 72px 100%,transparent 4px,#000 5px) bottom /100% 51% no-repeat}
-#order-single .sq-stub{display:grid;align-content:center;justify-items:center;gap:3px;align-self:stretch;color:white;background:var(--blue,#315de6);font-variant-numeric:tabular-nums}
+#order-single .sq-list button.sq-ticket{--sq-stub-width:72px;--sq-edge:#dce1e9;display:grid;grid-template-columns:var(--sq-stub-width) minmax(0,1fr) 20px;align-items:center;width:100%;gap:10px;padding-right:10px;background:white;border-radius:15px;overflow:hidden;min-height:96px;box-shadow:inset 0 0 0 1px var(--sq-edge);
+mask:radial-gradient(circle at var(--sq-stub-width) 0,transparent 4px,#000 5px) top /100% 51% no-repeat,radial-gradient(circle at var(--sq-stub-width) 100%,transparent 4px,#000 5px) bottom /100% 51% no-repeat}
+#order-single .sq-stub{position:relative;display:grid;align-content:center;justify-items:center;gap:3px;align-self:stretch;color:white;background:var(--blue,#315de6);font-variant-numeric:tabular-nums}
+/* The ticket mask clips the inner radius of both arcs, leaving a 1px rim. */
+#order-single .sq-stub::after{content:'';position:absolute;inset-block:0;right:-6px;width:12px;pointer-events:none;background:radial-gradient(circle at 50% 0,var(--sq-edge) 5px,transparent 6px),radial-gradient(circle at 50% 100%,var(--sq-edge) 5px,transparent 6px)}
 #order-single .sq-stub .sq-date{font-size:15px;font-weight:700}
 #order-single .sq-stub .sq-deadline{font-size:11px;font-weight:550}
 #order-single .sq-info{min-width:0;display:grid;gap:2px;padding-block:13px}
@@ -39,17 +41,22 @@ mask:radial-gradient(circle 5px at 72px 0,transparent 4px,#000 5px) top /100% 51
 #order-single [data-saved-state=denied] .sq-icon::before{left:7px;top:-12px;width:20px;height:15px;box-sizing:border-box;border:3px solid #617387;border-bottom:0;border-radius:12px 12px 0 0;background:none;box-shadow:none;z-index:-1}
 #order-single [data-saved-state=denied] .sq-icon::after{width:4px;height:10px;top:9px;left:15px;border:none;background:#617387;border-radius:8px}
 #order-single .research-saved-quote-panel .sq-action{margin-top:16px;min-height:46px;width:100%;background:#315de6;color:white;border-radius:12px;text-align:center}
+/* Own both gaps here. The 52×34 ticket tilts 3.5px above its layout box. */
+#order-single .obm-panel .obm-panel-head:has(+ .obm-panel-content [data-saved-state=empty] .sq-message:first-child){margin-bottom:0}
+#order-single [data-saved-state=empty] .sq-message{--sq-empty-gap:32px;padding-top:calc(var(--sq-empty-gap) + 3.5px)}
+#order-single [data-saved-state=empty] .sq-message .sq-action{margin-top:var(--sq-empty-gap)}
 #order-single .research-saved-quote-panel .sq-drafts{margin-top:12px;padding:6px 3px 0;border-top:1px solid #e8edf3}
 #order-single .sq-drafts button.sq-resume{display:grid;grid-template-columns:1lh minmax(0,1fr) 20px;gap:8px;align-items:center;font-size:13px;width:100%;padding-right:2px;color:#475872}
 #order-single .sq-resume .research-order-icon{width:1lh;height:1lh}
 #order-single .research-saved-quote-panel .sq-status:empty{display:none}
 @media(hover:hover){
   #order-single .research-saved-quote-panel :is(button.sq-archive,button.sq-show-all,button.sq-resume,button.sq-all-close):hover,#order-single .research-saved-quote-panel button:hover .obm-chevron{color:var(--blue,#315de6)}
-  #order-single .sq-list button.sq-ticket:hover{box-shadow:inset 0 0 0 1px #a6b4cb}
+  #order-single .sq-list button.sq-ticket:hover{--sq-edge:#a6b4cb}
   #order-single .research-saved-quote-panel .sq-action:hover{background:#214cd2}
 }
 @media(forced-colors:active){
   #order-single .research-saved-quote-panel button:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
   #order-single .sq-list button.sq-ticket{mask:none;border:1px solid ButtonText}
+  #order-single .sq-stub::after{content:none}
 }
 `;
