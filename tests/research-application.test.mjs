@@ -760,7 +760,9 @@ test('email withdrawal runs on the main page, can be cancelled and waits for a c
   await waitFor(()=>f.app.snapshot().route.state==='account');await settle();
   assert.equal(f.doc.querySelector('[data-withdraw-form]'),null);
   await open();startWithdrawal(f);f.doc.querySelector('[data-withdraw-confirm]').click();
-  await waitFor(()=>f.app.snapshot().route.state==='closed');await settle();
+  // The route changes before the async page and its guest action are mounted.
+  await waitFor(()=>f.app.snapshot().route.state==='closed'&&f.app.snapshot().pageRoute?.state==='closed'&&
+    f.doc.querySelector('#order-app-page [data-mf-go="onboarding/guest-1"]'));
   assert.equal(f.doc.querySelector('#order-app-header svg'),brand);
   assert.equal(f.app.adapter.fixture.inspect().data.account.state,'WITHDRAWN');
   assert.equal(f.app.adapter.context.actor.authenticated,false);
