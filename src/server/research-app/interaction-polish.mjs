@@ -86,6 +86,21 @@ export function mountResearchTouchPress(document, signal) {
 
 export const researchInteractionCss = String.raw`
 #order-single{--action-hover-blue:#284fbd;--action-press-scale:${actionPressScale}}
+/* A sheet is also its own scrollport, so an internal pseudo-element would be
+   clipped. Paint an opaque, zero-blur continuation behind the moving edge.
+   It travels with the original transform during both the pull and the snap. */
+#order-single :is(.ob-drawer,.product-auth-sheet .auth-sheet,.functional-drawer,.r3-bottom-panel,[data-withdraw-dialog] .auth-sheet){
+  --sheet-bleed:max(64px,8dvh,env(safe-area-inset-bottom,0px));
+  --sheet-fill:0 var(--sheet-bleed) 0 var(--sheet-paper,#fff)
+}
+#order-single .ob .ob-drawer{--sheet-paper:#292f31;box-shadow:var(--sheet-fill)}
+#order-single .product-auth-sheet .auth-sheet{border-bottom-left-radius:0;border-bottom-right-radius:0;box-shadow:var(--sheet-fill),0 -12px 40px #101a2a12}
+#order-single .functional-drawer{box-shadow:var(--sheet-fill),0 -8px 40px #191f2812}
+#order-single .r3-bottom-panel{--sheet-paper:var(--paper,#fff);box-shadow:var(--sheet-fill),0 -10px 45px #14223926}
+/* The wide withdrawal dialog floats above the edge. */
+@container (width < 650px){
+  #order-single [data-withdraw-dialog] .auth-sheet{box-shadow:var(--sheet-fill),0 -12px 40px #101a2a12}
+}
 @media(hover:hover) and (pointer:fine){
   ${blueAction}:hover{background-color:var(--action-hover-blue);color:white}
   #order-single .oq-actions .oq-secondary[data-action=consult]:not(:disabled,[aria-disabled=true]):hover{background-color:#e7ecf3}

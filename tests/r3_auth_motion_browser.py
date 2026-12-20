@@ -261,6 +261,21 @@ def check_login_recovery(page, screens):
             "providerDeliveryVerified": False}
 
 
+def check_sheet_edge(sheet):
+    # This is deliberately checked while the trusted pointer is still down.
+    # Both the translated surface and its opaque paint must reach the viewport.
+    result = sheet.evaluate("""el=>{
+        const css = getComputedStyle(el), gap = innerHeight - el.getBoundingClientRect().bottom;
+        const lead = css.boxShadow.slice(css.backgroundColor.length).trim().split(' ');
+        return {gap, covers:css.boxShadow.startsWith(css.backgroundColor + ' ') &&
+            lead[0]==='0px' && parseFloat(lead[1]) >= gap && lead[2]==='0px' &&
+            css.borderBottomLeftRadius==='0px' && css.borderBottomRightRadius==='0px',
+            shadow:css.boxShadow, background:css.backgroundColor};
+    }""")
+    assert result['gap'] > 0 and result['covers'], result
+    return result
+
+
 def check_auth_motion(page, origin, width):
     screens = ReviewScreens(page, origin, width)
     frame = screens.screen("onboarding", "guest-2")
@@ -346,6 +361,7 @@ def check_auth_motion(page, origin, width):
     page.mouse.move(x, y - 30 * scale, steps=5)
     resistance = drawer.evaluate("el=>new DOMMatrix(getComputedStyle(el).transform).m42")
     assert -30 < resistance < 0, resistance
+    company_edge = check_sheet_edge(drawer)
     page.mouse.up()
     expect(drawer).to_have_attribute("data-sheet-snap", "open")
     x, y = start_drag()
@@ -435,6 +451,14 @@ def check_auth_motion(page, origin, width):
     password = frame.locator("[name=password]")
     meter = frame.locator(".password-meter")
     expect(password).to_be_visible()
+    sheet = frame.locator(".product-auth-sheet .auth-sheet")
+    x, y = frame_pointer_position(page, sheet.locator(".sheet-handle"))
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y - 90 * scale, steps=6)
+    evidence["pullUp"] = {"company": company_edge, "login": check_sheet_edge(sheet)}
+    page.mouse.up()
+    expect(sheet).to_have_attribute("data-sheet-snap", "open")
     expect(meter).to_have_count(0)
     password.focus()
     expect(meter).to_have_count(0)
