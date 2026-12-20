@@ -423,7 +423,13 @@ def check_auth_motion(page, origin, width):
     }))""")
     assert all(row["visible"] for row in dropping) and 0 < dropping[1]["width"] < dropping[0]["width"], dropping
     meter.evaluate("el=>el.getAnimations({subtree:true}).forEach(a=>a.finish())")
-    expect(meter.locator(".liquid-segments")).to_be_hidden()
+    # Unlike sign-in, the empty sign-up field keeps its four neutral tracks.
+    expect(meter).to_have_attribute("data-level", "0")
+    expect(meter.locator(".liquid-segments")).to_be_visible()
+    expect(meter.locator(".liquid-segments i")).to_have_count(4)
+    expect(meter.locator(".liquid-segments i.filled")).to_have_count(0)
+    assert meter.evaluate("""el=>[...el.querySelectorAll('i b')].every(
+        b=>b.getBoundingClientRect().width < .1 || getComputedStyle(b).visibility === 'hidden')""")
     evidence["video6Clear100ms"]=dropping
     frame = screens.screen("login", "empty")
     password = frame.locator("[name=password]")
