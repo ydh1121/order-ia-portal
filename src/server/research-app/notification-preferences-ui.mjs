@@ -27,7 +27,7 @@ export function mountNotificationPreferences({container, adapter, signal} = {}) 
   const alive = () => !disposed && !controller.signal.aborted && root.parentNode === container;
   const listen = (target, type, callback) => {target.addEventListener(type, callback); cleanups.push(() => target.removeEventListener(type, callback));};
   const values = () => Object.fromEntries([...inputs].map(([key, input]) => [key, input.checked]));
-  const setValues = value => {for (const [key, input] of inputs) input.checked = value[key];};
+  const setValues = value => {for (const [key, input] of inputs) {input.classList.remove('is-init'); input.checked = value[key];}};
   const busy = value => {pending = value; fieldset.disabled = value; retryButton.disabled = value; reloadButton.disabled = value; root.setAttribute('aria-busy', String(value));};
   const validResponse = value => Number.isSafeInteger(value?.revision) && value.revision >= 0 && validNotificationPreferences(value.preferences) &&
     (value.updatedAt === null || typeof value.updatedAt === 'string' && Number.isFinite(Date.parse(value.updatedAt)));
@@ -71,7 +71,7 @@ export function mountNotificationPreferences({container, adapter, signal} = {}) 
       return false;
     } finally {if (alive()) busy(false);}
   }
-  for (const input of inputs.values()) listen(input, 'change', () => {void persist();});
+  for (const input of inputs.values()) listen(input, 'change', () => {input.classList.add('is-init'); void persist();});
   listen(retryButton, 'click', () => {if (retryMode === 'load') dispose.ready = load(loaded); else void persist();});
   listen(reloadButton, 'click', () => {dispose.ready = load(true);});
   function dispose() {

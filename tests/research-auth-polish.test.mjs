@@ -300,11 +300,30 @@ test('password strength bridges changed capsules on entry and removal and honors
   assert.equal(reduced.sheet().querySelector('.password-meter').dataset.level,'2');assert.equal(reduced.animations.filter(x=>x.target.closest('.password-meter')).length,0);
 });
 
-test('login links the next pill after the gap and pinches from the right on clear, without sending a request',async t=>{
+test('sign-in never mounts or describes a password strength meter, including after password creation',async t=>{
   const f=await setup(t,{reduced:false});await f.open('login','empty');
+  const noMeter=()=>{
+    assert.equal(f.sheet().querySelector('.password-meter,.meter-label,.liquid-segments'),null);
+    assert.doesNotMatch(f.sheet().querySelector('[name=password]')?.getAttribute('aria-describedby')||'',/password-strength/);
+  };
+  noMeter();
+  for(const value of ['a','Example-password-1!','']){f.type('[name=password]',value);noMeter();}
+  for(const state of ['filled','email-error','error','unregistered','loading','limited']){
+    await f.open('login',state);noMeter();
+  }
+  await f.open('signup','empty');assert.ok(f.sheet().querySelector('.password-meter'));
+  await f.open('login','empty');noMeter();
+  await f.open('password','request');noMeter();
+  await f.open('password','strong');assert.ok(f.sheet().querySelector('.password-meter'));
+  await f.open('login','empty');noMeter();
+  assert.equal(f.calls.length,0);
+});
+
+test('password reset links the next pill after the gap and pinches from the right on clear, without sending a request',async t=>{
+  const f=await setup(t,{reduced:false});await f.open('password','weak');
   const meter=f.sheet().querySelector('.password-meter');
-  f.type('[name=password]','abc');f.animations.length=0;
-  const input=f.type('[name=password]','abcdef');
+  f.type('[name=new-password]','abc');f.animations.length=0;
+  const input=f.type('[name=new-password]','abcdef');
   const moving=()=>f.animations.filter(x=>x.target.closest('.password-meter'));
   const fill=moving().find(x=>x.target.tagName==='B'),bridge=moving().find(x=>x.target.tagName==='EM');
   assert.equal(meter.dataset.level,'2');
@@ -313,7 +332,7 @@ test('login links the next pill after the gap and pinches from the right on clea
   assert.equal(bridge.frames[3].transform,'scale(1,0.7)');
   assert.equal(bridge.frames[4].transform,'scale(1,0.3)');
   assert.equal(input.value,'abcdef');assert.equal(f.calls.length,0);
-  f.animations.length=0;f.type('[name=password]','');
+  f.animations.length=0;f.type('[name=new-password]','');
   const drops=moving().filter(x=>x.target.tagName==='B');
   assert.equal(drops.length,2);assert.equal(drops[1].options.delay,0);
   assert.equal(drops[0].options.delay,1000/30);
@@ -500,7 +519,7 @@ test('QA previews distinguish confirmed resend and signup consent from ordinary 
   f.controller.close({immediate:true});f.controller.select('terms','required',{variant:'signup-consent'});await flush();
   assert.ok(f.sheet().querySelector('[name=terms-check]'));
   await f.open('signup','notices');const choice=f.sheet().querySelector('[data-opt-choice]');
-  assert.equal(choice.hidden,false);assert.equal(choice.querySelector('h2').textContent,'광고 알림을 받을까요?');assert.equal(choice.querySelector('p').textContent,'광고용 개인정보 이용과 웹 푸시 수신을 모두 선택해야 할인·이벤트 광고를 받아요.');
+  assert.equal(choice.hidden,false);assert.equal(choice.querySelector('h2').textContent,'광고 알림을 받을까요?');assert.equal(choice.querySelector('p').textContent,'광고 목적의 개인정보 이용과 웹 푸시 수신에 각각 동의한 경우에만 광고를 전송합니다.');
   assert.equal(choice.querySelector('h2').nextElementSibling,choice.querySelector('.notice-image'));assert.equal(choice.querySelector('p').previousElementSibling,choice.querySelector('.notice-image'));
   assert.equal(f.calls.length,0);
 });
@@ -844,6 +863,8 @@ test('review policies preserve the production document shape without publishing 
     const doc=reviewPolicy(key);
     assert.equal(doc.fixture.commercial,false);assert.equal(doc.status,'fixture');
     assert.equal(doc.sections.length,count);
+    assert.doesNotMatch(JSON.stringify(doc),/[\u00b7\u318d\u30fb\u2022\u2027\u2219\u22c5\uff65]/u);
+    for(const section of doc.sections)assert.doesNotMatch(section.title,/\?|주세요/);
     const db={prepare:()=>({bind:()=>({first:async()=>({data_json:JSON.stringify(doc)})})})};
     const expected=await readPublishedPolicy(db,key);
     assert.deepEqual(expected.sections,doc.sections);

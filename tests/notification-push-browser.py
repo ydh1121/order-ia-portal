@@ -34,6 +34,23 @@ def snapshot(page):
       })})''')
 
 
+def assert_toggle_motion(thumb, direction):
+    # CSS "both" retains the effect after completion, even on a slow test runner.
+    motion = thumb.evaluate("""async el => {
+        const a=el.getAnimations().find(x=>x.animationName?.startsWith('r3-toggle-'));
+        if(!a)return null;
+        const frames=a.effect.getKeyframes();
+        const offsets=frames.map(f=>f.computedOffset);
+        const travel=frames.map(f=>{a.currentTime=f.computedOffset*350;return parseFloat(getComputedStyle(el).translate);});
+        a.finish();
+        return {name:a.animationName, duration:a.effect.getTiming().duration, offsets, travel};
+    }""")
+    assert motion and motion['name'] == 'r3-toggle-' + direction and motion['duration'] == 350, motion
+    assert motion['offsets'] == [0, .55, .8, 1], motion
+    expected = [0, 15.66, 14.66, 14.66] if direction == 'on' else [14.66, -1, 0, 0]
+    assert all(abs(a-b)<.03 for a,b in zip(motion['travel'], expected)), motion
+
+
 def main():
     binary = os.environ.get('R3_BROWSER_BINARY') or shutil.which('google-chrome') or shutil.which('chromium')
     if not binary:
@@ -65,11 +82,13 @@ def main():
                 page.wait_for_function('window.notificationFixture?.ready')
                 expect(page.locator('[data-notification-preference]')).to_have_count(3)
                 toggle = page.locator('[data-notification-push-toggle]')
+                assert page.locator('.r3-switch-thumb').evaluate_all(
+                    '(els)=>els.length===4 && els.every(el=>getComputedStyle(el).animationName==="none")')
                 before = snapshot(page)
                 assert before['permission'] == 0 and before['subscribe'] == 0
                 assert before['fontLoaded'] and not before['horizontalOverflow'], before
                 assert len(before['switches']) == 3 and all(
-                    s['visible'] and s['width'] >= 32 and s['height'] >= 18 and s['thumbWidth'] >= 12
+                    s['visible'] and s['width'] == 44 and s['height'] == 22 and s['thumbWidth'] == 22
                     and s['background'] not in ['transparent', 'rgba(0, 0, 0, 0)']
                     for s in before['switches']), before['switches']
                 if mode == 'qa-fixture':
@@ -88,6 +107,7 @@ def main():
                         await Promise.all(input.closest('label').getAnimations({subtree:true})
                             .map(animation=>animation.finished.catch(()=>{})));
                     }''')
+                    assert_toggle_motion(page.locator('[data-notification-preference=price] + span .r3-switch-thumb'), 'on')
                     changed = snapshot(page)
                     assert any(row['trusted'] and row['preference'] == 'price' for row in changed['clicks'])
                     assert changed['permission'] == 0 and changed['subscribe'] == 0 and not changed['horizontalOverflow']
@@ -103,6 +123,7 @@ def main():
                     toggle.click()
                     page.wait_for_function("document.querySelector('[data-notification-push]').dataset.pushState==='registered'")
                     expect(toggle).to_have_attribute('aria-checked','true')
+                    assert_toggle_motion(toggle.locator('.r3-switch-thumb'), 'on')
                     connected = snapshot(page)
                     assert connected['permission'] == 1 and connected['subscribe'] == 1 and connected['register'] == 1
                     assert any(row['trusted'] and row['device'] for row in connected['clicks'])
@@ -111,6 +132,7 @@ def main():
                     toggle.click()
                     page.wait_for_function("document.querySelector('[data-notification-push]').dataset.pushState==='off'")
                     expect(toggle).to_have_attribute('aria-checked','false')
+                    assert_toggle_motion(toggle.locator('.r3-switch-thumb'), 'off')
                     disconnected = snapshot(page)
                     assert disconnected['permission'] == 1 and disconnected['unsubscribe'] == 1
                     writes = [row['body'] for row in disconnected['calls'] if row['path'] == '/notification-push' and row['body']]
@@ -122,6 +144,14 @@ def main():
                     toggle.click()
                     expect(toggle).to_have_attribute('aria-checked','true')
                     toggle.click()
+                    expect(toggle).to_have_attribute('aria-checked','false')
+                    assert_toggle_motion(toggle.locator('.r3-switch-thumb'), 'off')
+                    page.emulate_media(reduced_motion='reduce')
+                    toggle.press('Space')
+                    expect(toggle).to_have_attribute('aria-checked','true')
+                    assert toggle.locator('.r3-switch-thumb').evaluate(
+                        'el=>getComputedStyle(el).animationName==="none" && parseFloat(getComputedStyle(el).translate)>14')
+                    toggle.press('Space')
                     expect(toggle).to_have_attribute('aria-checked','false')
                     device = snapshot(page)
                     assert device['state'] == 'review' and device['storage'] == 0 and device['deviceReads'] == 0

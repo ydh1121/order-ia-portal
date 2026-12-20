@@ -106,6 +106,17 @@ def check_account_navigation_focus(page, frame):
 
         trigger.press('Enter')
         observe(profile, 'profile')
+        def dimensions():
+            return panel.evaluate("""panel => {
+              const r = panel.getBoundingClientRect(), current = panel.querySelector('.obm-page:not([inert])');
+              const menu = panel.querySelector('.obm-menu'), style = getComputedStyle(menu);
+              return { width:r.width, right:r.right, left:r.left, overflow:current.scrollWidth-current.clientWidth,
+                fitted:current.offsetWidth+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight) };
+            }""")
+
+        root = dimensions()
+        assert root['left'] >= 12 and root['width'] < 240 and root['overflow'] <= 1, root
+        assert abs(root['width'] - root['fitted']) <= 1, root
         page.keyboard.press('Tab')
         observe(alerts, 'notifications')
         page.keyboard.press('ArrowDown')
@@ -116,10 +127,17 @@ def check_account_navigation_focus(page, frame):
             page.keyboard.press('Enter')
             sub = panel.locator(f'[data-obm-page="{key}"]')
             expect(sub.locator('.obm-heading')).to_be_focused()
+            detail = dimensions()
+            assert abs(detail['right'] - root['right']) <= 1 and detail['left'] >= 12, detail
+            assert abs(detail['width'] - detail['fitted']) <= 1 and detail['overflow'] <= 1, detail
+            if key == 'profile':
+                assert detail['width'] < 240, detail
             page.keyboard.press('Shift+Tab')
             observe(sub.locator('[data-obm-back]'), key + '/back')
             page.keyboard.press('Enter')
             expect(row).to_be_focused()
+            restored = dimensions()
+            assert abs(restored['right'] - root['right']) <= 1 and restored['width'] < 240, restored
             if key == 'profile':
                 page.keyboard.press('ArrowDown')
         page.keyboard.press('Escape')

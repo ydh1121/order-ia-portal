@@ -87,9 +87,7 @@ export function researchAuthSheetSource(source){
       if(check.checked&&policyId!=='optional')openTerms(api,session,policyId==='required'?'privacy':'optional');},{signal:c.signal});`);
   result=replaceOne(result,'[필수] 내용을 확인하고 동의해요','[필수] 내용을 확인하고 동의해주세요');
   result=replaceSyntax(result,/function mountMeter\(root,c,api\) \{[\s\S]*?\n  \}\n  function exitSheet\(/g,
-    ()=>"function mountMeter(root,c,api){return "+browserFunction(linkStrength)+"(root,c,api,{strength,meterText,meter,uid:key=>U.uid(key)}); }\n  function exitSheet(");
-  const loginMount="const dispose=commonAuthMount(root,s,api,s==='success'),c=new AbortController();";
-  result=replaceOne(result,loginMount,loginMount+"mountMeter(root,c,api);");
+    ()=>"function mountMeter(root,c,api){return "+browserFunction(linkStrength)+"(root,c,api,{strength,meterText,uid:key=>U.uid(key)}); }\n  function exitSheet(");
   result=result.replaceAll("meetsPasswordRule(p.value)?'':passwordRule", "meetsPasswordRule(p.value)?'':p.value&&Array.from(p.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':passwordRule");
   result=result.replaceAll('영문·숫자·특수문자를 포함해 10자 이상 입력해 주세요.','영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요.')
     .replaceAll('이메일 양식을 확인해 주세요.','이메일 양식을 확인해 주세요')
@@ -98,11 +96,11 @@ export function researchAuthSheetSource(source){
     .replaceAll("s==='mismatch'?'입력한 비밀번호가 달라요.'","s==='mismatch'?'비밀번호를 입력해 주세요'")
     .replaceAll('비밀번호를 한 번 더 입력해 주세요.','비밀번호를 입력해 주세요')
     .replace('[선택] 시세 변동 알림·소식·혜택 받기','<span>[선택] 광고성 웹 푸시 수신 동의</span>')
-    .replace('계란 시세가 바뀌면 알려드려요. 시세 변동 알림을 받으실까요?','할인·이벤트 광고를 웹 푸시로 받을 수 있어요.');
+    .replace('계란 시세가 바뀌면 알려드려요. 시세 변동 알림을 받으실까요?','할인 행사와 이벤트에 관한 광고를 웹 푸시로 수신할 수 있습니다.');
   result=signupSource(result,replaceOne,replaceSyntax);
   // Viewing the privacy notice never grants a processing or advertising consent.
-  result=replaceOne(result,"[필수] 이용약관·개인정보 처리방침 동의","[필수] 오더 이용약관 동의");
-  result=replaceOne(result,"[필수] 내용을 확인하고 동의해주세요","[필수] 오더 이용약관에 동의해요");
+  result=replaceOne(result,"[필수] 이용약관·개인정보 처리방침 동의","[필수] 오더 서비스 이용약관 동의");
+  result=replaceOne(result,"[필수] 내용을 확인하고 동의해주세요","[필수] 오더 서비스 이용약관에 동의합니다");
   result=replaceOne(result,"[선택] 소식과 혜택을 받아볼게요","[선택] 광고성 웹 푸시 수신 동의");
   result=replaceOne(result,'<div class="consent-block', '<div class="policy-links"><button type="button" data-action="read-privacy">개인정보 처리방침</button><button type="button" data-action="read-optional">선택 동의 내용</button></div><div class="consent-block');
   result=replaceOne(result,"if(a==='open-terms')openTerms(api,{draft:captureSignup(root),checks:{}},'required');",

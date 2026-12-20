@@ -80,6 +80,14 @@ export function researchBrandSource(original) {
     "const prepareOrigin=phase==='closed';if(prepareOrigin)surface.style.transitionProperty='none';const from=points(),version=++generation;cancelArrival();halt();");
   source = once(source, "void surface.offsetWidth;surface.dataset.open='true';",
     "void surface.offsetWidth;if(prepareOrigin)surface.style.removeProperty('transition-property');surface.dataset.open='true';");
+  // Bound the active page before measuring it. Its intrinsic width is independent
+  // of the old stack width, even when both pages are mounted for a slide.
+  source = once(source, 'const w=Math.max(1,Math.min(320,width-24,right-x-12)),bottom=y+height-12;', `
+    const limit=Math.max(1,Math.min(320,width-24,right-x-12)),bottom=y+height-12;
+    const css=win.getComputedStyle(contents),gutters=parseFloat(css.paddingLeft)+parseFloat(css.paddingRight)||0;
+    panel.style.setProperty('--obm-page-limit',Math.max(1,limit-gutters)+'px');
+    const natural=pages.at(-1).node.offsetWidth;
+    const w=natural?Math.min(limit,Math.ceil(natural+gutters)):limit;`);
   source = once(source, '  function pop(settings={}){', '  function pop(settings={}){\n    if(researchLeaveGuards([pages.at(-1)]).length){void requestBack(settings);return false;}');
   source = once(source, '  function close({focus=true,immediate=false}={}){', '  function close({focus=true,immediate=false}={}){\n    if(phase!==\'closed\'&&researchLeaveGuards(pages.slice(1)).length){void requestClose({focus,immediate});return false;}');
   source = once(source,

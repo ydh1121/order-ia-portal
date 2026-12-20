@@ -49,14 +49,11 @@ export const researchNotificationsCss = `
 .research-notification-preferences fieldset{border:0;padding:0;margin:14px 0}
 .research-notification-preferences legend{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .research-notification-preference{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:44px;font-size:14px;line-height:1.5}
-.research-notification-switch{position:relative;display:inline-flex;align-items:center;flex:none;width:36px;height:22px}
-.research-notification-switch input{position:absolute;inset:0;z-index:1;width:36px;height:22px;margin:0;opacity:0;cursor:pointer}
-.research-notification-switch input:checked+.r3-switch-track{background:var(--blue,#315dde)}
-.research-notification-switch input:checked+.r3-switch-track .r3-switch-thumb{translate:14px 0}
+.research-notification-switch{position:relative;display:inline-flex;align-items:center;flex:none;width:44px;height:44px}
+.research-notification-switch input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .research-notification-switch input:focus-visible+.r3-switch-track{outline:0}@media(forced-colors:active){.research-notification-switch input:focus-visible+.r3-switch-track{outline:2px solid Highlight;outline-offset:2px}}
 .research-notification-switch input:disabled{cursor:progress}
 .research-notification-switch input:disabled+.r3-switch-track{opacity:.65}
-.research-notification-switch .r3-switch-thumb,.research-notification-push .r3-switch-thumb{transition:translate var(--toggle-track,140ms) ease-out}
 .research-notification-preferences-note{margin:12px 0 0;font-size:12px;line-height:1.6;color:var(--obm-muted,#697078)}
 .research-notification-preference-actions{display:flex;gap:8px}
 .research-notification-push{margin-top:18px;padding-top:16px;border-top:1px solid var(--obm-separator,#e9e9e5)}
@@ -71,5 +68,4 @@ export const researchNotificationsCss = `
 #order-single:has(.research-notifications[data-notifications-mode="full"]:is([data-notification-view="detail"],[data-notification-view="notice"],[data-notification-view="board"])) #order-app-header[data-app-route="notifications"]{height:78px;padding-bottom:0}
 #order-single:has(.research-notifications[data-notifications-mode="full"]:is([data-notification-view="detail"],[data-notification-view="notice"],[data-notification-view="board"])) #order-app-header[data-app-route="notifications"] [data-app-back]{display:none}
 @media(hover:hover){.research-notification-item:hover .research-notification-title{text-decoration:underline;text-underline-offset:3px}.research-notifications-more:hover,.research-notifications-retry:hover{filter:brightness(.97)}}
-@media(prefers-reduced-motion:reduce){.research-notification-switch .r3-switch-thumb,.research-notification-push .r3-switch-thumb{transition:none}}
 `;

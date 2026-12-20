@@ -73,9 +73,21 @@ export function createCommonMotion(win=window,controlPaint=createCommonControlPa
 }
 .r3-tag-removing{pointer-events:none!important;overflow:hidden!important;min-width:0!important;white-space:nowrap!important}
 .r3-persisted-switch{display:inline-flex;align-items:center;gap:10px;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer}
-.r3-switch-track{position:relative;display:inline-block;width:36px;height:22px;flex:none;border-radius:99px;background:#8793a1;transition:background var(--toggle-track,140ms) ease-out}
-.r3-switch-thumb{position:absolute;inset:3px auto auto 3px;width:16px;height:16px;border-radius:50%;background:white;box-shadow:0 1px 3px #15203140}
-[data-on=true] .r3-switch-track{background:var(--blue,#315dde)}[data-on=true] .r3-switch-thumb{translate:14px 0}
+/* Transitions.dev Toggle (27). Initial and restored states are static.
+   The native checkbox and the saved button use the same geometry and motion. */
+.r3-switch-track{--r3-travel:14.66px;--r3-toggle-ease:cubic-bezier(.34,1.35,.64,1);position:relative;display:inline-block;box-sizing:border-box;width:44px;height:22px;flex:none;border-radius:99px;background:rgba(0,0,0,.12);transition:background 0ms var(--r3-toggle-ease);pointer-events:none}
+[data-theme=dark] .r3-switch-track{background:rgba(255,255,255,.15)}
+.r3-switch-thumb{position:absolute;inset:3.67px auto auto 3.67px;width:22px;height:14.67px;border-radius:99px;background:white;box-shadow:0 2px 6px #0000000d,0 4px 42px #0000000f;translate:0 0}
+button[role=switch][data-on=true]>.r3-switch-track,input[role=switch]:checked+.r3-switch-track{background:var(--blue,#315de6)}
+button[role=switch][data-on=true]>.r3-switch-track .r3-switch-thumb,input[role=switch]:checked+.r3-switch-track .r3-switch-thumb{translate:var(--r3-travel) 0}
+@media(prefers-reduced-motion:no-preference){
+ button[role=switch].is-init[data-on=true]>.r3-switch-track .r3-switch-thumb,input[role=switch].is-init:checked+.r3-switch-track .r3-switch-thumb{animation:r3-toggle-on 350ms var(--r3-toggle-ease) both}
+ button[role=switch].is-init[data-on=false]>.r3-switch-track .r3-switch-thumb,input[role=switch].is-init:not(:checked)+.r3-switch-track .r3-switch-thumb{animation:r3-toggle-off 350ms var(--r3-toggle-ease) both}
+}
+@keyframes r3-toggle-on{0%{translate:0 0}55%{translate:calc(var(--r3-travel) + 1px) 0}80%,100%{translate:var(--r3-travel) 0}}
+@keyframes r3-toggle-off{0%{translate:var(--r3-travel) 0}55%{translate:-1px 0}80%,100%{translate:0 0}}
+@media(prefers-reduced-motion:reduce){.r3-switch-thumb{animation:none!important}}
+@media(forced-colors:active){.r3-switch-track{forced-color-adjust:none;background:CanvasText}.r3-switch-thumb{background:Canvas}button[role=switch][data-on=true]>.r3-switch-track,input[role=switch]:checked+.r3-switch-track{background:Highlight}}
 .r3-persisted-switch[aria-busy=true]{cursor:progress}@media(forced-colors:none){.r3-persisted-switch:focus-visible{outline:0}}
 .r3-wheel{position:relative!important;overflow:hidden!important;height:220px!important;min-height:220px;touch-action:none;perspective:900px;scroll-snap-type:none!important;overscroll-behavior:contain}
 .r3-wheel>.wheel-spacer{display:none!important}
@@ -189,11 +201,13 @@ export function createCommonMotion(win=window,controlPaint=createCommonControlPa
  }
 
  function persistedSwitch(button,{value=false,save,onError,onSaved,signal}={}){
-  let committed=Boolean(value),pending=false,revision=0,controller=null,thumbAnimation;
+  let committed=Boolean(value),pending=false,revision=0,controller=null;
   button.type='button';button.classList.add('r3-persisted-switch');button.setAttribute('role','switch');
   let track=button.querySelector('.r3-switch-track');if(!track){track=controlPaint.switchTrack();button.prepend(track);}
-  const thumb=track.firstElementChild;
-  function paint(next,move){const before=win.getComputedStyle(thumb).translate;thumbAnimation?.cancel();button.dataset.on=String(next);button.setAttribute('aria-checked',String(next));if(move)thumbAnimation=animation(thumb,[{translate:before==='none'?(next?'0px':'14px'):before},{translate:(next?15:-1)+'px',offset:.55},{translate:(next?13.5:.5)+'px',offset:.8},{translate:(next?14:0)+'px'}],{duration:time(button,'--toggle-dur',350),easing:ease(button,'--toggle-ease','cubic-bezier(.34,1.35,.64,1)')});}
+  function paint(next,move){
+   button.classList.toggle('is-init',move);
+   button.dataset.on=String(next);button.setAttribute('aria-checked',String(next));
+  }
   async function commit(next){
    if(pending||signal?.aborted||next===committed)return false;
    pending=true;const at=++revision,old=committed;controller=new win.AbortController();paint(next,true);button.setAttribute('aria-busy','true');button.setAttribute('aria-disabled','true');
@@ -202,7 +216,7 @@ export function createCommonMotion(win=window,controlPaint=createCommonControlPa
    finally{if(at===revision){pending=false;button.removeAttribute('aria-busy');button.removeAttribute('aria-disabled');}}
   }
   const click=()=>commit(!committed);button.addEventListener('click',click,{signal});paint(committed,false);
-  const destroy=()=>{++revision;controller?.abort();thumbAnimation?.cancel();button.removeEventListener('click',click);paint(committed,false);button.removeAttribute('aria-busy');button.removeAttribute('aria-disabled');cleanups.delete(destroy);};
+  const destroy=()=>{++revision;controller?.abort();button.removeEventListener('click',click);paint(committed,false);button.removeAttribute('aria-busy');button.removeAttribute('aria-disabled');cleanups.delete(destroy);};
   signal?.addEventListener('abort',destroy,{once:true});cleanups.add(destroy);return {commit,get value(){return committed;},get pending(){return pending;},destroy};
  }
 

@@ -5,6 +5,7 @@ import {qaReviewRuntimeGzip,qaReviewRuntimeDigest,qaReviewRuntimeSources} from '
 // width and review hash. Current views always use the new account controls.
 import * as pr54 from './r3-ui/qa-review-runtime-pr54.mjs';
 import * as pr55 from './r3-ui/qa-review-runtime-pr55.mjs';
+import * as pr59 from './r3-ui/qa-review-runtime-pr59.mjs';
 import {approvedWidths} from './r3-ui/approved-width-list.mjs';
 
 const enc=new TextEncoder(),identities=new Map();
@@ -12,9 +13,13 @@ const current={qaReviewRuntimeGzip,qaReviewRuntimeDigest,qaReviewRuntimeSources}
 const decoded=new Map();
 async function readRuntime(runtime){
   if(decoded.has(runtime))return decoded.get(runtime);
-  const bytes=Uint8Array.from(atob(runtime.qaReviewRuntimeGzip),char=>char.charCodeAt(0));
+  const bytes=Uint8Array.from(atob(runtime===pr59?pr59.deltaGzip:runtime.qaReviewRuntimeGzip),char=>char.charCodeAt(0));
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const pair=await new Response(stream).json();
+  const data=await new Response(stream).json();
+  const pair=runtime===pr59?pr59.restorePr59(await readRuntime(pr55),data):data;
+  if(runtime===pr59&&await sha(JSON.stringify([...pair,pr59.qaReviewRuntimeSources]))!==pr59.qaReviewRuntimeDigest){
+    throw Error('PR59 review runtime integrity check failed');
+  }
   decoded.set(runtime,pair);return pair;
 }
 const sha=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(value))),v=>v.toString(16).padStart(2,'0')).join('');
@@ -30,7 +35,7 @@ export function qaFixtureForRow(row){
 }
 export async function priorReviewRuntime(row,contentHash,pin){
   if(!contentHash||!pin)return false;
-  for(const runtime of [pr55,pr54])if(await qaReviewHash(row,contentHash,runtime)===pin)return runtime;
+  for(const runtime of [pr59,pr55,pr54])if(await qaReviewHash(row,contentHash,runtime)===pin)return runtime;
   return false;
 }
 export async function qaReviewHash(row,contentHash,runtime=current){

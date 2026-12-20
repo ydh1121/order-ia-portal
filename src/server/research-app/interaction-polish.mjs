@@ -128,6 +128,16 @@ ${outlineMode}:is(:active,[data-touch-pressed]){color:var(--action-hover-blue);b
 #order-single .obm-panel{--paper:#fff;--surface:#f3f4f6;--ink:#20272b;--muted:#717982;--blue:#315de6;--obm-bg:#fff;--obm-hover:#f3f4f6;--obm-text:#20272b;--obm-muted:#717982;--obm-separator:#e9ebee;--obm-focus:#315de6}
 /* The brand controller reserves 20px for both vertical insets. */
 #order-single .obm-panel .obm-menu.t-morph-menu{background:#fff;border:0;box-shadow:none;padding:10px 12px}
+/* Measure each menu by its own labels, marks and visible badge. Keep a usable
+   reading width for detail forms, bounded by the painted logo and viewport. */
+#order-single .obm-panel .obm-page{width:max-content;max-width:var(--obm-page-limit);min-width:min(15em,var(--obm-page-limit))}
+#order-single .obm-panel .obm-page:is([data-obm-page=root],[data-obm-page=profile],[data-obm-page=manage]){min-width:0}
+#order-single .obm-panel .obm-label{margin-right:16px;overflow-wrap:anywhere}
+#order-single .obm-panel .obm-row .t-badge[data-open=false]{position:absolute;right:42px}
+#order-single .obm-panel .obm-row :is(.t-badge,.t-badge-dot){width:max-content;white-space:nowrap}
+/* On a return to a narrower page, fill the still-contracting surface. */
+#order-single .obm-panel .obm-surface[data-open=true]>.obm-menu{min-width:100%;min-height:100%}
+#order-single .obm-panel[data-stack-moving=true] .obm-surface[data-open=true]{transition-timing-function:var(--stack-ease)}
 /* The morph clips its contents. Place the resting shadow on that surface so
    it can separate white panels from white pages without an inset border or a
    shadow behind the logo while its points are still travelling. */
