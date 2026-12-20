@@ -367,7 +367,8 @@ export async function mountResearchApplication(config, environment) {
       const home=page.querySelector('[data-mf-go="onboarding/guest-1"]');
       if(home)home.onclick=()=>navigate({screen:'onboarding',state:'guest-1'},{replace:true});
     }
-    const disposeIncidents=next.screen==='admin-overview'&&next.state==='normal'?providerIncidents.mount(page):null;
+    const disposeIncidents=presentation.screen==='admin-overview'&&presentation.state==='normal'
+      ?providerIncidents.mount(page,Boolean(readyState)):null;
     const withdrawDialog=page.querySelector('[data-withdraw-dialog]');
     const modalObserver=withdrawDialog&&new win.MutationObserver(()=>{header.inert=!withdrawDialog.hidden;});
     modalObserver?.observe(withdrawDialog,{attributes:true,attributeFilter:['hidden']});

@@ -20,7 +20,7 @@ export function createProviderIncidents(win){
     const request=send(provider,purpose).catch(()=>{}).finally(()=>pending.delete(request));
     pending.add(request);
   }
-  function mount(page){
+  function mount(page,loading=false){
     const grid=page.querySelector('[data-module=admin-overview] .qa-widget-grid');
     if(!grid)return;
     const doc=page.ownerDocument,box=doc.createElement('section'),title=doc.createElement('h2'),refresh=doc.createElement('button');
@@ -31,6 +31,13 @@ export function createProviderIncidents(win){
     heading.append(title,refresh);box.append(heading,caption,rows);
     const header=page.querySelector('.qa-admin-heading');
     if(header)header.after(box);else grid.before(box);
+    // Let the real admin skeleton measure the same header and status block.
+    // The pending review state must not start a second incident query.
+    if(loading){
+      refresh.disabled=true;
+      caption.textContent='최근 24시간의 오류를 확인하고 있어요.';
+      return;
+    }
     async function load(){
       if(refresh.disabled)return;
       refresh.disabled=true;caption.textContent='최근 24시간의 오류를 확인하고 있어요.';

@@ -318,6 +318,7 @@ test('login links the next pill after the gap and pinches from the right on clea
   assert.equal(drops.length,2);assert.equal(drops[1].options.delay,0);
   assert.equal(drops[0].options.delay,1000/30);
   assert.ok(drops.every(a=>a.frames.at(-1).transformOrigin==='center'));
+  assert.ok(drops.every(a=>a.frames.every(frame=>frame.visibility==='visible')));
   assert.equal(meter.dataset.level,'0');
 });
 

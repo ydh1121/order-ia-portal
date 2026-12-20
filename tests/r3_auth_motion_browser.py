@@ -395,4 +395,24 @@ def check_auth_motion(page, origin, width):
     capture_password_meter(page, meter, out / "password-06-liquid-link-202ms.png")
     evidence["video6Boundary"]={"strengthFrom":1,"strengthTo":2,"activeNecks":active["edges"],
                                 "neckOpacity133ms":active["alpha"],"neckOpacity202ms":settled}
+    frame = screens.screen("login", "empty")
+    password = frame.locator("[name=password]")
+    password.fill("abcdefg")
+    meter = frame.locator(".password-meter")
+    expect(meter).to_have_attribute("data-level", "2")
+    password.evaluate("""el=>{
+        const meter=el.closest('form')?.querySelector('.password-meter')||document.querySelector('.password-meter');
+        for(const a of meter.getAnimations({subtree:true}))a.finish();
+        el.addEventListener('input',()=>{
+            for(const a of meter.getAnimations({subtree:true})){a.pause();a.currentTime=100;}
+        },{once:true});
+    }""")
+    password.fill("")
+    dropping = meter.evaluate("""el=>[...el.querySelectorAll('i b')].slice(0,2).map(b=>({
+        width:b.getBoundingClientRect().width,visible:getComputedStyle(b).visibility==='visible'
+    }))""")
+    assert all(row["visible"] for row in dropping) and 0 < dropping[1]["width"] < dropping[0]["width"], dropping
+    meter.evaluate("el=>el.getAnimations({subtree:true}).forEach(a=>a.finish())")
+    expect(meter.locator(".liquid-segments")).to_be_hidden()
+    evidence["video6Clear100ms"]=dropping
     (out / f"auth-motion-{width}.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2))

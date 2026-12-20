@@ -199,6 +199,7 @@ export const signupCss=String.raw`
 .ds .provider-incidents{margin:16px 0;padding:16px 20px}
 .ds .provider-incidents h2{margin:0;font-size:17px}
 .ds .provider-incidents p{font-size:13px;color:#586574;margin:6px 0}
+@media(max-width:520px){.ds .provider-incidents p{min-height:2lh}}
 .ds .provider-incidents>div:first-child,.ds .provider-incidents>div:last-child>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 0;font-size:14px}
 .ds .provider-incidents strong{color:var(--danger,#d33443)}
 .ds .provider-incidents time{font-size:13px;color:#586574}
