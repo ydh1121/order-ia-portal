@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createRequire} from 'node:module';
 import {posix} from 'node:path';
-import {webcrypto} from 'node:crypto';
+import {createHash,webcrypto} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {renderResearchApplication,researchScene,serveResearchAsset,researchAssetBase,researchArtifact,researchArtifactHash,listResearchRows,isResearchRow} from '../src/server/research-app/page.mjs';
 import {regularIanaReference} from '../src/server/research-app/regular-iana-reference.mjs';
@@ -462,17 +462,29 @@ test('Back from the calculator restores only the actual introduction mode card',
 });
 
 test('introduction transitions retain exact source artwork and existing shell, pagination and header owners',async()=>{
+ const hashes=[
+  'e04ba4e9bb9c5ff781c6f7943b7a90973634e12fe3e443d7e57365940da864f8',
+  '9f6b4feceb860b7709a7d97e6f8c7134f0d6b0b0b9b566f8c304e71eba727432',
+  'fb4f57a22102e95da64ce5e44cb13681daa29acd69a7eaa1ff73720273d59c2e'
+ ];
+ function checkArt(root,step){
+  const images=root.querySelectorAll('[data-intro-art]');
+  assert.equal(images.length,1);
+  const art=images[0],src=art.getAttribute('src');
+  assert.match(src,/^data:image\/webp;base64,/);
+  assert.equal(createHash('sha256').update(Buffer.from(src.split(',')[1],'base64')).digest('hex'),hashes[step-1]);
+  assert.equal(art.width,287);assert.equal(art.height,226);
+  assert.equal(root.querySelectorAll('.ob-art-caption').length,step===3?0:1);
+ }
  for(const prefix of ['guest','member']){
   const f=await setup({screen:'onboarding',state:prefix+'-3'});try{
-   const source=await researchScene('onboarding',prefix+'-2','email'),template=f.doc.createElement('template');template.innerHTML=source.html;
-   const original=template.content.querySelector('[data-intro-art]').getAttribute('src');assert.match(original,/^data:image\/webp;base64,/);
    const shell=f.doc.querySelector('.ob'),pagination=shell.querySelector('.ob-pages'),header=f.doc.getElementById('order-app-header'),brand=header.querySelector('svg');
+   checkArt(shell,3);
    for(const step of [1,2,3,2]){
     f.doc.querySelector('[data-mf-intro="'+step+'"]').click();await waitFor(()=>f.app.snapshot().route.state===prefix+'-'+step);
     assert.equal(f.doc.querySelector('.ob'),shell);assert.equal(shell.querySelector('.ob-pages'),pagination);
     assert.equal(f.doc.getElementById('order-app-header'),header);assert.equal(header.querySelector('svg'),brand);
-    const art=shell.querySelector('[data-intro-art]');
-    if(step===3)assert.equal(art,null);else{assert.ok(art);assert.ok(art.getAttribute('src')===original,'the selected build artwork must remain byte-identical');assert.equal(art.width,287);assert.equal(art.height,226);}
+    checkArt(shell,step);
    }
    assert.deepEqual(f.failures,[]);
   }finally{await f.close();}

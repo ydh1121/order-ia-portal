@@ -858,18 +858,23 @@ def check(page, origin, width):
     frame = screens.screen("onboarding", "guest-2")
     guest_typography = current_wordmark_typography(frame)
     illustration = frame.locator(".ob-art")
-    expect(illustration).to_have_js_property("naturalWidth", 287)
+    expect(illustration).to_have_js_property("naturalWidth", 861)
+    expect(illustration).to_have_js_property("naturalHeight", 689)
     expect(frame.get_by_role("button",name="회원가입")).to_be_visible()
     expect(frame.locator(".ob-pages [aria-current]")).to_have_attribute("data-mf-intro","2")
 
     check_auth_overlay(page, frame)
     drag_intro(page, frame, forward=False, expected_step=1)
+    expect(frame.locator(".ob-art")).to_have_js_property("naturalWidth", 287)
     drag_intro(page, frame, forward=True, expected_step=2)
+    expect(frame.locator(".ob-art")).to_have_js_property("naturalWidth", 861)
     frame_click(page, frame.get_by_role("button",name="소개 3페이지"))
     expect(frame.locator(".ob.guest")).to_have_attribute("data-intro-step","3")
-    expect(frame.locator(".ob-art")).to_have_count(0)
+    expect(frame.locator(".ob-art")).to_have_js_property("naturalWidth", 861)
+    expect(frame.locator(".ob-art-caption")).to_have_count(0)
     frame.locator(".ob-main").press("ArrowRight")
     expect(frame.locator(".ob.guest")).to_have_attribute("data-intro-step","4")
+    expect(frame.locator(".ob-art")).to_have_count(0)
     expect(frame.locator(".ob-pages [aria-current]")).to_have_attribute("data-mf-intro","4")
     expect(frame.locator(".ob-mode-grid small")).to_have_count(0)
     box = frame.locator(".ob-mode-grid button").first.bounding_box()
@@ -965,8 +970,8 @@ def capture_member_artboards(page, origin):
             expect(artboard.locator('html')).to_have_attribute('data-product-build', application['build'])
             scene = artboard.locator('.ob.member')
             expect(scene).to_have_attribute('data-intro-step', str(step))
-            if step == 2:
-                expect(scene.locator('.ob-art')).to_have_js_property('naturalWidth', 287)
+            if step in (1, 2, 3):
+                expect(scene.locator('.ob-art')).to_have_js_property('naturalWidth', 287 if step == 1 else 861)
             if step < 4:
                 expect(scene.locator('.ob-pages [aria-current]')).to_have_attribute('data-mf-intro', str(step))
             else:
