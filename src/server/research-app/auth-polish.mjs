@@ -5,8 +5,30 @@ import {researchAuthMotionCss} from './auth-motion.mjs';
 /** Research-owned presentation and response fixtures for the preserved auth
  * renderer. No fixture value is an authentication result or a sent email. */
 export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
-/* Only the method/action boundary is a line break, including Windows text metrics. */
-.ds .product-auth-sheet .auth-sheet .order-recovery [data-choose]>span:last-child{max-width:none;white-space:nowrap}
+.ds .product-auth-sheet .auth-sheet .order-recovery [data-step=methods] button{padding-inline:6px;min-width:0;font-size:clamp(11.5px,3.95cqi,13px)}
+.ds .product-auth-sheet .auth-sheet .order-recovery [data-choose]>span:last-child{min-height:auto;max-width:none;white-space:nowrap}
+.ds .product-auth-sheet .order-recovery [data-back]{display:block;width:100%;text-align:center;margin:8px auto 0}
+@media(forced-colors:none){.ds .product-auth-sheet .order-recovery :is(button,.lookup-title):focus-visible{outline:none;box-shadow:none}}
+.ds .product-auth-sheet .order-recovery [data-step]:is([data-step=passkey],[data-step=social],[data-step=found],[data-step=failed],[data-step=received]){text-align:center;word-break:keep-all}
+.ds .product-auth-sheet .order-recovery .lookup-title{font-size:17px;line-height:1.5;letter-spacing:-.035em}
+.ds .product-auth-sheet .order-recovery .lookup-note{margin:0 0 8px;overflow-wrap:anywhere}
+.ds .product-auth-sheet .order-recovery .lookup-symbol{width:44px;height:44px;border-radius:50%;background:#edf2ff;color:#315de6;display:grid;place-items:center;margin:2px auto}
+.ds .product-auth-sheet .order-recovery .lookup-symbol svg{width:25px;height:25px}
+.ds .product-auth-sheet .order-recovery [data-step=failed] .lookup-symbol{background:#fff0f2;color:#d33443}
+.ds .product-auth-sheet .order-recovery [data-step] .lookup-action{font-size:15px;border-radius:14px;text-align:center;min-height:48px;line-height:1.45}
+.ds .product-auth-sheet .order-recovery [data-step] .lookup-action.primary{background:#315de6;color:white}
+.ds .product-auth-sheet .order-recovery [data-step] .lookup-action.quiet{background:transparent;color:#526475;min-height:44px}
+.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider]{display:grid;grid-template-columns:24px 1fr 24px;align-items:center;background:#f2f4f6!important;color:#191f28!important}
+.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider] img{width:24px;height:24px;border-radius:50%}
+.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider] span{grid-column:2}
+.ds .product-auth-sheet .order-recovery .research-file-drop{min-width:0;padding:18px 10px;justify-items:center}
+.ds .product-auth-sheet .order-recovery .research-file-drop .research-file-input{width:1px;height:1px;margin:-1px}
+.ds .product-auth-sheet .order-recovery .research-evidence-settings{gap:12px}
+.ds .product-auth-sheet .order-recovery .research-evidence-pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ds .product-auth-sheet .order-recovery .research-evidence-pages:empty{display:none}
+.ds .product-auth-sheet .order-recovery .research-evidence-pages>section{width:auto;min-width:0;padding:8px}
+.ds .product-auth-sheet .order-recovery .research-evidence-pages>section button{text-align:center}
+@media(hover:hover){.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider]:hover{background:#e5e8eb!important}}
 .ds .product-auth-sheet .auth-sheet .float-hint,.ds .product-auth-sheet .auth-sheet input::placeholder{font-size:16px;line-height:1.5}
 .ds .product-auth-sheet .auth-sheet .field.shows-message .inline-field-state{font-size:16px;line-height:24px;font-weight:500}
 .ds .product-auth-sheet .auth-sheet .field.shows-message :is(input,textarea){caret-color:transparent!important}
@@ -42,6 +64,7 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .otp-meta>span{white-space:normal}
 .ds .product-auth-sheet .auth-sheet .otp-wrap.is-error~.otp-meta .otp-action-status{color:var(--danger,#d33443)}
 .ds .product-auth-sheet .auth-sheet .otp-meta .btn{font-size:14px}
+.ds .product-auth-sheet .auth-sheet .otp-meta[data-resend-controls] button.signup-mail-resend:not(:disabled){background:var(--order-control-active,#315de6);color:#fff}
 .ds .product-auth-sheet .auth-sheet [data-auth-expiry]{display:grid;justify-items:center;gap:10px;font-size:14px;line-height:1.6;color:var(--muted,#6b7684);margin-top:12px;white-space:normal}
 .ds .product-auth-sheet .auth-sheet .recovery-methods{border:0;margin:0 0 12px;padding:0;min-width:0}
 .ds .product-auth-sheet .auth-sheet .recovery-methods legend{margin-bottom:10px;font-size:14px;font-weight:600}
@@ -177,16 +200,129 @@ export function installResearchAuthPolish(win=window){
 
   }
 
+  function mountLookup(lookup,api,signal,state){
+    const dialog=lookup.querySelector('.order-recovery'),get=q=>dialog.querySelector(q);
+    const listen=(node,event,fn)=>node.addEventListener(event,fn,{signal});
+    const doc=lookup.ownerDocument;
+    // The shared heading already says "가입 이메일 찾기". Keep the full
+    // accessible name without squeezing a repeated suffix into each tile.
+    for(const [method,label] of [['passkey','패스키'],['social','소셜 로그인'],['document','사업자등록증']]){
+      const tile=get('[data-choose='+method+']');
+      tile.setAttribute('aria-label',tile.textContent.trim());
+      tile.lastElementChild.textContent=label;
+    }
+    const keyArt=get('[data-choose=passkey] .recovery-art');
+    keyArt.innerHTML='<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M13.2 11.9a6.4 6.4 0 1 1 3 3L13 18h-2v3H8v3H3v-5.1Z"/><circle cx="20" cy="8" r="1"/></svg>';
+    // A passkey never asks for text or a PIN in an Order form. Real account
+    // verification stays with the native ceremony and its consent checks.
+    if(!(api.reviewScenario===true||api.adapter?.fixture||api.adapter?.context?.mode==='lab'))return;
+    const passkey=get('[data-step=passkey]'),social=get('[data-step=social]'),paper=get('[data-step=document]');
+    const notice=get('[data-lookup-state]'),back=get('[data-back]'),dismiss=get('[data-close]');
+    const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
+    const button=(label,fn,cls='')=>{
+      const n=el('button','lookup-action '+cls,label);n.type='button';listen(n,'click',fn);return n;
+    };
+    const pane=id=>{const n=el('section');n.dataset.step=id;n.hidden=true;notice.before(n);return n;};
+    const found=pane('found'),failed=pane('failed'),received=pane('received');
+    const note=text=>el('p','lookup-note',text);
+    function show(section){
+      for(const n of dialog.querySelectorAll('[data-step]'))n.hidden=n!==section;
+      notice.textContent='';back.hidden=false;dialog.scrollTop=0;
+      (section.querySelector('[tabindex="-1"],button')||back).focus();
+    }
+    function headline(section,title,detail,icon){
+      const art=el('span','lookup-symbol'),heading=el('strong','lookup-title',title);
+      art.setAttribute('aria-hidden','true');
+      if(icon==='key')art.append(keyArt.firstElementChild.cloneNode(true));
+      else art.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="'+(icon==='error'?'M12 5v9m0 4v.3':'M4 12l5 5L20 6')+'"/></svg>';
+      heading.tabIndex=-1;section.replaceChildren(art,heading,note(detail));
+    }
+    function result(provider){
+      headline(found,'가입한 이메일을 찾았어요',provider+' · 연습용 계정');
+      const address=el('strong','lookup-title','or***@example.com');
+      address.setAttribute('role','status');
+      found.append(address,button('이메일 입력으로 돌아가기',()=>{
+        dismiss.click();lookup.closest('.auth-sheet')?.querySelector('input[name=email]')?.focus();
+      },'primary'));
+      show(found);
+    }
+    headline(passkey,'패스키로 본인 확인','이 기기에 등록한 연습용 패스키로 확인해 주세요.','key');
+    const confirm=button('이 기기의 패스키 사용',()=>result('패스키'),'primary');
+    confirm.dataset.check='';
+    passkey.append(confirm,button('확인 취소',()=>show(failed),'quiet'));
+    headline(failed,'패스키 확인을 마치지 못했어요','다시 시도하거나 다른 방법을 선택해 주세요.','error');
+    failed.append(button('다시 시도하기',()=>show(passkey),'primary'));
+    social.replaceChildren(note('가입할 때 연결한 소셜 계정을 선택해 주세요.'));
+    for(const [i,[provider,label]] of [['kakao','카카오'],['naver','네이버'],['google','구글']].entries()){
+      const choice=button('',()=>result(label)),image=get('[data-choose=social] img:nth-child('+(i+1)+')');
+      choice.dataset.provider=provider;choice.dataset.social='';
+      if(image)choice.append(image.cloneNode(true));
+      choice.append(el('span','',label+'로 확인'));social.append(choice);
+    }
+    // The business editor supplies the existing drop target, format and size
+    // checks, page viewer, mask controls and disposal. This preview has neither
+    // a remote case nor a submission channel. No bytes leave the document.
+    // The canonical dialog resets this hint on close, including Escape.
+    paper.before(get('[data-help]'));paper.replaceChildren();
+    let dispose=null;
+    function clearPaper(){dispose?.();dispose=null;paper.replaceChildren();}
+    function openPaper(){
+      clearPaper();
+      if(typeof win.ORDER_EVIDENCE_EDITOR!=='function'){
+        notice.textContent='첨부 기능을 열 수 없어요. 잠시 후 다시 시도해 주세요.';back.focus();return;
+      }
+      const container=el('div','research-evidence-editor');
+      paper.append(container);
+      const request=button('확인 요청',()=>{
+        if(!container.querySelector('.research-evidence-pages canvas'))return;
+        clearPaper();show(received);
+      },'primary');
+      dispose=win.ORDER_EVIDENCE_EDITOR({container,kind:'business',caseId:'lookup-preview',
+        fetcher:async()=>{throw Error('LOCAL_PREVIEW_ONLY');},
+        onError:text=>{
+          if(!container.isConnected)return;
+          notice.textContent=text;
+          request.disabled=!container.querySelector('.research-evidence-pages canvas');
+        }});
+      // Recovery has its own final action, so the evidence case cannot be
+      // submitted or linked, even after back/close and a new attachment.
+      container.querySelector('label.check-row')?.remove();
+      container.querySelector('[data-evidence-submit]')?.remove();
+      const viewer=container.querySelector('.research-evidence-viewer');
+      if(viewer){
+        lookup.append(viewer);
+        // Escape belongs to the topmost native dialog, not the password sheet.
+        viewer.addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='Tab')e.stopPropagation();});
+      }
+      const file=container.querySelector('input[type=file]');
+      request.disabled=true;paper.append(request);
+      file.addEventListener('change',()=>{request.disabled=true;notice.textContent='';});
+      container.addEventListener('research-evidence-loaded',()=>{request.disabled=false;});
+      file.focus();
+    }
+    headline(received,'등록증 확인을 연습했어요','파일을 전송하지 않고 미리보기를 닫았어요.');
+    received.append(button('닫기',()=>dismiss.click(),'primary'));
+    listen(get('[data-choose=document]'),'click',openPaper);
+    listen(back,'click',clearPaper);listen(dismiss,'click',clearPaper);
+    listen(dialog,'cancel',clearPaper);
+    listen(dialog,'keydown',e=>{if(e.key==='Escape')clearPaper();if(e.key==='Tab')e.stopPropagation();});
+    signal.addEventListener('abort',clearPaper,{once:true});
+    if(api.reviewScenario===true&&state.startsWith('lookup')){
+      lookup.querySelector('.lookup-link').click();
+      const method=state.split('-')[1];
+      if(['passkey','social','document'].includes(method))get('[data-choose="'+method+'"]').click();
+      if(state==='lookup-passkey-success')result('패스키');
+      if(state==='lookup-passkey-failed')show(failed);
+    }
+  }
   function mountRecovery(root,api,signal){
     // A challenge belongs to one open sheet. Signup OTP and a later visit must
     // never inherit the login-code challenge from an earlier request.
     const state=root.dataset.authState;
     if(api.authPurpose!=='login-code'&&!(api.screen==='password'&&state==='sent-code'))challenges.delete(root);
-    if(api.screen==='password'&&api.reviewScenario&&state.startsWith('lookup')){
+    if(api.screen==='password'){
       const lookup=root.querySelector('.auth-account-lookup');
-      lookup?.querySelector('.lookup-link')?.click();
-      const method=state.slice('lookup-'.length);
-      if(['passkey','social','document'].includes(method))lookup?.querySelector('[data-choose="'+method+'"]')?.click();
+      if(lookup)mountLookup(lookup,api,signal,state);
     }
     if(api.screen==='password'&&['sent','sent-code','sent-temporary','complete'].includes(state)){
       // Keep the title's space so the original sheet does not jump in height.
@@ -347,6 +483,13 @@ export function installResearchAuthPolish(win=window){
       root.querySelector('.btn.primary:has(>.spinner)')?.setAttribute('aria-busy','true');
       for(const input of root.querySelectorAll('.check-row input[type=checkbox]'))input.disabled=true;
     }
+    const offer=root.querySelector('[data-opt-choice]');
+    if(offer){
+      if(!offer.querySelector('h2'))offer.prepend(root.ownerDocument.createElement('h2'));
+      offer.querySelector('h2').textContent='광고 알림을 받을까요?';
+      offer.setAttribute('aria-label','광고성 웹 푸시 수신 선택');
+      offer.querySelector('p').textContent='광고용 개인정보 이용과 웹 푸시 수신을 모두 선택해야 할인·이벤트 광고를 받아요.';
+    }
     mountRecovery(root,api,signal);observeLoginFailures(root,api,signal);mountOptionalChoice(root,signal);polishTerms(root,api);
     const motion=win.ORDER_RESEARCH_AUTH_MOTION.mount(root,api);
     const verify=root.querySelector('[data-action=verify-otp]');
@@ -390,7 +533,7 @@ export function installResearchAuthPolish(win=window){
         placeholder.textContent=input.name.includes('password')?'•'.repeat(Array.from(input.value).length)||input.placeholder:input.value||input.placeholder;
         shell.dataset.authPendingField='';shell.append(placeholder);pending.fields.push({shell,placeholder});
       }
-      for(const button of root.querySelectorAll('[data-action=password-visibility],[data-action=open-terms],[data-submit-action=submit-signup] .integrated-provider')){pending.eyes.push({button,disabled:button.disabled});button.disabled=true;}
+      for(const button of root.querySelectorAll('[data-action=password-visibility],[data-action=open-terms],.policy-links button,[data-submit-action=submit-signup] .integrated-provider')){pending.eyes.push({button,disabled:button.disabled});button.disabled=true;}
     }
     if(api.screen==='login'&&api.reviewScenario&&root.dataset.authState==='loading')beginPending();
     let submitMotion;

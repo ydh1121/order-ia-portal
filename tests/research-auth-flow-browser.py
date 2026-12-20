@@ -46,6 +46,7 @@ Object.defineProperty(window, 'ORDER_CREATE_RESEARCH_ENV', {
         return email==='member11@example.com'?{confirmed:true,challengeId:'isolated',otpExpiresAt:Date.now()+90000}:
           {confirmed:false,reason:'email_unknown'};
       }
+      if(action==='resend')return {confirmed:false,error:'SERVICE_UNAVAILABLE'};
       if(action==='verify-otp')return {confirmed:false,error:'OTP_INVALID'};
       if(action==='verify-login-code'){
         const code=[...detail.root.querySelectorAll('.otp-digit')].map(d=>d.value).join('');
@@ -189,7 +190,7 @@ def verify(context, origin):
     sheet = page.locator('.product-auth-sheet')
     page.add_init_script(script=FIXTURE)
     open_screen('otp', 'empty')
-    expect(button('resend')).to_have_css('background-color', 'rgb(25, 31, 40)')
+    expect(button('resend')).to_have_css('background-color', 'rgb(49, 93, 230)')
     digit = sheet.locator('.otp-digit')
     digit.first.click()
     page.keyboard.type('12')
@@ -237,6 +238,14 @@ def verify(context, origin):
     expect(sheet.locator('.auth-otp-success')).to_have_css('opacity', '1')
     expect(sheet).to_have_attribute('data-auth-state', 'motion')
     assert page.evaluate('actions') == [['verify-otp', None]]
+    expect(sheet.locator('.account-toast')).to_have_count(0)
+    open_screen('otp', 'empty')
+    button('resend').click()
+    expect(sheet.locator('.account-toast')).to_have_text('인증번호를 다시 보내지 못했어요. 다시 시도해 주세요.')
+    expect(sheet.locator('.otp-action-status')).to_be_empty()
+    expect(button('resend')).to_be_enabled()
+    expect(sheet.locator('.account-toast')).to_have_count(0)
+    assert page.evaluate('actions') == [['resend', None]]
 
     open_screen('onboarding', 'guest-2')
     header = page.locator('#order-app-header')

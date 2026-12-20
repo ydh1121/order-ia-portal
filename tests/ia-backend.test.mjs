@@ -166,7 +166,7 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['otp/empty/login-code','otp/empty/email'],['otp/resent/email','otp/empty/email'],['otp/motion/email','otp/empty/email'],
   ['signup/notices/email','signup/filled/email'],['login/unregistered/email','login/error/email'],
   ['password/lookup/email','password/request/email'],
-  ...['lookup-passkey','lookup-social','lookup-document'].map(state=>['password/'+state+'/email','password/request/email']),
+  ...['lookup-passkey','lookup-passkey-success','lookup-passkey-failed','lookup-social','lookup-document'].map(state=>['password/'+state+'/email','password/request/email']),
   ['password/sent-code/email','password/sent/email'],['password/sent-temporary/email','password/sent/email'],
   ...['required','privacy','optional'].map(state=>['terms/'+state+'/signup-consent','terms/'+state+'/email'])
  ]){
@@ -237,7 +237,7 @@ test('public entry remains nonconfidential and private releases are confined to 
   const orderDialog={...previous.items.find(row=>row.id==='q4/missing/email'),
    id:'q4/missing-dialog/email',state:'missing-dialog',stateLabel:'미설정 팝업',supplemental:true};
   const recovery=[['lookup','가입 이메일 찾기 팝업'],['sent-code','로그인 코드 발송 안내'],['sent-temporary','임시 비밀번호 발송 안내'],
-  ['lookup-passkey','패스키로 찾기'],['lookup-social','소셜 로그인으로 찾기'],['lookup-document','사업자등록증으로 찾기']].map(([state,stateLabel])=>({
+  ['lookup-passkey','패스키로 찾기'],['lookup-passkey-success','패스키 확인 성공'],['lookup-passkey-failed','패스키 확인 실패'],['lookup-social','소셜 로그인으로 찾기'],['lookup-document','사업자등록증으로 찾기']].map(([state,stateLabel])=>({
     ...previous.items.find(row=>row.id===(state.startsWith('lookup')?'password/request/email':'password/sent/email')),
     id:'password/'+state+'/email',state,stateLabel,supplemental:true
   }));
@@ -300,6 +300,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve the last published comparison, account and consent screens (PR57).
+  ['d771f9d1c8d9be3fcdc495c4b31709ab67866ceb08e61305061a8362a7adc741',{
+   pack:'7cf0fc714ff5df6cbbde32dbeaa927d96c924bebf04446b8c6321005ed1c6829',
+   simple:'d0b45522a3530c61a4760b06b243bb4b8a2b9f687e8cc2427377d98ebf84bbe6',detailed:'c983c9b7b01d9037040ff8bea791669aab8a105106355a871c374e9eb5a9c6b9'
+  }],
   // Published PR56 contains the new OTP and recovery routes in both modes.
   ['586c9d38a02e497df556513022dd4eb58ff5265788cd231bb4eff698696bc5ef',{
    pack:'e04a44f691a499c608e25244d0221ae981bb7661acea5f7ccc3321990b809776',

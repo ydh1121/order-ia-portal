@@ -253,7 +253,7 @@ def check_login_recovery(page, screens):
        const box=n.getBoundingClientRect(),parent=n.parentElement.getBoundingClientRect();
        return [box.height/parseFloat(getComputedStyle(n).lineHeight), box.width-parent.width,box.top];
     })""")
-    assert all(abs(lines-2)<.08 and extra<=.5 and abs(y-sizes[0][2])<1 for lines,extra,y in sizes), sizes
+    assert all(abs(lines-1)<.08 and extra<=-10 and abs(y-sizes[0][2])<1 for lines,extra,y in sizes), sizes
     dialog.get_by_role("button", name="패스키로 찾기").press("Escape")
     expect(dialog).to_be_hidden()
     expect(lookup).to_be_focused()

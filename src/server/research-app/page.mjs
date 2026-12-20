@@ -77,7 +77,7 @@ const codeLoginRow=Object.freeze({...catalog.find(row=>row.screen==='otp'&&row.s
 const accountRows=Object.entries(accountPanelStates).filter(([state])=>!catalog.some(row=>row.screen==='profile'&&row.state===state&&row.variant==='email')).map(([state,[,title]])=>({...notificationRow,id:'profile/'+state+'/email',screen:'profile',state,label:'프로필·알림·관리',stateLabel:title,runtimeFamily:'researchAccount'}));
 const consentTermsRows=['required','privacy','optional'].map(state=>({...catalog.find(r=>r.screen==='terms'&&r.state===state&&r.variant==='email'),id:'terms/'+state+'/signup-consent',variant:'signup-consent',stateLabel:({required:'가입 · 이용약관',privacy:'가입 · 개인정보',optional:'가입 · 선택 동의'})[state],supplemental:true}));
 const recoveryRows=[['lookup','가입 이메일 찾기 팝업'],['sent-code','로그인 코드 발송 안내'],['sent-temporary','임시 비밀번호 발송 안내'],
-  ['lookup-passkey','패스키로 찾기'],['lookup-social','소셜 로그인으로 찾기'],['lookup-document','사업자등록증으로 찾기']].map(([state,stateLabel])=>({
+  ['lookup-passkey','패스키로 찾기'],['lookup-passkey-success','패스키 확인 성공'],['lookup-passkey-failed','패스키 확인 실패'],['lookup-social','소셜 로그인으로 찾기'],['lookup-document','사업자등록증으로 찾기']].map(([state,stateLabel])=>({
   ...catalog.find(r=>r.id===(state.startsWith('lookup')?'password/request/email':'password/sent/email')),
   id:'password/'+state+'/email',state,stateLabel,supplemental:true
 }));

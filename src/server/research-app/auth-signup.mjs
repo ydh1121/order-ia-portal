@@ -23,12 +23,63 @@ function signupPresentation(win,bell){
     popup.hidden=false;
   }
 
+  function adUse(before,checked,signal,update){
+    const label=before.ownerDocument.createElement('label');
+    label.className='check-row ad-use';
+    label.innerHTML='<input type="checkbox" name="ad-use"><span>[선택] 광고용 개인정보 이용 동의</span>';
+    const input=label.firstChild;
+    input.checked=Boolean(checked);
+    if(update)input.addEventListener('change',()=>update(input.checked),{signal});
+    before.before(label);
+  }
+  function policyOptions(root,session,check,id,signal){
+    if(!session)return;
+    if(id==='privacy'){
+      check.required=false;check.setAttribute('aria-description','동의 없이 확인 버튼으로 넘어갈 수 있습니다.');
+      check.closest('label').lastChild.textContent='처리방침을 확인했어요';
+    }
+    if(id==='optional'){
+      adUse(check.closest('label'),session.checks.adUse??session.draft?.adUse,signal,value=>{
+        session.checks.adUse=value;
+        if(session.draft)session.draft.adUse=value;
+      });
+    }
+  }
+  function reader(content,policy,fixture,signal){
+    const doc=content.ownerDocument, info=doc.createElement('div');
+    info.className='policy-edition';
+    const name=doc.createElement('strong');
+    name.textContent=policy.title;
+    const version=doc.createElement('span');
+    version.textContent=(fixture?'시행 전 검토본 · ':'')+policy.version;
+    info.append(name,version);
+    if(policy.sections.length>8){
+      const toc=doc.createElement('details'),summary=doc.createElement('summary');
+      summary.textContent='목차에서 찾기';
+      toc.append(summary);
+      for(const section of content.querySelectorAll('[data-policy-section]')){
+        const h=section.querySelector('h3'),jump=doc.createElement('button');
+        jump.type='button';jump.textContent=h.textContent;
+        jump.addEventListener('click',()=>{
+          toc.open=false;
+          h.tabIndex=-1;h.focus({preventScroll:true});
+          const frame=content.closest('.terms-body');
+          frame.scrollTop+=h.getBoundingClientRect().top-frame.getBoundingClientRect().top-6;
+        },{signal});
+        toc.append(jump);
+      }
+      info.append(toc);
+    }
+    content.prepend(info);
+  }
+
   function mount(root,state,api,signal,restore){
     const password=root.querySelector('[name=password]');
     if(!password)return;
     const confirm=root.querySelector('[name=password-confirm]'),email=root.querySelector('[name=email]');
     const choice=root.querySelector('[data-opt-choice]'),label=root.querySelector('.meter-label');
     const doc=root.ownerDocument;
+    adUse(root.querySelector('[name=marketing-consent]').closest('label'),restore?.adUse,signal);
     const media=doc.createElement('div');media.className='notice-image';
     media.innerHTML='<span class="notice-disc">'+bell+'<span class="quick-unread t-badge" data-open="true"><span class="t-badge-dot">1</span></span></span>';
     choice.prepend(media);
@@ -159,7 +210,7 @@ function signupPresentation(win,bell){
       thumb.animate?.([{transform:offset(previous)},{transform:offset(index)}],{duration:300,easing:'cubic-bezier(.22,1,.36,1)'});
     }
   }
-  return {mount,markMissing,rail,prepareProviders,providerIssue};
+  return {mount,markMissing,rail,prepareProviders,providerIssue,reader,policyOptions};
 }
 
 export function signupSource(source,replaceOne,replaceSyntax){
@@ -227,7 +278,21 @@ export const signupCss=String.raw`
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row:has([aria-invalid=true]){color:var(--ink,#191f28);outline:none;border:0;box-shadow:none}
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row input[aria-invalid=true]+.order-choice-mark{background:#fff0f2}
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row:not(.order-choice-row) input[aria-invalid=true]{appearance:none;box-sizing:border-box;border:2px solid var(--danger,#d33443);border-radius:5px;background:#fff0f2}
-.ds .product-auth-sheet .auth-sheet .terms-page .terms-body{scrollbar-width:none}
+.ds .product-auth-sheet .auth-sheet .terms-page .terms-body{scrollbar-width:none;overflow-wrap:anywhere}
+.ds .product-auth-sheet .terms-reading .pm-scroll-index:not(:hover):not(:focus-within):not([data-dragging]) .pm-scroll-label{opacity:0!important}
+.ds .product-auth-sheet .auth-sheet .policy-edition{display:grid;gap:6px;margin-bottom:18px;text-align:left}
+.ds .product-auth-sheet .auth-sheet .policy-edition strong{font-size:18px;line-height:1.45;letter-spacing:-.035em;color:#191f28}
+.ds .product-auth-sheet .auth-sheet .policy-edition span{font-size:12px;color:#526273}
+.ds .product-auth-sheet .auth-sheet .policy-edition summary{cursor:pointer;font-size:14px;color:var(--blue,#315de6);font-weight:650;line-height:38px}
+.ds .product-auth-sheet .auth-sheet .policy-edition button{display:block;text-align:left;line-height:1.55;width:100%;min-height:40px;border:0;border-bottom:1px solid #e6ebf2;padding:9px 0;font-size:14px;background:transparent;color:#344053}
+.ds .product-auth-sheet .auth-sheet [data-policy-content] section{text-align:left;margin:0 0 24px;padding:0}
+.ds .product-auth-sheet .auth-sheet [data-policy-content] h3{color:#191f28;letter-spacing:-.025em;font-size:16px;line-height:1.5;margin:0 0 10px;word-break:keep-all}
+.ds .product-auth-sheet .auth-sheet [data-policy-content] p{color:#374556;font-size:14px;line-height:1.75;word-break:normal;margin:0 0 12px;white-space:normal}
+.ds .product-auth-sheet .auth-sheet [data-policy-section="required.1.1"] p{font-weight:600;color:#213859}
+.ds .product-auth-sheet .auth-sheet .policy-links{display:flex;gap:16px;flex-wrap:wrap}
+.ds .product-auth-sheet .auth-sheet .policy-links button{border:0;background:transparent;font:inherit;font-size:13px;color:#526273;padding:6px 0;text-decoration:underline;text-underline-offset:3px}
+.ds .product-auth-sheet .auth-sheet .terms-page .ad-use{margin-bottom:8px}
+.ds .product-auth-sheet .auth-sheet .consent-error .check-row.ad-use{color:#191f28}
 .ds .product-auth-sheet .auth-sheet .terms-page .terms-body::-webkit-scrollbar{display:none}
 .ds .product-auth-sheet .terms-reading .pm-scroll-index{width:40px;right:6px}
 .ds .product-auth-sheet .terms-reading .pm-scroll-index:before{content:none}
