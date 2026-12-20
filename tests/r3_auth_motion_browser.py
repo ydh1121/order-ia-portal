@@ -243,6 +243,20 @@ def check_login_recovery(page, screens):
     expect(sheet.locator("[name=email]")).to_have_attribute("aria-invalid", "true")
     expect(sheet).to_have_attribute("data-auth-state", "request")
     expect(sheet.locator("[value=send-reset]")).to_be_checked()
+    lookup = sheet.get_by_role("button", name="가입한 이메일을 모르겠어요")
+    lookup.press("Enter")
+    dialog = sheet.get_by_role("dialog", name="가입 이메일 찾기")
+    expect(dialog).to_be_visible()
+    captions = dialog.locator("[data-choose]>span:last-child")
+    expect(captions).to_have_count(3)
+    sizes = captions.evaluate_all("""nodes=>nodes.map(n=>{
+       const box=n.getBoundingClientRect(),parent=n.parentElement.getBoundingClientRect();
+       return [box.height/parseFloat(getComputedStyle(n).lineHeight), box.width-parent.width,box.top];
+    })""")
+    assert all(abs(lines-2)<.08 and extra<=.5 and abs(y-sizes[0][2])<1 for lines,extra,y in sizes), sizes
+    dialog.get_by_role("button", name="패스키로 찾기").press("Escape")
+    expect(dialog).to_be_hidden()
+    expect(lookup).to_be_focused()
     return {"methods": list(methods), "emptyAddressRejected": True,
             "providerDeliveryVerified": False}
 
