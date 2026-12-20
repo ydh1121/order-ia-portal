@@ -252,6 +252,7 @@ test('public entry remains nonconfidential and private releases are confined to 
    ['q4/mixed/email','detailed'],['q4/missing-dialog/email','detailed']
   ])expected.items.find(row=>row.id===id).qaModes=[allowed];
   for(const row of expected.items){
+   if(row.screen==='login')row.description='이메일과 비밀번호 입력, 간편 로그인, 오류와 시도 제한을 확인합니다.';
    if(row.screen==='login'&&row.state==='error')row.stateLabel='비밀번호 오류';
    if(row.screen==='login'&&row.state==='email-error')row.stateLabel='이메일 형식 오류';
    if(row.screen==='password'&&row.state==='sent')row.stateLabel='재설정 링크 발송 안내';
@@ -299,6 +300,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Published PR56 contains the new OTP and recovery routes in both modes.
+  ['586c9d38a02e497df556513022dd4eb58ff5265788cd231bb4eff698696bc5ef',{
+   pack:'e04a44f691a499c608e25244d0221ae981bb7661acea5f7ccc3321990b809776',
+   simple:'5a7333773317a629c1a8b7c488eb2955930e44e06cca3ece8b70577e68ffc995',detailed:'a1172927646f86d330764d61392b6b4ece8bd4c0c4faafb6870e6f75e25baa51'
+  }],
   // PR55 remains recoverable including the original login layouts and account review pins.
   ['3c3746d540e2b85eb142a444f2987300b3d336b54b8322e8d2c417e52a73301e',{
    pack:'4da6ddc4c70af20fbf742f518ab9d56c15a181b26915e07f3f76b174e620446a',
