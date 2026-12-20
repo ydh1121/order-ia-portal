@@ -409,11 +409,7 @@ def check_auth_motion(page, origin, width):
     capture_password_meter(page, meter, out / "password-06-liquid-link-202ms.png")
     evidence["video6Boundary"]={"strengthFrom":1,"strengthTo":2,"activeNecks":active["edges"],
                                 "neckOpacity133ms":active["alpha"],"neckOpacity202ms":settled}
-    frame = screens.screen("login", "empty")
-    password = frame.locator("[name=password]")
-    password.fill("abcdefg")
-    meter = frame.locator(".password-meter")
-    expect(meter).to_have_attribute("data-level", "2")
+    # Check the reverse motion on the same new-password field.
     password.evaluate("""el=>{
         const meter=el.closest('form')?.querySelector('.password-meter')||document.querySelector('.password-meter');
         for(const a of meter.getAnimations({subtree:true}))a.finish();
@@ -429,4 +425,16 @@ def check_auth_motion(page, origin, width):
     meter.evaluate("el=>el.getAnimations({subtree:true}).forEach(a=>a.finish())")
     expect(meter.locator(".liquid-segments")).to_be_hidden()
     evidence["video6Clear100ms"]=dropping
+    frame = screens.screen("login", "empty")
+    password = frame.locator("[name=password]")
+    meter = frame.locator(".password-meter")
+    expect(password).to_be_visible()
+    expect(meter).to_have_count(0)
+    password.focus()
+    expect(meter).to_have_count(0)
+    password.fill("abcdefg")
+    expect(meter).to_have_count(0)
+    password.fill("")
+    expect(meter).to_have_count(0)
+    evidence["loginMeterAbsent"] = ["empty", "focused", "filled", "cleared"]
     (out / f"auth-motion-{width}.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2))
