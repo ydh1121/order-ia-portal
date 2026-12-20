@@ -515,3 +515,20 @@ test('the verified mixed panel migration only matches its old artifact and the u
     assert.equal(JSON.stringify(pin),original);
   }
 });
+
+test('simple Q4 keeps the order prompt pin when validation shake has ended',async t=>{
+  const session={...initial,screen:'q4',state:'missing'};
+  const wheel=extra=>'<main id="order-single"><div id="simple-order-kinds"><div class="period-track"><div class="period-wheel'+extra+'" role="listbox" aria-label="주문 방식"><div class="period-placeholder">주문 유형을 선택해주세요</div></div></div></div></main>';
+  const old=harness(t,{initialSession:{...session,artifact:oldHash},markup:wheel(' code1-validation-shake')});
+  old.hit(old.root.querySelector('.period-placeholder'));
+  const prior={id:'period-prompt',ordinal:1,previous:true,sourceArtifactHash:oldHash,anchor:{...old.point(),artifactHash:hash}};
+  const frozen=JSON.stringify(prior);
+  const {w,send,messages,root}=harness(t,{initialSession:session,markup:wheel('')});
+  // The recorded application shell need not contain its transient wheel.
+  send('pin-sources',[{artifactHash:oldHash,sourceHash:oldHash,html:'<main id="order-single"></main>'}]);
+  send('pins',[prior]);
+  await until(()=>w.document.querySelector('.r3-pin.is-previous'),w);
+  assert.deepEqual(Array.from(messages('missing').at(-1).payload.ids),[]);
+  assert.equal(root.querySelector('.period-wheel').className,'period-wheel');
+  assert.equal(JSON.stringify(prior),frozen);
+});

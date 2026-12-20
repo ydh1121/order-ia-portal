@@ -66,25 +66,29 @@ export const researchQuoteCss=`
 @media(max-width:359px){#order-app-page .mf-wait .mf-actions>button{font-size:16px}}
 #order-single [data-wait-scene] [data-banner-stack]{position:absolute;inset:0 0 auto;display:block;transform:none;width:100%;height:130px;min-height:0;margin:0;padding:0;overflow:hidden;z-index:1;pointer-events:none}
 #order-single [data-wait-scene] [data-banner-stack][hidden]{display:none}
-#order-single [data-wait-scene] [data-banner-stack] .mf-banner{--banner-depth-opacity:1;position:absolute;inset:68px auto auto 50%;box-sizing:border-box;width:calc(100% - 44px);max-width:320px;height:52px;padding:0 16px;gap:10px;border:1px solid #eceef1;border-radius:28px;display:flex;align-items:center;justify-content:flex-start;background:#fff;color:#535f70;font-size:14px;line-height:1.4;box-shadow:0 4px 14px #1724390b,0 1px 3px #17243906;filter:blur(calc(var(--layer,0) * 1px));transform-origin:center center;transform:translateX(-50%) translateY(calc(var(--layer,0) * -12px)) scale(calc(1 - var(--layer,0) * .06));z-index:calc(3 - var(--layer,0));opacity:var(--banner-depth-opacity);animation:research-wait-banner-enter 350ms cubic-bezier(.22,1,.36,1) backwards;transition:transform 350ms cubic-bezier(.22,1,.36,1),opacity 250ms ease,filter 350ms ease;will-change:transform,opacity}
+#order-single [data-wait-scene] [data-banner-stack] .mf-banner{--banner-depth-opacity:1;position:absolute;inset:68px auto auto 50%;box-sizing:border-box;width:max-content;max-width:calc(100% - 12px);height:52px;padding:0 16px;gap:10px;border:1px solid #eceef1;border-radius:28px;display:flex;align-items:center;justify-content:flex-start;background:#fff;color:#535f70;font-size:14px;line-height:1.4;box-shadow:0 4px 14px #1724390b,0 1px 3px #17243906;filter:blur(calc(var(--layer,0) * 1px));transform-origin:center center;transform:translateX(-50%) translateY(calc(var(--layer,0) * -12px)) scale(calc(1 - var(--layer,0) * .06));z-index:calc(3 - var(--layer,0));opacity:var(--banner-depth-opacity);animation:research-wait-banner-enter 350ms cubic-bezier(.22,1,.36,1) backwards;transition:transform 350ms cubic-bezier(.22,1,.36,1),opacity 250ms ease,filter 350ms ease;will-change:transform,opacity}
 #order-single [data-wait-scene] [data-banner-stack] .mf-banner:nth-child(2){--banner-depth-opacity:.66}
 #order-single [data-wait-scene] [data-banner-stack] .mf-banner:nth-child(3){--banner-depth-opacity:.3}
 #order-single [data-wait-scene] [data-banner-stack] .mf-banner span{min-width:0;font-weight:600;letter-spacing:-.3px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:1}
+#order-single [data-wait-scene] [data-banner-stack] .mf-banner-text{position:relative;top:1px}
 @keyframes research-wait-banner-enter{from{transform:translateX(-50%) translateY(32px) scale(.97);opacity:0}to{transform:translateX(-50%) translateY(calc(var(--layer,0) * -12px)) scale(calc(1 - var(--layer,0) * .06));opacity:var(--banner-depth-opacity)}}
 @media(min-width:768px){#order-single #order-app-page .mf-wait{grid-template-rows:128px 364px 104px minmax(28px,1fr) 56px;min-height:max(746px,calc(100dvh - 78px));padding-bottom:46px}#order-app-page .mf-wait>h1{height:128px}}
-@media(max-width:359px){#order-single #order-app-page .mf-wait{grid-template-rows:116px 364px 104px minmax(28px,1fr) 56px;min-height:max(724px,calc(100dvh - 78px));padding:0 20px 24px}#order-app-page .mf-wait>h1{height:116px;font-size:25px}#order-app-page .mf-wait-visual .mf-wait-avatar{width:240px;height:240px}#order-single [data-wait-scene] [data-banner-stack] .mf-banner{width:calc(100% - 24px);padding:0 13px;gap:8px;font-size:13px}}
+@media(max-width:359px){#order-single #order-app-page .mf-wait{grid-template-rows:116px 364px 104px minmax(28px,1fr) 56px;min-height:max(724px,calc(100dvh - 78px));padding:0 20px 24px}#order-app-page .mf-wait>h1{height:116px;font-size:25px}#order-app-page .mf-wait-visual .mf-wait-avatar{width:240px;height:240px}#order-single [data-wait-scene] [data-banner-stack] .mf-banner{padding:0 13px;gap:8px;font-size:13px}}
 /* Error scenes have the 122px back header and no banner stack. Give their
  * illustration the flexible row, keeping both recovery controls in view. */
 #order-single #order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]){
-  min-height:calc(100dvh - 122px);grid-template-rows:auto minmax(112px,1fr) auto minmax(16px,auto) auto;
+  min-height:calc(100dvh - 122px);grid-template-rows:auto minmax(112px,1fr) 45px minmax(16px,auto) auto;
   padding-bottom:max(24px,env(safe-area-inset-bottom));align-content:normal
 }
 #order-app-page .mf-wait:is([data-phase=offline],[data-phase=error])>h1{height:auto;padding-top:clamp(12px,4dvh,42px)}
-#order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]) .mf-wait-visual{height:auto}
+#order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]) .mf-wait-visual{height:auto;grid-column:1}
 #order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]) .mf-wait-avatar.is-error{
   inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(256px,100%);height:min(256px,100%)
 }
-#order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]) .mf-wait-message{height:auto;min-height:3em}
+#order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]) .mf-wait-message{
+  /* Both feedback pins use the visual region as their reference. */
+  grid-area:2/1;align-self:center;position:relative;top:max(84px,33.6%);height:auto;min-height:3em
+}
 #order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]) .mf-actions{height:auto;min-height:56px}
 /* The back card's visible strip is already sized and centered for its label. */
 #order-single [data-order-result]:not([data-selection=""]) [data-front=false] .oq-back-label{flex-direction:column;gap:4px;align-items:center}

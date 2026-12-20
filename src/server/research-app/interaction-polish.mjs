@@ -126,7 +126,8 @@ ${outlineMode}:is(:active,[data-touch-pressed]){color:var(--action-hover-blue);b
 #order-single .t-learn:disabled .t-learn-chevron,#order-single .t-learn:disabled .t-learn-arm{transform:none}
 /* One surface and one neutral field palette throughout the account stack. */
 #order-single .obm-panel{--paper:#fff;--surface:#f3f4f6;--ink:#20272b;--muted:#717982;--blue:#315de6;--obm-bg:#fff;--obm-hover:#f3f4f6;--obm-text:#20272b;--obm-muted:#717982;--obm-separator:#e9ebee;--obm-focus:#315de6}
-#order-single .obm-panel .obm-menu.t-morph-menu{background:#fff;border:0;box-shadow:none;padding:12px}
+/* The brand controller reserves 20px for both vertical insets. */
+#order-single .obm-panel .obm-menu.t-morph-menu{background:#fff;border:0;box-shadow:none;padding:10px 12px}
 /* The morph clips its contents. Place the resting shadow on that surface so
    it can separate white panels from white pages without an inset border or a
    shadow behind the logo while its points are still travelling. */

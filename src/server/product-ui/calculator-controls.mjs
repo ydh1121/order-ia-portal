@@ -119,6 +119,7 @@ ${surface} :is(${choices},${actions}):is(:disabled,[aria-disabled=true]){border:
 #page-form .period-option[aria-selected=true]>span{transform:none;color:#264fce;font-weight:700}
 #page-form .period-placeholder[hidden]{display:none!important}
 #page-form .period-wheel .period-placeholder{font-size:var(--type-small,.875rem);font-weight:600}
+#page-form #simple-order-kinds .period-placeholder{white-space:normal;word-break:keep-all;overflow-wrap:anywhere;text-align:center;text-wrap:balance}
 #page-form .period-wheel[aria-invalid=true] .period-placeholder{color:#b42332}
 @media(hover:hover){
   #page-form .period-wheel:not([data-dragging]) [aria-selected=false]:hover{color:#264fce;cursor:pointer}

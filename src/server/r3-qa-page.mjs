@@ -16,7 +16,7 @@ import {getQaSupplemental,qaMvpCss} from './r3-qa-assets.mjs';
 import {defaultQaNavigation} from './r3-qa-navigation.mjs';
 import * as supplementalHistory from './r3-ui/supplemental-history.gen.mjs';
 import {isProductLiveTarget} from './product-lab-page.mjs';
-import {qaReviewHash,qaReviewHashes,previousReviewHash,withQaReviewRuntime} from './r3-qa-review-runtime.mjs';
+import {qaReviewHash,qaReviewHashes,priorReviewRuntime,withQaReviewRuntime} from './r3-qa-review-runtime.mjs';
 import {isReviewedEpochTarget,readReviewedEpochArtifact,readReviewedEpochBody} from './r3-qa-epoch-history.mjs';
 import {isResearchRow,isRetiredResearchRow,researchNativeRows,researchArtifactHash,researchArtifact,archivedResearchTarget,archivedResearchArtifact} from './research-app/page.mjs';
 
@@ -51,11 +51,11 @@ export async function isR3ReviewTarget(target,revision=release,env,origin){
   const additional=(await getQaSupplemental()).documents.get([target.screen,target.state,target.variant].join('/'));
   if(additional?.hashes[target.viewport]===target.artifactHash)return true;
   if(additional&&target.artifactHash&&(await qaReviewHash(additional.row,additional.hashes[target.viewport])===target.artifactHash||
-      await previousReviewHash(additional.row,additional.hashes[target.viewport])===target.artifactHash))return true;
+      await priorReviewRuntime(additional.row,additional.hashes[target.viewport],target.artifactHash)))return true;
   const row=catalog.find(f=>f.screen===target.screen&&f.state===target.state&&f.variant===target.variant);
   if(!row)return false;
   const [current,previous]=await Promise.all(['current','previous'].map(version=>approvedHash(row,target.viewport,version)));
-  if(target.artifactHash&&(await qaReviewHash(row,current)===target.artifactHash||await previousReviewHash(row,current)===target.artifactHash))return true;
+  if(target.artifactHash&&(await qaReviewHash(row,current)===target.artifactHash||await priorReviewRuntime(row,current,target.artifactHash)))return true;
   if(current===target.artifactHash||previous===target.artifactHash)return true;
   for(const archive of [beforeLogoCorrection.archivedRows,beforeBrand.archivedRows,beforeInteraction.archivedRows,beforeMotion.publishedRows,archivedRows,beforeRework.archivedRows,beforeMotion.archivedRows,beforeMotion.stageRows]){
     const preserved=archive[row.id];if(preserved&&await approvedHash(preserved,target.viewport,'current')===target.artifactHash)return true;
@@ -98,7 +98,7 @@ export async function serveR3Artifact(request,env){
         ||screen==='q3'&&['new-site-save','duplicate-site','no-sites'].includes(state)
         ||screen==='q4'&&['mixed','missing-dialog'].includes(state);
       const qaModes=simpleOnly?['simple']:detailedOnly?['detailed']:null;
-      return {hashes,contentHashes,application,id,screen,state,variant,group,label:screen==='admin-analytics'?'매출 현황':screen==='q2'?'Q2 구매량·현재 가격':label,stateLabel:screen==='password'&&state==='sent'?'재설정 링크 발송 안내':screen==='otp'&&state==='sending'?'재전송 대기':stateLabel,defaultWidth,phase,role,...(qaModes?{qaModes}:{}),
+      return {hashes,contentHashes,application,id,screen,state,variant,group,label:screen==='admin-analytics'?'매출 현황':screen==='q2'?'Q2 구매량·현재 가격':label,stateLabel:screen==='login'&&state==='error'?'비밀번호 오류':screen==='login'&&state==='email-error'?'이메일 형식 오류':screen==='password'&&state==='sent'?'재설정 링크 발송 안내':screen==='otp'&&state==='sending'?'재전송 대기':stateLabel,defaultWidth,phase,role,...(qaModes?{qaModes}:{}),
         description:row.description||reference?.description||'',routeIds:reference?.routeIds||[],variantLabel:reference?.variants?.[variant]||variant,
         authoredChange:Boolean(authoredChange),supplemental:Boolean(supplemental),...(['q1','q2'].includes(screen)?{reviewHold:'hi-fi-simple-and-detailed'}:{})};
     }));
@@ -139,7 +139,7 @@ export async function serveR3Artifact(request,env){
   if(supplement&&approvedWidths.includes(Number(q.get('width')))&&['current','recorded'].includes(q.get('version'))&&[...q.keys()].every(k=>['id','width','version','artifactHash'].includes(k))){
     const width=Number(q.get('width')),artifactHash=supplement.hashes[width],pinned=q.get('artifactHash');
     const reviewHash=await qaReviewHash(supplement.row,artifactHash);
-    const prior=Boolean(pinned)&&pinned===await previousReviewHash(supplement.row,artifactHash);
+    const prior=await priorReviewRuntime(supplement.row,artifactHash,pinned);
     if((q.get('version')==='current'&&!pinned)||pinned===artifactHash||pinned===reviewHash||prior){
       const css=await styles('current'),extraCss=supplement.css||qaMvpCss,title=esc(supplement.row.label+' · '+supplement.row.stateLabel),body=supplement.body;
       const common='<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>'+title+'</title>';
@@ -154,7 +154,7 @@ export async function serveR3Artifact(request,env){
   if(!r||!approvedWidths.includes(width)||!['current','previous','prior-r3','recorded'].includes(version)||[...q.keys()].some(k=>!['id','width','version','artifactHash'].includes(k)))return json({error:'UNKNOWN_REVIEW_TARGET'},404);
   const requestedHash=q.get('artifactHash'),currentReviewHash=await qaReviewHash(r,await approvedHash(r,width,'current'));
   const prior=Boolean(requestedHash)&&['current','recorded'].includes(version)&&
-    requestedHash===await previousReviewHash(r,await approvedHash(r,width,'current'));
+    await priorReviewRuntime(r,await approvedHash(r,width,'current'),requestedHash);
   const useRuntime=(!requestedHash&&version==='current')||requestedHash===currentReviewHash||prior;
   const pinned=requestedHash===currentReviewHash||prior?await approvedHash(r,width,'current'):requestedHash;
   const history=[beforeLogoCorrection.archivedRows[r.id],beforeBrand.archivedRows[r.id],beforeInteraction.archivedRows[r.id],beforeMotion.publishedRows[r.id],archivedRows[r.id],beforeRework.archivedRows[r.id],beforeMotion.archivedRows[r.id],beforeMotion.stageRows[r.id]].filter(Boolean);

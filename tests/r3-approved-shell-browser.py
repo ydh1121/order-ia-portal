@@ -116,7 +116,11 @@ def compare(name, original, candidate, drawer, mode):
     errors = []
     def require(condition, message):
         if not condition: errors.append(message)
-    for key in ("roles","modes","states","variants","drawerTabs","modeButtons","mode"):
+    # Login now has one layout. Existing review URLs remain valid, and the
+    # new unregistered email example is appended to the original states.
+    require(candidate["variants"]==[], "retired login layout switcher is visible")
+    require(candidate["states"]==original["states"]+["unregistered"], "login states changed unexpectedly")
+    for key in ("roles","modes","drawerTabs","modeButtons","mode"):
         require(original[key]==candidate[key],f"{key}: {original[key]} / {candidate[key]}")
     # The user's 2026-11-20 directive replaces the flat menu with two editable
     # accordions. All existing preview geometry and other shell gates remain.
@@ -149,9 +153,9 @@ def compare(name, original, candidate, drawer, mode):
     other_count = sum(count for module,count in state_counts.items() if module not in calculator_modules)
     # Two redundant wallet pages now resolve through the list and the live ticket.
     require(state_counts.get("saved-quote")==4, "the wallet must retain list, empty, expired and denied")
-    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and state_counts.get("password")==10 and other_count==541,"expected all 541 non-calculator states to be preserved")
+    require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and state_counts.get("password")==13 and state_counts.get("login")==9 and other_count==546,"expected all 546 non-calculator states to be preserved")
     require(state_counts.get("business")==11,"business must retain all eight previous states and add upload, mask and site selection")
-    require(state_counts.get("signup")==8 and state_counts.get("otp")==7 and state_counts.get("terms")==4,"consent variants reuse existing terms while notices and resend add a state")
+    require(state_counts.get("signup")==8 and state_counts.get("otp")==8 and state_counts.get("terms")==4,"consent variants reuse existing terms while notices and resend add a state")
     require(candidate["navGroups"]==["mvp","future"],"MVP and future accordions missing")
     require(candidate["bodyOverflow"] <= 1, f"document horizontal overflow {candidate['bodyOverflow']}px")
     def compare_box(what, a, b, axes=range(4), tol=2):
@@ -172,7 +176,9 @@ def compare(name, original, candidate, drawer, mode):
             chips=candidate["geometry"]["chips"]
             require(bool(chips) and abs(b[1]-(chips[1]+chips[3]))<=2,
                     "drawer must begin below the state and variant controls")
-    require(len(original["cards"])==len(candidate["cards"]),f"preview count {len(original['cards'])}/{len(candidate['cards'])}")
+    if mode=="board":
+        require(candidate["cards"][-1]["state"]=="unregistered","missing unregistered login preview")
+    require(len(original["cards"])+(1 if mode=="board" else 0)==len(candidate["cards"]),f"preview count {len(original['cards'])}/{len(candidate['cards'])}")
     for i,(a,b) in enumerate(zip(original["cards"],candidate["cards"])):
         for key in ("screen","state","width","height"):require(a[key]==b[key],f"preview[{i}] {key}: {a[key]} / {b[key]}")
         compare_box(f"preview[{i}]",a["bound"],b["bound"],tol=3)

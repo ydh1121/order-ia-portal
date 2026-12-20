@@ -1,3 +1,14 @@
+const icon=(doc,path,className)=>{
+  const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg'),shape=doc.createElementNS(svg.namespaceURI,'path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+  svg.setAttribute('class',className);shape.setAttribute('d',path);svg.append(shape);return svg;
+};
+
+export function createOrderModeIcon(doc,mode){
+  const path=mode==='simple'?'m13 3-8 11h6l-1 7 9-12h-6l1-6Z':'M8 3h8v4H8z M8 5H5v16h14V5h-3 M8 12h8 M8 16h8';
+  return icon(doc,path,'research-order-icon');
+}
+
 /** Member quote selector, gated by the existing operator publication flag.
  * The original wordmark remains the same node and the quote workspace owns
  * mode confirmations and writes. Guest and unpublished headers stay unchanged. */
@@ -7,17 +18,16 @@ export function mountResearchOrderMenu({brand,adapter,signal,getRoute,onChoose,b
   if(!word)throw TypeError('RESEARCH_ORDER_WORDMARK');
   const create=(tag,text,className)=>{const element=doc.createElement(tag);if(text!==undefined)element.textContent=text;if(className)element.className=className;return element;};
   const listen=(node,event,handler,options={})=>node.addEventListener(event,handler,{...options,signal:ctl.signal});
-  const icon=(path,className)=>{const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg'),shape=doc.createElementNS(svg.namespaceURI,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.setAttribute('class',className);shape.setAttribute('d',path);svg.append(shape);return svg;};
   const host=create('div',undefined,'research-order-menu');host.hidden=true;
   // Before the canonical controller mounts, its original SVG must remain the
   // first SVG. That controller then moves the mark into its own last button.
   const originalMark=brand.querySelector('svg.brand-mark,svg[data-code1-jelly]');
   if(originalMark?.parentNode===brand)originalMark.after(host);else word.after(host);
   const trigger=create('button',undefined,'research-order-trigger');trigger.id='research-order-trigger';trigger.type='button';trigger.setAttribute('aria-label','Order 견적 모드 선택');trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false');trigger.disabled=true;
-  const arrow=icon('m6 9 6 6 6-6','research-order-arrow');trigger.append(arrow);
+  const arrow=icon(doc,'m6 9 6 6 6-6','research-order-arrow');trigger.append(arrow);
   const panel=create('section',undefined,'research-order-stack');panel.hidden=true;panel.id='research-order-menu';panel.setAttribute('role','menu');panel.setAttribute('aria-label','견적 모드');trigger.setAttribute('aria-controls',panel.id);
-  const modes=[['simple','간편 견적','m13 3-8 11h6l-1 7 9-12h-6l1-6Z'],['detailed','상세 견적','M8 3h8v4H8z M8 5H5v16h14V5h-3 M8 12h8 M8 16h8']].map(([mode,label,path])=>{
-    const button=create('button',undefined,'research-order-row');button.type='button';button.id='research-order-mode-'+mode;button.dataset.orderMode=mode;button.setAttribute('role','menuitem');button.append(icon(path,'research-order-icon'),create('span',label));panel.append(button);
+  const modes=[['simple','간편 견적'],['detailed','상세 견적']].map(([mode,label])=>{
+    const button=create('button',undefined,'research-order-row');button.type='button';button.id='research-order-mode-'+mode;button.dataset.orderMode=mode;button.setAttribute('role','menuitem');button.append(createOrderModeIcon(doc,mode),create('span',label));panel.append(button);
     listen(button,'click',()=>{if(!available()||panel.hidden)return;const route=getRoute();close(true);if(route.kind==='quote'&&route.mode===mode)return;onChoose(mode);});return button;
   });
   host.append(trigger,panel);

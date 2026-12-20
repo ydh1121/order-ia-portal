@@ -46,7 +46,7 @@ def check_email_message(page, screens):
     expect(email).to_have_value("invalid-email.order.ooo")
     expect(password).to_have_value("NativeOnly!2026")
     # Settle the scaled submit position before arming a frame-by-frame observer.
-    # Its 1800ms message must be captured even if the click receipt is delayed.
+    # Its 5000ms message must be captured even if the click receipt is delayed.
     frame_pointer_position(page, submit)
     email.evaluate("""input=>{
         const field=input.closest('.field'),display=field.querySelector('.inline-field-state');
@@ -87,7 +87,7 @@ def check_email_message(page, screens):
                     syntaxValid:window.OrderEmail.parse(input.value).valid,inputMode:input.inputMode};
                 state.done=true;controller.abort();return;
             }
-            if(now-armed>6000){state.error='Shared email message did not visibly appear and restore';state.done=true;controller.abort();return;}
+            if(now-armed>8500){state.error='Shared email message did not visibly appear and restore';state.done=true;controller.abort();return;}
             requestAnimationFrame(sample);
         }
         requestAnimationFrame(sample);
@@ -108,7 +108,7 @@ def check_email_message(page, screens):
     assert receipt["typing"] and all(event["trusted"] for event in receipt["typing"]), receipt
     visible = [sample for sample in receipt["samples"] if sample["visible"]]
     assert len(visible) >= 3 and all(sample["message"] == "이메일 양식을 확인해 주세요" and sample["textHidden"] for sample in visible), receipt
-    assert 1750 <= receipt["hiddenAt"] <= 2500, receipt
+    assert 4950 <= receipt["hiddenAt"] <= 5900, receipt
     assert all(sample["sameInput"] and sample["value"] == "invalid-email.order.ooo" and sample["passwordPreserved"] for sample in receipt["samples"]), receipt
     after = receipt["after"]
     assert after["sameInput"] and after["focused"] and after["messageHidden"] and not after["textHidden"], receipt
