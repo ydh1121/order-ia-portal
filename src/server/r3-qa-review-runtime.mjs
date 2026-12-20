@@ -3,7 +3,8 @@
 import {qaReviewRuntimeGzip,qaReviewRuntimeDigest,qaReviewRuntimeSources} from './r3-ui/qa-review-runtime.gen.mjs';
 // The previous renderer is used only when the caller supplies its exact row,
 // width and review hash. Current views always use the new account controls.
-import * as previous from './r3-ui/qa-review-runtime-pr54.mjs';
+import * as pr54 from './r3-ui/qa-review-runtime-pr54.mjs';
+import * as pr55 from './r3-ui/qa-review-runtime-pr55.mjs';
 import {approvedWidths} from './r3-ui/approved-width-list.mjs';
 
 const enc=new TextEncoder(),identities=new Map();
@@ -27,7 +28,11 @@ export function qaFixtureForRow(row){
   return {authenticated:!guest,persona,scenario,
     arrival:row.screen==='onboarding'&&row.state==='member-4'||authComplete,...row.fixture};
 }
-export const previousReviewHash=(row,contentHash)=>qaReviewHash(row,contentHash,previous);
+export async function priorReviewRuntime(row,contentHash,pin){
+  if(!contentHash||!pin)return false;
+  for(const runtime of [pr55,pr54])if(await qaReviewHash(row,contentHash,runtime)===pin)return runtime;
+  return false;
+}
 export async function qaReviewHash(row,contentHash,runtime=current){
   if(!contentHash)return undefined;
   const value=JSON.stringify(['order-r1-review-runtime/v1',contentHash,runtime.qaReviewRuntimeDigest,qaFixtureForRow(row)]);
@@ -46,7 +51,7 @@ export function qaSourceForRow(row,contentHash,runtime=current){
     files:[...new Set(files)],sharedFiles:runtime.qaReviewRuntimeSources,persistence:'frame-memory',...(row.provenance?{provenance:row.provenance}:{})};
 }
 export async function withQaReviewRuntime(artifact,row,prior=false){
-  const runtime=prior?previous:current;
+  const runtime=prior||current;
   const contentHash=artifact.hash,hash=await qaReviewHash(row,contentHash,runtime),source=qaSourceForRow(row,contentHash,runtime),fixture=qaFixtureForRow(row);
   const [qaReviewRuntimeScript,qaReviewRuntimeCss]=await readRuntime(runtime);
   let html=artifact.html.replace('</style>','\n'+qaReviewRuntimeCss+'</style>');

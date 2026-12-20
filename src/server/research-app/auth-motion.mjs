@@ -1,7 +1,7 @@
 /** Adapted from designbookmark.com/motion OTP Code and Loading > Success.
  * Retains their spring constants, four integration steps, digit offset,
- * merge/green sequencing and spinner/check path. The gallery autoplay and
- * automatic success are removed: only the auth provider may confirm success.
+ * merge/green sequencing and spinner/check path. Only a provider can confirm
+ * a real entry. QA playback uses decorative cells with no account actions.
  * Native six-digit inputs retain their focus, paste, IME and accessible names. */
 export const researchAuthMotionCss=String.raw`
 .ds .product-auth-sheet .auth-sheet .otp-wrap[data-auth-otp-motion]{position:relative;isolation:isolate;transition:none}
@@ -10,6 +10,7 @@ export const researchAuthMotionCss=String.raw`
 .ds .product-auth-sheet .auth-sheet .otp-wrap.is-error .auth-otp-glyph{color:var(--danger,#d33443)}
 .ds .product-auth-sheet .auth-sheet .otp-wrap:has(.otp-digit:disabled) .auth-otp-glyph{color:#8b95a1}
 .ds .product-auth-sheet .auth-sheet .auth-otp-success{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;font-size:18px;font-weight:700;color:white;opacity:0;pointer-events:none}
+.ds .product-auth-sheet .auth-sheet .otp-replay{width:100%;margin-top:12px;min-height:50px;border:none;border-radius:14px;background:#191f28;color:white;font-size:16px;font-weight:600;cursor:pointer}
 .ds .product-auth-sheet .auth-sheet .auth-otp-success svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 `;
 
@@ -26,7 +27,22 @@ export function installResearchAuthMotion(win=window){
     const reduced=()=>Boolean(api.reduced?.()||win.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     const spring=(...args)=>{const value=S(...args);springs.push(value);return value;};
     const later=(delay,fn)=>{const timer=win.setTimeout(()=>{timers.delete(timer);if(!signal.aborted)fn();},delay);timers.add(timer);return timer;};
-    const wrap=root.querySelector('.otp-wrap'),fields=[...root.querySelectorAll('.otp-digit')];
+    const wrap=root.querySelector('.otp-wrap');
+    const preview=wrap&&api.reviewScenario===true&&api.screen==='otp'&&root.dataset.authState==='motion';
+    let replay;
+    if(preview){
+      // A motion review has no form, code inputs, challenge, or submit action.
+      // Replace the authored controls before account feedback mounts its clock.
+      const doc=root.ownerDocument,form=wrap.closest('[data-submit-action]'),title=form.querySelector('.sheet-title');
+      title.querySelector('h1').textContent='인증 완료 애니메이션';
+      const hint=doc.createElement('p');hint.textContent='예시 번호로 재생해요. 실제 인증은 진행되지 않아요.';title.append(hint);
+      replay=doc.createElement('button');replay.type='button';replay.className='otp-replay';replay.textContent='애니메이션 다시 보기';
+      form.removeAttribute('data-submit-action');
+      wrap.setAttribute('aria-hidden','true');
+      wrap.replaceChildren(...Array.from({length:6},()=>{const cell=doc.createElement('span');cell.className='otp-digit';return cell;}));
+      form.replaceChildren(title,wrap,replay);
+    }
+    const fields=[...root.querySelectorAll('.otp-digit')];
     const savedWrapStyle=wrap?.getAttribute('style');
     const boxes=fields.map(input=>{
       const glyph=win.document.createElement('i');glyph.className='auth-otp-glyph';glyph.setAttribute('aria-hidden','true');wrap.append(glyph);
@@ -75,26 +91,41 @@ export function installResearchAuthMotion(win=window){
       if(!merging)gap=parseFloat(win.getComputedStyle(wrap).columnGap)||8;
       merging=true;M.t=1;update();
     }
+    function showSuccess(){G.t=1;update();}
+    function digit(box,text){
+      if(text&&text!==box.text){box.glyph.textContent=text;box.y.x=-14;box.y.v=0;box.o.x=0;box.o.t=1;}
+      if(!text){box.glyph.textContent='';box.o.t=0;}
+      box.text=text;
+    }
     function syncDigits(){
-      if(confirmed)return;
+      if(confirmed||preview)return;
       if(wrap?.getAttribute('aria-busy')==='true'){
         if(!mergeTimer&&!M.t&&!reduced())mergeTimer=later(250,()=>{mergeTimer=null;merge();});
       }else{
         if(mergeTimer){win.clearTimeout(mergeTimer);timers.delete(mergeTimer);mergeTimer=null;}
         M.t=0;
       }
-      boxes.forEach(box=>{
-        const text=box.input.value;
-        if(text&&text!==box.text){box.glyph.textContent=text;box.y.x=-14;box.y.v=0;box.o.x=0;box.o.t=1;}
-        if(!text){box.glyph.textContent='';box.o.t=0;}
-        box.text=text;
-      });update();
+      boxes.forEach(box=>digit(box,box.input.value));update();
     }
     const observer=new win.MutationObserver(syncDigits);
     observer.observe(root,{subtree:true,attributes:true,attributeFilter:['aria-busy','disabled','aria-invalid']});
     for(const name of ['input','paste','compositionend','focusin','focusout'])root.addEventListener(name,syncDigits,{signal});
     const resize=typeof win.ResizeObserver==='function'?new win.ResizeObserver(()=>update()):null;if(wrap)resize?.observe(wrap);
-    syncDigits();
+    function playPreview(){
+      // Restart even in the middle of a merge. Timers and springs belong
+      // exclusively to this mount, so revisiting the screen starts cleanly.
+      for(const timer of timers)win.clearTimeout(timer);
+      timers.clear();
+      for(const value of springs)value.x=value.t=value.v=0;
+      boxes.forEach(box=>digit(box,''));
+      wrap.dataset.otpPreview='digits';update();
+      const start=500,interval=140,filled=start+interval*(boxes.length-1);
+      boxes.forEach((box,i)=>later(start+i*interval,()=>{digit(box,String(i+1));update();}));
+      later(filled+250,()=>{wrap.dataset.otpPreview='merge';merge();});
+      later(filled+550,()=>{wrap.dataset.otpPreview='complete';showSuccess();});
+    }
+    if(preview){replay.addEventListener('click',playPreview,{signal});playPreview();}
+    else syncDigits();
     function finish(button,callback,externalSignal){
       const action=button?.dataset.action;
       if(action!=='verify-otp'){callback?.();return;}
@@ -108,7 +139,7 @@ export function installResearchAuthMotion(win=window){
         // only when the provider has accepted this specific submission.
         if(!mergeTimer&&!M.t)merge();
         const delay=M.t?300:550;
-        later(delay,()=>{G.t=1;update();});later(delay+550,complete);
+        later(delay,showSuccess);later(delay+550,complete);
       });
     }
     function dispose(){

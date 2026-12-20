@@ -80,6 +80,8 @@ test('saved quote panel lists only actual regular mode drafts and forwards the s
 test('saved passes sort by expiry, search every line, suppress expired prices and fail closed after access changes',async()=>{
   const f=setup();let panel;try{
     const doc=f.window.document,container=doc.getElementById('panel');
+    f.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+    f.window.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new f.window.Event('close'));};
     const now=Date.now(),expires=seconds=>new Date(now+seconds*1000).toISOString();
     const workspace={
       businesses:[{org_id:'other',site_id:'local',businessName:'다른 조직'},{org_id:'ours',site_id:'local',businessName:'광화문점'}],
@@ -96,15 +98,22 @@ test('saved passes sort by expiry, search every line, suppress expired prices an
         return workspace;
       },onOpenDraft:()=>assert.fail('no drafts available')};
     panel=f.api.mountResearchSavedQuotePanel(options);
-    assert.equal(await panel.ready,true);assert.equal(panel.inspect().rows,5);
+    assert.equal(await panel.ready,true);assert.equal(panel.inspect().rows,3);
+    assert.equal(container.querySelector('.sq-number').textContent,'5개');
+    assert.equal(container.querySelector('.sq-search'),null);
     assert.match(container.querySelector('.sq-site').textContent,/광화문점/);
     assert.equal(container.querySelector('.sq-total').textContent,'11,996원');
     assert.doesNotMatch(container.textContent,/지난 품목|다른 조직|997,712/);
-    const input=container.querySelector('input[type=search]');input.value='대란15';input.dispatchEvent(new f.window.Event('input'));
-    assert.equal(container.querySelectorAll('.sq-entry:not([hidden])').length,1);
-    assert.equal(container.querySelector('.sq-entry:not([hidden]) .sq-total').textContent,'11,999원');
+    container.querySelector('[data-open-all-passes=active]').click();
+    const all=container.querySelector('dialog.sq-all[open]');
+    assert.equal(panel.beforeLeave(),false);assert.equal(all.querySelectorAll('[data-saved-pass=active]').length,5);
+    assert.equal(all.querySelector('[data-saved-pass=expired]'),null);
+    const input=all.querySelector('input[type=search]');input.value='대란15';input.dispatchEvent(new f.window.Event('input'));
+    assert.equal(all.querySelectorAll('.sq-entry:not([hidden])').length,1);
+    assert.equal(all.querySelector('.sq-entry:not([hidden]) .sq-total').textContent,'11,999원');
     input.value='없는 품목';input.dispatchEvent(new f.window.Event('input'));assert.equal(container.querySelector('.sq-empty-search').hidden,false);
     unavailable=true;assert.equal(await panel.refresh(),false);assert.equal(container.querySelector('[data-saved-state=error] button.sq-action').hidden,false);
+    assert.equal(all.isConnected,false);assert.equal(all.textContent,'');assert.equal(panel.beforeLeave(),true);
     denied=true;assert.equal(await panel.refresh(),false);
     assert.ok(container.querySelector('[data-saved-state=denied]'));
     assert.equal(container.querySelector('[data-saved-pass],.sq-list,.sq-search,.sq-drafts'),null);
@@ -112,6 +121,7 @@ test('saved passes sort by expiry, search every line, suppress expired prices an
     panel();denied=unavailable=false;
     panel=f.api.mountResearchSavedQuotePanel({...options,state:'expired'});
     assert.equal(await panel.ready,true);assert.equal(panel.inspect().rows,1);
+    assert.ok(container.querySelector('[data-open-all-passes=expired]'));
     assert.equal(requests,1);assert.match(container.textContent,/지난 품목/);assert.doesNotMatch(container.textContent,/11,996|997,712|광화문점/);
   }finally{panel?.();f.close();}
 });

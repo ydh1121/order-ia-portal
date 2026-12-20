@@ -342,6 +342,8 @@ def wait_error_controls(page, width, state):
     expect(scene).to_have_attribute('data-phase', 'offline' if state == 'offline' else 'error')
     seen = scene.evaluate("""el => {
         const avatar = getComputedStyle(el.querySelector('.mf-wait-avatar'));
+        const visual = el.querySelector('.mf-wait-visual').getBoundingClientRect();
+        const message = el.querySelector('.mf-wait-message').getBoundingClientRect();
         const mark = getComputedStyle(el.querySelector('.mf-wait-avatar'), '::after');
         const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches ||
             document.documentElement.hasAttribute('data-review-reduced');
@@ -354,12 +356,15 @@ def wait_error_controls(page, width, state):
                 fontSize: css.fontSize, fontWeight: css.fontWeight, hit: button.contains(center)};
         });
         return {viewport: innerWidth, viewportHeight: innerHeight, outline: avatar.outlineStyle, opacity: avatar.opacity,
+            captionOffset: message.top + message.height / 2 - visual.top - visual.height / 2,
+            expectedOffset: Math.max(84, visual.height * .336),
             motionOK: reduced ? mark.animationName === 'none' :
                 mark.animationName === 'research-result-error-enter' && mark.animationIterationCount === 'infinite',
             width: footer.getBoundingClientRect().width, buttons};
     }""")
     assert seen['viewport'] == width and seen['outline'] == 'none' and abs(float(seen['opacity']) - .72) < .001, seen
     assert seen['motionOK'], seen
+    assert abs(seen['captionOffset'] - seen['expectedOffset']) < 1, seen
     back, retry = seen['buttons']
     assert [back['label'], retry['label']] == ['돌아가기', '다시 비교하기'], seen
     assert [back['bg'], retry['bg']] == ['rgb(241, 243, 246)', 'rgb(49, 93, 230)'], seen
@@ -1056,6 +1061,20 @@ def check_q4_order_fields(open_source, receipt):
             receipt['checks'].append({'check': 'Q4 incomplete delivery method and quantities', 'source': source})
         finally:
             page.close()
+    page, _, _ = open_source('q4', 'missing', 'simple', 390)
+    try:
+        expect(page.locator('#simple-order-kinds .period-placeholder')).to_have_text('주문 유형을 선택해주세요')
+        expect(page.locator('#simple-flex-basis [role=listbox]')).to_have_text('')
+        expect(page.locator('#simple-preferred-date input[aria-invalid=true]')).to_have_count(1)
+        for part in ('year', 'month', 'day'):
+            field = page.locator(f'#simple-preferred-date [data-order-date-part={part}]')
+            expect(field).to_have_attribute('aria-invalid', 'true' if part == 'day' else 'false')
+        assert page.locator('#simple-preferred-date').evaluate('''field=>{
+            const [year,month,day] = [...field.querySelectorAll('input')].map(input=>getComputedStyle(input).color);
+            return year===month && year!==day;
+        }''')
+    finally:
+        page.close()
     observed = {}
     for mode in ('simple', 'detailed'):
         page, _, _ = open_source('q4', 'open', mode, 390)
@@ -1088,7 +1107,7 @@ def check_q4_order_fields(open_source, receipt):
                     assert guide == ['rgba(0, 0, 0, 0)', '1px', '1px'], guide
                 expect(methods.locator('[role=option]')).to_have_text(['소진 시 주문','정기 주문','1회 주문'])
                 expect(picker.locator('[role=option]')).to_have_text(['매일','2 ~ 3일','1주 단위','2주 단위','월 단위'])
-                expect(picker.locator('[aria-selected=true]')).to_have_text('1주 단위')
+                expect(picker.locator('[aria-selected=true]')).to_have_text('매일')
                 observed[mode] = page.locator('.simple-order-picker').evaluate("""root=>{
                     return [...root.querySelectorAll('[role=listbox]')].map(wheel=>{
                         const row=wheel.querySelector('[aria-selected=true]').getBoundingClientRect();
@@ -1126,7 +1145,7 @@ def check_q4_order_fields(open_source, receipt):
                 page.mouse.up()
                 expect(methods.locator('[aria-selected=true]')).to_have_text('정기 주문')
                 expect(picker.locator('[role=option]')).to_have_text(['1주 단위','2주 단위','월 단위'])
-                expect(picker.locator('[aria-selected=true]')).to_have_count(0)
+                expect(picker.locator('[aria-selected=true]')).to_have_text('1주 단위')
                 picker.press('Home')
                 picker.hover()
                 page.mouse.wheel(0, 100)
@@ -1134,7 +1153,7 @@ def check_q4_order_fields(open_source, receipt):
                 methods.locator('[data-simple-kind=ONCE]').click()
                 expect(methods.locator('[aria-selected=true]')).to_have_text('1회 주문')
                 expect(picker).to_have_attribute('aria-disabled', 'true')
-                expect(picker).to_have_text('주기 없음')
+                expect(picker).to_have_text('')
                 expect(picker.locator('[role=option]')).to_have_count(0)
             if mode == 'detailed':
                 pair = page.locator('.qa-order-quantity-pair').first
@@ -1612,15 +1631,19 @@ def main():
                     # The expired pass may repeat the two already disclosed bar amounts.
                     shown = dialog.locator('.oq-pass-amount').all_text_contents()
                     assert len(shown) == len(bars) and all(line.endswith(bar['price']) for line, bar in zip(shown, bars)), shown
-                    assert dialog.locator('button').all_text_contents() == ['닫기', '뒷면 보기', '동일한 조건']
+                    expect(dialog.get_by_role('button', name='닫기', exact=True)).to_be_visible()
+                    expect(dialog.locator('.oq-pass-flip')).to_have_count(0)
+                    expect(dialog.locator('.oq-pass-consult')).to_have_text('상담 예약')
+                    expect(dialog.locator('.oq-pass-cta')).to_have_text('동일한 견적 재검색')
                     settle(page)
-                    flip = dialog.locator('.oq-pass-flip')
-                    flip.click()
-                    expect(dialog.locator('.oq-previous-pass')).to_have_attribute('data-side', 'back')
-                    expect(flip).to_have_text('앞면 보기')
-                    flip.click()
-                    expect(dialog.locator('.oq-previous-pass')).to_have_attribute('data-side', 'front')
-                    settle(page)
+                    edges = dialog.evaluate('''el=>{
+                        const head=el.querySelector('.oq-pass-head').getBoundingClientRect();
+                        const brand=el.querySelector('.oq-pass-brand').getBoundingClientRect();
+                        const close=el.querySelector('.oq-pass-close'), box=close.getBoundingClientRect();
+                        const offset=(box.width-parseFloat(getComputedStyle(close,'::before').width))/2;
+                        return [brand.left-head.left,box.top-head.top+offset,head.right-box.right+offset];
+                    }''')
+                    assert max(edges) - min(edges) <= 1, edges
                     detail_label = 'quote-result-expired-details-simple-390'
                     detail = page.evaluate(CAPTURE, {'expected': source, 'label': detail_label})
                     detail.update(provenance=provenance, interaction=['actual previous-quote detail click'], sourceState='quote-result/expired/email')

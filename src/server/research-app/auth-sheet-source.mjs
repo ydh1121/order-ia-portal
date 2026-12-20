@@ -1,8 +1,17 @@
+import {linkStrength} from './strength-motion.mjs';
 import {browserFunction} from '../browser-source.mjs';
 import {installResearchAuthPolish} from './auth-polish.mjs';
 import {installResearchAuthMotion} from './auth-motion.mjs';
 import {signupSource} from './auth-signup.mjs';
 import {authProviderVectors} from './auth-provider-assets.mjs';
+
+// Extend the inline message only on the active research login sheet. Editing
+// or IME composition still dismisses it immediately through the shared owner.
+export function researchLoginMessageSource(source){
+  const marker='errorTimers.delete(input);\n    }, 1800);';
+  if(source.split(marker).length!==2)throw Error('RESEARCH_LOGIN_MESSAGE_SOURCE_CHANGED');
+  return source.replace(marker,"errorTimers.delete(input);\n    }, input.closest('[data-auth-screen=login]')?5000:1800);");
+}
 
 /** The ordinary product sheet keeps its guarded entry. An explicitly selected
  * QA scenario may display an authored response state without sending an email
@@ -28,7 +37,7 @@ export function researchAuthSheetSource(source){
   // Reuse the approved request and receipt markup without letting an ordinary
   // entry point open a delivery receipt before a successful provider response.
   result=replaceSyntax(result,/const\s+sample\s*=\s*api\.reviewScenario\s*===\s*true\s*&&/g,
-    "const sample=id==='password'&&(!initial||api.reviewScenario===true)&&['lookup','sent-code','sent-temporary'].includes(next)?(next==='lookup'?'request':'sent'):api.reviewScenario===true&&");
+    "const sample=id==='login'&&api.reviewScenario===true&&next==='unregistered'?'empty':id==='otp'&&next==='motion'&&api.reviewScenario===true?'empty':id==='password'&&(!initial||api.reviewScenario===true)&&['lookup','lookup-passkey','lookup-social','lookup-document','sent-code','sent-temporary'].includes(next)?(next.startsWith('lookup')?'request':'sent'):api.reviewScenario===true&&");
   // Pass the login-code purpose only for the explicit receipt CTA. Switching
   // from a review receipt to signup OTP must not inherit a login challenge.
   result=replaceSyntax(result,/render\(target,\s*value\);/g,
@@ -73,7 +82,10 @@ export function researchAuthSheetSource(source){
       if(session.draft){session.draft.required=Boolean(session.checks.required&&session.checks.privacy);session.draft.marketing=Boolean(session.checks.optional);}
       if(check.checked&&policyId!=='optional')openTerms(api,session,policyId==='required'?'privacy':'optional');},{signal:c.signal});`);
   result=replaceOne(result,'[필수] 내용을 확인하고 동의해요','[필수] 내용을 확인하고 동의해주세요');
-  result=replaceOne(result,"label.textContent=meterText[level];","label.textContent=input.value&&Array.from(input.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':meterText[level];");
+  result=replaceSyntax(result,/function mountMeter\(root,c,api\) \{[\s\S]*?\n  \}\n  function exitSheet\(/g,
+    ()=>"function mountMeter(root,c,api){return "+browserFunction(linkStrength)+"(root,c,api,{strength,meterText,meter,uid:key=>U.uid(key)}); }\n  function exitSheet(");
+  const loginMount="const dispose=commonAuthMount(root,s,api,s==='success'),c=new AbortController();";
+  result=replaceOne(result,loginMount,loginMount+"mountMeter(root,c,api);");
   result=result.replaceAll("meetsPasswordRule(p.value)?'':passwordRule", "meetsPasswordRule(p.value)?'':p.value&&Array.from(p.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':passwordRule");
   result=result.replaceAll('영문·숫자·특수문자를 포함해 10자 이상 입력해 주세요.','영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요.')
     .replaceAll('이메일 양식을 확인해 주세요.','이메일 양식을 확인해 주세요')

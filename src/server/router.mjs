@@ -52,6 +52,10 @@ export async function handleIaRequest(request,env,dependencies={}) {
   try {actor=await (isBusinessSurface(new URL(request.url))?businessActor:requireActor)(request,env,dependencies.fetcher||fetch,dependencies.now)}
   catch(error) {return error?.message==='SESSION_STORE_UNAVAILABLE'?json({error:'SESSION_STORE_UNAVAILABLE'},503):json({error:'IA_ACCESS_DENIED'},403)}
   const url=new URL(request.url);
+  if(url.pathname==='/api/ia/research-login'){
+    const {handleResearchLogin}=await import('./research-login.mjs');
+    return handleResearchLogin({request,env,actor},dependencies);
+  }
   if(url.pathname==='/api/ia/research-address'){
     const {handleResearchAddress}=await import('./research-app/research-address-api.mjs');
     return handleResearchAddress({request,env,actor},dependencies);
@@ -95,6 +99,10 @@ export async function handleIaRequest(request,env,dependencies={}) {
     try {
       if(r3[1]==='role' && ctx.path==='/businesses'){
         const {handleSavedBusinesses}=await import('./r3-business-directory.mjs');return await handleSavedBusinesses(ctx);
+      }
+      if(r3[1]==='qa' && ctx.path==='/provider-incidents'){
+        const {handleProviderIncidents}=await import('./qa-provider-incidents.mjs');
+        return await handleProviderIncidents(ctx,json);
       }
       if(r3[1]==='qa' && ctx.path==='/navigation'){
         const {handleQaNavigation}=await import('./r3-qa-navigation.mjs');return await handleQaNavigation(ctx);

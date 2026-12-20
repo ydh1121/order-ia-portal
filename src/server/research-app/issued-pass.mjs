@@ -2,7 +2,7 @@
 // Pass ONLY values already projected for the current viewer. Neither a raw
 // order nor a stored quote is fetched or serialized by this presentation.
 export function mountIssuedPass(doc,ticket,{
-  amounts=[],validity='',onClose,onSame,expired=true,subject='',quantity='',site='',lines=[],actionLabel='동일한 조건'
+  amounts=[],validity='',onClose,onSame,onConsult,expired=true,subject='',quantity='',site='',lines=[],actionLabel='동일한 견적 재검색'
 }={}){
   const add=(parent,tag,name,copy)=>{
     const element=doc.createElement(tag);
@@ -21,10 +21,10 @@ export function mountIssuedPass(doc,ticket,{
   const heading=add(ticket,'div','pass-head');
   add(heading,'strong','pass-brand','오더 패스');
   add(heading,'span','pass-status',expired?'만료':'유효');
-  action(heading,'pass-close','닫기',onClose);
+  action(heading,'pass-close','',onClose).setAttribute('aria-label','닫기');
   const body=add(ticket,'div','pass-body');
   const front=add(body,'div','pass-face');
-  const back=add(body,'div','pass-face');
+  ticket.dataset.side='front';
   const title=subject||site||lines[0]?.productName;
   const product=lines.length>1&&!subject&&!site?title+' 외 '+(lines.length-1)+'개':title;
   const headingText=[product,quantity].filter(Boolean).join(' · ');
@@ -41,26 +41,34 @@ export function mountIssuedPass(doc,ticket,{
     add(front,'strong','pass-product',expired?'만료된 견적':'저장한 견적');
   }
   if(validity)add(front,'p','dialog-copy',validity);
-  const list=add(back,'div','pass-lines');
-  add(list,'strong','pass-product',site||'견적 정보');
-  for(const {productName,quantity:qty} of lines){
-    add(list,'p','pass-line',[productName,qty].filter(Boolean).join(' · '));
-  }
-  if(!lines.length&&headingText)add(list,'p','pass-line',headingText);
-  if(!lines.length&&validity)add(list,'p','pass-line',validity);
-  if(expired)add(list,'p','pass-explain',disclosed.length?'발급 당시 가격이에요. 다시 비교하면 현재 납품가를 확인할 수 있어요.':'견적 유효기간이 지났어요. 다시 비교하면 현재 납품가를 확인할 수 있어요.');
-  if(!expired&&!lines.length&&!headingText&&!validity)add(list,'p','pass-explain','앞면에서 견적을 확인할 수 있어요.');
-  const tools=add(ticket,'div','pass-controls');
-  const flip=action(tools,'pass-flip','뒷면 보기',()=>turn(ticket.dataset.side!=='back'));
-  const turn=reversed=>{
-    ticket.dataset.side=reversed?'back':'front';
-    flip.textContent=reversed?'앞면 보기':'뒷면 보기';
-    for(const [face,hidden] of [[front,reversed],[back,!reversed]]){
-      face.toggleAttribute('inert',hidden);
-      face.setAttribute('aria-hidden',String(hidden));
+  // The expired view has no reverse side. Keep previously accessible
+  // saved line items on its face, without adding any new disclosure.
+  const back=expired?null:add(body,'div','pass-face');
+  if(back||lines.length){
+    const list=add(back||front,'div','pass-lines');
+    add(list,'strong','pass-product',site||'견적 정보');
+    for(const {productName,quantity:qty} of lines){
+      add(list,'p','pass-line',[productName,qty].filter(Boolean).join(' · '));
     }
-  };
-  turn(false);
+    if(!lines.length&&headingText)add(list,'p','pass-line',headingText);
+    if(!lines.length&&validity)add(list,'p','pass-line',validity);
+    if(!lines.length&&!headingText&&!validity)add(list,'p','pass-explain','앞면에서 견적을 확인할 수 있어요.');
+  }
+  const tools=add(ticket,'div','pass-controls');
+  if(back){
+    const flip=action(tools,'pass-flip','뒷면 보기',()=>turn(ticket.dataset.side!=='back'));
+    const turn=reversed=>{
+      ticket.dataset.side=reversed?'back':'front';
+      flip.textContent=reversed?'앞면 보기':'뒷면 보기';
+      for(const [face,hidden] of [[front,reversed],[back,!reversed]]){
+        face.toggleAttribute('inert',hidden);
+        face.setAttribute('aria-hidden',String(hidden));
+      }
+    };
+    turn(false);
+  }else if(typeof onConsult==='function'){
+    action(tools,'pass-consult','상담 예약',onConsult);
+  }
   if(typeof onSame==='function')action(tools,'pass-cta',actionLabel,onSame);
 }
 
@@ -74,7 +82,7 @@ export const issuedPassCss=`
 }
 #order-single dialog.oq-dialog[data-kind=previous]::backdrop{background:rgb(22 31 49 / 38%);backdrop-filter:blur(7px)}
 #order-single .oq-previous-pass{
-  display:grid;isolation:isolate;grid-template-rows:auto auto 90px;
+  display:grid;isolation:isolate;grid-template-rows:auto auto 90px;transform:rotateY(0);
   border-radius:24px;background:white;overflow:hidden;text-align:left;letter-spacing:-.025em;
   mask:radial-gradient(circle 9px at 0 calc(100% - 90px),transparent 8px,#000 9px) left / 51% 100% no-repeat,
        radial-gradient(circle 9px at 100% calc(100% - 90px),transparent 8px,#000 9px) right / 51% 100% no-repeat
@@ -85,21 +93,30 @@ export const issuedPassCss=`
   padding:0 12px;border:0;height:46px;min-width:0;letter-spacing:-.025em;
   color:#34445b;background:#f1f3f6;border-radius:12px
 }
-#order-single .oq-previous-pass .oq-pass-head{padding:12px 14px 12px 22px;display:flex;align-items:center;gap:10px;background:#315de6;color:white}
+#order-single .oq-previous-pass .oq-pass-head{padding:9px 9px 9px 22px;min-height:62px;display:flex;align-items:center;gap:10px;background:#315de6;color:white}
 #order-single .oq-previous-pass .oq-pass-brand{font-size:17px;font-weight:750;display:flex;align-items:center;gap:8px}
-#order-single .oq-previous-pass .oq-pass-brand::before{content:'';background:#ff8200;box-shadow:7px 0 #ffa000,14px 0 #ffc700;border-radius:50%;margin-right:14px;width:10px;height:10px}
+#order-single .oq-previous-pass .oq-pass-brand::before{content:'';background:#ff8200;box-shadow:11px 0 #ffa000,22px 0 #ffc700;border-radius:50%;margin-right:22px;width:16px;height:16px}
 #order-single .oq-previous-pass .oq-pass-status{display:inline-block;padding:2px 9px;background:rgb(255 255 255/.18);border-radius:30px;font-size:12px;font-weight:600}
-#order-single .oq-previous-pass button.oq-pass-close{color:white;background:none;margin-left:auto;padding:0 8px;min-width:44px;height:44px}
-#order-single .oq-previous-pass .oq-pass-body{position:relative;display:grid;perspective:850px;min-width:0}
+#order-single .oq-previous-pass button.oq-pass-close{color:white;background:none;margin-left:auto;padding:0;width:44px;height:44px;display:grid;place-items:center}
+#order-single .oq-previous-pass button.oq-pass-close::before{
+  content:"";width:18px;height:18px;background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='m1.25 1.25 15.5 15.5m0-15.5-15.5 15.5' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat
+}
+#order-single .oq-previous-pass .oq-pass-body{position:relative;display:grid;min-width:0}
 #order-single .oq-previous-pass .oq-pass-face{
   display:grid;align-content:safe center;gap:18px;grid-area:1/1;min-width:0;padding:24px 22px;
-  overflow-wrap:anywhere;background:white;backface-visibility:hidden;
+  overflow-wrap:anywhere;background:white;
   min-height:194px;max-height:min(340px,50dvh);overflow:auto;
-  transform:rotateY(0);overscroll-behavior:contain
+  overscroll-behavior:contain
 }
-#order-single .oq-previous-pass .oq-pass-face:nth-child(2){transform:rotateY(180deg);align-content:start}
-#order-single .oq-previous-pass[data-side=back] .oq-pass-face:first-child{transform:rotateY(-180deg)}
-#order-single .oq-previous-pass[data-side=back] .oq-pass-face:nth-child(2){transform:rotateY(0)}
+/* Turn the entire ticket. At its edge, swap the two faces and reverse
+   the shared header and actions so labels read forward on both sides. */
+#order-single .oq-previous-pass[data-side=back]{transform:rotateY(180deg)}
+#order-single .oq-previous-pass[data-side=back]>*{transform:scaleX(-1)}
+#order-single .oq-previous-pass .oq-pass-face:nth-child(2){align-content:start}
+#order-single .oq-previous-pass .oq-pass-face[aria-hidden=true]{visibility:hidden}
+#order-single .oq-previous-pass:has(.oq-pass-controls:empty){grid-template-rows:auto auto 0;mask:none}
+#order-single .oq-previous-pass .oq-pass-controls:empty{display:none}
 #order-single .oq-previous-pass .oq-pass-product{font-size:16px;color:#20272b;display:block}
 #order-single .oq-previous-pass .oq-pass-pair{display:grid;gap:10px;min-width:0}
 #order-single .oq-previous-pass .oq-pass-amount{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;text-align:left}
@@ -110,15 +127,19 @@ export const issuedPassCss=`
 #order-single .oq-previous-pass .oq-pass-lines{display:grid;gap:12px}
 #order-single .oq-previous-pass .oq-pass-line{color:#34445b;font-size:14px;white-space:pre-line}
 #order-single .oq-previous-pass .oq-pass-controls{display:flex;align-items:center;gap:8px;padding:0 6px;margin:0 16px;border-top:1px dashed #c7d1df}
-#order-single .oq-previous-pass .oq-pass-controls button{flex:1}
+#order-single .oq-previous-pass .oq-pass-controls button{flex:1;white-space:nowrap;padding:0 8px}
+#order-single .oq-previous-pass .oq-pass-controls .oq-pass-cta{flex:1.28}
 #order-single .oq-previous-pass button.oq-pass-cta{background:#315de6;color:white}
 @media(hover:hover){
-  #order-single .oq-previous-pass button.oq-pass-flip:hover{background:#e7ecf3}
+  #order-single .oq-previous-pass button.oq-pass-close:hover{background:rgb(255 255 255/.12)}
+  #order-single .oq-previous-pass :is(.oq-pass-flip,.oq-pass-consult):hover{background:#e7ecf3}
   #order-single .oq-previous-pass button.oq-pass-cta:hover{background:#214cd2}
 }
 @media(prefers-reduced-motion:no-preference){
   html:not([data-review-reduced]) #order-single dialog.oq-dialog[data-kind=previous][open]{animation:oq-pass-enter .38s cubic-bezier(.2,.72,.25,1) backwards}
-  html:not([data-review-reduced]) #order-single .oq-previous-pass .oq-pass-face{transition:transform .44s cubic-bezier(.22,.65,.33,1)}
+  html:not([data-review-reduced]) #order-single .oq-previous-pass{transition:transform .48s ease-in-out}
+  html:not([data-review-reduced]) #order-single .oq-previous-pass>*{transition:transform 0s .24s}
+  html:not([data-review-reduced]) #order-single .oq-previous-pass .oq-pass-face{transition:visibility 0s .24s}
 }
 @keyframes oq-pass-enter{from{translate:0 52vh;opacity:0}to{translate:0 0;opacity:1}}
 @media(forced-colors:active){#order-single .oq-previous-pass button:focus-visible{outline:2px solid Highlight;outline-offset:-4px}}

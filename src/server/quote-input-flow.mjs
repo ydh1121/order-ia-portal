@@ -39,6 +39,23 @@ const prerequisiteStyle = `
 
 export function quoteInputSource(path, source) {
   if (path === 'web/styles.css') return source + calculatorControlsCss + prerequisiteStyle;
+  if(path==='web/date-field.mjs'){
+    // The simple editor pre-fills this month's year and month. Keep an
+    // untouched automatic value out of error feedback, including on repaint.
+    // Manually changed values and detailed-date validation stay under the
+    // shared date policy.
+    return replace(source,"fields.forEach(input=>input.setAttribute('aria-invalid',String(bad)));",`
+      const automatic=root.id==='simple-preferred-date'&&!getDate()?partsOf(DatePolicy.todayKST(currentNow())):null;
+      fields.forEach(input=>{
+        const part=input.dataset.orderDatePart;
+        const prefilled=automatic&&part!=='day'&&input.value===automatic[part];
+        input.setAttribute('aria-invalid',String(bad&&!prefilled));
+      });`);
+  }
+  if(path==='web/date-field.css'){
+    return replace(source,'[data-date-error="true"] .qa-date-segments input[data-order-date-part]:enabled{',
+      '[data-date-error="true"] .qa-date-segments input[data-order-date-part][aria-invalid=true]:enabled{');
+  }
   if(path==='web/simple-region-ui.mjs'){
     return replace(source,'const api=Object.freeze({setValue,close,inspect,destroy});',`function setLabel(name){
       title.textContent=name;for(const [level,caption] of [['root','시·도'],['leaf','시·군·구']]){
@@ -52,7 +69,7 @@ export function quoteInputSource(path, source) {
     const marker="siteCount:value.siteCount,siteCountConfirmed:bool";
     const cut=source.indexOf(marker);
     if(cut<0)throw Error('SIMPLE_CURRENT_CONTRACT_MISSING');
-    const tail=replace(source.slice(cut),"flexBasis:oneOf(value.flexBasis,path+'.flexBasis',['','WEEK','MONTH'])","flexBasis:oneOf(value.flexBasis,path+'.flexBasis',value.orderKind==='FLEX'?['','DAILY','TWO_THREE_DAYS','WEEK','FORTNIGHT','MONTH']:['','WEEK','FORTNIGHT','MONTH'])");
+    const tail=replace(source.slice(cut),"flexBasis:oneOf(value.flexBasis,path+'.flexBasis',['','WEEK','MONTH'])","flexBasis:oneOf(value.flexBasis,path+'.flexBasis',value.orderKind==='FLEX'?['','DAILY','TWO_THREE_DAYS','WEEK','FORTNIGHT','MONTH']:['','WEEK','FORTNIGHT','MONTH'])||(value.orderKind==='FLEX'?'DAILY':value.orderKind==='FIXED'?'WEEK':'')");
     return source.slice(0,cut)+tail;
   }
   if (path === 'web/simple-quote-ui.mjs') {
@@ -102,6 +119,7 @@ export function quoteInputSource(path, source) {
     return replace(source, '<div class="ui-field-title">주문 방식</div>', '');
   }
   if (path !== 'web/app.mjs') return source;
+  source=replace(source,"q4:'주문 방식을 선택해 주세요.'","q4:'주문 유형을 선택해주세요'");
   source=replace(source,"document.querySelector('#simple-order-kinds [data-simple-kind]')", "document.querySelector(S.simpleQuote.orderKind==='FLEX'&&!S.simpleQuote.flexBasis?'#simple-flex-basis [role=listbox]':'#simple-order-kinds [role=listbox]')");
   source=replace(source,'function legacyErrorState(id,message){',`function legacyErrorState(id,message){
  if(id==='err-q4'&&simpleMode)simpleUI?.paintOrderFeedback(!!message);`);

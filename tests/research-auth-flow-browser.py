@@ -59,6 +59,50 @@ Object.defineProperty(window, 'ORDER_CREATE_RESEARCH_ENV', {
 """.replace("__COLLECTED_AT__", COLLECTED_AT)
 
 
+def verify_provider_maintenance(context, origin):
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.add_init_script(script=FIXTURE.replace("if(action==='signup-provider')return {started:true};",
+        "if(['signup-provider','resend'].includes(action))return {confirmed:false};"))
+    page.goto(f"{origin}/ia?view=research-r3&screen=signup&state=empty")
+    sheet = page.locator('.product-auth-sheet')
+    expect(sheet.locator('[name=password]')).to_be_visible()
+    sheet.locator('[name=password]').fill('NoNumbers-')
+    sheet.locator('[name=password-confirm]').fill('No')
+    expect(sheet.locator('[data-requirement=missing]')).to_have_count(1)
+    opener = sheet.locator('[data-action=social-naver]')
+    opener.click()
+    expect(sheet.locator('[data-provider-issue]')).to_be_visible()
+    expect(sheet.locator('[data-auth-feedback]')).to_have_count(0)
+    page.keyboard.press('Escape')
+    expect(opener).to_be_focused()
+    expect(sheet.locator('[name=password]')).to_have_value('NoNumbers-')
+    page.evaluate("()=>ORDER_RESEARCH_APP.inspectRoute({screen:'signup',state:'notices',variant:'email'})")
+    expect(sheet.locator('.t-badge-dot')).to_have_text('1')
+    expect(sheet.locator('.notice-image .ob-notice-icon path')).to_have_count(2)
+    page.keyboard.press('Escape')
+    page.evaluate("()=>ORDER_RESEARCH_APP.inspectRoute({screen:'signup',state:'success',variant:'email'})")
+    button = sheet.locator('.signup-mail-resend')
+    assert button.bounding_box()['height'] <= 44
+    button.click()
+    expect(sheet.locator('.account-toast')).to_be_visible()
+    expect(sheet.locator('.otp-action-status')).to_be_empty()
+    expect(sheet.locator('.account-toast')).to_have_count(0)
+    admin = context.new_page()
+    admin.set_viewport_size({'width': 1280, 'height': 860})
+    admin.goto(f"{origin}/ia?view=research-r3&screen=admin-overview&state=normal")
+    panel = admin.locator('.provider-incidents')
+    expect(panel).to_contain_text('네이버 회원가입')
+    expect(panel).to_contain_text('1회')
+    admin.reload()
+    expect(panel).to_contain_text('네이버 회원가입')
+    admin.close()
+    assert not errors, errors
+    page.close()
+    print('PASS social provider popup, cross-tab admin summary, notification artwork and resend toast')
+
+
 def verify_signup_and_terms(context, origin):
     page = context.new_page()
     errors = []
@@ -98,6 +142,7 @@ def verify_signup_and_terms(context, origin):
         expect(body).to_have_attribute('aria-busy', 'false')
         rail = sheet.locator('.pm-scroll-index')
         expect(rail).to_be_visible()
+        expect(rail.locator('.pm-scroll-head')).to_be_hidden()
         rail.hover()
         box = rail.bounding_box()
         page.mouse.move(box['x']+24, box['y']+20)
@@ -144,6 +189,7 @@ def verify(context, origin):
     sheet = page.locator('.product-auth-sheet')
     page.add_init_script(script=FIXTURE)
     open_screen('otp', 'empty')
+    expect(button('resend')).to_have_css('background-color', 'rgb(25, 31, 40)')
     digit = sheet.locator('.otp-digit')
     digit.first.click()
     page.keyboard.type('12')
@@ -178,6 +224,19 @@ def verify(context, origin):
     expect(digit.nth(4)).to_be_focused()
     expect(digit.nth(4)).to_have_value('')
     expect(digit.last).to_have_value('')
+
+    page.evaluate("()=>ORDER_RESEARCH_APP.inspectRoute({screen:'otp',state:'motion'})")
+    preview = sheet.locator('[data-otp-preview]')
+    replay = sheet.get_by_role('button', name='애니메이션 다시 보기', exact=True)
+    expect(sheet.locator('input,[data-action=verify-otp],[data-action=resend]')).to_have_count(0)
+    expect(preview).to_have_attribute('data-otp-preview', 'complete')
+    expect(sheet.locator('.auth-otp-success')).to_have_css('opacity', '1')
+    replay.click()
+    expect(preview).to_have_attribute('data-otp-preview', 'digits')
+    expect(preview).to_have_attribute('data-otp-preview', 'complete')
+    expect(sheet.locator('.auth-otp-success')).to_have_css('opacity', '1')
+    expect(sheet).to_have_attribute('data-auth-state', 'motion')
+    assert page.evaluate('actions') == [['verify-otp', None]]
 
     open_screen('onboarding', 'guest-2')
     header = page.locator('#order-app-header')
@@ -356,6 +415,7 @@ try:
         verify(context, cfg['url'])
         verify_returns(context, cfg['url'])
         verify_signup_and_terms(context, cfg['url'])
+        verify_provider_maintenance(context, cfg['url'])
         context.close()
         verify_customer_entry(browser)
         browser.close()
