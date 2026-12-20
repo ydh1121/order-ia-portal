@@ -114,7 +114,7 @@ export const accountRecoveryCss=[
 `
 .ds .order-recovery [data-step=methods]{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;container-type:inline-size}
 .ds .order-recovery [data-step=methods] button{box-sizing:border-box;aspect-ratio:1;display:grid;grid-template-rows:auto auto;align-content:center;justify-items:center;row-gap:9px;padding:6px 2px;border-radius:16px;background:#f2f4f6;color:#191f28;font-size:clamp(12px,4.2cqi,14px);letter-spacing:-.035em;line-height:1.3;word-break:keep-all;text-align:center}
-.ds .order-recovery [data-choose]>span:last-child{display:block;min-height:2.6em;max-width:6em}.ds .order-recovery [data-choose]>span:last-child>span{display:block}
+.ds .order-recovery [data-choose]>span:last-child{display:block;min-height:2.6em;white-space:nowrap}.ds .order-recovery [data-choose]>span:last-child>span{display:block}
 .ds .order-recovery .recovery-art{display:flex;align-items:center;justify-content:center;gap:3px;height:clamp(24px,9cqi,30px);color:#315de6}
 .ds .order-recovery .recovery-art svg{height:100%;width:auto}
 .ds .order-recovery .recovery-art img{width:clamp(17px,6.9cqi,24px);height:auto;border-radius:50%}

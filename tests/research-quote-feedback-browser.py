@@ -17,7 +17,7 @@ import shutil
 import struct
 import subprocess
 from playwright.sync_api import sync_playwright, expect
-from r3_feedback_browser_support import prepare_review_ready, wait_review_session
+from r3_feedback_browser_support import frame_click, prepare_review_ready, wait_review_session
 from research_export_browser_support import research_snapshot_identity
 from browser_predicate_support import wait_for_expression
 
@@ -833,7 +833,8 @@ def check_saved_business_picker(open_source, receipt, parent):
                 expect(picker).to_be_hidden()
                 expect(page.locator('.directory-item')).to_have_count(8)
                 expect(page.locator('dialog[open]')).to_have_count(0)
-                page.locator('[data-folder-create]').click()
+                frame_click(page.native_page, page.locator('[data-folder-create]'))
+                expect(page.locator('[data-folder-name=move]')).to_be_focused()
                 page.locator('[data-folder-name=move]').fill('테스트 매장')
                 page.locator('.directory-move .btn.primary').click()
                 expect(page.locator('.directory-location').first).to_have_text('테스트 매장')
