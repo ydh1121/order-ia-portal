@@ -1,0 +1,3 @@
+// Pages serves already sealed scenes. Never regenerate missing artwork from
+// another release or include a second copy of the images in the Worker.
+export function introArt(){throw Error('RESEARCH_SEALED_INTRO_REQUIRED');}

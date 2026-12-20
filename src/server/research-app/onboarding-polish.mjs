@@ -1,4 +1,5 @@
 import {browserFunction} from '../browser-source.mjs';
+import {introArt} from '#order/intro-art';
 import {createCompanySheet} from './company-footer.mjs';
 import {actionPressScale} from './interaction-polish.mjs';
 import {onboardingCardResizeSource} from '../product-ui/onboarding-card-resize.mjs';
@@ -81,8 +82,22 @@ export function researchGooeySource(source){
 }
 
 export function researchOnboardingMarkup(html){
+  // Keep the original egg, shipping captions and mode picker in their own
+  // scenes. Direct entry and in-place pagination consume this same markup.
+  if(html.includes('data-intro-step="2"')){
+    const placeholder=html.match(/<img class="ob-art"[^>]* data-intro-art[^>]*>/)?.[0];
+    if(!placeholder)throw Error('RESEARCH_INTRO_DELIVERY_ART_MISSING');
+    html=once(html,placeholder,introImage('farm-delivery'));
+  }else if(html.includes('data-intro-step="3"')){
+    html=once(html,'<div class="ob-visual"></div>',
+      '<div class="ob-visual"><div class="ob-illustration">'+introImage('multiple-stores')+'</div></div>');
+  }
   return html.replace('<h2>사업자 정보</h2>','').replaceAll('<dd>등록 필요</dd>','<dd>미등록</dd>')
     .replace('<small>비회원도 가능해요</small>','').replace('<small>회원만 가능해요</small>','');
+}
+
+function introImage(name){
+  return '<img class="ob-art" width="287" height="226" alt="" data-intro-art src="'+introArt(name)+'">';
 }
 
 // Keep the original hit area and native activation. A pointer never positions

@@ -12,6 +12,7 @@ serverOnly.add('notification-fixture-source.mjs');
 serverOnly.add('evidence-fixture-source.mjs');
 serverOnly.add('account-fixture-source.mjs');
 serverOnly.add('onboarding-polish.mjs');
+serverOnly.add('intro-art-worker.mjs');
 serverOnly.add('auth-polish.mjs');
 serverOnly.add('auth-signup.mjs');
 serverOnly.add('auth-provider-assets.mjs');
@@ -30,6 +31,7 @@ const sources=[...files.map(([,file])=>file),'src/server/product-ui/calculator-c
 // the complete motion controller remains in the product bootstrap. Bind both
 // generator and serializer bytes so a projection change gets a new build ID.
 sources.push('src/server/r3-ui/qa-assets.gen.mjs','scripts/build-research-app.mjs','src/server/browser-source.mjs');
+sources.push('scripts/r3/intro-art.mjs','scripts/r3/authored/intro/farm-delivery.webp','scripts/r3/authored/intro/multiple-stores.webp');
 const commonControlPaintSource='// Generated from the existing common control paint owner.\nexport const createCommonControlPaint=('+browserFunction(createCommonControlPaint)+');\n';
 const hash=value=>createHash('sha256').update(value).digest('hex'),identities={};
 for(const name of (await readdir(directory)).filter(name=>serverOnly.has(name)&&!['assets.gen.mjs','releases.gen.mjs'].includes(name)))sources.push('src/server/research-app/'+name);

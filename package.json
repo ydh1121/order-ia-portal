@@ -6,6 +6,11 @@
     "test:ia": "node --test tests/*.test.mjs"
   },
   "imports": {
+    "#order/intro-art": {
+      "workerd": "./src/server/research-app/intro-art-worker.mjs",
+      "node": "./scripts/r3/intro-art.mjs",
+      "default": "./src/server/research-app/intro-art-worker.mjs"
+    },
     "#reviewed-pr39": {
       "workerd": "./src/server/reviewed-pr39-worker.mjs",
       "worker": "./src/server/reviewed-pr39-worker.mjs",
