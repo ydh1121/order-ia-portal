@@ -76,7 +76,13 @@ html,body{overflow:hidden}
 @media(forced-colors:none){.lab-nav-heading:focus-visible,.lab-nav-move:focus-visible{outline:0}}
 `;
 
-export const shellStyles = approvedShellStyle+'\n'+additions;
+// The overview picker stays modeless so reviewers can continue using the
+// toolbar. Only freeze its background scrollports, never the active dialog.
+export const reviewDialogScrollCss = `
+.lab-app:has(>dialog[open]) :is(.lab-catalog,.lab-states,.lab-stage,.preview-canvas,.lab-drawer-body){overflow:hidden}
+.lab-app>dialog[open]{overscroll-behavior:contain}
+`;
+export const shellStyles = approvedShellStyle+'\n'+additions+reviewDialogScrollCss;
 
 const wordmark = "<span class=\"brand\" aria-label=\"Order\"><span>Order</span><span class=\"brand-dot\">.</span><svg xmlns=\"http://www.w3.org/2000/svg\" data-code1-jelly=\"v2\" viewBox=\"-36 -40 572.045 280\" width=\"572\" height=\"280\" class=\"brand-mark\" aria-hidden=\"true\" focusable=\"false\">\n\n<g transform=\"translate(100 100)\"><path data-jelly=\"0\" fill=\"#F5800B\" d=\"M100 0C100 26.522 89.464 51.957 70.711 70.711C51.957 89.464 26.522 100 0 100C-26.522 100 -51.957 89.464 -70.711 70.711C-89.464 51.957 -100 26.522 -100 0C-100 -26.522 -89.464 -51.957 -70.711 -70.711C-51.957 -89.464 -26.522 -100 0 -100C26.522 -100 51.957 -89.464 70.711 -70.711C89.464 -51.957 100 -26.522 100 0Z\"/></g>\n<g transform=\"translate(250.023 100)\"><path data-jelly=\"1\" fill=\"#F59E0B\" d=\"M100 0C100 26.522 89.464 51.957 70.711 70.711C51.957 89.464 26.522 100 0 100C-26.522 100 -51.957 89.464 -70.711 70.711C-89.464 51.957 -100 26.522 -100 0C-100 -26.522 -89.464 -51.957 -70.711 -70.711C-51.957 -89.464 -26.522 -100 0 -100C26.522 -100 51.957 -89.464 70.711 -70.711C89.464 -51.957 100 -26.522 100 0Z\"/></g>\n<g transform=\"translate(400.045 100)\"><path data-jelly=\"2\" fill=\"#FFCC00\" d=\"M100 0C100 26.522 89.464 51.957 70.711 70.711C51.957 89.464 26.522 100 0 100C-26.522 100 -51.957 89.464 -70.711 70.711C-89.464 51.957 -100 26.522 -100 0C-100 -26.522 -89.464 -51.957 -70.711 -70.711C-51.957 -89.464 -26.522 -100 0 -100C26.522 -100 51.957 -89.464 70.711 -70.711C89.464 -51.957 100 -26.522 100 0Z\"/></g>\n</svg></span>";
 const widthOptions = (widths,selected) => widths.map(width=>'<option'+(width===selected?' selected':'')+'>'+width+'</option>').join('');

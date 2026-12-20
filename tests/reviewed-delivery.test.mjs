@@ -194,3 +194,20 @@ for (const archive of ['reviewed-pr39-e98ff006', 'reviewed-pr39-authored-e98ff00
   }
 });
 }
+
+test('all PR59 price workspace links replay the original raw or enhanced frame at each width', async () => {
+  const captured = await unpack(new URL('./fixtures/reviewed-qa44-price-8d1bd474.capture.json.gz', import.meta.url));
+  assert.equal(captured.commit, '8d1bd47430898cdbb0143f8c93ecc2aaa8fc77b0');
+  assert.equal(captured.targetChecks.length, 180);
+  const keys = new Set();
+  for (const {target, sourceResponseSha256} of captured.targetChecks) {
+    const id = [target.screen, target.state, target.variant].join('/');
+    const url = new URL('/api/ia/r3-qa/artifact', origin);
+    url.search = new URLSearchParams({id, width: target.viewport, version: 'recorded', artifactHash: target.artifactHash});
+    keys.add(url.search);
+    const response = await serveDeliveredQaArtifact(new Request(url), env);
+    assert.equal(response.status, 200, url.search);
+    assert.equal(createHash('sha256').update(await response.text()).digest('hex'), sourceResponseSha256, url.search);
+  }
+  assert.equal(keys.size, captured.targetChecks.length);
+});

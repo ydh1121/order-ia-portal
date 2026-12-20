@@ -31,7 +31,12 @@ test('the approved QA shell renders its original HTML without loading the catalo
     'c3a42b90ad6f2e8381fac752caf09faf9669c1e361d0941133e36c16e4984c9a')).join(nonce);
   assert.equal(createHash('sha256').update(pr54).digest('hex'),'3afd9f37988d08c4e597980e877717125b317527304a032dedce9880bcc6046d');
   const previousMarkup=pr54.slice(0,pr54.indexOf('<script'));
-  const liveMarkup=html.slice(0,html.indexOf('<script'));
+  const {reviewDialogScrollCss}=await import('../src/server/r3-ui/approved-shell.mjs');
+  const beforeDialogScroll=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
+    'ecd0f808824e4c251863ff3ff9eeb0394fdb4ca4583a4f7eaf62b961b7f87f91')).join(nonce);
+  assert.equal(createHash('sha256').update(beforeDialogScroll).digest('hex'),'ae2c56d3f5724f7edfcba5706d5647f8362647e620ac21ddd1f4bdb75b04234f');
+  assert.equal(html.replace(reviewDialogScrollCss,''),beforeDialogScroll);
+  const liveMarkup=beforeDialogScroll.slice(0,beforeDialogScroll.indexOf('<script'));
   const [prefix,suffix,...more]=liveMarkup.split(quoteLockCss);
   assert.equal(more.length,0);assert.ok(prefix&&suffix);
   assert.ok(previousMarkup.startsWith(prefix)&&previousMarkup.endsWith(suffix));
@@ -70,7 +75,7 @@ test('the approved QA shell renders its original HTML without loading the catalo
   assert.equal(previousMarkup,beforeHiddenStates.slice(0,beforeHiddenStates.indexOf('<script')));
   const beforeLogin=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','1ec2797c1a1c59e8893d6f7ce587304cb37b0f5f97e953a982d5cc9419d0fe21')).join(nonce);
   assert.equal(createHash('sha256').update(beforeLogin).digest('hex'),'b86a8f9d1b9bceee20ddbcdefde7dc7d434e9592ee44ac0451dd580c6dfb4391');
-  assert.equal(createHash('sha256').update(html).digest('hex'),'ae2c56d3f5724f7edfcba5706d5647f8362647e620ac21ddd1f4bdb75b04234f');
+  assert.equal(createHash('sha256').update(html).digest('hex'),'46a2972c6a77fcda384525d8921fcc443675e358bdb1d1a53146acf9cdb03f70');
   assert.equal(createHash('sha256').update(previousModes).digest('hex'),'e1c6ef4e0b23a9fab2c9951554babab2bff280086b7224686d98e60e4a0986d0');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);

@@ -488,7 +488,7 @@ export function installResearchAuthPolish(win=window){
       if(!offer.querySelector('h2'))offer.prepend(root.ownerDocument.createElement('h2'));
       offer.querySelector('h2').textContent='광고 알림을 받을까요?';
       offer.setAttribute('aria-label','광고성 웹 푸시 수신 선택');
-      offer.querySelector('p').textContent='광고용 개인정보 이용과 웹 푸시 수신을 모두 선택해야 할인·이벤트 광고를 받아요.';
+      offer.querySelector('p').textContent='광고 목적의 개인정보 이용과 웹 푸시 수신에 각각 동의한 경우에만 광고를 전송합니다.';
     }
     mountRecovery(root,api,signal);observeLoginFailures(root,api,signal);mountOptionalChoice(root,signal);polishTerms(root,api);
     const motion=win.ORDER_RESEARCH_AUTH_MOTION.mount(root,api);

@@ -21,7 +21,7 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
   }
   else root.append(title, note, toggle, status, reload);
   container.append(root);
-  let disposed = false, pending = false, configuration = null, subscription = null, currentId = null, retry = null, resetBinding = false, cleanupPending = false;
+  let animateChange = false, disposed = false, pending = false, configuration = null, subscription = null, currentId = null, retry = null, resetBinding = false, cleanupPending = false;
   const product = adapter.context?.mode === 'product' && adapter.context?.actor?.authenticated !== false;
   // Device previews are scoped to this application and its current actor.
   // They never grant permission, persist consent or touch browser registration.
@@ -43,6 +43,10 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
     toggle.disabled = pending || cleanupPending || (!preview && (!product || blocked));
     if(switchControl){
       const checked = preview ? previewDeviceByAdapter.has(adapter) && previewDeviceByAdapter.get(adapter) === actor : active;
+      if (toggle.dataset.on !== String(checked)) {
+        toggle.classList.toggle('is-init', animateChange);
+        animateChange = false;
+      } else if (!pending) animateChange=false;
       toggle.setAttribute('aria-checked',String(checked));toggle.dataset.on=String(checked);
     }else toggle.setAttribute('aria-pressed', String(active));
     reload.disabled = pending;
@@ -156,6 +160,7 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
     } finally {if (alive()) busy(false);}
   }
   const click = () => {
+    if(switchControl && !pending && !toggle.disabled) animateChange=true;
     if (!preview) {void change();return;}
     if (!alive() || actor !== adapter.context?.actor?.id || adapter.context?.actor?.authenticated !== true) return;
     if (toggle.getAttribute('aria-checked') === 'true') previewDeviceByAdapter.delete(adapter);

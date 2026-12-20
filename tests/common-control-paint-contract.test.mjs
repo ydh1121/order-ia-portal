@@ -46,7 +46,7 @@ test('one paint change reaches persisted button and native preference switches a
   assert.deepEqual(tracks.map(track => {
     const outer = f.window.getComputedStyle(track), thumb = f.window.getComputedStyle(track.firstElementChild);
     return [outer.width, outer.height, thumb.width, thumb.height];
-  }), Array.from({length:5}, () => ['36px','22px','16px','16px']));
+  }), Array.from({length:5}, () => ['44px','22px','22px','14.67px']));
   assert.equal(button.getAttribute('role'), 'switch');
   assert.deepEqual([...f.document.querySelectorAll('input')].map(input => [input.type,input.name,input.getAttribute('role')]), [['checkbox','price','switch'],['checkbox','news','switch'],['checkbox','benefits','switch']]);
 });

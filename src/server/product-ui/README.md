@@ -52,7 +52,7 @@ bootstrap and role-page serializers pass this dependency explicitly.
 
 | Primitive | Consumers and preserved variants |
 | --- | --- |
-| `switchTrack()` | Persisted button switches and native notification preference checkboxes share the 36 × 22 track and 16 × 16 thumb. Existing CSS owns the 14 px travel. |
+| `switchTrack()` | Persisted button switches and native notification preference checkboxes share the 44 × 22 track and 22 × 14.67 thumb. The first interaction enables the Transitions.dev Toggle motion with 14.66 px travel and a 350 ms duration. |
 | `chevron(options)` | Research directional controls keep 20 px / 1.7 with round caps and joins; notification detail back keeps 20 px / 1.8 with round caps; admin navigation and learn-more controls keep 16 px / 1.5. Optional SVG attributes remain distinct. |
 
 Consumers retain their wrappers, accessible names, native control types,

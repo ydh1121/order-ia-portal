@@ -1,12 +1,8 @@
-// Shared by sign-in (indicator only), registration and password reset. The
-// existing strength rule and server acceptance criteria remain independent.
-export function linkStrength(root,c,api,{strength,meterText,meter,uid}){
-  const input=root.querySelector('[name=password],[name=new-password]');
-  if(!input)return;
-  const login=api.screen==='login';
-  if(login&&!root.querySelector('.password-meter'))input.closest('.field')?.insertAdjacentHTML('afterend',meter());
+// Enhance the existing meter only when choosing a new password.
+export function linkStrength(root,c,api,{strength,meterText,uid}){
+  const input=root.querySelector('[autocomplete=new-password]:not([name=password-confirm])');
   const el=root.querySelector('.password-meter');
-  if(!el)return;
+  if(!input||!el)return;
   const label=el.querySelector('.meter-label'),bars=[...el.querySelectorAll('.liquid-segments i')];
   el.setAttribute('aria-label','비밀번호 강도');
   label.id ||= uid('password-strength');
@@ -31,8 +27,7 @@ export function linkStrength(root,c,api,{strength,meterText,meter,uid}){
     if(!level&&old)el.style.setProperty('--strength',root.ownerDocument.defaultView.getComputedStyle(el).getPropertyValue('--strength'));
     else el.style.removeProperty('--strength');
     el.dataset.level=String(level);
-    label.textContent=login?['','비밀번호 강도 낮음','비밀번호 강도 보통','비밀번호 강도 양호','비밀번호 강도 높음'][level]:
-      input.value&&Array.from(input.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':meterText[level];
+    label.textContent=input.value&&Array.from(input.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':meterText[level];
     const advancing=level>old;
     bars.forEach((bar,index)=>{
       const filled=index<level,changed=(index<old)!==filled,fill=bar.querySelector('b');
@@ -81,8 +76,5 @@ export const strengthCss=String.raw`
 .ds .product-auth-sheet .auth-sheet .password-meter[data-level="4"]{--strength:#10aa85}
 .ds .product-auth-sheet .auth-sheet .password-meter .liquid-segments i em{left:-10.5px;width:14px;transform-origin:left center;clip-path:none;border-radius:45%}
 .ds .product-auth-sheet .auth-sheet .password-meter .liquid-segments i b{transition:background-color 133ms linear}
-.ds .product-auth-sheet[data-auth-screen=login] .auth-sheet .password-meter{margin:-9px 0 9px;pointer-events:none}
-.ds .product-auth-sheet[data-auth-screen=login] .password-meter .meter-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.ds .product-auth-sheet[data-auth-screen=login] .password-meter[data-level="0"] .liquid-segments{visibility:hidden}
 @media(prefers-reduced-motion:reduce){.ds .product-auth-sheet .auth-sheet .password-meter .liquid-segments i :is(b,em){transition:none}}
 `;

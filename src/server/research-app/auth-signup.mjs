@@ -26,7 +26,7 @@ function signupPresentation(win,bell){
   function adUse(before,checked,signal,update){
     const label=before.ownerDocument.createElement('label');
     label.className='check-row ad-use';
-    label.innerHTML='<input type="checkbox" name="ad-use"><span>[선택] 광고용 개인정보 이용 동의</span>';
+    label.innerHTML='<input type="checkbox" name="ad-use"><span>[선택] 광고 목적의 개인정보 수집 및 이용 동의</span>';
     const input=label.firstChild;
     input.checked=Boolean(checked);
     if(update)input.addEventListener('change',()=>update(input.checked),{signal});
@@ -36,7 +36,7 @@ function signupPresentation(win,bell){
     if(!session)return;
     if(id==='privacy'){
       check.required=false;check.setAttribute('aria-description','동의 없이 확인 버튼으로 넘어갈 수 있습니다.');
-      check.closest('label').lastChild.textContent='처리방침을 확인했어요';
+      check.closest('label').lastChild.textContent='개인정보 처리방침을 확인했습니다';
     }
     if(id==='optional'){
       adUse(check.closest('label'),session.checks.adUse??session.draft?.adUse,signal,value=>{
@@ -51,7 +51,7 @@ function signupPresentation(win,bell){
     const name=doc.createElement('strong');
     name.textContent=policy.title;
     const version=doc.createElement('span');
-    version.textContent=(fixture?'시행 전 검토본 · ':'')+policy.version;
+    version.textContent=(fixture?'시행 전 검토본  ':'')+policy.version;
     info.append(name,version);
     if(policy.sections.length>8){
       const toc=doc.createElement('details'),summary=doc.createElement('summary');
@@ -69,6 +69,16 @@ function signupPresentation(win,bell){
         toc.append(jump);
       }
       info.append(toc);
+    }
+    // Highlight the subject, purpose, retention period and withdrawal terms in each consent.
+    for(const p of content.querySelectorAll('[data-policy-section] p')){
+      const text=p.textContent;
+      if(!text.startsWith('[')||!text.includes('] '))continue;
+      const end=text.indexOf(']')+1,em=doc.createElement('strong');
+      const whole=/^\[(제공받는 자|이전받는 자|이전 목적|보유|이용 목적|수집 및 이용 목적|동의 거부|수신 거부|이전 거부)/.test(text);
+      em.textContent=whole?text:text.slice(0,end);
+      p.replaceChildren(em);
+      if(!whole)p.append(text.slice(end));
     }
     content.prepend(info);
   }

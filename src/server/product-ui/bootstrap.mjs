@@ -1,3 +1,4 @@
+import {installModalScroll,modalScrollCss} from './modal-scroll.mjs';
 import {mountSelectionControls,selectionControlsCss,directionalControlsCss} from './selection-controls.mjs';
 import {browserFunction} from '../browser-source.mjs';
 import {createCommonMotion,createCommonControlPaint} from '../r3-common-motion.mjs';
@@ -11,15 +12,16 @@ import {createEvidenceEditor} from '../r3-evidence-client.mjs';
 let bootstrap;
 export function getProductUiBootstrap(){
  if(bootstrap)return bootstrap;
- const factories={selections:mountSelectionControls,controlPaint:createCommonControlPaint,common:createCommonMotion,admin:installProductAdminMotion,workflow:installProductWorkflowMotion,async:mountAsyncMotion,evidence:createEvidenceEditor};
+ const factories={modalScroll:installModalScroll,selections:mountSelectionControls,controlPaint:createCommonControlPaint,common:createCommonMotion,admin:installProductAdminMotion,workflow:installProductWorkflowMotion,async:mountAsyncMotion,evidence:createEvidenceEditor};
  const definitions=Object.entries(factories).map(([key,fn])=>key+':'+browserFunction(fn)).join(',');
- return bootstrap={script:'('+browserFunction(installProductUiRegistry)+')(window,{'+definitions+'});',css:selectionControlsCss+directionalControlsCss+asyncMotionCss+productAdminMotionCss+productWorkflowMotionCss};
+ return bootstrap={script:'('+browserFunction(installProductUiRegistry)+')(window,{'+definitions+'});',css:selectionControlsCss+directionalControlsCss+asyncMotionCss+productAdminMotionCss+productWorkflowMotionCss+modalScrollCss};
 }
 
 export function installProductUiRegistry(win=window,factories={}){
  if(win.ORDER_PRODUCT_UI)return win.ORDER_PRODUCT_UI;
  // Installers are synchronous: authored modules can use all features during
  // their first mount, including inline account panels and authentication.
+ const releaseModalScroll=factories.modalScroll?.(win.document);
  const disposeSelections=factories.selections?.(win.document);
  const controlPaint=factories.controlPaint?.(win.document);
  win.ORDER_COMMON_MOTION=factories.common?.(win,controlPaint)||win.ORDER_COMMON_MOTION;
@@ -68,6 +70,6 @@ export function installProductUiRegistry(win=window,factories={}){
  }
  const registry={mount,dispose(root){roots.get(root)?.dispose();},inspect(root){const value=roots.get(root);return value?{screen:value.module.id,state:value.state,active:!value.closed}:null;}};
  win.ORDER_PRODUCT_UI=registry;
- win.addEventListener('pagehide',()=>{for(const value of [...active])value.dispose();disposeSelections?.();win.ORDER_COMMON_MOTION?.destroy?.();},{once:true});
+ win.addEventListener('pagehide',()=>{for(const value of [...active])value.dispose();releaseModalScroll?.();disposeSelections?.();win.ORDER_COMMON_MOTION?.destroy?.();},{once:true});
  return registry;
 }

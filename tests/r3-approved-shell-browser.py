@@ -214,6 +214,28 @@ def check_stage_wheel(page):
     return moved
 
 
+def check_picker_scroll(page):
+    page.locator("#overview-button").click()
+    page.locator("#filters button").first.click()
+    dialog=page.locator("#choose")
+    expect(dialog).to_be_visible()
+    expect(dialog).to_have_css("overscroll-behavior", "contain")
+    for selector in ("#catalog","#state-buttons","#surface","#drawer-overview"):
+        expect(page.locator(selector)).to_have_css("overflow-y","hidden")
+    catalog=page.locator("#catalog")
+    position=catalog.evaluate("e=>e.scrollTop")
+    catalog.hover()
+    page.mouse.wheel(0,250)
+    dialog.hover()
+    page.mouse.wheel(0,180)
+    expect(dialog).not_to_have_js_property("scrollTop",0)
+    assert catalog.evaluate("e=>e.scrollTop")==position
+    page.locator("#close-choose").click()
+    expect(catalog).to_have_css("overflow-y","auto")
+    expect(page.locator("#surface")).to_have_css("overflow-y","auto")
+    page.locator("#close-drawer").click()
+
+
 def verify_review_controls(browser, auth, origin):
     ctx=browser.new_context(viewport={"width":1440,"height":900},storage_state=auth)
     page=ctx.new_page()
@@ -221,6 +243,7 @@ def verify_review_controls(browser, auth, origin):
     page.goto(url)
     frame=page.frame_locator("#frame")
     frame.locator("#r3-veil").wait_for(state="attached")
+    check_picker_scroll(page)
     rail=frame.locator("html").evaluate("""root=>{
         const host=root.querySelector('.ds');
         const sample=document.createElement('div');

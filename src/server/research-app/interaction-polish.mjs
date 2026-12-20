@@ -86,6 +86,21 @@ export function mountResearchTouchPress(document, signal) {
 
 export const researchInteractionCss = String.raw`
 #order-single{--action-hover-blue:#284fbd;--action-press-scale:${actionPressScale}}
+/* A sheet is also its own scrollport, so an internal pseudo-element would be
+   clipped. Paint an opaque, zero-blur continuation behind the moving edge.
+   It travels with the original transform during both the pull and the snap. */
+#order-single :is(.ob-drawer,.product-auth-sheet .auth-sheet,.functional-drawer,.r3-bottom-panel,[data-withdraw-dialog] .auth-sheet){
+  --sheet-bleed:max(64px,8dvh,env(safe-area-inset-bottom,0px));
+  --sheet-fill:0 var(--sheet-bleed) 0 var(--sheet-paper,#fff)
+}
+#order-single .ob .ob-drawer{--sheet-paper:#292f31;box-shadow:var(--sheet-fill)}
+#order-single .product-auth-sheet .auth-sheet{border-bottom-left-radius:0;border-bottom-right-radius:0;box-shadow:var(--sheet-fill),0 -12px 40px #101a2a12}
+#order-single .functional-drawer{box-shadow:var(--sheet-fill),0 -8px 40px #191f2812}
+#order-single .r3-bottom-panel{--sheet-paper:var(--paper,#fff);box-shadow:var(--sheet-fill),0 -10px 45px #14223926}
+/* The wide withdrawal dialog floats above the edge. */
+@container (width < 650px){
+  #order-single [data-withdraw-dialog] .auth-sheet{box-shadow:var(--sheet-fill),0 -12px 40px #101a2a12}
+}
 @media(hover:hover) and (pointer:fine){
   ${blueAction}:hover{background-color:var(--action-hover-blue);color:white}
   #order-single .oq-actions .oq-secondary[data-action=consult]:not(:disabled,[aria-disabled=true]):hover{background-color:#e7ecf3}
@@ -128,6 +143,16 @@ ${outlineMode}:is(:active,[data-touch-pressed]){color:var(--action-hover-blue);b
 #order-single .obm-panel{--paper:#fff;--surface:#f3f4f6;--ink:#20272b;--muted:#717982;--blue:#315de6;--obm-bg:#fff;--obm-hover:#f3f4f6;--obm-text:#20272b;--obm-muted:#717982;--obm-separator:#e9ebee;--obm-focus:#315de6}
 /* The brand controller reserves 20px for both vertical insets. */
 #order-single .obm-panel .obm-menu.t-morph-menu{background:#fff;border:0;box-shadow:none;padding:10px 12px}
+/* Measure each menu by its own labels, marks and visible badge. Keep a usable
+   reading width for detail forms, bounded by the painted logo and viewport. */
+#order-single .obm-panel .obm-page{width:max-content;max-width:var(--obm-page-limit);min-width:min(15em,var(--obm-page-limit))}
+#order-single .obm-panel .obm-page:is([data-obm-page=root],[data-obm-page=profile],[data-obm-page=manage]){min-width:0}
+#order-single .obm-panel .obm-label{margin-right:16px;overflow-wrap:anywhere}
+#order-single .obm-panel .obm-row .t-badge[data-open=false]{position:absolute;right:42px}
+#order-single .obm-panel .obm-row :is(.t-badge,.t-badge-dot){width:max-content;white-space:nowrap}
+/* On a return to a narrower page, fill the still-contracting surface. */
+#order-single .obm-panel .obm-surface[data-open=true]>.obm-menu{min-width:100%;min-height:100%}
+#order-single .obm-panel[data-stack-moving=true] .obm-surface[data-open=true]{transition-timing-function:var(--stack-ease)}
 /* The morph clips its contents. Place the resting shadow on that surface so
    it can separate white panels from white pages without an inset border or a
    shadow behind the logo while its points are still travelling. */
