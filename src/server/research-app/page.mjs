@@ -34,7 +34,7 @@ import {skeletonReadyState} from './scene-skeleton.mjs';
 import {usesPurchaseOperations} from './merchant-entrypoints.mjs';
 import {researchBusinessFieldCopy,researchSceneSource} from './scene-source-adapter.mjs';
 import {getResearchBusinessPanelSource} from './business-panel-source.mjs';
-import {researchAuthSheetSource} from './auth-sheet-source.mjs';
+import {researchAuthSheetSource,researchLoginMessageSource} from './auth-sheet-source.mjs';
 import {researchInputMotionSource} from './input-polish-source.mjs';
 import {researchBrandSource} from './brand-source-adapter.mjs';
 import {quoteCompanyTemplate,researchOnboardingMarkup,researchOnboardingCss,researchGooeySource} from './onboarding-polish.mjs';
@@ -71,15 +71,19 @@ const notificationRow=Object.freeze({id:'notifications/list/email',screen:'notif
 const managementRows=[['delivery-schedule','detail','납품 일정','주문별 납품일'],['payment-settlements','list','결제 및 정산','결제 내역'],['store-settings','list','사업장 정보','사업장 목록']].map(([screen,state,label,stateLabel])=>Object.freeze({...notificationRow,id:[screen,state,'email'].join('/'),screen,state,label,stateLabel,runtimeFamily:'researchManagement'}));
 const memberLockRow=catalog.find(row=>row.id==='quote-result/locked/email');
 const guestLockRow=Object.freeze({id:'quote-result/locked-guest/email',screen:'quote-result',state:'locked-guest',variant:'email',group:memberLockRow.group,label:memberLockRow.label,stateLabel:'비회원 잠금',defaultWidth:390,role:memberLockRow.role,phase:'current',runtimeFamily:'researchQuoteLock',supplemental:true});
+const unregisteredLogin=Object.freeze({...catalog.find(row=>row.id==='login/error/email'),
+  id:'login/unregistered/email',state:'unregistered',stateLabel:'미등록 이메일',supplemental:true});
 const codeLoginRow=Object.freeze({...catalog.find(row=>row.screen==='otp'&&row.state==='empty'),id:'otp/empty/login-code',variant:'login-code',stateLabel:'이메일 로그인 코드 입력',supplemental:true});
 const accountRows=Object.entries(accountPanelStates).filter(([state])=>!catalog.some(row=>row.screen==='profile'&&row.state===state&&row.variant==='email')).map(([state,[,title]])=>({...notificationRow,id:'profile/'+state+'/email',screen:'profile',state,label:'프로필·알림·관리',stateLabel:title,runtimeFamily:'researchAccount'}));
 const consentTermsRows=['required','privacy','optional'].map(state=>({...catalog.find(r=>r.screen==='terms'&&r.state===state&&r.variant==='email'),id:'terms/'+state+'/signup-consent',variant:'signup-consent',stateLabel:({required:'가입 · 이용약관',privacy:'가입 · 개인정보',optional:'가입 · 선택 동의'})[state],supplemental:true}));
-const recoveryRows=[['lookup','가입 이메일 찾기 팝업'],['sent-code','로그인 코드 발송 안내'],['sent-temporary','임시 비밀번호 발송 안내']].map(([state,stateLabel])=>({
-  ...catalog.find(r=>r.id===(state==='lookup'?'password/request/email':'password/sent/email')),
+const recoveryRows=[['lookup','가입 이메일 찾기 팝업'],['sent-code','로그인 코드 발송 안내'],['sent-temporary','임시 비밀번호 발송 안내'],
+  ['lookup-passkey','패스키로 찾기'],['lookup-social','소셜 로그인으로 찾기'],['lookup-document','사업자등록증으로 찾기']].map(([state,stateLabel])=>({
+  ...catalog.find(r=>r.id===(state.startsWith('lookup')?'password/request/email':'password/sent/email')),
   id:'password/'+state+'/email',state,stateLabel,supplemental:true
 }));
 const noticesRow={...catalog.find(r=>r.id==='signup/filled/email'),id:'signup/notices/email',state:'notices',stateLabel:'선택 소식 안내',supplemental:true};
 const resentRow={...catalog.find(r=>r.id==='otp/empty/email'),id:'otp/resent/email',state:'resent',stateLabel:'재전송 완료',supplemental:true};
+const otpMotionRow={...resentRow,id:'otp/motion/email',state:'motion',stateLabel:'인증 완료 애니메이션'};
 // The same business document editor is reachable with and without an
 // attachment. Only explicit QA inspection supplies a synthetic document.
 const documentRows=[['document-upload','등록증 첨부'],['document-mask','등록증 가림 편집'],['document-sites','사업장별 등록증']].map(([state,stateLabel])=>({
@@ -98,7 +102,7 @@ const orderMissingDialog=Object.freeze({
   ...catalog.find(row=>row.id==='q4/missing/email'),id:'q4/missing-dialog/email',
   state:'missing-dialog',stateLabel:'미설정 팝업',supplemental:true
 });
-export const researchNativeRows=Object.freeze([...documentRows,resentRow,noticesRow,...consentTermsRows,...accountRows,notificationRow,...managementRows,guestLockRow,adminIconRow,codeLoginRow,...siteReviewRows,orderMissingDialog,...recoveryRows]);
+export const researchNativeRows=Object.freeze([...documentRows,resentRow,noticesRow,...consentTermsRows,...accountRows,notificationRow,...managementRows,guestLockRow,adminIconRow,codeLoginRow,...siteReviewRows,orderMissingDialog,...recoveryRows,otpMotionRow,unregisteredLogin]);
 let runtimeSources;
 async function researchRuntime(family){
   if(family==='researchAdminIcons')return '('+browserFunction(installAdminIconUsage)+')();';
@@ -124,6 +128,7 @@ export async function listResearchAssetPaths(){
 }
 
 export async function researchScene(screen,state='default',variant='email'){
+  if(screen==='login'&&variant==='email'&&state==='unregistered')return {...await researchScene(screen,'error',variant),row:unregisteredLogin};
   if(screen==='q4'&&variant==='email'&&state===orderMissingDialog.state)return {...await researchScene('q4','missing',variant),row:orderMissingDialog};
   if(screen==='q3'&&variant==='email'){
     const row=siteReviewRows.find(item=>item.state===state);
@@ -135,10 +140,12 @@ export async function researchScene(screen,state='default',variant='email'){
   }
   if(screen==='password'&&variant==='email'){
     const row=recoveryRows.find(item=>item.state===state);
-    if(row)return {...await researchScene(screen,state==='lookup'?'request':'sent',variant),row};
+    if(row)return {...await researchScene(screen,state.startsWith('lookup')?'request':'sent',variant),row};
   }
   if(screen==='signup'&&state==='notices'&&variant==='email')return {...await researchScene('signup','filled','email'),row:noticesRow};
-  if(screen==='otp'&&state==='resent'&&variant==='email')return {...await researchScene('otp','empty','email'),row:resentRow};
+  if(screen==='otp'&&variant==='email'&&['resent','motion'].includes(state)){
+    return {...await researchScene('otp','empty','email'),row:state==='motion'?otpMotionRow:resentRow};
+  }
   if(screen==='terms'&&variant==='signup-consent'){const row=consentTermsRows.find(r=>r.state===state);if(row)return {...await researchScene('terms',state,'email'),row};}
   const management=managementRows.find(row=>row.screen===screen&&row.state===state&&row.variant===variant);
   if(management)return {row:management,html:'<section data-management-root></section>',family:'researchManagement',mount:'',css:managementCss};
@@ -246,7 +253,7 @@ function researchFoundation(){return foundation??=(async()=>{
   const sceneRules=css.replace(/:root(?=\s*\{)/g,':scope').replace(/(^|[{},\s])html(?=[\s,.#[:{>+~])/g,'$1:scope');
   const sceneCss='@scope (html) to ([data-research-quote]){\n'+sceneRules+'\n}\n';
   return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+researchNotificationsCss+savedQuoteCss+managementCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors),
-    script:'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n'+sharedCoreScript+'\n'+commonMotionScript+'\n'+brandMotionScript+'\n'+brandAccountScript+'\n'+researchGooeySource(researchInputMotionSource(getProductUiBootstrap().script))+'\n'+panels.script+'\n'+researchAuthSheetSource(auth.script)+'\nwindow.ORDER_CREATE_RESEARCH_ENV=config=>('+browserFunction(createResearchEnvironment)+')(config,('+researchEvidenceFixtureSource(researchNotificationFixtureSource(researchAccountFixtureSource(browserFunction(installQaFixtureAdapter))))+'),('+productAccountAdapterSource()+'));'};
+    script:'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n' +researchLoginMessageSource(sharedCoreScript)+'\n'+commonMotionScript+'\n'+brandMotionScript+'\n'+brandAccountScript+'\n'+researchGooeySource(researchInputMotionSource(getProductUiBootstrap().script))+'\n'+panels.script+'\n'+researchAuthSheetSource(auth.script)+'\nwindow.ORDER_CREATE_RESEARCH_ENV=config=>('+browserFunction(createResearchEnvironment)+')(config,('+researchEvidenceFixtureSource(researchNotificationFixtureSource(researchAccountFixtureSource(browserFunction(installQaFixtureAdapter))))+'),('+productAccountAdapterSource()+'));'};
 })();}
 
 export async function renderResearchApplication(nonce,parameters=new URLSearchParams(),env,origin='https://order-ia-portal.pages.dev',labContext=null){

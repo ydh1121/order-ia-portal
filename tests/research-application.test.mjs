@@ -430,6 +430,9 @@ test('auth sheets reuse the regular email parser and shared transient error with
    assert.equal(display.textContent,'이메일 양식을 확인해 주세요');assert.equal(field.classList.contains('shows-message'),true);
    assert.equal(input.getAttribute('aria-invalid'),'true');assert.equal(f.doc.activeElement,input);
    assert.equal(submit.hasAttribute('aria-busy'),false,'syntax failure must remain in the authored field-error path');
+   if(screen==='login'){
+     await new Promise(resolve=>setTimeout(resolve,2500));assert.equal(field.classList.contains('shows-message'),true);
+   }
    await waitFor(()=>!field.classList.contains('shows-message'));
    assert.equal(f.doc.querySelector('[name=email]'),input);assert.equal(f.win.OrderEmailUI.instance(input),editor);
    assert.equal(f.doc.activeElement,input);assert.equal(input.getAttribute('aria-invalid'),'true');
@@ -757,7 +760,9 @@ test('email withdrawal runs on the main page, can be cancelled and waits for a c
   await waitFor(()=>f.app.snapshot().route.state==='account');await settle();
   assert.equal(f.doc.querySelector('[data-withdraw-form]'),null);
   await open();startWithdrawal(f);f.doc.querySelector('[data-withdraw-confirm]').click();
-  await waitFor(()=>f.app.snapshot().route.state==='closed');await settle();
+  // The route changes before the async page and its guest action are mounted.
+  await waitFor(()=>f.app.snapshot().route.state==='closed'&&f.app.snapshot().pageRoute?.state==='closed'&&
+    f.doc.querySelector('#order-app-page [data-mf-go="onboarding/guest-1"]'));
   assert.equal(f.doc.querySelector('#order-app-header svg'),brand);
   assert.equal(f.app.adapter.fixture.inspect().data.account.state,'WITHDRAWN');
   assert.equal(f.app.adapter.context.actor.authenticated,false);
@@ -900,7 +905,7 @@ test('direct saved quote URLs keep the selected panel through startup and histor
    await waitFor(()=>f.doc.querySelector('.research-saved-quote-panel')?.dataset.savedState===state);
    assert.equal(f.app.snapshot().route.state,state);
    assert.equal(f.doc.querySelector('[data-saved-pass=active],[data-open-quote-draft]'),null);
-   assert.equal(f.doc.querySelectorAll('[data-saved-pass=expired]').length,state==='expired'?2:0);
+   assert.equal(f.doc.querySelectorAll('[data-saved-pass=expired]').length,state==='expired'?3:0);
    assert.equal(f.win.history.state.route.panel,'manage.research.saved-quote.'+state);
    assert.deepEqual(f.failures,[]);
   }finally{await f.close();}
@@ -918,10 +923,26 @@ test('saved quotes present separate current and expired lists, no rows in empty 
    assert.equal(panel().querySelector('[data-saved-pass=expired]'),null);
    assert.doesNotMatch(panel().textContent,/최근 작성 견적|마지막으로 저장한 내용|새로 시작하기/);
   }
-  const origin=panel(),archive=origin.querySelector('[data-open-expired-passes]');archive.focus();archive.click();
+  const sharedArrow=button=>assert.equal(button.querySelectorAll('.obm-chevron .order-arrow-direction[data-direction=right] .t-learn-arm').length,2);
+  const origin=panel(),archive=origin.querySelector('[data-open-expired-passes]');
+  sharedArrow(archive);sharedArrow(origin.querySelector('[data-saved-pass=active]'));
+  archive.focus();archive.click();
   await waitFor(()=>panel()?.dataset.savedState==='expired');
   assert.equal(f.app.snapshot().route.state,'expired');assert.equal(new URL(f.win.location).searchParams.get('state'),'expired');
-  assert.equal(panel().querySelectorAll('[data-saved-pass=expired]').length,2);
+  assert.equal(panel().querySelectorAll('[data-saved-pass=expired]').length,3);
+  assert.equal(panel().querySelector('.sq-number').textContent,'4개');
+  const showAll=panel().querySelector('[data-open-all-passes=expired]');sharedArrow(showAll);
+  showAll.focus();showAll.click();
+  const all=panel().querySelector('.sq-all[open]');
+  assert.equal(all.querySelectorAll('[data-saved-pass=expired]').length,4);
+  const search=all.querySelector('.sq-search');search.value='왕란';search.dispatchEvent(new f.win.Event('input'));
+  assert.equal(all.querySelectorAll('.sq-entry:not([hidden])').length,1);
+  const found=all.querySelector('.sq-entry:not([hidden]) button');found.focus();found.click();
+  assert.equal(panel().querySelector('.oq-pass-status').textContent,'만료');
+  panel().querySelector('.oq-pass-close').click();
+  assert.equal(f.doc.activeElement,found);assert.equal(search.value,'왕란');
+  all.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  assert.equal(f.doc.activeElement,showAll);assert.equal(panel().querySelector('dialog'),null);
   assert.equal(panel().querySelector('[data-saved-pass=active],.sq-total,[data-open-quote-draft]'),null);
   panel().querySelector('[data-saved-pass]').click();
   assert.equal(panel().querySelector('.oq-pass-status').textContent,'만료');
@@ -932,6 +953,7 @@ test('saved quotes present separate current and expired lists, no rows in empty 
    await inspect(state);assert.equal(panel().dataset.savedState,state);
    assert.equal(panel().querySelector('[data-saved-pass],[data-open-quote-draft],[data-open-expired-passes],.sq-list'),null);
    assert.match(panel().textContent,state==='empty'?/아직 오더 패스가 없어요/:/권한이 없어요/);
+   if(state==='empty')assert.equal(panel().querySelector('.sq-copy'),null);
    panel().querySelector('.sq-action').click();
    await waitFor(()=>f.app.snapshot().route.screen===(state==='empty'?'onboarding':'account-settings'));
   }
@@ -1336,6 +1358,9 @@ test('resuming a same-tab saved quote preserves the selected stage and does not 
    await f.app.navigate({screen:'saved-quote',state:'list'});
    const trigger='[data-open-quote-draft="simple"]';
    await waitFor(()=>f.doc.querySelector(trigger));
+   const resume=f.doc.querySelector(trigger);
+   assert.equal(resume.querySelector('.research-order-icon path').getAttribute('d'),f.doc.querySelector('[data-order-mode=simple] path').getAttribute('d'));
+   assert.equal(resume.querySelectorAll('.obm-chevron .t-learn-arm').length,2);
    const previous=f.doc.querySelector('.r3-draft-status');
    f.doc.querySelector(trigger).click();
    await waitFor(()=>!previous?.isConnected&&f.doc.querySelector('.r3-draft-status[data-state="saved"]'));

@@ -77,7 +77,8 @@ const expiredResultDetailsSource=String.raw`
       if(!button.hidden&&priceValue.textContent)amounts.push({label:name.textContent,value:priceValue.textContent});
     }
     (${browserFunction(mountIssuedPass)})(doc,ticket,{amounts,validity:note.textContent,
-      onClose:()=>own.close(),onSame:()=>{own.close();options.onAction?.('same');}});
+      onClose:()=>own.close(),onConsult:()=>{own.close();options.onAction?.('consult');},
+      onSame:()=>{own.close();options.onAction?.('same');}});
     own.addEventListener('close',()=>{ticket.textContent='';own.remove();if(dialog===own)dialog=null;},{once:true});
     showResearchDialog(own);
   }
@@ -169,7 +170,7 @@ const researchBridge=Object.freeze({
             candidate.simpleQuote.sharedRegion='서울특별시 종로구';
           }
           if(screen==='q2'&&state==='unknown'){candidate.simpleQuote.specUnknown=true;candidate.simpleQuote.unknownMonthly={qty:'100',unit:'tray',budget:''};}
-          if(screen==='q4'){candidate.simpleQuote.orderKind=state==='missing'?'':'FLEX';candidate.simpleQuote.flexBasis=state==='missing'?'':'WEEK';}
+          if(screen==='q4'){candidate.simpleQuote.orderKind=state==='missing'?'':'FLEX';candidate.simpleQuote.flexBasis=state==='missing'?'':'DAILY';}
         }else if(screen==='q4'||screen==='q3'&&!['no-sites','member-empty'].includes(state)){
           // These are editable model fixtures, never asserted address/DNS proof.
           const site={...blankSite(),name:state==='long-name'?'오더 연구 매장 서울 종로구 중앙시장 본점 별관 2층 식자재 입고 담당 사업장':'연구 매장 1',contactPhone:'010-1234-5678',email:'',basicInfoDraft:true};

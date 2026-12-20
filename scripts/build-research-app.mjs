@@ -16,6 +16,7 @@ serverOnly.add('auth-polish.mjs');
 serverOnly.add('auth-signup.mjs');
 serverOnly.add('auth-provider-assets.mjs');
 serverOnly.add('auth-motion.mjs');
+serverOnly.add('strength-motion.mjs');
 serverOnly.add('input-polish-source.mjs');
 serverOnly.add('quote-preview.mjs');
 serverOnly.add('admin-icon-usage.mjs');

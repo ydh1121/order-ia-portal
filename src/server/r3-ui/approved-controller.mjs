@@ -235,7 +235,8 @@ export function bootApprovedShell(h) {
       describeCount(b,groups);nodes.push(b);
     }
     const options = sameScreen(s.screens,row).filter(r=>r.state===row.state);
-    if (options.length>1) {
+    // Legacy login variants remain addressable for pinned discussions only.
+    if (row.screen!=='login' && options.length>1) {
       nodes.push(make('span','lab-state-separator'));
       const group = make('div','lab-variant');
       for (const opt of options) {

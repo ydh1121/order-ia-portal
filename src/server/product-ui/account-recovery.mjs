@@ -6,6 +6,27 @@ export function mountAccountRecovery(host,api,signal){
   wrap.innerHTML='<button type="button" class="lookup-link" aria-haspopup="dialog" aria-expanded="false">가입한 이메일을 모르겠어요</button><dialog class="order-recovery" aria-label="가입 이메일 찾기"><header><h2>가입 이메일 찾기</h2><button type="button" data-close aria-label="닫기">×</button></header><section data-step="methods"><button type="button" data-choose="passkey">패스키로 찾기</button><button type="button" data-choose="social">소셜 로그인으로 찾기</button><button type="button" data-choose="document">사업자등록증으로 찾기</button></section><section data-step="passkey" hidden><p>가입한 계정에 등록한 패스키로 확인해 주세요.</p><button type="button" data-check>패스키 확인</button></section><section data-step="social" hidden><p>가입할 때 연결한 소셜 계정으로 확인해 주세요.</p><button type="button" data-social>연결한 계정으로 계속</button></section><section data-step="document" hidden><label>사업자등록증 사진<input type="file" accept="image/png,image/jpeg" data-file></label><canvas data-mask hidden aria-label="가릴 부분을 마우스나 손가락으로 드래그하세요"></canvas><p data-help hidden>주민등록번호·주소 등 불필요한 정보는 미리 가리거나 사진 위에서 드래그해 가려 주세요.</p><label class="recovery-consent"><input type="checkbox" data-consent>가린 이미지를 OpenAI에 보내 상호와 사업자등록번호를 읽고, 담당자가 등록된 연락처로 본인을 확인하는 데 동의합니다.</label><button type="button" data-submit disabled>확인 요청</button></section><p role="status" data-lookup-state></p><button type="button" data-back hidden>다른 방법 선택</button></dialog>';
   sheet.append(wrap);
   const get=q=>wrap.querySelector(q),dialog=get('dialog'),toggle=get('.lookup-link'),file=get('[data-file]'),canvas=get('canvas'),notice=get('[role=status]'),back=get('[data-back]'),submit=get('[data-submit]'),consent=get('[data-consent]');
+  // One method chooser for the ordinary request and the three review deep links.
+  const illustrations={
+    passkey:'<circle cx="9" cy="8.5" r="4"/><path d="M2 23v-2c0-3 3.1-5.2 7-5.2 1.8 0 3.5.4 4.8 1.1M20.5 15v4l1.7 1.7-1.7 1.7v2.2l-2 1.4-1.7-1.5v-9.8a5 5 0 1 1 3.7.3Z"/><circle cx="18.8" cy="9.7" r=".65"/>',
+    document:'<rect x="4" y="2.5" width="19.5" height="23" rx="3"/><path d="M8 8h11M8 12h8M8 16h4M8 20h3"/><circle cx="18.5" cy="19.5" r="2.7"/>'
+  };
+  for(const choice of dialog.querySelectorAll('[data-choose]')){
+    const method=choice.dataset.choose,art=doc.createElement('span'),caption=doc.createElement('span');
+    art.className='recovery-art';art.setAttribute('aria-hidden','true');
+    if(method==='social'){
+      for(const name of ['kakao','naver','google']){
+        const row=win.ORDER_QA_PROVIDER_BUTTONS?.[name];
+        if(!row?.svg&&!row?.png)continue;
+        const image=doc.createElement('img');image.alt='';
+        image.src=row.svg?'data:image/svg+xml;base64,'+row.svg:'data:image/png;base64,'+row.png;
+        art.append(image);
+      }
+    }else art.innerHTML='<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+illustrations[method]+'</svg>';
+    const action=doc.createElement('span');
+    action.textContent='찾기';caption.append(choice.textContent.replace(/찾기$/,'').trimEnd()+' ',action);
+    choice.replaceChildren(art,caption);
+  }
   let busy=false,ready=false,key=null,point=null,epoch=0,client;
   const valid=e=>e===epoch&&dialog.open&&!signal.aborted;
   const sync=()=>{submit.disabled=busy||!ready||!consent.checked;file.disabled=busy;consent.disabled=busy;back.disabled=busy;get('[data-check]').disabled=busy;get('[data-social]').disabled=busy;};
@@ -89,8 +110,18 @@ export const accountRecoveryCss=[
 '.ds .order-recovery{box-sizing:border-box;width:min(calc(100% - 32px),400px);max-height:85dvh;margin:auto;padding:22px 20px;border:0;border-radius:18px;background:white;color:#191f28;box-shadow:0 12px 48px #182c4028;text-align:left;overflow:auto;font:inherit}.ds .order-recovery::backdrop{background:#25364c70}.ds .order-recovery [hidden]{display:none!important}',
 '.ds .order-recovery header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}.ds .order-recovery h2{margin:0;font-size:20px;line-height:1.4;letter-spacing:-.035em}.ds .order-recovery [data-step]{display:grid;gap:10px}.ds .order-recovery button{border:0;border-radius:10px;min-height:44px;padding:10px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}.ds .order-recovery [data-step] button{width:100%;text-align:left;background:#f2f4f6;color:#253140}',
 '.ds .order-recovery :is([data-check],[data-submit],[data-social]){background:#315de6!important;color:white!important;text-align:center!important}.ds .order-recovery [data-close]{background:transparent;font-size:22px}.ds .order-recovery p,.ds .order-recovery label{font-size:14px;line-height:1.5;margin:0}.ds .order-recovery [role=status]:not(:empty){margin-top:12px}.ds .order-recovery [data-back]{background:transparent;color:#526475;margin-top:12px;padding-inline:0}.ds .order-recovery button:disabled{opacity:.5;cursor:default}',
-'.ds .order-recovery input[type=file]{display:block;width:100%;margin-top:8px}.ds .order-recovery canvas{width:auto;height:auto;max-width:100%;max-height:220px;touch-action:none}.ds .order-recovery .recovery-consent{display:flex;align-items:flex-start;gap:8px}.ds .order-recovery [type=checkbox]{width:20px;height:20px;flex:none;accent-color:#315de6}'
-].join('');
+'.ds .order-recovery input[type=file]{display:block;width:100%;margin-top:8px}.ds .order-recovery canvas{width:auto;height:auto;max-width:100%;max-height:220px;touch-action:none}.ds .order-recovery .recovery-consent{display:flex;align-items:flex-start;gap:8px}.ds .order-recovery [type=checkbox]{width:20px;height:20px;flex:none;accent-color:#315de6}',
+`
+.ds .order-recovery [data-step=methods]{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;container-type:inline-size}
+.ds .order-recovery [data-step=methods] button{box-sizing:border-box;aspect-ratio:1;display:grid;grid-template-rows:auto auto;align-content:center;justify-items:center;row-gap:9px;padding:6px 2px;border-radius:16px;background:#f2f4f6;color:#191f28;font-size:clamp(12px,4.2cqi,14px);letter-spacing:-.035em;line-height:1.3;word-break:keep-all;text-align:center}
+.ds .order-recovery [data-choose]>span:last-child{display:block;min-height:2.6em;max-width:6em}.ds .order-recovery [data-choose]>span:last-child>span{display:block}
+.ds .order-recovery .recovery-art{display:flex;align-items:center;justify-content:center;gap:3px;height:clamp(24px,9cqi,30px);color:#315de6}
+.ds .order-recovery .recovery-art svg{height:100%;width:auto}
+.ds .order-recovery .recovery-art img{width:clamp(17px,6.9cqi,24px);height:auto;border-radius:50%}
+@media(hover:hover){.ds .order-recovery [data-step=methods] button:hover{background:#e5e8eb}}
+@media(max-width:350px){.ds .order-recovery{padding-inline:14px}.ds .order-recovery [data-step=methods]{gap:6px}.ds .order-recovery [data-step=methods] button{row-gap:5px}}
+@media(max-width:287px){.ds .order-recovery [data-step=methods]{grid-template-columns:1fr}.ds .order-recovery [data-step=methods] button{aspect-ratio:auto}}
+`].join('');
 
 export async function mountRecoveryRegistration(container,{adapter,signal}={}){
   const doc=container.ownerDocument,win=doc.defaultView;

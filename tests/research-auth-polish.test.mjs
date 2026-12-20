@@ -7,7 +7,7 @@ import {getProductAuthSheetBootstrap} from '../src/server/product-auth-sheet.mjs
 import {getProductUiBootstrap} from '../src/server/product-ui/bootstrap.mjs';
 import {sharedCoreScript,commonMotionScript} from '../src/server/product-ui/assets.gen.mjs';
 import {cssGzip} from '../src/server/product-ui/catalog.gen.mjs';
-import {researchAuthSheetSource} from '../src/server/research-app/auth-sheet-source.mjs';
+import {researchAuthSheetSource,researchLoginMessageSource} from '../src/server/research-app/auth-sheet-source.mjs';
 import {researchInputMotionSource} from '../src/server/research-app/input-polish-source.mjs';
 import {researchAuthPolishCss} from '../src/server/research-app/auth-polish.mjs';
 import {authProviderVectors} from '../src/server/research-app/auth-provider-assets.mjs';
@@ -39,7 +39,7 @@ async function setup(t,{review=true,state='guest-2',authState,performAction=asyn
   // and research-regular-services. Here its narrow interface isolates auth UI.
   w.OrderEmail={parse:value=>({valid:/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)})};
   const style=w.document.createElement('style');style.textContent=gunzipSync(Buffer.from(cssGzip,'base64')).toString()+getProductUiBootstrap().css+canonical.css+researchAuthPolishCss;w.document.head.append(style);
-  w.eval(sharedCoreScript);w.eval(commonMotionScript);w.eval(researchInputMotionSource(getProductUiBootstrap().script));w.eval(researchAuthSheetSource(canonical.script));
+  w.eval(researchLoginMessageSource(sharedCoreScript));w.eval(commonMotionScript);w.eval(researchInputMotionSource(getProductUiBootstrap().script));w.eval(researchAuthSheetSource(canonical.script));
   const adapter={fixture:true};
   const api={mode:'product',interactive:true,reviewScenario:review,reduced:()=>reduced,authState,adapter,
     select(...args){navigation.push(args);},
@@ -118,6 +118,33 @@ test('password, unknown-email and mismatch errors distinguish the actual invalid
   confirm.click();await flush();assert.equal(confirm.closest('.field').classList.contains('shows-message'),false);
 });
 
+test('the login review distinguishes missing accounts from bad passwords and holds messages for five seconds',async t=>{
+  const f=await setup(t),sheet=await f.open('login','unregistered');
+  const email=sheet.querySelector('[name=email]'),field=email.closest('.field');
+  assert.equal(sheet.querySelector('.login-attempts').textContent,'');
+  assert.ok(field.classList.contains('shows-message'));
+  assert.match(field.textContent,/등록된 이메일 정보가 없어요/);
+  await f.advance(4999);assert.ok(field.classList.contains('shows-message'));
+  await f.advance(1);assert.ok(!field.classList.contains('shows-message'));
+  await f.open('login','error');
+  assert.match(sheet.querySelector('.login-attempts').textContent,/5회 중 4회/);
+  assert.equal(sheet.querySelector('[name=password]').getAttribute('aria-invalid'),'true');
+  f.type('[name=email]','buyer@example.com');
+  assert.equal(sheet.querySelector('.login-attempts').textContent,'');
+  assert.equal(sheet.querySelector('[name=password]').getAttribute('aria-invalid'),'false');
+  assert.equal(f.calls.length,0);
+});
+
+test('a public provider cannot expose an unverified account or a per-user attempt count',async t=>{
+  const f=await setup(t,{review:false,performAction:async()=>({confirmed:false,reason:'password_incorrect',failedAttempts:3,remainingAttempts:2})});
+  f.api.adapter.fixture=false;
+  const sheet=await f.open();
+  f.type('[name=email]','unknown@example.com');f.type('[name=password]','synthetic');
+  sheet.querySelector('[data-action=submit-login]').click();await flush();await f.advance(0);
+  assert.match(sheet.querySelector('[data-auth-feedback]').textContent,/이메일 또는 비밀번호를 확인해 주세요/);
+  assert.equal(sheet.querySelector('.login-attempts').textContent,'');assert.equal(sheet.querySelector('.shows-message'),null);
+});
+
 test('password visibility has a closed eye for visible text and an open eye for masked text',async t=>{
   const f=await setup(t);await f.open();
   const input=f.sheet().querySelector('[name=password]'),button=f.sheet().querySelector('[data-action=password-visibility]');
@@ -129,12 +156,12 @@ test('password visibility has a closed eye for visible text and an open eye for 
 test('explicit limited fixture counts down and releases the CTA without inventing a normal deadline',async t=>{
   const f=await setup(t);await f.open('login','limited');
   const submit=f.sheet().querySelector('[data-action=submit-login]');
-  assert.equal(submit.disabled,true);assert.match(submit.textContent,/02분 00초/);
+  assert.equal(submit.disabled,true);assert.match(submit.textContent,/15분 00초/);assert.match(f.sheet().querySelector('.login-attempts').textContent,/5회 중 0회/);
   const controls=['[name=email]','[name=password]','input[type=checkbox]','[data-action=password-visibility]'].map(q=>f.sheet().querySelector(q));
   assert.ok(controls.every(input=>input.disabled));assert.equal(controls[0].value,'my@order.ooo');
   assert.equal(controls[1].type,'password');assert.ok(controls[1].value);assert.equal(controls[2].checked,true);
   assert.match(f.sheet().querySelector('.notice.error').textContent,/5회 연속/);
-  await f.advance(119000);assert.match(submit.textContent,/00분 01초/);assert.equal(submit.disabled,true);
+  await f.advance(899000);assert.match(submit.textContent,/00분 01초/);assert.equal(submit.disabled,true);
   await f.advance(1000);assert.equal(submit.disabled,false);assert.equal(submit.textContent,'로그인');
   assert.ok(controls.every(input=>!input.disabled));assert.equal(controls[1].value,'');assert.equal(controls[0].value,'');
   assert.equal(f.w.ORDER_RESEARCH_AUTH_POLISH.state({reviewScenario:false},'login','limited'),undefined);
@@ -183,7 +210,7 @@ test('OTP countdown expires all digits and verify while keeping resend available
   assert.equal(f.w.getComputedStyle(wrap).outline,'none');assert.equal(f.w.getComputedStyle(wrap).boxShadow,'none');
   assert.equal(f.w.getComputedStyle(f.sheet().querySelector('.otp-meta')).fontSize,'15px');
   await f.advance(15*60*1000);
-  assert.equal(f.sheet().querySelector('[data-otp-clock]').textContent,'인증번호가 만료됐어요.');
+  assert.equal(f.sheet().querySelector('[data-otp-clock]').textContent,'인증번호가 만료됐어요');
   assert.equal(f.sheet().querySelector('.otp-action-status').textContent,'');
   assert.ok(digits.every(input=>input.disabled&&input.getAttribute('aria-invalid')==='true'));
   assert.equal(f.sheet().querySelector('[data-action=verify-otp]').disabled,true);assert.equal(f.sheet().querySelector('[data-action=resend]').disabled,false);
@@ -271,6 +298,28 @@ test('password strength bridges changed capsules on entry and removal and honors
   assert.equal(f.animations.find(x=>x.target.tagName==='EM'&&x.target.closest('.password-meter')).options.direction,'reverse');
   const reduced=await setup(t,{reduced:true});await reduced.open('signup','empty');reduced.animations.length=0;reduced.type('[name=password]','abcdef');
   assert.equal(reduced.sheet().querySelector('.password-meter').dataset.level,'2');assert.equal(reduced.animations.filter(x=>x.target.closest('.password-meter')).length,0);
+});
+
+test('login links the next pill after the gap and pinches from the right on clear, without sending a request',async t=>{
+  const f=await setup(t,{reduced:false});await f.open('login','empty');
+  const meter=f.sheet().querySelector('.password-meter');
+  f.type('[name=password]','abc');f.animations.length=0;
+  const input=f.type('[name=password]','abcdef');
+  const moving=()=>f.animations.filter(x=>x.target.closest('.password-meter'));
+  const fill=moving().find(x=>x.target.tagName==='B'),bridge=moving().find(x=>x.target.tagName==='EM');
+  assert.equal(meter.dataset.level,'2');
+  assert.equal(fill.frames[3].transform,'scaleX(0.19)');
+  assert.equal(fill.frames[6].transform,'scaleX(0.75)');
+  assert.equal(bridge.frames[3].transform,'scale(1,0.7)');
+  assert.equal(bridge.frames[4].transform,'scale(1,0.3)');
+  assert.equal(input.value,'abcdef');assert.equal(f.calls.length,0);
+  f.animations.length=0;f.type('[name=password]','');
+  const drops=moving().filter(x=>x.target.tagName==='B');
+  assert.equal(drops.length,2);assert.equal(drops[1].options.delay,0);
+  assert.equal(drops[0].options.delay,1000/30);
+  assert.ok(drops.every(a=>a.frames.at(-1).transformOrigin==='center'));
+  assert.ok(drops.every(a=>a.frames.every(frame=>frame.visibility==='visible')));
+  assert.equal(meter.dataset.level,'0');
 });
 
 test('floating input motion meets the native asymmetric baseline without changing the submitted value',async t=>{
@@ -426,7 +475,7 @@ test('a server-expired code requires a new receipt, even when the previous clock
     {confirmed:true,expiresAt:f.w.Date.now()+180000,retryAt:f.w.Date.now()+75000}:{confirmed:false,error:'OTP_EXPIRED'}});
   const sheet=await f.open('otp','empty'),fields=[...sheet.querySelectorAll('.otp-digit')];
   f.type('.otp-digit','123456');await flush();
-  assert.equal(sheet.querySelector('[data-otp-clock]').textContent,'인증번호가 만료됐어요.');
+  assert.equal(sheet.querySelector('[data-otp-clock]').textContent,'인증번호가 만료됐어요');
   assert.ok(fields.every(input=>input.disabled));assert.equal(sheet.querySelector('[data-auth-otp-confirmed]'),null);
   sheet.querySelector('[data-action=resend]').click();await flush();
   assert.ok(fields.every(input=>!input.disabled));assert.match(sheet.querySelector('[data-otp-clock]').textContent,/03분 00초/);
@@ -454,6 +503,33 @@ test('QA previews distinguish confirmed resend and signup consent from ordinary 
   assert.equal(f.calls.length,0);
 });
 
+test('OTP motion review can restart mid-merge and replay after completion without authenticating',async t=>{
+  const f=await setup(t,{reduced:false}),sheet=await f.open('otp','motion');
+  const wrap=sheet.querySelector('.otp-wrap'),replay=sheet.querySelector('.otp-replay');
+  const sample=()=>[...wrap.querySelectorAll('.auth-otp-glyph')].map(node=>node.textContent).join('');
+  assert.equal(sheet.querySelector('input,[data-submit-action],[data-action=resend],[data-action=verify-otp]'),null);
+  assert.equal(wrap.dataset.otpPreview,'digits');assert.equal(sample(),'');
+  await f.advance(1200);assert.equal(sample(),'123456');assert.equal(wrap.dataset.otpPreview,'digits');
+  await f.advance(500);assert.equal(wrap.dataset.otpPreview,'merge');assert.ok(parseFloat(wrap.style.gap)<1);
+  replay.click();assert.equal(wrap.dataset.otpPreview,'digits');assert.equal(sample(),'');assert.equal(wrap.style.gap,'');
+  await f.advance(700);assert.equal(sample(),'12');assert.equal(wrap.dataset.otpPreview,'digits');
+  await f.advance(4000);assert.equal(wrap.dataset.otpPreview,'complete');
+  assert.equal(Number(wrap.querySelector('.auth-otp-success').style.opacity),1);
+  assert.equal(wrap.hasAttribute('data-auth-otp-confirmed'),false);assert.equal(sheet.dataset.authState,'motion');
+  replay.click();assert.equal(sample(),'');assert.equal(Number(wrap.querySelector('.auth-otp-success').style.opacity),0);
+  await f.advance(2400);assert.equal(wrap.dataset.otpPreview,'complete');
+  replay.click();await f.open('otp','empty');await f.advance(3000);
+  assert.equal(sample(),'');assert.equal(sheet.querySelector('.otp-replay'),null);
+  assert.equal(sheet.querySelectorAll('input.otp-digit').length,6);assert.deepEqual(f.calls,[]);assert.deepEqual(f.navigation,[]);
+});
+
+test('reduced-motion OTP preview still shows the phases without a simulated provider result',async t=>{
+  const f=await setup(t);const sheet=await f.open('otp','motion');
+  await f.advance(1450);assert.equal(sheet.querySelector('[data-otp-preview]').dataset.otpPreview,'merge');
+  await f.advance(300);assert.equal(Number(sheet.querySelector('.auth-otp-success').style.opacity),1);
+  assert.equal(f.calls.length,0);assert.equal(f.navigation.length,0);
+});
+
 test('verified OTP shows success only after confirmation and then enters the completion sheet',async t=>{
   let resolve;const f=await setup(t,{performAction:()=>new Promise(done=>{resolve=done;})});await f.open('otp','empty');
   const input=f.sheet().querySelector('.otp-digit');input.value='482916';input.dispatchEvent(new f.w.InputEvent('input',{bubbles:true,inputType:'insertFromPaste'}));
@@ -464,7 +540,7 @@ test('verified OTP shows success only after confirmation and then enters the com
 });
 
 test('ordinary entries cannot open a completion or acquire a simulated authentication deadline',async t=>{
-  const f=await setup(t,{review:false});assert.equal(f.controller.select('otp','verified'),false);assert.equal(f.controller.select('signup','success'),false);assert.equal(f.sheet(),null);
+  const f=await setup(t,{review:false});assert.equal(f.controller.select('otp','motion'),false);assert.equal(f.controller.select('otp','verified'),false);assert.equal(f.controller.select('signup','success'),false);assert.equal(f.sheet(),null);
   await f.open('otp','empty');assert.match(f.sheet().querySelector('[data-otp-clock]').textContent,/받은 메일/);
   assert.equal(f.sheet().querySelector('[data-auth-expiry]'),null);assert.deepEqual(f.calls,[]);
 });
@@ -547,6 +623,16 @@ test('recovery QA links reuse the account dialog and distinguish all three deliv
   const dialog=sheet.querySelector('.order-recovery');
   assert.equal(dialog.open,true);assert.equal(dialog.querySelectorAll('[data-choose]').length,3);
   dialog.querySelector('[data-close]').click();assert.equal(dialog.open,false);
+  for(const method of ['passkey','social','document']){
+    await f.open('password','lookup-'+method);
+    const current=sheet.querySelector('.order-recovery');
+    assert.equal(current.open,true);
+    assert.equal(current.querySelector('[data-step]:not([hidden])').dataset.step,method);
+    current.querySelector('[data-back]').click();
+    assert.equal(current.querySelectorAll('[data-choose] .recovery-art').length,3);
+    assert.equal(current.querySelectorAll('[data-choose=social] img').length,3);
+    current.querySelector('[data-close]').click();
+  }
   for(const [state,action,body] of [['sent','show-password','링크'],['sent-temporary','login','임시 비밀번호'],['sent-code','open-login-code','6자리 로그인 코드']]){
     await f.open('password',state);
     assert.equal(sheet.dataset.authState,state);
@@ -558,7 +644,7 @@ test('recovery QA links reuse the account dialog and distinguish all three deliv
   sheet.querySelector('[data-action=resend]').click();await flush();assert.match(sheet.textContent,/먼저 로그인 코드를 받아/);
   assert.equal(f.calls.length,0);
   const live=await setup(t,{review:false});
-  for(const state of ['lookup','sent-code','sent-temporary'])assert.equal(live.controller.select('password',state),false);
+  for(const state of ['lookup','lookup-passkey','lookup-social','lookup-document','sent-code','sent-temporary'])assert.equal(live.controller.select('password',state),false);
 });
 
 test('reported login failures keep typed values and use only the provider count and retry deadline',async t=>{
@@ -607,6 +693,47 @@ test('the login code review entry cannot verify a signup OTP or manufacture an i
   f.controller.select('otp','empty',{variant:'login-code'});await flush();const sheet=f.sheet();
   assert.equal(sheet.querySelector('h1').textContent,'이메일 로그인 코드 입력');
   sheet.querySelector('[data-action=resend]').click();await flush();assert.match(sheet.textContent,/먼저 로그인 코드를 받아/);
+});
+
+test('signup password requirements animate missing text only on confirmation edits',async t=>{
+  for(const reduced of [false,true]){
+    const f=await setup(t,{reduced});await f.open('signup','empty');
+    f.type('[name=password]','OnlyLetters');
+    const label=f.sheet().querySelector('.meter-label');
+    assert.equal(label.querySelectorAll('[data-requirement=pending]').length,2);
+    const shakes=()=>f.animations.filter(anim=>anim.target.hasAttribute('data-requirement'));
+    f.sheet().querySelector('[name=password-confirm]').focus();
+    assert.equal(shakes().length,0);
+    f.type('[name=password-confirm]','O');f.type('[name=password-confirm]','On');
+    assert.deepEqual(shakes().map(anim=>anim.target.textContent),reduced?[]:['숫자','특수문자','숫자','특수문자']);
+    f.type('[name=password]','OnlyLetters9');
+    assert.equal(label.querySelector('[data-requirement=missing]'),null);
+    assert.equal(label.querySelector('[data-requirement=pending]').textContent,'특수문자');
+  }
+});
+
+test('provider outages use the shared popup in both entry modes without reporting cancellation or success',async t=>{
+  const f=await setup(t),failures=[];
+  f.api.reportProviderIssue=(...details)=>failures.push(details);
+  f.api.beginProviderLogin=async()=>{throw Error('Unavailable');};
+  f.api.beginProviderSignup=async provider=>provider==='google'?{cancelled:true}:provider==='kakao'?{started:true}:undefined;
+  for(const screen of ['signup','login']){
+    const sheet=await f.open(screen,'empty');
+    const opener=sheet.querySelector('[data-action=social-naver]');
+    opener.focus();opener.click();await flush();
+    const dialog=sheet.querySelector('[data-provider-issue]');
+    assert.equal(dialog.hidden,false);assert.match(dialog.textContent,/점검 중/);
+    assert.equal(sheet.querySelector('[data-auth-feedback]'),null);
+    dialog.querySelector('button').click();await flush();
+    assert.ok(dialog.hidden);assert.equal(f.w.document.activeElement,opener);
+    if(screen==='signup'){
+      for(const provider of ['google','kakao']){
+        sheet.querySelector('[data-action=social-'+provider+']').click();await flush();
+        assert.ok(dialog.hidden);
+      }
+    }
+  }
+  assert.deepEqual(failures,[['naver','signup'],['naver','login']]);
 });
 
 test('signup keeps format feedback briefly and marks unmet requirements only when confirming',async t=>{

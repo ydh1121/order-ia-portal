@@ -19,6 +19,7 @@ import {mountResearchNotifications} from './notifications.mjs';
 import {installResearchWorkflowPolish} from './workflow-polish.mjs';
 import {mountResearchListFilter} from './toolbar-select.mjs';
 import {installResearchPasses} from './passes.mjs';
+import {createProviderIncidents} from './provider-incidents.mjs';
 import {mountResearchOrderMenu} from './order-menu.mjs';
 
 /** One document, one application session and one header. The review tool is an
@@ -29,6 +30,7 @@ export async function mountResearchApplication(config, environment) {
   const controller=new win.AbortController(), signal=controller.signal, instance=win.crypto.randomUUID();
   const header=doc.getElementById('order-app-header'), page=doc.getElementById('order-app-page'), quote=doc.getElementById('order-app-quote'), pricing=doc.getElementById('order-app-pricing');
   const status=doc.getElementById('order-app-status'), modules=new Map(), scenePromises=new Map(), fields=new Map(), brandListeners=new Set();
+  const providerIncidents=createProviderIncidents(win);
   const arrowMotion=mountResearchArrowMotion(doc,{signal});
   mountResearchTouchPress(doc,signal);
   const workflowPolish=installResearchWorkflowPolish(win),releasePasses=installResearchPasses(win,environment.bindToolbarMenu);
@@ -90,7 +92,14 @@ export async function mountResearchApplication(config, environment) {
   function localState(state){if(typeof state!=='string'||state===route.state)return;route={...route,state};updateLocation(true);emit();}
   async function performAction(action,detail={}){
     const scope=detail.root||root, validations=[];
-    for(const [input,field] of fields)if(scope.contains(input)&&!input.disabled&&!input.readOnly)validations.push(field.validate());
+    // A sign-in checks existing credentials. A transient domain lookup cannot
+    // decide whether an account is registered. The sheet already checks syntax.
+    if(action==='submit-login'&&adapter.fixture&&!environment.auth?.perform&&environment.loginFixture){
+      const result=await environment.loginFixture(scope,detail.signal||signal);
+      if(result.confirmed===true)refreshBrand();
+      return result;
+    }
+    for(const [input,field] of fields)if(action!=='submit-login'&&scope.contains(input)&&!input.disabled&&!input.readOnly)validations.push(field.validate());
     const checked=await Promise.all(validations);
     if(checked.some(result=>result?.valid===false||result?.ok===false))return {confirmed:false,error:'INVALID_CONTACT'};
     if(!environment.auth?.perform){if(!['verify-otp','verify-login-code','resend','resend-login-code'].includes(action))notify('요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');return {confirmed:false,error:'AUTH_PROVIDER_UNAVAILABLE'};}
@@ -148,6 +157,11 @@ export async function mountResearchApplication(config, environment) {
         }
       }
       return navigate({screen,state,...options});
+    },
+    reportProviderIssue:providerIncidents.report,
+    beginProviderLogin(provider,signal){
+      if(route.screen!=='login'||signal.aborted||!['naver','kakao','google'].includes(provider))return;
+      return environment.auth?.perform?.('login-provider',{provider,purpose:'login',signal});
     },
     beginProviderSignup(provider,signal){
       // Provider entry precedes email signup. Neither form credentials nor a
@@ -353,11 +367,12 @@ export async function mountResearchApplication(config, environment) {
       const home=page.querySelector('[data-mf-go="onboarding/guest-1"]');
       if(home)home.onclick=()=>navigate({screen:'onboarding',state:'guest-1'},{replace:true});
     }
+    const disposeIncidents=next.screen==='admin-overview'&&next.state==='normal'?providerIncidents.mount(page):null;
     const withdrawDialog=page.querySelector('[data-withdraw-dialog]');
     const modalObserver=withdrawDialog&&new win.MutationObserver(()=>{header.inert=!withdrawDialog.hidden;});
     modalObserver?.observe(withdrawDialog,{attributes:true,attributeFilter:['hidden']});
     const disposeSkeleton=readyState?mountSceneSkeleton(page,next,api.select):null;
-    pageDispose=()=>{if(modalObserver){modalObserver.disconnect();header.inert=false;}disposeSkeleton?.();disposeFilter?.();if(linksDispose)linksDispose();entryDispose?.();release?.();};
+    pageDispose=()=>{disposeIncidents?.();if(modalObserver){modalObserver.disconnect();header.inert=false;}disposeSkeleton?.();disposeFilter?.();if(linksDispose)linksDispose();entryDispose?.();release?.();};
     page.dataset.researchSceneConnection=module||entryDispose?'connected':linksDispose?'navigation':'unconnected';
     pageRoute=next;
     if(!module&&!entryDispose&&!linksDispose)notify('이 화면의 동작은 아직 서비스에 연결되지 않았어요.');

@@ -31,7 +31,13 @@ def read_wait_geometry(frame, width):
             cards: [...stack.children].map(card => {
                 const css = getComputedStyle(card), box = card.getBoundingClientRect();
                 const matrix = new DOMMatrixReadOnly(css.transform), icon = card.querySelector('.mf-banner-icon');
+                const label=card.querySelector('.mf-banner-text');
+                const textBox=label.getBoundingClientRect(), iconBox=icon.getBoundingClientRect();
+                const contents=label.scrollWidth + icon.offsetWidth + parseFloat(css.columnGap) +
+                    parseFloat(css.paddingLeft) + parseFloat(css.paddingRight) + 2;
                 return {depth: Number(card.style.getPropertyValue('--layer')), width: card.offsetWidth,
+                    contents, centerX:(box.left+box.right)/2-stage.left,
+                    labelShift:(textBox.top+textBox.bottom-iconBox.top-iconBox.bottom)/2,
                     height: card.offsetHeight, top: box.top - stage.top, left: box.left - stage.left,
                     right: box.right - stage.left, radius: parseFloat(css.borderTopLeftRadius),
                     opacity: Number(css.opacity), labelOpacity: Number(getComputedStyle(card.querySelector('.mf-banner-text')).opacity),
@@ -59,10 +65,13 @@ def read_wait_geometry(frame, width):
     # R4 intentionally overlaps the transparent avatar box and banner clip.
     # The original vector's painted top is ~43px below its box, leaving ~31px
     # between the front pill and the visible egg. A box-gap test is incorrect.
-    expected_card = min(320, expected_stage - (24 if width < 360 else 44))
+    assert len({card['width'] for card in rect['cards']}) > 1, rect
     assert [card["depth"] for card in rect["cards"]] == [0, 1, 2], rect
     for card in rect["cards"]:
         depth = card["depth"]
+        expected_card = min(expected_stage - 12, card['contents'])
+        assert abs(card['centerX'] - expected_stage / 2) < 1, card
+        assert abs(card['labelShift'] - card['scale']) < .2, card
         assert abs(card["width"] - expected_card) <= 1 and card["height"] == 52 and card["radius"] == 28, card
         assert abs(card["scale"] - (1 - depth * .06)) < .001 and abs(card["translateY"] + depth * 12) < .1, card
         assert abs(card["top"] - (68 - depth * 12 + 26 * depth * .06)) <= 1, card

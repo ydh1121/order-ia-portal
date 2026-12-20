@@ -384,7 +384,11 @@ test('simple Q4 exposes missing fields and commits only periods for the selected
     const all=selector=>[...f.root.querySelectorAll(selector)],one=selector=>f.root.querySelector(selector);
     const methods=one('#simple-order-kinds [role=listbox]'),list=one('#simple-flex-basis [role=listbox]');
     assert.equal(methods.getAttribute('aria-invalid'),'true');
-    assert.equal(all('#simple-preferred-date input[aria-invalid=true]').length,3);
+    assert.equal(methods.querySelector('.period-placeholder').textContent,'주문 유형을 선택해주세요');
+    assert.equal(one('#err-q4').textContent,'주문 유형을 선택해주세요');
+    assert.equal(list.textContent,'');
+    assert.deepEqual(all('#simple-preferred-date input[aria-invalid=true]').map(input=>input.dataset.orderDatePart),['day']);
+    assert.ok(all('#simple-preferred-date input[aria-invalid=false]').every(input=>input.value));
     assert.equal(one('#simple-date-clear'),null);
     assert.equal(list.getAttribute('aria-disabled'),'true');assert.equal(list.tabIndex,-1);
     assert.equal(all('.simple-order-picker button').length,0);
@@ -400,7 +404,8 @@ test('simple Q4 exposes missing fields and commits only periods for the selected
     assert.equal(methods.getAttribute('aria-invalid'),'false');assert.equal(list.tabIndex,0);
     assert.deepEqual(periods(),['매일','2 ~ 3일','1주 단위','2주 단위','월 단위']);
     assert.equal(list.getAttribute('aria-disabled'),'false');
-    one('[data-simple-basis=DAILY]').click();await idle(workspace);assert.equal(basis(),'DAILY');
+    assert.equal(basis(),'DAILY');
+    assert.equal(list.querySelector('[aria-selected=true]').dataset.simpleBasis,'DAILY');
     await key(list,'ArrowDown');assert.equal(basis(),'TWO_THREE_DAYS');
     assert.equal(one('[data-simple-basis=TWO_THREE_DAYS]').getAttribute('aria-selected'),'true');
     Object.defineProperty(list,'clientHeight',{value:132});
@@ -417,16 +422,29 @@ test('simple Q4 exposes missing fields and commits only periods for the selected
     assert.equal(list.getAttribute('aria-activedescendant'),one('[data-simple-basis=FORTNIGHT]').id);
     await method('FLEX');one('[data-simple-basis=DAILY]').click();await idle(workspace);
     list.scrollTop=44;list.dispatchEvent(new f.win.Event('scroll'));
-    await method('FIXED');assert.equal(basis(),'');
+    await method('FIXED');assert.equal(basis(),'WEEK');
     assert.deepEqual(periods(),['1주 단위','2주 단위','월 단위']);
-    assert.equal(list.hasAttribute('aria-activedescendant'),false);
+    assert.equal(list.getAttribute('aria-activedescendant'),one('[data-simple-basis=WEEK]').id);
     assert.doesNotMatch(one('.simple-order-picker').textContent,/기간 단위|\d+개|\d+\s*\/\s*\d+/);
-    assert.equal(one('#simple-flex-basis .period-placeholder').textContent,'주기 선택');
+    assert.equal(one('#simple-flex-basis .period-placeholder').textContent,'');
     await key(list,'Home');assert.equal(basis(),'WEEK');
     one('[data-simple-basis=FORTNIGHT] span').click();await idle(workspace);assert.equal(basis(),'FORTNIGHT');
     await method('ONCE');assert.equal(basis(),'');assert.equal(list.getAttribute('aria-disabled'),'true');
-    assert.equal(list.tabIndex,-1);assert.equal(list.textContent,'주기 없음');
-    assert.deepEqual(periods(),[]);assert.deepEqual(f.failures,[]);workspace.dispose();
+    assert.equal(list.tabIndex,-1);assert.equal(list.textContent,'');
+    assert.deepEqual(periods(),[]);
+    await method('FIXED');assert.equal(basis(),'WEEK');
+    await method('ONCE');await method('FLEX');assert.equal(basis(),'DAILY');
+    await key(list,'End');assert.equal(basis(),'MONTH');
+    const saved=workspace.snapshot();
+    assert.ok((await workspace.applyScenario({screen:'q4',state:'open',payload:saved})).ok);
+    await settle();assert.equal(basis(),'MONTH');
+    assert.equal(one('[data-simple-basis=MONTH]').getAttribute('aria-selected'),'true');
+    const partial=f.win.JSON.parse(JSON.stringify(saved));partial.simpleQuote.flexBasis='';
+    assert.ok((await workspace.applyScenario({screen:'q4',state:'open',payload:partial})).ok);
+    await settle();assert.equal(basis(),'DAILY');
+    assert.equal(one('[data-simple-basis=DAILY]').getAttribute('aria-selected'),'true');
+    assert.equal(partial.simpleQuote.flexBasis,'');assert.equal(saved.simpleQuote.flexBasis,'MONTH');
+    assert.deepEqual(f.failures,[]);workspace.dispose();
   }finally{f.close();}
 });
 
@@ -903,6 +921,33 @@ test('result footer keeps native labels for every action, including both deliver
  }finally{dom.window.close();}
 });
 
+test('wait completion shares the BLOUB fade cursor and ignores paused, disposed or reduced-motion frames',async()=>{
+ const {playQuoteCompletion}=await import('../src/server/research-app/quote-completion.mjs');
+ const dom=new JSDOM('<main><section><h1>비교 중</h1><div class="mf-wait-avatar"><svg></svg></div></section></main>',{pretendToBeVisual:true});
+ const w=dom.window,root=w.document.querySelector('main'),host=root.querySelector('section'),title=host.querySelector('h1');
+ let frame,position=0,completed=0,destroyed=0,reduced=false;
+ w.requestAnimationFrame=callback=>{frame=callback;return 1;};
+ w.cancelAnimationFrame=()=>{frame=null;};
+ w.matchMedia=()=>({matches:reduced});
+ w.BloubR4={async mountBloub(){return {seek(time){position=time;},destroy(){destroyed++;}};}};
+ const start=()=>playQuoteCompletion(root,host,{},()=>completed++);
+ try{
+  const first=start();await Promise.resolve();
+  frame(0);frame(1650);
+  assert.equal(title.style.opacity,'1');
+  frame(1800);assert.ok(Math.abs(Number(title.style.opacity)-.5)<.001);
+  assert.ok(Math.abs(position-1.8)<.001);
+  root.dispatchEvent(new w.Event('r3-wait-pause'));assert.equal(frame,null);
+  root.dispatchEvent(new w.Event('r3-wait-resume'));frame(5000);
+  assert.equal(completed,0,'paused time cannot skip the last frame');
+  frame(5151);assert.equal(title.style.opacity,'0');assert.equal(position,1.95);assert.equal(completed,1);
+  first.destroy();assert.equal(title.style.opacity,'');
+  const abandoned=start();abandoned.destroy();await Promise.resolve();
+  assert.equal(destroyed,2);assert.equal(completed,1);
+  reduced=true;const immediate=start();assert.equal(completed,2);immediate.destroy();
+ }finally{dom.window.close();}
+});
+
 test('result graph and exact amount use one decelerating 1.2 second animation',()=>{
  const dom=new JSDOM('<main></main>',{runScripts:'outside-only',pretendToBeVisual:true});
  const w=dom.window,host=w.document.querySelector('main');
@@ -969,18 +1014,15 @@ test('issued and expiry dates appear together only when disclosed on the regular
    assert.equal(dialog.getAttribute('aria-label'),'이전 견적서 상세보기');
    assert.ok(dialog.textContent.includes(host.querySelector('.oq-note').textContent));
    assert.doesNotMatch(host.textContent,/11,?940,?000/,'expired prices stay absent even when supplied to the renderer');
-   assert.deepEqual([...dialog.querySelectorAll('button')].map(button=>button.textContent),['닫기','뒷면 보기','동일한 조건']);
-   const flip=dialog.querySelector('.oq-pass-flip');
-   const faces=dialog.querySelectorAll('.oq-pass-face');
-   for(const side of ['back','front']){
-    flip.click();
-    assert.equal(dialog.querySelector('.oq-previous-pass').dataset.side,side);
-    assert.equal(faces[0].hasAttribute('inert'),side==='back');
-    assert.equal(faces[1].getAttribute('aria-hidden'),String(side!=='back'));
-   }
+   assert.deepEqual([...dialog.querySelectorAll('button')].map(button=>button.getAttribute('aria-label')||button.textContent),['닫기','상담 예약','동일한 견적 재검색']);
+   assert.equal(dialog.querySelector('.oq-pass-flip'),null);
+   assert.equal(dialog.querySelectorAll('.oq-pass-face').length,1);
    dialog.querySelector('.oq-pass-cta').click();assert.equal(host.querySelector('dialog'),null);
   }
   assert.deepEqual(actions,Array(5).fill('same'),'the previous quote action retains the caller’s conditions handler');
+  host.querySelector('.oq-expired-details').click();
+  host.querySelector('.oq-pass-consult').click();
+  assert.equal(actions.at(-1),'consult');assert.equal(host.querySelector('dialog'),null);
   view.show({state:'expired',issued,end,historyGraph:{state:'offer',proposed:'11940000'}});
   host.querySelector('.oq-expired-details').click();
   const ticket=host.querySelector('.oq-previous-pass');

@@ -1,9 +1,10 @@
+import {strengthCss} from './strength-motion.mjs';
 import {signupCss} from './auth-signup.mjs';
 import {researchAuthMotionCss} from './auth-motion.mjs';
 
 /** Research-owned presentation and response fixtures for the preserved auth
  * renderer. No fixture value is an authentication result or a sent email. */
-export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
+export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .float-hint,.ds .product-auth-sheet .auth-sheet input::placeholder{font-size:16px;line-height:1.5}
 .ds .product-auth-sheet .auth-sheet .field.shows-message .inline-field-state{font-size:16px;line-height:24px;font-weight:500}
 .ds .product-auth-sheet .auth-sheet .field.shows-message :is(input,textarea){caret-color:transparent!important}
@@ -53,10 +54,17 @@ export const researchAuthPolishCss=researchAuthMotionCss+String.raw`
 }
 .ds .product-auth-sheet[data-auth-screen=login] .auth-sheet .field .input-shell:has(input:disabled){background:#f2f4f6}
 .ds .product-auth-sheet[data-auth-screen=login] .auth-sheet .field .input-shell input:disabled{opacity:1;color:#586574;-webkit-text-fill-color:#586574}
+.ds .product-auth-sheet[data-auth-screen=login] .field:has(.login-attempts){position:relative}
+.ds .product-auth-sheet[data-auth-screen=login] .login-attempts{position:absolute;top:7px;right:14px;z-index:1;pointer-events:none;font-size:12px;line-height:16px;font-weight:500;letter-spacing:-.02em;color:#606b78;font-variant-numeric:tabular-nums}
+.ds .product-auth-sheet[data-auth-screen=login] .login-attempts:empty{display:none}
 /* Repeated submissions can sample the prior transparent morph frame. The
    primary face must retain its contrast throughout a retry. */
 .ds .product-auth-sheet .auth-sheet [data-action=submit-login][data-async-phase] .r3-motion-pill{background:var(--order-control-active,#315de6);border-color:transparent;color:white}
 .ds .product-auth-sheet[data-auth-screen=password] .auth-sheet .sheet-title[aria-hidden=true]{visibility:hidden}
+/* The hidden heading still reserves 63px. Balance the receipt between the handle
+   and the bottom safe area, keeping the sheet height and hit targets unchanged. */
+.ds .product-auth-sheet[data-auth-screen=password] .auth-sheet .sheet-title[aria-hidden=true]{margin-block-end:-10px}
+.ds .product-auth-sheet[data-auth-screen=password] .auth-sheet :has(>.sheet-title[aria-hidden=true])>.empty{margin-bottom:38px}
 .ds .product-auth-sheet[data-auth-screen=password] .auth-sheet .empty p{word-break:keep-all;text-wrap:balance}
 .ds .product-auth-sheet[data-auth-screen=login][data-auth-state=limited] .auth-sheet [data-action=submit-login]:disabled:not([aria-busy=true]),.ds .product-auth-sheet .auth-sheet [data-action=submit-login][data-auth-rate-limited]{background:#20272b;color:#fff;opacity:1}
 .ds .product-auth-sheet .auth-sheet .recovery-methods input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--blue)}
@@ -124,8 +132,9 @@ export function installResearchAuthPolish(win=window){
   ];
   const signupExpiry=new WeakMap();
   function mountOptionalChoice(root,signal){
-    const choice=root.querySelector('[data-opt-choice]');
-    if(!choice)return;
+    for(const choice of root.querySelectorAll('[data-opt-choice],[data-provider-issue]'))mountPopup(root,choice,signal);
+  }
+  function mountPopup(root,choice,signal){
     choice.setAttribute('popover','manual');choice.setAttribute('role','alertdialog');choice.setAttribute('aria-modal','true');
     const saved=new Map();let opener=null,open=false;
     function restore(){for(const [element,inert]of saved)element.inert=inert;saved.clear();}
@@ -171,7 +180,12 @@ export function installResearchAuthPolish(win=window){
     // never inherit the login-code challenge from an earlier request.
     const state=root.dataset.authState;
     if(api.authPurpose!=='login-code'&&!(api.screen==='password'&&state==='sent-code'))challenges.delete(root);
-    if(api.screen==='password'&&state==='lookup'&&api.reviewScenario)root.querySelector('.auth-account-lookup .lookup-link')?.click();
+    if(api.screen==='password'&&api.reviewScenario&&state.startsWith('lookup')){
+      const lookup=root.querySelector('.auth-account-lookup');
+      lookup?.querySelector('.lookup-link')?.click();
+      const method=state.slice('lookup-'.length);
+      if(['passkey','social','document'].includes(method))lookup?.querySelector('[data-choose="'+method+'"]')?.click();
+    }
     if(api.screen==='password'&&['sent','sent-code','sent-temporary','complete'].includes(state)){
       // Keep the title's space so the original sheet does not jump in height.
       root.querySelector('.sheet-title')?.setAttribute('aria-hidden','true');
@@ -229,6 +243,25 @@ export function installResearchAuthPolish(win=window){
       email.value='my@order.ooo';password.value='•'.repeat(12);remember.checked=true;
       win.QAUI.syncField(email);win.QAUI.syncField(password);
     }
+    // Only fixture data or an already verified identity may distinguish the
+    // two failure reasons. An untrusted real sign-in never identifies a user.
+    const canExplain=api.reviewScenario===true||Boolean(api.adapter?.fixture)||api.authState?.identityVerified===true;
+    const status=win.document.createElement('span');
+    status.className='login-attempts';status.setAttribute('role','status');status.setAttribute('aria-atomic','true');
+    email.closest('.field').append(status);
+    function attemptsText(result){
+      const failed=result?.failedAttempts,left=result?.remainingAttempts;
+      status.textContent=canExplain&&Number.isSafeInteger(failed)&&failed>0&&Number.isSafeInteger(left)&&left>=0?
+        '로그인 '+(failed+left)+'회 중 '+left+'회 남음':'';
+    }
+    attemptsText(api.authState);
+    if(state==='unregistered'&&api.reviewScenario){
+      email.value='unknown@example.com';win.QAUI.syncField(email);
+      win.QAUI.setFieldError(email,'등록된 이메일 정보가 없어요.');
+    }else if(state==='error'&&api.authState?.fixture&&api.authState.reason==='password_incorrect'){
+      email.value='my@order.ooo';win.QAUI.syncField(email);
+    }
+    email.addEventListener('input',()=>{status.textContent='';if(password.getAttribute('aria-invalid')==='true')win.QAUI.setFieldError(password,'');},{signal});
     let locked=null;
     function lock(value){
       if(value&&!locked){
@@ -241,7 +274,7 @@ export function installResearchAuthPolish(win=window){
         }
       }else if(!value&&locked){
         for(const [input,disabled]of locked)input.disabled=disabled;
-        locked=null;
+        locked=null;status.textContent='';
         if(fixture){
           email.value=password.value='';remember.checked=false;
           win.QAUI.syncField(email);win.QAUI.syncField(password);
@@ -268,6 +301,11 @@ export function installResearchAuthPolish(win=window){
     observer.observe(submit,{attributes:true,attributeFilter:['aria-busy','disabled']});
     loginFailures.set(root,result=>{
       const field=result?.reason==='password_incorrect'?'password':result?.reason==='email_unknown'?'email':null;
+      if(!canExplain&&field){
+        api.toast('이메일 또는 비밀번호를 확인해 주세요.');
+        return;
+      }
+      attemptsText(result);
       if(field){
         const input=root.querySelector('[name='+field+']');
         win.QAUI.setFieldError(input,field==='password'?'비밀번호가 틀렸어요.':'등록된 이메일 정보가 없어요.');
@@ -293,8 +331,9 @@ export function installResearchAuthPolish(win=window){
     // Ordinary entry and an unavailable provider never invent a deadline.
     if(!api.reviewScenario)return undefined;
     const now=Date.now();
-    if(screen==='login'&&value==='limited')return {fixture:true,retryAt:now+120000,failedAttempts:5};
-    if(screen==='login'&&value==='error')return {fixture:true,reason:'password_incorrect'};
+    if(screen==='login'&&value==='limited')return {fixture:true,retryAt:now+900000,failedAttempts:5,remainingAttempts:0};
+    if(screen==='login'&&value==='error')return {fixture:true,reason:'password_incorrect',failedAttempts:1,remainingAttempts:4};
+    if(screen==='login'&&value==='unregistered')return {fixture:true,reason:'email_unknown'};
     if(screen==='otp'&&!['expired','verified'].includes(value)||screen==='signup'&&value==='success')return {fixture:true,otpExpiresAt:now+15*60000};
     return undefined;
   }

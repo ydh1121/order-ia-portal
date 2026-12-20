@@ -5,11 +5,13 @@ export function bindCalculatorPeriod(methodHost,periodHost,kinds,commit){
   const recurring=[['WEEK','1주 단위'],['FORTNIGHT','2주 단위'],['MONTH','월 단위']];
   const choices={FLEX:[['DAILY','매일'],['TWO_THREE_DAYS','2 ~ 3일'],...recurring],FIXED:recurring};
   let method='',basis='',disposed=false;
-  const methods=column(methodHost,'주문 방식','simpleKind','방식 선택',next=>{
+  const methods=column(methodHost,'주문 방식','simpleKind','주문 유형을 선택해주세요',next=>{
     const compatible=choices[next]?.some(([id])=>id===basis);
-    commit(next,compatible?basis:'');
+    // Commit the visible first option atomically with the method, without
+    // discarding a compatible cadence the buyer has already selected.
+    commit(next,compatible?basis:choices[next]?.[0][0]??'');
   });
-  const periods=column(periodHost,'주문 주기','simpleBasis','주기 선택',next=>commit(method,next));
+  const periods=column(periodHost,'주문 주기','simpleBasis','',next=>commit(method,next));
   methods.setOptions(Object.entries(kinds));
 
   function column(host,label,field,prompt,change){
@@ -136,12 +138,14 @@ export function bindCalculatorPeriod(methodHost,periodHost,kinds,commit){
     resize.observe(list);
     return {
       list,
-      setOptions(rows,accessibleName=label,inactive=''){
+      setOptions(rows,accessibleName=label){
         cancel();lastSmallWheel=-Infinity;
         list.setAttribute('aria-label',accessibleName);
         list.tabIndex=rows.length?0:-1;
         list.setAttribute('aria-disabled',String(!rows.length));
-        empty.textContent=rows.length?prompt:inactive;
+        // The disabled column keeps the wheel geometry and a descriptive
+        // accessible name. It has no placeholder copy or keyboard stop.
+        empty.textContent=prompt;
         items=rows.map(([id,text])=>{
           const item=element('period-option');
           item.id=host.id+'-'+id;item.dataset[field]=id;
@@ -163,7 +167,7 @@ export function bindCalculatorPeriod(methodHost,periodHost,kinds,commit){
     if(disposed)return;
     if(kind!==method||!periods.list.childElementCount){
       const rows=choices[kind]||[],inactive=kind==='ONCE'?'주기 없음':'방식 먼저 선택';
-      periods.setOptions(rows,rows.length?kinds[kind]+' 주기':'주문 주기 · '+inactive,inactive);
+      periods.setOptions(rows,rows.length?kinds[kind]+' 주기':'주문 주기 · '+inactive);
     }
     method=kind;basis=next;
     methods.sync(kind);periods.sync(next);
