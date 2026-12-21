@@ -515,6 +515,10 @@ def verify(context, origin):
     expect(page.locator('html')).to_have_attribute('data-product-state', 'member-4')
     expect(page.locator('.ob-main')).to_contain_text('견적 모드를')
     assert page.evaluate('actions.map(([action])=>action)') == ['send-login-code', 'send-login-code', 'verify-login-code']
+    page.set_viewport_size({'width': 320, 'height': 568})
+    open_screen('password', 'weak')
+    for field in ('new-password', 'password-confirm'):
+        expect(sheet.locator(f'input[name="{field}"]')).to_have_css('font-size', '16px')
     assert not errors, errors
     print('PASS OTP, sheet dismissal, signup entry, terms, pending email, password, reload, recovery code', page.evaluate('ORDER_RESEARCH_APP.build'))
 
