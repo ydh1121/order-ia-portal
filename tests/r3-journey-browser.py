@@ -102,6 +102,10 @@ def check_result(view, state):
             if state=='new-detail':
                 assert front.locator('.oq-card-name').evaluate("el=>getComputedStyle(el,'::before').content!=='none'")
                 expect(front.locator('.oq-rate')).to_contain_text('4.78%')
+                rate = front.locator('.oq-rate')
+                expect(rate).to_have_css('background-color', 'rgb(49, 93, 230)')
+                expect(rate).to_have_css('color', 'rgb(255, 255, 255)')
+                assert rate.evaluate("el=>getComputedStyle(el,'::before').backgroundColor") == 'rgb(255, 255, 255)'
                 expect(front.locator('.oq-clock')).to_have_text(re.compile(r'6일 21시간 13분 \d{2}초'))
                 expect(view.locator('.oq-meta .oq-meta-line').first).to_have_text('동일한 1회 납품 기준 / 2,000판')
                 expect(view.locator('.oq-meta')).to_contain_text('2026.11.21')

@@ -7,6 +7,25 @@ import {researchAuthMotionCss} from './auth-motion.mjs';
 export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 #order-single .product-auth-sheet .auth-sheet[data-keyboard-fit]{bottom:var(--auth-bottom);max-height:var(--auth-height)}
 #order-single .product-auth-sheet .auth-sheet .ui-email-suggestions{max-height:var(--email-room,192px)}
+/* The handle owns the original headroom. Its opaque strip stays above
+   floating labels and clips the scrolling content at the rounded corners. */
+#order-single .product-auth-sheet .auth-sheet{--grip-height:34px;padding-top:0;scroll-padding-top:calc(var(--grip-height) + 8px)}
+#order-single .product-auth-sheet .auth-sheet>.sheet-handle{
+  position:sticky;top:0;left:auto;transform:none;z-index:4;width:100%;height:var(--grip-height);
+  border-radius:0;background:white;box-shadow:-24px 0 white,24px 0 white
+}
+#order-single .product-auth-sheet .auth-sheet>.sheet-handle::before{top:16px;left:50%;margin:0;transform:translateX(-50%)}
+#order-single .product-auth-sheet .auth-sheet:has(.integrated-providers) .sheet-title{margin-block:10px 16px;padding-right:0;text-align:center}
+#order-single .product-auth-sheet .auth-sheet .integrated-providers{gap:12px}
+#order-single .product-auth-sheet .integrated-providers+.auth-separator{margin-block:15px;font-size:12px;line-height:18px}
+@media(max-height:760px){
+  #order-single .product-auth-sheet .auth-sheet:has(.integrated-providers) .sheet-title{margin-block:4px 12px}
+  #order-single .product-auth-sheet .integrated-providers+.auth-separator{margin-block:8px}
+  #order-single .product-auth-sheet [data-submit-action=submit-signup] .field.is-floating{margin-bottom:10px}
+  #order-single .product-auth-sheet [data-submit-action=submit-signup] .field.is-floating:not(.shows-message) .input-shell{height:56px;min-height:56px}
+  #order-single .product-auth-sheet [data-submit-action=submit-signup] .password-meter{margin-bottom:10px}
+  #order-single .product-auth-sheet [data-submit-action=submit-signup] .consent-block{margin-block:8px 10px}
+}
 .ds .product-auth-sheet .order-recovery{padding-block:16px;border-radius:20px;overscroll-behavior:contain}
 .ds .product-auth-sheet .order-recovery>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0;margin:0 0 16px;border:0;background:transparent}
 .ds .product-auth-sheet .order-recovery>header h2{padding:0;margin:0;line-height:30px;text-align:left}
@@ -554,6 +573,20 @@ export function installResearchAuthPolish(win=window){
       },{signal});
     }
   }
+  function touchEntry(){
+    return win.matchMedia?.('(pointer:coarse)')?.matches&&!win.matchMedia('(pointer:fine)').matches;
+  }
+  function showProvidersFirst(root){
+    const group=root.querySelector('.integrated-providers'),form=group?.closest('form');
+    const separator=form?.querySelector('.auth-separator');
+    if(!separator)return;
+    // Move the actual buttons so Tab and screen-reader order match what is shown.
+    form.prepend(group,separator);
+    const sheet=form.closest('.auth-sheet');
+    if(!sheet||sheet.hidden||root.contains(root.ownerDocument.activeElement))return;
+    const target=touchEntry()?sheet:form.querySelector('input[name=email]:enabled');
+    target?.focus({preventScroll:true});
+  }
   // iOS may shrink and pan the visual viewport while the fixed layout
   // viewport keeps its old size. Fit the sheet, leaving the backdrop fixed.
   function fitAuthEditor(root,signal){
@@ -576,7 +609,8 @@ export function installResearchAuthPolish(win=window){
       if(!sheet.contains(input)||!input.matches('input,textarea'))return;
       const field=input.closest('.input-shell')||input,box=field.getBoundingClientRect();
       const list=field.querySelector('.ui-email-suggestions:not([hidden])');
-      const panel=sheet.getBoundingClientRect(),top=Math.max(panel.top,vp.offsetTop)+8;
+      const panel=sheet.getBoundingClientRect(),grip=sheet.querySelector('.sheet-handle');
+      const top=Math.max(grip?.getBoundingClientRect().bottom??panel.top,vp.offsetTop)+8;
       const bottom=Math.min(panel.bottom,vp.offsetTop+vp.height)-8;
       const delta=box.top<top?box.top-top:Math.max(0,Math.min(box.top-top,box.bottom+(list?108:0)-bottom));
       if(Math.abs(delta)>0.5)sheet.scrollTop+=delta;
@@ -590,6 +624,7 @@ export function installResearchAuthPolish(win=window){
   }
   function mount(root,api){
     const controller=new win.AbortController(),signal=controller.signal;
+    showProvidersFirst(root);
     bindNewPasswordVisibility(root,signal);
     fitAuthEditor(root,signal);
     // A preselected validation state has not yet gone through the submit handler.
@@ -788,5 +823,5 @@ export function installResearchAuthPolish(win=window){
       throw error;
     });
   }
-  return win.ORDER_RESEARCH_AUTH_POLISH={state,mount,finish,performAction};
+  return win.ORDER_RESEARCH_AUTH_POLISH={state,mount,finish,performAction,touchEntry};
 }

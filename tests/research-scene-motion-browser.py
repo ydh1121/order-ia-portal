@@ -254,6 +254,18 @@ def check_mobile_sheets(page, origin):
         offsets = [float(layer.split()[1][:-2]) for layer in layers
                    if layer.strip().startswith('0px ') and layer.split()[2] == '0px']
         assert offsets and max(offsets) >= 86 + 38, (screen, shadows)
+        grip = panel.locator('.sheet-handle, .ob-grip, .drawer-handle').first
+        expect(grip).to_have_css('position', 'sticky')
+        if screen == 'onboarding':
+            expect(panel).to_have_css('position', 'fixed')
+            for surface in (panel, page.locator('html'), page.locator('body')):
+                expect(surface).to_have_css('background-color', 'rgb(41, 47, 49)')
+        page.set_viewport_size({'width': 320, 'height': 320})
+        before = grip.bounding_box()['y']
+        moved = panel.evaluate('el=>{el.scrollTop=100;return el.scrollTop}')
+        if moved:
+            assert abs(grip.bounding_box()['y'] - before) <= 1, (screen, moved)
+        page.set_viewport_size({'width': 320, 'height': 530})
 
 
 def main():

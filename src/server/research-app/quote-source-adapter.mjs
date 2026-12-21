@@ -987,20 +987,24 @@ function q4QuantityMessage(i,key){
       String.raw`if(!countValid(value.siteCount)&&!(value.regionsDiffer===false&&typeof value.siteCount==='string'&&/^[1-9]\d{2,4}$/.test(value.siteCount)))fail(`);
   }
   if(path==='web/simple-region-ui.mjs'){
-    // Opening the virtual keyboard can leave the focused control below the
-    // visual viewport before the browser's own focus scroll has completed.
-    // Reserve only the missing scroll range, and keep it through IME edits.
+    // A fixed top-layer popover and a scrolling input move on different frames
+    // during an iOS keyboard pan. Keep touch lists inside their own combobox.
+    // Only the available height needs JS. Desktop keeps its top-layer menu.
     source=once(source,' function placeOpenMenu(f){',` const touch=view.matchMedia?.('(any-pointer:coarse)')?.matches;
  const form=host.closest('#order-app-quote');
  function clearRoom(){form?.style.removeProperty('--region-room');}
  on(host,'focusout',event=>{if(!host.contains(event.relatedTarget))clearRoom();});
- function placeOpenMenu(f){`);
+ function placeOpenMenu(f){
+  if(touch)f.popup.removeAttribute('popover');`);
+    source=once(source,"const native=typeof popup.showPopover==='function';","const native=!touch&&typeof popup.showPopover==='function';");
+    source=once(source,'if(native)popup.showPopover();else doc.body.append(popup);','if(native)popup.showPopover();else if(!touch)doc.body.append(popup);');
+    source=once(source,'if(native)popup.hidePopover();else f.wrap.append(popup);','if(native)popup.hidePopover();else if(!touch)f.wrap.append(popup);');
     source=once(source,'if(destroyed)return;generation++;close','if(destroyed)return;generation++;clearRoom();close');
     source=once(source,'const position=()=>{\n   const rect=control.getBoundingClientRect(),viewport=menuViewport(view);',`const position=event=>{
    const viewport=menuViewport(view);
    if(event?.type==='resize'&&viewport.height>=view.innerHeight-1)clearRoom();
    let rect=control.getBoundingClientRect();
-   if(touch&&(!event||event.type==='resize')){
+   if(touch&&(!event||event.type==='resize'||event.target===view.visualViewport)){
     const scroller=doc.scrollingElement;
     const delta=Math.min(rect.top-viewport.top-8,rect.bottom+116-viewport.top-viewport.height);
     if(scroller&&delta>0){
@@ -1010,8 +1014,12 @@ function q4QuantityMessage(i,key){
      rect=control.getBoundingClientRect();
     }
    }`);
-    source=once(source,'const placement=getMenuPlacement(rect,{width:rect.width,height},viewport);',`const room=Math.max(0,viewport.top+viewport.height-rect.bottom-12);
-   const placement=getMenuPlacement(rect,{width:rect.width,height:touch&&room>=48?Math.min(height,room):height},viewport);`);
+    source=once(source,'popup.style.width=Math.min(rect.width,viewport.width-16)',`if(touch){
+    const room=viewport.top+viewport.height-rect.bottom-13;
+    popup.style.maxHeight=Math.max(44,Math.min(190,Math.floor(room)))+'px';
+    return;
+   }
+   popup.style.width=Math.min(rect.width,viewport.width-16)`);
     // A failed submit can focus the invalid field itself. Only a user edit or
     // list opening suspends the error paint. The missing value stays invalid.
     source=once(source,'function paint(){',`let exposed=false;

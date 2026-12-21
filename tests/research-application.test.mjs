@@ -1231,6 +1231,8 @@ test('confirmed signup from a locked guest quote continues to verification and r
     input.value=value;input.dispatchEvent(new f.win.Event('input',{bubbles:true}));
   }
   f.doc.querySelector('[name=required-consent]').click();
+  assert.equal(f.doc.querySelector('[name=privacy-ack]').checked,false);
+  f.doc.querySelector('[name=privacy-ack]').click();
   f.doc.querySelector('[data-action=submit-signup]').click();
   f.doc.querySelector('[data-action=skip-notices]').click();
   await waitFor(()=>f.doc.querySelector('[data-action=open-otp]'));

@@ -144,7 +144,7 @@ export const researchQuoteCss=`
 #order-single [data-order-result] :is(.oq-annual,.oq-rate){word-break:keep-all;text-wrap:balance;overflow-wrap:anywhere}
 #order-single [data-order-result] .oq-rate:not(:empty){
   display:inline-flex;align-items:center;gap:5px;padding:5px 10px;margin-top:10px;
-  background:#eaf0ff;color:#234ecb;border-radius:18px;font-weight:600
+  background:#315de6;color:#fff;border-radius:18px;font-weight:600
 }
 #order-single [data-order-result] [data-kind=current] .oq-rate:not(:empty){background:#111;color:#fff}
 #order-single [data-order-result] [data-kind=current] .oq-rate::before{transform:scaleY(-1)}
