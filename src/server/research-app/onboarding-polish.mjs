@@ -212,28 +212,25 @@ export function researchOnboardingSource(source){
     destroy(){if(frame!==null)cancelAnimationFrame(frame);`);
   // Keep the authored icon trajectories. Idle starts are independently spaced
   // 2–3 s apart, including playback. A click fits one complete cycle inside
-  // the CTA flight, including when activated without a preceding pointerdown.
+  // the button, including when activated without a preceding pointerdown.
   source=once(source,'Promise.all(active.map(a=>a.finished)).then(schedule,()=>{});', 'schedule();');
   source=once(source,"    button.addEventListener('pointerdown',play,{signal:signal.signal});",`    button.addEventListener('click',()=>{
       play();
       for(const motion of active)motion.playbackRate=motion.effect.getTiming().duration/260;
     },{signal:signal.signal});`);
 
-  // A sheet does not receive a full-page morph. Let its clicked icon finish
-  // first, without a synthetic delay on reduced motion or interrupted routes.
+  // Mode selection plays the card icon in place. Never stretch a copy of
+  // the button over the page. Inline actions have no icon and proceed directly.
   source=once(source,"if(b.classList.contains('ob-mode')&&['simple-r3','detailed-r3'].includes(target)){",`if(b.classList.contains('ob-mode')){
           if(exiting)return;
           const selectMode=()=>{
             if(ctl.signal.aborted||!b.isConnected)return;
             Promise.resolve(api.select(target,s)).then(accepted=>{if(accepted===false||target==='login')exiting=false;},()=>{exiting=false;});
           };
-          if(target==='login'){
-            exiting=true;
-            const lens=b.querySelector('[data-icon-lens]')?.getAnimations?.()[0];
-            if(lens)lens.finished.then(selectMode,()=>{if(api.reduced?.())selectMode();else exiting=false;});else selectMode();
-            return;
-          }`);
-  source=once(source,"if(!exiting){exiting=true;modeMorph(b,false,()=>{if(!ctl.signal.aborted)api.select(target,s);});}","exiting=true;modeMorph(b,false,selectMode);");
+          exiting=true;`);
+  source=once(source,"if(!exiting){exiting=true;modeMorph(b,false,()=>{if(!ctl.signal.aborted)api.select(target,s);});}",`const lens=b.querySelector('[data-icon-lens]')?.getAnimations?.()[0];
+          if(lens)lens.finished.then(selectMode,()=>{if(api.reduced?.())selectMode();else exiting=false;});
+          else selectMode();`);
   // The retained header sits outside the page. Measure the whole page, not
   // only the inset illustration column above the inline CTAs.
   // Do not measure a returning member card partway through its entry
@@ -245,10 +242,6 @@ export function researchOnboardingSource(source){
       }`);
   source=once(source,"const from=button.getBoundingClientRect(),to=main.getBoundingClientRect();",
     "const from=button.getBoundingClientRect(),to=root.getBoundingClientRect();");
-  source=once(source,"shell.append(ghost);",`if(button.classList.contains('simple')){
-        ghost.style.boxSizing='border-box';ghost.style.border=color.border;
-      }
-      shell.append(ghost);`);
   source=once(source,"borderRadius:radius,opacity:.92","borderRadius:radius,opacity:button.querySelector('[data-intro-icon]') ? .32 : .92");
   source=once(source,"'<h2>사업자 정보</h2><dl>'","'<dl>'");
   source=once(source,"      if(badge){badge.textContent=count>99?'99+':String(count);badge.hidden=!count;}",`      if(badge){
@@ -298,7 +291,7 @@ export const researchOnboardingCss=String.raw`
 #order-single #order-app-header .obm-brand[data-authenticated=false]{gap:4px}
 #order-single #order-app-header .obm-brand .obm-trigger:is(:hover,:active){background:transparent;box-shadow:none}
 #order-app-page .ob{isolation:auto}
-#order-app-page .ob .ob-main{touch-action:pan-y pinch-zoom}
+#order-app-page .ob .ob-main{touch-action:pan-y}
 #order-app-page .ob[data-intro-zoomed] .ob-main{touch-action:auto}
 #order-single .ob footer>[data-company-open]{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 12px;background:none;border:0;box-shadow:none;font-family:inherit;font-size:13px;line-height:20px;font-weight:500;color:#617387;cursor:pointer}
 @media(hover:hover){#order-single .ob footer>[data-company-open]:hover{color:#315de6}}

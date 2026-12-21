@@ -392,11 +392,28 @@ test('floating input motion meets the native asymmetric baseline without changin
   Object.assign(input.style,{height:'62.25px',boxSizing:'border-box',paddingTop:'25px',paddingBottom:'8px',borderTopWidth:'0px',borderBottomWidth:'0px',lineHeight:'24px',fontSize:'15px'});
   Object.defineProperty(input,'offsetHeight',{get:()=>62});
   input.getBoundingClientRect=()=>({left:25,top:418,width:340,height:62.25,right:365,bottom:480.25});
+  // JSDOM has no layout. Model the field's positioned parent and give the
+  // animated layer its actual computed offset within that parent.
+  const shell=input.closest('.input-shell');
+  Object.defineProperty(input,'offsetParent',{get:()=>shell});
+  shell.getBoundingClientRect=()=>({left:20,top:410,width:350,height:72});
+  const measure=f.w.HTMLSpanElement.prototype.getBoundingClientRect;
+  let drift=0;
+  f.w.HTMLSpanElement.prototype.getBoundingClientRect=function(){
+    if(!this.classList.contains('r3-input-mirror'))return measure.call(this);
+    const box=this.parentElement.getBoundingClientRect();
+    return {left:box.left+parseFloat(this.style.left),top:box.top+parseFloat(this.style.top)+drift};
+  };
   f.type('[name=password]','abc');await flush();
   const mirror=f.w.document.querySelector('.r3-input-mirror');assert.ok(mirror);
+  assert.equal(mirror.parentElement,shell);assert.equal(mirror.style.position,'absolute');
   assert.equal(mirror.style.paddingTop,'27.625px');assert.equal(input.value,'abc');assert.equal(mirror.textContent,'•••');
   input.dispatchEvent(new f.w.FocusEvent('blur',{bubbles:true}));await flush();
   assert.equal(f.w.document.querySelector('.r3-input-mirror'),null);assert.equal(input.value,'abc');
+  drift=112;
+  f.type('[name=password]','abcd');await flush();
+  assert.equal(f.w.document.querySelector('.r3-input-mirror'),null);
+  assert.notEqual(input.style.webkitTextFillColor,'transparent');assert.equal(input.value,'abcd');
 });
 
 test('closing a pending auth view disposes presentation and prevents a late response from navigating',async t=>{
@@ -420,7 +437,8 @@ test('terms read the published sections, retain the signup draft and advance fro
   check.checked=true;check.dispatchEvent(new f.w.Event('change',{bubbles:true}));assert.equal(check.getAttribute('aria-invalid'),'false');
   await flush();assert.equal(f.sheet().dataset.authState,'privacy');
   assert.equal(f.sheet().querySelector('[name=terms-check]'),null);
-  assert.equal(f.sheet().querySelector('.privacy-notice').textContent,'회원가입에 필요한 개인정보는 계약 체결 및 이행을 위해 처리합니다.');
+  assert.equal(f.sheet().querySelector('.privacy-notice'),null);
+  assert.doesNotMatch(f.sheet().textContent,/회원가입에 필요한 개인정보는 계약 체결 및 이행을 위해 처리합니다/);
   assert.equal(f.sheet().querySelector('[data-action=terms-done]').textContent,'확인');
   f.sheet().querySelector('[data-action=terms-done]').click();await flush();assert.equal(f.sheet().dataset.authState,'optional');
   assert.equal(f.sheet().querySelector('[name=terms-check]').checked,false);
@@ -862,6 +880,36 @@ test('provider outages use the shared popup in both entry modes without reportin
   assert.deepEqual(failures,[['naver','signup'],['naver','login']]);
 });
 
+test('signup restores the editable field on a tap or Tab without dropping a new submission warning',async t=>{
+  const f=await setup(t),sheet=await f.open('signup','empty');
+  const email=f.type('[name=email]','order.example');
+  const password=f.type('[name=password]','Short!1');
+  const shown=input=>input.closest('.field').classList.contains('shows-message');
+  assert.ok(shown(email));
+  email.focus();email.click();
+  assert.ok(!shown(email));
+  assert.equal(email.value,'order.example');
+  await flush();await f.advance(500);assert.ok(!shown(email));
+  password.focus();assert.ok(shown(email),'leaving without correcting shows the message again');
+  password.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true}));
+  email.focus();await flush();assert.ok(!shown(email));
+  f.type('[name=email]','order@example.com');
+  const confirm=f.type('[name=password-confirm]','Short!2');
+  email.focus();await flush();assert.ok(shown(confirm));
+  email.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'Tab',bubbles:true}));
+  confirm.focus();await flush();assert.ok(!shown(confirm));
+  assert.equal(confirm.value,'Short!2');
+  f.type('[name=password-confirm]','Short!1');
+  sheet.querySelector('[data-action=submit-signup]').click();await flush();
+  assert.equal(f.w.document.activeElement,password);
+  assert.ok(shown(password),'automatic focus after validation keeps the warning');
+  password.setSelectionRange(3,3);password.click();await flush();
+  assert.ok(!shown(password));
+  assert.deepEqual([password.value,password.selectionStart,password.selectionEnd],['Short!1',3,3]);
+  assert.equal(password.type,'password');
+  assert.equal(f.calls.length,0);
+});
+
 test('signup validates populated fields on blur without submitting or stealing the next focus',async t=>{
   const f=await setup(t);await f.open('signup','empty');
   const email=f.type('[name=email]','order.example');
@@ -891,20 +939,53 @@ test('signup keeps format feedback briefly and marks unmet requirements only whe
   await f.advance(500);assert.ok(!email.classList.contains('shows-message'));
   await f.open('signup','empty');
   const label=f.sheet().querySelector('.meter-label');
-  assert.equal(label.querySelector('strong').textContent,'비밀번호 설정 조건');
+  assert.equal(label.textContent,'비밀번호를 입력해 주세요');
   f.sheet().querySelector('[name=password]').focus();
   assert.equal(label.querySelectorAll('[data-requirement=pending]').length,4);
   f.type('[name=password]','VeryLongPass1');
   assert.equal(label.querySelector('[data-requirement=pending]').textContent,'특수문자');
   f.sheet().querySelector('[name=password-confirm]').focus();
   assert.equal(label.querySelector('[data-requirement=missing]').textContent,'특수문자');
-  for(const [value,level,text] of [['Pass',1,'매우 약함'],['Pass1234!',2,'약함'],['Pass12345!',3,'보통'],['VeryLongPass1!',3,'보통'],['VeryLongPass11!',4,'강함'],['VeryLongPass111',2,'약함']]){
+  const requirements=[...label.querySelectorAll('[data-requirement]')];
+  const hint='영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요.';
+  for(const [value,level] of [['Pass',1],['Pass1234!',2],['Pass12345!',3],['VeryLongPass1!',3],['VeryLongPass11!',4],['VeryLongPass111',2]]){
     f.type('[name=password]',value);
     assert.equal(label.closest('.password-meter').dataset.level,String(level));
-    assert.equal(label.querySelector('strong').textContent,'비밀번호 강도 '+text);
+    assert.equal(label.textContent,hint);
+    assert.equal(label.querySelector('strong'),null);
+    assert.ok(requirements.every(part=>part.parentElement===label));
+    assert.equal(requirements.at(-1).textContent,'10자 이상');
+    assert.equal(requirements.at(-1).dataset.requirement,value.length>=10?'met':'pending');
     assert.equal(label.hidden,false);
-    if(level>=3)assert.match(label.textContent,/10자 이상 사용 가능, 15자 이상 강함/);
   }
+});
+
+test('the tenth character only colors the remaining hint, and both creation forms score variation and predictable patterns',async t=>{
+  const f=await setup(t);
+  for(const [screen,state,name] of [['signup','empty','password'],['password','weak','new-password']]){
+    await f.open(screen,state);
+    const selector='[name='+name+']',meter=f.sheet().querySelector('.password-meter');
+    const track=meter.querySelector('[role=meter]');
+    f.type(selector,'vJ7$kZ2!p');
+    assert.equal(meter.dataset.level,'2');
+    const label=meter.querySelector('.meter-label');
+    const hint=label.textContent,parts=[...label.querySelectorAll('[data-requirement]')];
+    f.type(selector,'vJ7$kZ2!pR');
+    if(screen==='signup'){
+      assert.equal(label.textContent,hint);
+      assert.equal(parts.length,4);
+      assert.ok(parts.every(el=>el.parentElement===label&&el.dataset.requirement==='met'));
+    }
+    assert.equal(track.getAttribute('aria-valuetext'),'강력한 비밀번호예요');
+    for(const [value,level] of [['vJ7$kZ2!pR',4],['Test-12345',3],['Qwerty7!mZ',3],['Password-99!',3],
+      ['Ab1!Cd2?Ab1!Cd2?',3],['Z1!aaaaaaaaaaaaaaaa',3],['wK4!n8$XmB',4],['wK4!n8$Xm',2],['',0]]){
+      f.type(selector,value);
+      assert.equal(meter.dataset.level,String(level));
+      assert.equal(track.getAttribute('aria-valuenow'),String(level));
+      assert.equal(meter.querySelectorAll('i.filled').length,level);
+    }
+  }
+  assert.equal(f.calls.length,0);
 });
 
 test('signup keeps live inputs through missing consent and masks their exact length only while submitting',async t=>{
@@ -962,8 +1043,8 @@ test('terms reader separates article numbers, linked headings, body and edition 
   assert.equal(f.w.document.activeElement,toggle);assert.equal(index.inert,true);
   q('[data-term=optional]').click();await flush();
   assert.equal(q('[data-policy-section="optional.5.3"] h4').textContent,'수집 및 이용 목적');
-  assert.ok(q('[data-policy-section="optional.5.3"] h4.policy-key'));
-  assert.equal(q('[data-policy-content] p.policy-key'),null);
+  assert.equal(q('[data-policy-section="optional.5.3"] h4').textContent,'수집 및 이용 목적');
+  assert.equal(q('[data-policy-content] .policy-key'),null);
   assert.equal(q('[data-policy-content] p strong'),null);
   assert.doesNotMatch(q('[data-policy-content]').textContent,/\[|시행 전 검토본/);
 });
@@ -983,6 +1064,22 @@ test('marketing terms keep both checkboxes unavailable until the same policy loa
   assert.deepEqual(disabled(),[true,true]);
   finish(await load('optional'));await flush();
   assert.deepEqual(disabled(),[false,false]);
+});
+
+test('the collection notice is separate from consent and does not pre-authorize evidence',async t=>{
+  const f=await setup(t);await f.open('signup','empty');
+  const block=f.sheet().querySelector('.consent-block'),notice=block.querySelector('details');
+  const choices=()=>[...block.querySelectorAll('input')].map(el=>[el.name,el.checked]);
+  const saved=choices();assert.equal(saved.length,3);
+  assert.equal(notice.open,false);
+  notice.querySelector('summary').click();await flush();
+  assert.equal(notice.open,true);
+  assert.equal(notice.querySelector('input'),null);
+  assert.deepEqual([...notice.querySelectorAll('dt')].map(e=>e.textContent),['이용 목적','수집 항목','보유 기간','처리 근거','증빙서류']);
+  assert.match(notice.textContent,/사업자등록증과 거래 증빙은 가입할 때 받지 않습니다/);
+  assert.deepEqual(choices(),saved);
+  notice.querySelector('summary').click();await flush();
+  assert.deepEqual(choices(),saved);
 });
 
 test('required terms button locks again on deselection and reopening privacy grants no consent',async t=>{

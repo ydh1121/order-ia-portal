@@ -21,7 +21,7 @@ test('the approved QA shell renders its original HTML without loading the catalo
   // The host embeds the shared server-backed quote silhouette and lock controller.
   // Its navigation, feedback controls and rendered shell markup stay byte-pinned.
   const markup=html.slice(0,html.indexOf('<script')).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
-  assert.equal(createHash('sha256').update(markup).digest('hex'),'9d2fa4932d817d255d3a8928ede1f1e6cc4f470fac6b399434a45378c0a240ba');
+  assert.equal(createHash('sha256').update(markup).digest('hex'),'79f73b27dc9518fcb796c6d89e2dd9b2ea0a37b73f0f0f2e1827cbcd2bae0cb1');
   // Preserve the exact issued QA39 shell as the current script gains calculator-mode navigation.
   const {readVerifiedPart}=await import('../src/server/private-review-part.mjs');
   // Reuse the actual shared lock stylesheet. Pin the previous entire shell,
@@ -80,7 +80,14 @@ test('the approved QA shell renders its original HTML without loading the catalo
   assert.equal(previousMarkup,beforeHiddenStates.slice(0,beforeHiddenStates.indexOf('<script')));
   const beforeLogin=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','1ec2797c1a1c59e8893d6f7ce587304cb37b0f5f97e953a982d5cc9419d0fe21')).join(nonce);
   assert.equal(createHash('sha256').update(beforeLogin).digest('hex'),'b86a8f9d1b9bceee20ddbcdefde7dc7d434e9592ee44ac0451dd580c6dfb4391');
-  assert.equal(createHash('sha256').update(html).digest('hex'),'a4e3ce6d823472128c7d8c867e2c71d1b9f9a2b2d69154829cbf07ca2c93c0f7');
+  // Only the viewport, mobile styling and WebKit gesture guard change in the host.
+  const beforeTouch=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','276d9348fba6a3719a10141a3181c410845ff722d4a8867305da8e3dbb733b3e')).join(nonce);
+  assert.equal(createHash('sha256').update(beforeTouch).digest('hex'),'a4e3ce6d823472128c7d8c867e2c71d1b9f9a2b2d69154829cbf07ca2c93c0f7');
+  const {touchViewport,touchCss,installTouchViewport}=await import('../src/server/mobile-interaction.mjs');
+  const {browserFunction}=await import('../src/server/browser-source.mjs');
+  assert.equal(html.replace(touchViewport,'width=device-width,initial-scale=1').replace(touchCss,'')
+    .replace('('+browserFunction(installTouchViewport)+')();',''),beforeTouch);
+  assert.equal(createHash('sha256').update(html).digest('hex'),'fe30b7515183e3bbe58e7e322854b1dc091f9f46cf962e808a94fd0adb5f365d');
   assert.equal(createHash('sha256').update(previousModes).digest('hex'),'e1c6ef4e0b23a9fab2c9951554babab2bff280086b7224686d98e60e4a0986d0');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);

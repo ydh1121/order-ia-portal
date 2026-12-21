@@ -100,11 +100,20 @@ def check_result(view, state):
             expect(back).to_have_css('text-align', 'center')
             expect(front.locator('.oq-annual')).to_contain_text('7,200,000')
             if state=='new-detail':
+                assert front.locator('.oq-card-name').evaluate("el=>getComputedStyle(el,'::before').content!=='none'")
                 expect(front.locator('.oq-rate')).to_contain_text('4.78%')
                 expect(front.locator('.oq-clock')).to_have_text(re.compile(r'6일 21시간 13분 \d{2}초'))
                 expect(view.locator('.oq-meta .oq-meta-line').first).to_have_text('동일한 1회 납품 기준 / 2,000판')
                 expect(view.locator('.oq-meta')).to_contain_text('2026.11.21')
             else:
+                name=front.locator('.oq-card-name')
+                expect(name).to_have_text('현재 납품가')
+                assert name.evaluate("""el=>{
+                    const r=el.getBoundingClientRect(),card=el.closest('.oq-series').getBoundingClientRect();
+                    return getComputedStyle(el,'::before').content==='none'
+                        && r.height<=parseFloat(getComputedStyle(el).lineHeight)+1
+                        && Math.abs(r.x+r.width/2-card.x-card.width/2)<1;
+                }"""),'Current price heading must be centered without reserving space for an icon'
                 expect(front.locator('.oq-rate')).to_have_text('한 판당 300 원 더 비싼 가격')
                 expect(front.locator('.oq-rate')).to_have_css('border-radius', '18px')
                 expect(front.locator('.oq-rate')).to_have_css('background-color', 'rgb(17, 17, 17)')

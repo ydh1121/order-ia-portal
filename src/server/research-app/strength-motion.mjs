@@ -1,10 +1,42 @@
+// A local display estimate. The original creation rule still decides whether
+// signup or reset can proceed. Never retain the value or send it for scoring.
+export function createStrengthMeter(meetsPasswordRule){
+  const runs=['0123456789','abcdefghijklmnopqrstuvwxyz','qwertyuiop','asdfghjkl','zxcvbnm'];
+  const sequences=new Set();
+  for(const row of runs){
+    for(let i=0;i+4<=row.length;i++){
+      const part=row.slice(i,i+4);
+      sequences.add(part);sequences.add([...part].reverse().join(''));
+    }
+  }
+  return value=>{
+    if(!value)return 0;
+    if(!meetsPasswordRule(value))return value.length<6?1:2;
+    const chars=Array.from(value),lower=value.toLowerCase();
+    // Predictable words, ordered runs and repeated blocks get no bonus for
+    // padding. They may still meet the site's minimum creation conditions.
+    if(chars.length<10||new Set(chars).size<8||/(?:p[a@]ssw[o0]rd|admin|welcome|letmein|iloveyou|changeme|orderooo)/.test(lower)||
+      /(.)\1{2}|(.{2,8})\2{2}/u.test(lower)||(lower+lower).indexOf(lower,1)<lower.length)return 3;
+    for(let i=0;i+4<=lower.length;i++)if(sequences.has(lower.slice(i,i+4)))return 3;
+    // Reward a mix throughout a shorter value, not just digits and a suffix.
+    const types=chars.map(ch=>/[a-z]/.test(ch)?0:/[A-Z]/.test(ch)?1:/[0-9]/.test(ch)?2:3);
+    const changes=types.reduce((sum,type,i)=>i&&types[i-1]!==type?sum+1:sum,0);
+    const mixed=changes>=5&&(new Set(types).size===4||chars.length>=12);
+    const suffixOnly=/^[a-z]+[^a-z]+$/i.test(value);
+    return chars.length>=15||(mixed&&!suffixOnly)?4:3;
+  };
+}
+
 // Enhance the existing meter only when choosing a new password.
 export function linkStrength(root,c,api,{strength,meterText,uid}){
   const input=root.querySelector('[autocomplete=new-password]:not([name=password-confirm])');
   const el=root.querySelector('.password-meter');
   if(!input||!el)return;
   const label=el.querySelector('.meter-label'),bars=[...el.querySelectorAll('.liquid-segments i')];
-  el.setAttribute('aria-label','비밀번호 강도');
+  const track=el.querySelector('.liquid-segments');
+  el.removeAttribute('aria-label');
+  track.setAttribute('role','meter');track.setAttribute('aria-label','비밀번호 강도');
+  track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','4');
   label.id ||= uid('password-strength');
   const descriptions=new Set((input.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean));
   descriptions.add(label.id);input.setAttribute('aria-describedby',[...descriptions].join(' '));
@@ -27,7 +59,10 @@ export function linkStrength(root,c,api,{strength,meterText,uid}){
     if(!level&&old)el.style.setProperty('--strength',root.ownerDocument.defaultView.getComputedStyle(el).getPropertyValue('--strength'));
     else el.style.removeProperty('--strength');
     el.dataset.level=String(level);
-    label.textContent=input.value&&Array.from(input.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':meterText[level];
+    track.setAttribute('aria-valuenow',String(level));
+    track.setAttribute('aria-valuetext',meterText[level]);
+    // Signup keeps the same requirement text and spans as the user types.
+    if(input.name==='new-password')label.textContent=input.value&&Array.from(input.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':meterText[level];
     const advancing=level>old;
     bars.forEach((bar,index)=>{
       const filled=index<level,changed=(index<old)!==filled,fill=bar.querySelector('b');
