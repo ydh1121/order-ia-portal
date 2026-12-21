@@ -110,10 +110,12 @@ def check_result(view, state):
                 expect(name).to_have_text('현재 납품가')
                 assert name.evaluate("""el=>{
                     const r=el.getBoundingClientRect(),card=el.closest('.oq-series').getBoundingClientRect();
-                    return getComputedStyle(el,'::before').content==='none'
-                        && r.height<=parseFloat(getComputedStyle(el).lineHeight)+1
+                    const icon=getComputedStyle(el,'::before'),art=icon.backgroundImage;
+                    return icon.content!=='none' && parseFloat(icon.width)>0 && parseFloat(icon.height)>0
+                        && art.includes('535f70') && art.includes('e53a2b') && art.includes('M35 20V8')
+                        && r.top>=card.top && r.bottom<=card.bottom
                         && Math.abs(r.x+r.width/2-card.x-card.width/2)<1;
-                }"""),'Current price heading must be centered without reserving space for an icon'
+                }"""),'The original grey price tag and red upward arrow must be centered inside the current card'
                 expect(front.locator('.oq-rate')).to_have_text('한 판당 300 원 더 비싼 가격')
                 expect(front.locator('.oq-rate')).to_have_css('border-radius', '18px')
                 expect(front.locator('.oq-rate')).to_have_css('background-color', 'rgb(17, 17, 17)')

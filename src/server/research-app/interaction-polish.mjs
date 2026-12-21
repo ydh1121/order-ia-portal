@@ -84,14 +84,30 @@ export function mountResearchTouchPress(document, signal) {
   signal.addEventListener('abort', clear, {once:true});
 }
 
+const bottomSheets='#order-single :is(.ob-drawer,.product-auth-sheet .auth-sheet,.functional-drawer,.r3-bottom-panel,[data-withdraw-dialog] .auth-sheet)';
 export const researchInteractionCss = String.raw`
 #order-single{--action-hover-blue:#284fbd;--action-press-scale:${actionPressScale}}
 /* A sheet is also its own scrollport, so an internal pseudo-element would be
    clipped. Paint an opaque, zero-blur continuation behind the moving edge.
    It travels with the original transform during both the pull and the snap. */
-#order-single :is(.ob-drawer,.product-auth-sheet .auth-sheet,.functional-drawer,.r3-bottom-panel,[data-withdraw-dialog] .auth-sheet){
+${bottomSheets}{
   --sheet-bleed:max(64px,8dvh,env(safe-area-inset-bottom,0px));
   --sheet-fill:0 var(--sheet-bleed) 0 var(--sheet-paper,#fff)
+}
+/* On a phone the browser bar can rise while a sheet is already pulled up.
+   Continue the paper through both areas without moving the grip or buttons.
+   Only the outer paint containers may overflow. The sheets still scroll. */
+@media (any-pointer:coarse){
+  #order-single .product-auth-sheet>.auth-scene,#order-single .ob .ob-shade{overflow:visible}
+  ${bottomSheets}{
+    --toolbar-depth:clamp(80px,100lvh - 100svh,112px);
+    --sheet-fill:0 var(--sheet-bleed) 0 var(--sheet-paper,#fff),
+      0 calc(var(--sheet-bleed) + var(--toolbar-depth)) 0 var(--sheet-paper,#fff)
+  }
+  #order-single .product-auth-sheet .auth-sheet{padding-bottom:max(24px,env(safe-area-inset-bottom,0px))}
+  #order-single .ob .ob-drawer{padding-bottom:max(20px,env(safe-area-inset-bottom,0px))}
+  /* The older 740px cap wins by source order in the consultation scene. */
+  #order-single .functional-drawer{max-height:min(740px,85dvh);padding-bottom:max(30px,env(safe-area-inset-bottom,0px))}
 }
 #order-single .ob .ob-drawer{--sheet-paper:#292f31;box-shadow:var(--sheet-fill)}
 #order-single .product-auth-sheet .auth-sheet{border-bottom-left-radius:0;border-bottom-right-radius:0;box-shadow:var(--sheet-fill),0 -12px 40px #101a2a12}

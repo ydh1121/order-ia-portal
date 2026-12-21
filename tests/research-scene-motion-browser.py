@@ -229,6 +229,33 @@ def check_cta(page):
                 assert row[:3] == row[3:6] == [78, 390, 766] and row[6]=='0px', row
 
 
+def check_mobile_sheets(page, origin):
+    # A short visual viewport must keep the grip visible. Only the sheet
+    # content should scroll. Its outer host must let the lower fill paint.
+    build = page.evaluate('ORDER_RESEARCH_APP.build')
+    page.set_viewport_size({'width': 320, 'height': 530})
+    page.emulate_media(reduced_motion='reduce')
+    for screen, state, selector, wrapper in (
+            ('login', 'empty', '.product-auth-sheet .auth-sheet', '.auth-scene'),
+            ('onboarding', 'company', '.ob-drawer', '.ob-shade'),
+            ('drawer', 'booking', '.functional-drawer', None)):
+        page.goto(f'{origin}/ia?view=research-r3&preview=single&build={build}'
+                  f'&screen={screen}&state={state}&variant=email')
+        panel = page.locator(selector)
+        expect(panel).to_be_visible()
+        expect(panel).to_have_css('overflow-y', 'auto')
+        if wrapper:
+            expect(page.locator(wrapper)).to_have_css('overflow', 'visible')
+        box = panel.bounding_box()
+        assert box['y'] >= 0 and abs(box['y'] + box['height'] - 530) <= 1, (screen, box)
+        # Include simultaneous browser toolbar travel and an upward finger drag.
+        shadows = panel.evaluate('el=>getComputedStyle(el).boxShadow')
+        layers = re.sub(r'rgba?\([^)]+\)', '', shadows).split(',')
+        offsets = [float(layer.split()[1][:-2]) for layer in layers
+                   if layer.strip().startswith('0px ') and layer.split()[2] == '0px']
+        assert offsets and max(offsets) >= 86 + 38, (screen, shadows)
+
+
 def main():
     root = Path(__file__).resolve().parents[1]
     host = subprocess.Popen(['node', 'tests/r3-browser-host.mjs'], cwd=root,
@@ -250,6 +277,7 @@ def main():
             check_login(page)
             check_cta(page)
             check_touch(page)
+            check_mobile_sheets(page, config['url'])
             print('PASS research login, CTA history and Chromium touch', page.evaluate('ORDER_RESEARCH_APP.snapshot().build'))
             browser.close()
     finally:

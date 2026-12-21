@@ -300,6 +300,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve PR63 before revising the signup disclosure and iPhone input layout.
+  ['0e5d3aed388d0effed92ae4e946e697a12529d8dc6b476bf8a6fc4771d9bc4cb',{
+   pack:'07d0984957dc3ae07c63b6816a43de079856407c20bb23fd2bafa6389ad63c05',
+   simple:'61e160a5db051d2d3b47b282bca3669924241afd2fba000159d84658657d196c',detailed:'2a1c590d02025a6d6fd7caad020f8e51e897cda806f7ecd98bbb258e6d544403'
+  }],
   // Preserve PR62 with its original signup, policy and price review targets.
   ['b12c9f9d5d5e6a0e646ec1c809ee1db96b09c294e77222ce56d6770301017f8e',{
    pack:'604fd83f5fcc05216154e60746b75a9817e99fc8965d01f893b926c1d09cfcc1',

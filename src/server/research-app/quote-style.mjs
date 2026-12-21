@@ -130,13 +130,16 @@ export const researchQuoteCss=`
 #order-single [data-order-result][data-state=saving] .oq-card-name{
   display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink)
 }
-#order-single [data-order-result][data-state=saving] [data-kind=proposed] .oq-card-name::before{
+#order-single [data-order-result][data-state=saving] .oq-card-name::before{
   content:"";display:block;width:24px;height:21px;
   background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 40'%3E%3Cpath d='M7 7h16l15 15-14 14L7 19z' fill='%23b4c7ff' transform='rotate(-14 22 21)'/%3E%3Cpath d='M5 11q0-3 3-3h14q2 0 4 2l11 11q3 3 0 6L26 38q-2 2-5 0L7 24q-2-2-2-4Z' fill='%23315de6'/%3E%3Ccircle cx='13' cy='15' r='3' fill='white'/%3E%3Ccircle cx='35' cy='14' r='11' fill='%23ffb51d'/%3E%3Cpath d='M35 8v12m-5-5 5 5 5-5' fill='none' stroke='white' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
 }
+#order-single [data-order-result][data-state=saving] [data-kind=current] .oq-card-name::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 40'%3E%3Cpath d='M7 7h16l15 15-14 14L7 19z' fill='%23bcc7d6' transform='rotate(-14 22 21)'/%3E%3Cpath d='M5 11q0-3 3-3h14q2 0 4 2l11 11q3 3 0 6L26 38q-2 2-5 0L7 24q-2-2-2-4Z' fill='%23535f70'/%3E%3Ccircle cx='13' cy='15' r='3' fill='white'/%3E%3Ccircle cx='35' cy='14' r='11' fill='%23e53a2b'/%3E%3Cpath d='M35 20V8m-5 5 5-5 5 5' fill='none' stroke='white' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+}
 @media(min-height:786px){
-  #order-single [data-order-result][data-state=saving] [data-kind=proposed] .oq-card-name{flex-direction:column;gap:3px}
-  #order-single [data-order-result][data-state=saving] [data-kind=proposed] .oq-card-name::before{height:29px;width:35px}
+  #order-single [data-order-result][data-state=saving] .oq-card-name{flex-direction:column;gap:3px}
+  #order-single [data-order-result][data-state=saving] .oq-card-name::before{height:29px;width:35px}
 }
 #order-single [data-order-result] :is(.oq-annual,.oq-rate){word-break:keep-all;text-wrap:balance;overflow-wrap:anywhere}
 #order-single [data-order-result] .oq-rate:not(:empty){

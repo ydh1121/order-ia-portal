@@ -153,6 +153,50 @@ test('password visibility has a closed eye for visible text and an open eye for 
   button.click();await flush();assert.equal(input.type,'password');assert.equal(button.classList.contains('is-visible'),false);
 });
 
+test('new password visibility refreshes a retained AutoFill mask only on the requested native field',async t=>{
+  const f=await setup(t),native=Object.getOwnPropertyDescriptor(f.w.HTMLInputElement.prototype,'value');
+  for(const [screen,state] of [['signup','empty'],['password','weak']]){
+    const sheet=await f.open(screen,state),fields=[...sheet.querySelectorAll('input[autocomplete=new-password]')];
+    assert.equal(fields.length,2);
+    const [first,confirm]=fields;
+    f.w.QAUI.setFieldError(confirm,'입력한 비밀번호가 달라요');
+    const sample='Local-test-only-14!';
+    let refreshes=0;
+    // Simulate the platform supplying the pair and retaining its own mask
+    // across a type change until the native editor is refreshed.
+    for(const input of fields){
+      input.value=sample;
+      input.style.webkitTextSecurity='disc';
+      Object.defineProperty(input,'value',{get:native.get,set(value){
+        native.set.call(this,value);refreshes++;
+        this.style.removeProperty('-webkit-text-security');
+      }});
+    }
+    first.dispatchEvent(new f.w.Event('change',{bubbles:true}));await flush();
+    assert.equal(refreshes,0);
+    assert.equal(confirm.getAttribute('aria-invalid'),'false');
+    assert.ok(fields.every(input=>input.closest('.field').classList.contains('has-value')));
+    for(const input of fields){
+      const eye=input.closest('.input-shell').querySelector('[data-action=password-visibility]');
+      const other=input===first?confirm:first,previous=refreshes;
+      input.setSelectionRange(2,4);
+      eye.click();await flush();
+      assert.equal(refreshes,previous+1);
+      assert.equal(input.type,'text');assert.equal(input.value,sample);
+      assert.equal(other.type,'password');assert.equal(other.value,sample);
+      assert.equal(input.autocomplete,'new-password');
+      assert.deepEqual([input.selectionStart,input.selectionEnd],[2,4]);
+      assert.equal(eye.getAttribute('aria-pressed'),'true');
+      assert.ok(!sheet.innerHTML.includes(sample));
+      eye.click();await flush();
+      assert.equal(input.type,'password');assert.equal(eye.getAttribute('aria-pressed'),'false');
+      assert.equal(refreshes,previous+1);
+      assert.equal(sheet.querySelector('[name="'+input.name+'"]'),input);
+    }
+  }
+  assert.equal(f.calls.length,0);
+});
+
 test('explicit limited fixture counts down and releases the CTA without inventing a normal deadline',async t=>{
   const f=await setup(t);await f.open('login','limited');
   const submit=f.sheet().querySelector('[data-action=submit-login]');
@@ -254,6 +298,8 @@ test('signup links each consent to details without toggling the checkbox or drop
   const checks=()=>[...f.sheet().querySelectorAll('.consent-block input')].map(input=>input.checked);
   assert.equal(f.sheet().querySelector('.policy-links'),null);
   assert.deepEqual(checks(),[false,false,false]);
+  assert.equal(f.sheet().querySelector('.signup-collection,.consent-block details'),null);
+  assert.doesNotMatch(f.sheet().textContent,/회원가입 시 개인정보 수집 및 이용 안내/);
   assert.match(f.sheet().querySelector('.ad-use').textContent,/마케팅 목적 개인정보 수집 및 이용 동의/);
   f.type('[name=email]','local@example.com');f.sheet().querySelector('[name=ad-use]').click();
   for(const [action,state] of [['open-terms','required'],['read-ad-use','optional'],['read-optional','optional']]){
@@ -1066,19 +1112,21 @@ test('marketing terms keep both checkboxes unavailable until the same policy loa
   assert.deepEqual(disabled(),[false,false]);
 });
 
-test('the collection notice is separate from consent and does not pre-authorize evidence',async t=>{
-  const f=await setup(t);await f.open('signup','empty');
-  const block=f.sheet().querySelector('.consent-block'),notice=block.querySelector('details');
-  const choices=()=>[...block.querySelectorAll('input')].map(el=>[el.name,el.checked]);
-  const saved=choices();assert.equal(saved.length,3);
-  assert.equal(notice.open,false);
-  notice.querySelector('summary').click();await flush();
-  assert.equal(notice.open,true);
-  assert.equal(notice.querySelector('input'),null);
-  assert.deepEqual([...notice.querySelectorAll('dt')].map(e=>e.textContent),['이용 목적','수집 항목','보유 기간','처리 근거','증빙서류']);
-  assert.match(notice.textContent,/사업자등록증과 거래 증빙은 가입할 때 받지 않습니다/);
-  assert.deepEqual(choices(),saved);
-  notice.querySelector('summary').click();await flush();
+test('signup discloses core collection in the policy without an extra checkbox or inline explainer',async t=>{
+  const {reviewPolicy}=await import('../src/server/research-app/service-policies.mjs');
+  const f=await setup(t);f.api.loadPolicy=async id=>reviewPolicy(id);
+  await f.open('signup','empty');
+  const tap=async selector=>{f.sheet().querySelector(selector).click();await flush();};
+  const choices=()=>[...f.sheet().querySelectorAll('.consent-block input')].map(el=>[el.name,el.checked]);
+  const saved=choices();
+  assert.deepEqual(saved,[['required-consent',false],['ad-use',false],['marketing-consent',false]]);
+  assert.equal(f.sheet().querySelector('.consent-block details'),null);
+  await tap('[data-action=open-terms]');await tap('[data-term=privacy]');
+  const article=f.sheet().querySelector('[data-policy-section="privacy.4.2"]');
+  for(const item of ['회원가입 및 계정 관리','제15조제1항제4호','비밀번호 검증값','회원 탈퇴 시까지'])
+    assert.ok(article.textContent.includes(item),item);
+  assert.equal(f.sheet().querySelector('[name=terms-check]'),null);
+  await tap('[data-action=back]');
   assert.deepEqual(choices(),saved);
 });
 

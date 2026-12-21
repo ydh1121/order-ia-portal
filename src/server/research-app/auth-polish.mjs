@@ -5,6 +5,8 @@ import {researchAuthMotionCss} from './auth-motion.mjs';
 /** Research-owned presentation and response fixtures for the preserved auth
  * renderer. No fixture value is an authentication result or a sent email. */
 export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
+#order-single .product-auth-sheet .auth-sheet[data-keyboard-fit]{bottom:var(--auth-bottom);max-height:var(--auth-height)}
+#order-single .product-auth-sheet .auth-sheet .ui-email-suggestions{max-height:var(--email-room,192px)}
 .ds .product-auth-sheet .order-recovery{padding-block:16px;border-radius:20px;overscroll-behavior:contain}
 .ds .product-auth-sheet .order-recovery>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0;margin:0 0 16px;border:0;background:transparent}
 .ds .product-auth-sheet .order-recovery>header h2{padding:0;margin:0;line-height:30px;text-align:left}
@@ -517,8 +519,79 @@ export function installResearchAuthPolish(win=window){
     if(screen==='otp'&&!['expired','verified'].includes(value)||screen==='signup'&&value==='success')return {fixture:true,otpExpiresAt:now+15*60000};
     return undefined;
   }
+  function bindNewPasswordVisibility(root,signal){
+    const fields=root.querySelectorAll('input[autocomplete=new-password]');
+    if(!fields.length)return;
+    const primary=root.querySelector('input[autocomplete=new-password]:not([name=password-confirm])');
+    // Keychain can populate both fields in one change, with no keystrokes
+    // in the second field. Keep its floating label and validation in sync.
+    const sync=()=>{
+      for(const input of fields){
+        if(!input.value||input.disabled||input.readOnly)continue;
+        win.QAUI.syncField(input);
+        if(input.name==='password-confirm'&&input.getAttribute('aria-invalid')==='true'&&input.value===primary?.value)
+          win.QAUI.setFieldError(input,'');
+      }
+    };
+    for(const input of fields){
+      const eye=input.closest('.input-shell')?.querySelector('[data-action=password-visibility]');
+      if(!eye)continue;
+      input.addEventListener('change',sync,{signal});
+      // Switching input type can clear :autofill before the click bubbles.
+      let autofilled=false;
+      eye.addEventListener('click',()=>{autofilled=input.matches(':is(:autofill,:-webkit-autofill)');},{capture:true,signal});
+      // The shared eye already changed the type. WebKit can keep its separate
+      // AutoFill mask on a text field. Refresh only this native editor on an
+      // explicit reveal. Never clone the field or copy its value into markup.
+      eye.addEventListener('click',()=>{
+        if(input.type!=='text'||!input.value||input.disabled||input.readOnly)return;
+        sync();
+        const mask=win.getComputedStyle(input).getPropertyValue('-webkit-text-security');
+        if(!autofilled&&(!mask||mask==='none'))return;
+        const start=input.selectionStart,end=input.selectionEnd;
+        input.value=input.value;
+        if(start!==null&&end!==null)input.setSelectionRange(start,end);
+      },{signal});
+    }
+  }
+  // iOS may shrink and pan the visual viewport while the fixed layout
+  // viewport keeps its old size. Fit the sheet, leaving the backdrop fixed.
+  function fitAuthEditor(root,signal){
+    const sheet=root.querySelector('.auth-sheet'),vp=win.visualViewport;
+    if(!sheet||!vp||!win.matchMedia?.('(any-pointer:coarse)')?.matches)return;
+    let frame=0;
+    function clear(){
+      delete sheet.dataset.keyboardFit;
+      for(const key of ['--auth-bottom','--auth-height','--email-room'])sheet.style.removeProperty(key);
+    }
+    function update(){
+      frame=0;
+      if(!sheet.isConnected||signal.aborted||!vp.height||vp.scale>1.01)return;
+      if(win.innerHeight-vp.height>1){
+        sheet.dataset.keyboardFit='';
+        sheet.style.setProperty('--auth-bottom',Math.max(0,win.innerHeight-vp.height-vp.offsetTop)+'px');
+        sheet.style.setProperty('--auth-height',Math.max(0,vp.height-20)+'px');
+      }else clear();
+      const input=root.ownerDocument.activeElement;
+      if(!sheet.contains(input)||!input.matches('input,textarea'))return;
+      const field=input.closest('.input-shell')||input,box=field.getBoundingClientRect();
+      const list=field.querySelector('.ui-email-suggestions:not([hidden])');
+      const panel=sheet.getBoundingClientRect(),top=Math.max(panel.top,vp.offsetTop)+8;
+      const bottom=Math.min(panel.bottom,vp.offsetTop+vp.height)-8;
+      const delta=box.top<top?box.top-top:Math.max(0,Math.min(box.top-top,box.bottom+(list?108:0)-bottom));
+      if(Math.abs(delta)>0.5)sheet.scrollTop+=delta;
+      if(list)sheet.style.setProperty('--email-room',Math.max(54,Math.min(192,bottom-field.getBoundingClientRect().bottom-4))+'px');
+    }
+    function schedule(){if(!frame)frame=win.requestAnimationFrame(update);}
+    for(const type of ['resize','scroll'])vp.addEventListener(type,schedule,{passive:true,signal});
+    for(const type of ['focusin','input'])root.addEventListener(type,schedule,{signal});
+    schedule();
+    signal.addEventListener('abort',()=>{if(frame)win.cancelAnimationFrame(frame);clear();},{once:true});
+  }
   function mount(root,api){
     const controller=new win.AbortController(),signal=controller.signal;
+    bindNewPasswordVisibility(root,signal);
+    fitAuthEditor(root,signal);
     // A preselected validation state has not yet gone through the submit handler.
     root.querySelector('.consent-error [name=required-consent]')?.setAttribute('aria-invalid','true');
     if(root.dataset.authState==='loading'){
