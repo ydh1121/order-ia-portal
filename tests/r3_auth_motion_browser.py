@@ -315,17 +315,18 @@ def check_login_recovery(page, screens):
 
 
 def check_sheet_edge(sheet):
-    # This is deliberately checked while the trusted pointer is still down.
-    # Both the translated surface and its opaque paint must reach the viewport.
+    # Inspect the visible edge while a real drag is in progress. A shadow,
+    # overlay or matching document tint cannot satisfy the hit test.
     result = sheet.evaluate("""el=>{
-        const css = getComputedStyle(el), gap = innerHeight - el.getBoundingClientRect().bottom;
-        const lead = css.boxShadow.slice(css.backgroundColor.length).trim().split(' ');
-        return {gap, covers:css.boxShadow.startsWith(css.backgroundColor + ' ') &&
-            lead[0]==='0px' && parseFloat(lead[1]) >= gap && lead[2]==='0px' &&
-            css.borderBottomLeftRadius==='0px' && css.borderBottomRightRadius==='0px',
-            shadow:css.boxShadow, background:css.backgroundColor};
+        const css = getComputedStyle(el), rect = el.getBoundingClientRect();
+        const y = innerHeight - 1;
+        const hits = [.15,.5,.85].map(fraction =>
+            el.contains(document.elementFromPoint(rect.left + rect.width*fraction,y)));
+        return {gap:innerHeight-rect.bottom, pull:new DOMMatrix(css.transform).m42,
+            hits, corners:[css.borderBottomLeftRadius,css.borderBottomRightRadius]};
     }""")
-    assert result['gap'] > 0 and result['covers'], result
+    assert result['pull'] < 0 and result['gap'] <= .5, result
+    assert all(result['hits']) and result['corners'] == ['0px','0px'], result
     return result
 
 

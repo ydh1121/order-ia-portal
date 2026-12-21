@@ -89,6 +89,39 @@ export function mountResearchTouchPress(document, signal) {
 // from the footer of a long form. The visual viewport can pan during editing.
 export function mountResearchSheetViewport(root,signal){
   const doc=root.ownerDocument,win=doc.defaultView;
+  // The common controllers own the resistance and snap animation. Extend
+  // the scrollport only by their actual upward travel, including during
+  // the return, so text and controls keep their original size.
+  let drag=null;
+  const owners=new WeakMap();
+  const options={passive:true,signal};
+  doc.addEventListener('pointerdown',event=>{
+    if(!event.isPrimary||event.button!==0||!root.contains(event.target))return;
+    const target=event.target,handle=target.closest('.ob-grip,.sheet-handle,.drawer-handle,.r3-panel-handle');
+    const sheet=handle?.closest('.ob-drawer,.auth-sheet,.r3-bottom-panel')||
+      (target.matches('.ob-shade')&&target.querySelector('.ob-drawer'))||
+      (target.matches('.sheet-dim')&&target.parentElement.querySelector('.auth-sheet'));
+    if(!sheet)return;
+    drag={sheet,id:event.pointerId};
+    owners.set(sheet,drag);
+  },options);
+  doc.addEventListener('pointermove',event=>{
+    if(event.pointerId!==drag?.id)return;
+    const sheet=drag.sheet,transform=sheet.style.transform;
+    const lift=transform&&transform!=='none'?-new win.DOMMatrixReadOnly(transform).m42:0;
+    if(lift>0)sheet.style.setProperty('--sheet-pull',Math.ceil(lift)+'px');
+    else sheet.style.removeProperty('--sheet-pull');
+  },options);
+  function finish(event){
+    if(event.pointerId!==drag?.id)return;
+    const current=drag,{sheet}=drag;drag=null;
+    if(!sheet.style.getPropertyValue('--sheet-pull'))return;
+    const animations=sheet.getAnimations().filter(a=>a.playState==='running'&&a.effect?.getTiming().iterations!==Infinity);
+    Promise.allSettled(animations.map(a=>a.finished)).then(()=>{
+      if(owners.get(sheet)===current)sheet.style.removeProperty('--sheet-pull');
+    });
+  }
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])doc.addEventListener(type,finish,options);
   if(!win.matchMedia?.('(any-pointer:coarse)')?.matches)return;
   const page=doc.scrollingElement||doc.documentElement;
   function update(){root.style.setProperty('--sheet-origin',Math.max(0,win.scrollY)+'px');}
@@ -129,33 +162,35 @@ export const researchInteractionCss = String.raw`
     content:"";position:absolute;inset:0;pointer-events:none;background:rgb(22 29 36 / 35%);
     -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)
   }
-  #order-single .ob .ob-drawer{
-    position:absolute;inset:auto 0 calc(-1 * var(--sheet-underlap));width:100%;box-sizing:border-box;
-    max-height:calc(82dvh + var(--sheet-underlap));padding-bottom:calc(max(20px,env(safe-area-inset-bottom,0px)) + var(--sheet-underlap))
-  }
-  #order-single .product-auth-sheet .auth-sheet{
-    bottom:calc(-1 * var(--sheet-underlap));max-height:calc(100% - 20px + var(--sheet-underlap));
-    padding-bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + var(--sheet-underlap))
-  }
-  #order-single .product-auth-sheet .auth-sheet[data-keyboard-fit]{--sheet-underlap:0px}
+  #order-single .ob .ob-drawer{position:absolute;inset:auto 0 0;width:100%;box-sizing:border-box}
   /* In the connected consultation route only the sheet and dimmer remain.
      Keep the inline consultation picker in the page's normal flow. */
   #order-single>.research-drawer:not([data-research-consult-entry]) :is(.qa-screen,.drawer-scene){
     position:static;overflow:visible;container-type:normal;min-height:0;height:0;background:transparent
   }
   #order-single>.research-drawer:not([data-research-consult-entry]) :is(.drawer-dim,.functional-drawer){position:absolute!important}
-  #order-single .r3-bottom-panel{
-    bottom:calc(-1 * var(--sheet-underlap))!important;
-    max-height:calc(min(840px,90dvh) + var(--sheet-underlap));
-    padding-bottom:calc(max(22px,env(safe-area-inset-bottom,0px)) + var(--sheet-underlap))
-  }
-  #order-single .functional-drawer{
-    max-height:calc(min(740px,85dvh) + var(--sheet-underlap));
-    padding-bottom:calc(max(30px,env(safe-area-inset-bottom,0px)) + var(--sheet-underlap))
-  }
-  #order-single :is(.ob-drawer,.product-auth-sheet .auth-sheet,.r3-bottom-panel){
-    scroll-padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--sheet-underlap))
-  }
+}
+#order-single :is(.ob-drawer,.product-auth-sheet .auth-sheet,.r3-bottom-panel){
+  --sheet-extension:calc(var(--sheet-underlap,0px) + var(--sheet-pull,0px));
+  scroll-padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--sheet-extension))
+}
+#order-single .ob .ob-drawer{
+  bottom:calc(-1 * var(--sheet-extension));max-height:calc(82dvh + var(--sheet-extension));
+  padding-bottom:calc(max(20px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension))
+}
+#order-single .product-auth-sheet .auth-sheet{
+  bottom:calc(-1 * var(--sheet-extension));max-height:calc(100% - 20px + var(--sheet-extension));
+  padding-bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension))
+}
+#order-single .product-auth-sheet .auth-sheet[data-keyboard-fit]{--sheet-underlap:0px}
+#order-single .r3-bottom-panel{
+  bottom:calc(-1 * var(--sheet-extension))!important;
+  max-height:calc(min(840px,90dvh) + var(--sheet-extension));
+  padding-bottom:calc(max(22px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension))
+}
+#order-single .functional-drawer{
+  max-height:calc(min(740px,85dvh) + var(--sheet-extension));
+  padding-bottom:calc(max(30px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension))
 }
 /* Keep the drag surface in the same scrollport as the body so the existing
    pointer capture and dismissal animation continue to move the whole sheet. */
@@ -177,7 +212,12 @@ export const researchInteractionCss = String.raw`
 #order-single [data-withdraw-dialog] .sheet-handle::before{margin:0}
 /* The wide withdrawal dialog floats above the edge. */
 @container (width < 650px){
-  #order-single [data-withdraw-dialog] .auth-sheet{box-shadow:0 -12px 40px #101a2a12}
+  #order-single [data-withdraw-dialog] .auth-sheet{
+    --sheet-extension:calc(var(--sheet-underlap,0px) + var(--sheet-pull,0px));
+    bottom:calc(-1 * var(--sheet-extension));max-height:calc(100% - 20px + var(--sheet-extension));
+    padding-bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension));
+    box-shadow:0 -12px 40px #101a2a12
+  }
 }
 @media(hover:hover) and (pointer:fine){
   ${blueAction}:hover{background-color:var(--action-hover-blue);color:white}
