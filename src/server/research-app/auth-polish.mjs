@@ -33,18 +33,23 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .order-recovery .research-evidence-settings{gap:12px}
 @media(hover:hover){.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider]:hover{background:#e5e8eb!important}}
 .ds .product-auth-sheet .auth-sheet .float-hint,.ds .product-auth-sheet .auth-sheet input::placeholder{font-size:16px;line-height:1.5}
+.ds .product-auth-sheet .auth-sheet .field.is-floating .float-caption,.ds .product-auth-sheet .auth-sheet .otp-help .muted{color:#637081}
+.ds .product-auth-sheet .auth-sheet .auth-separator{color:#6b7684}
 .ds .product-auth-sheet .auth-sheet .field.shows-message .inline-field-state{font-size:16px;line-height:24px;font-weight:500}
 .ds .product-auth-sheet .auth-sheet .field.shows-message :is(input,textarea){caret-color:transparent!important}
 /* The regular email editor retains the input inside its own suggestion owner.
    Keep the auth field's existing value/label geometry after that late mount. */
 .ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell:has(>.ui-email-field){overflow:visible}
+.ds .product-auth-sheet .auth-sheet .field.is-floating:has(.ui-email-suggestions:not([hidden])){z-index:2}
+.ds .product-auth-sheet .auth-sheet .field.is-floating [data-action=password-visibility]{min-width:44px}
 .ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell>.ui-email-field{position:relative;flex:1 1 0%;width:100%;min-width:0;height:100%;border-radius:inherit}
 .ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell>.ui-email-field>input{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:0;height:100%;padding:25px 38px 8px 14px;border:0;border-radius:inherit;outline:0;background:transparent;font-size:15px;font-weight:500;line-height:24px;color:var(--ink);box-shadow:none}
 @container(max-width:350px){.ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell>.ui-email-field>input{font-size:14px}}
+@media(pointer:coarse),(max-width:600px){.ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell input:is([name=email],[name=password],[name=new-password],[name=password-confirm]){font-size:16px}}
 .ds .product-auth-sheet .auth-sheet .ui-feedback-sr:not([hidden]){position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important;pointer-events:none!important}
 .ds .product-auth-sheet .auth-sheet .ui-email-suggestions{position:absolute;z-index:20;inset-inline:0;top:calc(100% + 4px);max-height:192px;overflow-y:auto;overscroll-behavior:contain;padding:4px;border:1px solid #d1d6db;border-radius:10px;background:#fff;box-shadow:0 8px 20px #152b4620}
 .ds .product-auth-sheet .auth-sheet .ui-email-suggestions[hidden]{display:none!important}
-.ds .product-auth-sheet .auth-sheet .ui-email-suggestions>button{display:block;width:100%;min-height:40px;padding:10px 8px;text-align:left;border:0;border-radius:6px;background:#fff;color:var(--ink);font:inherit;font-size:14px;font-weight:400;overflow-wrap:anywhere}
+.ds .product-auth-sheet .auth-sheet .ui-email-suggestions>button{display:block;width:100%;min-height:44px;padding:10px 8px;text-align:left;border:0;border-radius:6px;background:#fff;color:var(--ink);font:inherit;font-size:14px;font-weight:400;overflow-wrap:anywhere}
 .ds .product-auth-sheet .auth-sheet .ui-email-suggestions>button:is(:hover,[aria-selected=true]){background:#e7efff;color:var(--blue)}
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row{display:flex;align-items:center;gap:8px;line-height:1.5}
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row input{flex:0 0 auto;accent-color:var(--blue)}
@@ -100,8 +105,8 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .signup-mail-info{display:grid;justify-items:center;gap:10px;line-height:1.4!important}.ds .product-auth-sheet .signup-mail-help{font-size:13px;color:#586574}.ds .product-auth-sheet .signup-mail-resend{padding:4px 10px;min-height:36px;border:0;background:transparent;color:#3154ba;font:inherit;font-size:13px;text-decoration:none}
 .ds .product-auth-sheet .auth-sheet .terms-page>.page-head{min-height:0;margin:0 0 12px}
 .ds .product-auth-sheet .auth-sheet .terms-page>.page-title,.ds .product-auth-sheet .auth-sheet .terms-page>[data-policy-meta]{display:none}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented{display:flex;align-items:center;gap:3px;margin:16px 0 14px;padding:4px;background:#f1f3f6;border-radius:24px}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button{flex:1;min-width:0;min-height:36px;padding:6px 8px;border:0;border-radius:20px;background:transparent;color:#586574;font-size:13px;font-weight:600}
+.ds .product-auth-sheet .auth-sheet .terms-page>.segmented{display:flex;align-items:stretch;gap:3px;margin:16px 0 18px;padding:0 4px;background:#f1f3f6;border-radius:24px}
+.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button{flex:1;min-width:0;min-height:44px;padding:6px 8px;border:0;border-radius:20px;background:transparent;color:#586574;font-size:13px;font-weight:600}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.active{background:#20272b;color:#fff;box-shadow:none}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:0}
 @media(forced-colors:active){.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:2px solid Highlight;outline-offset:1px}}
@@ -109,11 +114,11 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 /* Reserve the reading viewport before the async policy body is mounted.
    The sheet measures this height at the start of its horizontal transition. */
 .ds .product-auth-sheet .terms-page .terms-body{height:min(330px,42dvh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c5ccd5 transparent}
-.ds .product-auth-sheet .terms-page .terms-reading{position:relative}
+.ds .product-auth-sheet .terms-page .terms-reading{position:relative;margin:0 0 12px}
 .ds .product-auth-sheet .terms-page .terms-body [data-policy-content]{padding-inline-end:52px;min-width:0;box-sizing:border-box}
 .ds .product-auth-sheet .terms-reading .pm-scroll-tick{background:transparent!important;border:0;box-shadow:none;min-height:0;padding:0}
 .ds .product-auth-sheet .terms-reading .pm-scroll-index{cursor:ns-resize;touch-action:none}
-.ds .product-auth-sheet .terms-page .bottom-actions{display:flex;gap:8px}
+.ds .product-auth-sheet .terms-page .bottom-actions{display:flex;gap:8px;padding-top:4px}
 .ds .product-auth-sheet .terms-page .bottom-actions>button{flex:1;min-height:46px}
 .ds .product-auth-sheet .terms-page .bottom-actions>[data-action=back]{flex:0 0 32%;background:#eff2f5;border:0;color:#485463}
 .ds .product-auth-sheet[data-terms-context=read] .terms-page>:is(.page-head,.check-row,.bottom-actions){display:none!important}
@@ -192,6 +197,7 @@ export function installResearchAuthPolish(win=window){
     const current=root.querySelector('[data-term="'+(root.dataset.authState==='missing'?'required':root.dataset.authState)+'"]');
     for(const chip of root.querySelectorAll('[data-term]'))chip.setAttribute('aria-pressed',String(chip===current));
     current?.classList.add('active');
+    current?.focus({preventScroll:true});
     if(root.dataset.termsContext==='read'){
       for(const node of root.querySelectorAll('.terms-page>.page-head,.terms-page>.check-row,.terms-page>.bottom-actions'))node.remove();
       return;
@@ -531,6 +537,13 @@ export function installResearchAuthPolish(win=window){
     const verify=root.querySelector('[data-action=verify-otp]');
     if(verify){
       motions.set(verify,motion);
+      // A keyboard may insert the entire code with the caret after an old
+      // digit. Select that digit before maxlength can truncate the new code.
+      root.addEventListener('beforeinput',event=>{
+        const input=event.target;
+        if(!input.matches('.otp-digit')||!input.value||input.disabled||input.readOnly||event.isComposing||event.defaultPrevented)return;
+        if(event.inputType?.startsWith('insert')&&/^[0-9]{6}$/.test(event.data))input.select();
+      },{signal});
       // The original handler focuses the first missing digit. Give the same
       // correction in the existing response line without touching the digits.
       const incomplete='인증번호 6자리를 모두 입력해 주세요.';

@@ -554,6 +554,8 @@ export async function mountResearchApplication(config, environment) {
     if(['simple-r3','detailed-r3','product-r3','businesses-r3','roles-r3','pricing-r3'].includes(view)){event.preventDefault();navigate({screen:view==='product-r3'?href.searchParams.get('screen'):view==='businesses-r3'?'store-settings':view==='roles-r3'?'role-'+(href.searchParams.get('menu')||'consult'):view,state:href.searchParams.get('state')});}
   },{signal});
   win.addEventListener('popstate',async event=>{
+    const viewer=route.screen==='password'&&root.querySelector('dialog.document-viewer');
+    if(viewer&&!viewer.dispatchEvent(new win.CustomEvent('r3-recovery-history',{cancelable:true,detail:event.state})))return;
     const p=new URL(win.location.href).searchParams;
     const target=researchRoute(event.state?.route||Object.fromEntries(['screen','state','variant','mode'].map(key=>[key,p.get(key)])));
     const returnMode=route.kind==='quote'&&target.screen==='onboarding'&&event.state?.quoteReturnMode;

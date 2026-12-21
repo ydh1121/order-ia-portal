@@ -107,6 +107,8 @@ def check_result(view, state):
             else:
                 expect(front.locator('.oq-rate')).to_have_text('한 판당 300 원 더 비싼 가격')
                 expect(front.locator('.oq-rate')).to_have_css('border-radius', '18px')
+                expect(front.locator('.oq-rate')).to_have_css('background-color', 'rgb(17, 17, 17)')
+                expect(front.locator('.oq-rate')).to_have_css('color', 'rgb(255, 255, 255)')
                 expect(front.locator('.oq-volume')).to_have_text('1회 납품 2,000판')
                 expect(front.locator('[role=timer]')).to_have_count(0)
             boxes=[current.bounding_box(),proposed.bounding_box()]
@@ -128,7 +130,9 @@ def check_result(view, state):
             button=view.get_by_role('button',name=label,exact=True)
             expect(button).to_be_disabled()
             expect(button).to_have_attribute('tabindex','-1')
-        expect(view.get_by_role('button',name='견적 상세보기')).to_be_visible()
+        details=view.get_by_role('button',name='견적 상세보기')
+        expect(details).to_be_visible()
+        assert details.evaluate('button=>button.offsetHeight>=44 && button.offsetWidth>=44')
     elif state=='recompare':
         expect(view.get_by_role('button',name='새로운 견적')).to_be_visible()
         expect(view.get_by_role('button',name='동일한 조건')).to_be_visible()

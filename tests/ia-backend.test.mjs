@@ -300,6 +300,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve PR61's published screens and their original review coordinates.
+  ['8882393e37b4e44444a0f2ec9ed18166084cd751134a7950c6a1f6c885185f0d',{
+   pack:'e2900b54a1758e1bc2d747a7c5b0d079eb893b4a8675eb77f88ad34f95bd3a33',
+   simple:'babd7fd99dfb6a94414e86f918e0611caefee420547973b264070defa8ae3854',detailed:'24205becabb1e0977a32c02b8faeb8556a655bb97d4306a39758cc1618f826ff'
+  }],
   // PR60 remains available with its own terms, overlay behavior and review targets.
   ['840963c6abdcd236c589128f8f75d1b83b4714b47aa653d315c7a0f279343ebc',{
    pack:'56f64455883f8f70519daa4d40b9df206498a55840fd8457aa84f15f20500738',

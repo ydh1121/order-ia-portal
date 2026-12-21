@@ -1,5 +1,6 @@
 """Loopback-only auth regressions. No product credentials, mail or provider redirects."""
 import json
+from base64 import b64decode
 import os
 from pathlib import Path
 import shutil
@@ -155,6 +156,16 @@ def verify_signup_and_terms(context, origin):
             assert abs(row['mark']['y'] - row['arrow']['y']) < 0.6, rows
             assert abs(row['arrow']['x'] - rows[0]['arrow']['x']) < 0.6, rows
             assert abs(row['mark']['y'] - rows[0]['mark']['y'] - pitch*i) < 0.6, rows
+        action('open-terms').hover()
+        expect(action('open-terms').locator('.order-arrow-direction svg')).to_have_css('transform', 'none')
+        assert sheet.locator('.consent-block label').evaluate_all("""async labels => {
+          const tops=labels.map(label=>label.getBoundingClientRect().top);
+          for(let i=0;i<12;i++){
+            await new Promise(requestAnimationFrame);
+            if(labels.some((label,j)=>label.getBoundingClientRect().top!==tops[j]))return false;
+          }
+          return true;
+        }""")
         for name, section in [('read-ad-use', 'optional.5.3'), ('read-optional', 'optional.5.4')]:
             action(name).click()
             expect(sheet).to_have_attribute('data-auth-state', 'optional')
@@ -164,17 +175,48 @@ def verify_signup_and_terms(context, origin):
             expect(sheet.locator('.consent-block :checked')).to_have_count(0)
         password = sheet.locator('[name=password]')
         confirm = sheet.locator('[name=password-confirm]')
+        email = sheet.locator('[name=email]')
+        email.fill('order@')
+        suggestion = sheet.locator('.ui-email-suggestions button').first
+        expect(suggestion).to_be_visible()
+        assert suggestion.bounding_box()['height'] >= 44
+        suggested = suggestion.inner_text()
+        suggestion.click()
+        expect(email).to_have_value(suggested)
+        email.fill('order.example')
         password.fill('Test-phrase')
+        expect(email).to_have_attribute('aria-invalid', 'true')
+        expect(password).to_be_focused()
+        error = sheet.locator('.field.shows-message .inline-field-state').first
+        assert error.evaluate("""el=>{
+          const field=el.closest('.input-shell');
+          el.style.fontSize='32px';
+          const expanded=el.getBoundingClientRect(),outer=field.getBoundingClientRect();
+          el.style.removeProperty('font-size');
+          return expanded.top>=outer.top && expanded.bottom<=outer.bottom;
+        }""")
         confirm.focus()
         expect(sheet.locator('[data-requirement=missing]')).to_have_text('숫자')
+        password.fill('Test-12345')
+        expect(sheet.locator('.meter-label strong')).to_have_text('비밀번호 강도 보통')
+        expect(sheet.locator('.meter-label')).to_contain_text('10자 이상 사용 가능, 15자 이상 강함')
         password.fill('Test-phrase-100')
-        expect(sheet.locator('.meter-label')).to_be_hidden()
+        expect(sheet.locator('.meter-label strong')).to_have_text('비밀번호 강도 강함')
+        confirm.fill('Test-phrase-101')
+        email.fill('long-address-for-mobile-qa-1234567890@example.com')
+        expect(confirm).to_have_attribute('aria-invalid', 'true')
+        expect(email).to_be_focused()
+        assert email.evaluate("""input=>input.scrollWidth>input.clientWidth &&
+          getComputedStyle(input).webkitTextFillColor!=='rgba(0, 0, 0, 0)'""")
+        confirm.fill('Test-phrase-100')
+        expect(email).to_have_attribute('aria-invalid', 'false')
+        expect(confirm).to_have_attribute('aria-invalid', 'false')
         action('open-terms').click()
         body = sheet.locator('.terms-body')
         expect(body).to_have_attribute('aria-busy', 'false')
         expect(action('terms-done')).to_be_disabled()
         expect(sheet.locator('[data-term]')).to_have_text(['이용약관', '개인정보처리방침', '마케팅 수신 동의'])
-        assert sheet.locator('[data-term]').evaluate_all('nodes=>nodes.every(n=>n.scrollWidth<=n.clientWidth)')
+        assert sheet.locator('[data-term]').evaluate_all('nodes=>nodes.every(n=>n.scrollWidth<=n.clientWidth && n.offsetHeight>=44)')
         rail = sheet.locator('.pm-scroll-index')
         expect(rail).to_be_visible()
         expect(rail.locator('.pm-scroll-head')).to_be_hidden()
@@ -194,9 +236,12 @@ def verify_signup_and_terms(context, origin):
         expect(action('terms-done')).to_be_disabled()
         checkbox.click()
         expect(sheet).to_have_attribute('data-auth-state', 'privacy')
+        expect(sheet.locator('[data-term=privacy]')).to_be_focused()
         expect(checkbox).to_have_count(0)
+        expect(sheet.locator('.privacy-notice')).to_contain_text('계약 체결 및 이행')
         toggle = sheet.locator('.policy-toggle')
-        expect(toggle.locator('.t-learn-chevron')).to_have_count(1)
+        expect(toggle.locator('.t-learn-chevron')).to_have_count(0)
+        expect(toggle.locator('.policy-caret')).to_have_attribute('aria-hidden', 'true')
         toggle.click()
         expect(toggle).to_have_attribute('aria-expanded', 'true')
         links = sheet.locator('.policy-index button')
@@ -209,6 +254,18 @@ def verify_signup_and_terms(context, origin):
         action('terms-done').click()
         expect(sheet).to_have_attribute('data-auth-state', 'optional')
         expect(sheet.locator('[data-policy-section="optional.5.3"] h4').first).to_have_text('수집 및 이용 목적')
+        disclosure = sheet.locator('[data-policy-section="optional.5.3"] p')
+        expect(disclosure.first).to_have_css('font-size', '14px')
+        expect(disclosure.first).to_have_css('color', 'rgb(55, 69, 86)')
+        assert disclosure.first.evaluate('p => getComputedStyle(p).font === getComputedStyle(p.parentElement.querySelectorAll("p")[1]).font')
+        checks = sheet.locator('.terms-page > .check-row')
+        expect(checks).to_have_count(2)
+        use, push = [checks.nth(i).bounding_box() for i in range(2)]
+        assert min(use['height'], push['height']) >= 44 and abs(push['y'] - use['y'] - use['height']) < 1
+        if width == 320:
+            page.set_viewport_size({'width': 320, 'height': 568})
+            expect(action('terms-done')).to_be_in_viewport(ratio=1)
+            page.set_viewport_size({'width': width, 'height': 844})
         action('terms-done').click()
         expect(sheet.locator('[data-opt-choice]')).to_be_visible()
         expect(sheet.locator('.notice-image')).to_be_visible()
@@ -221,6 +278,67 @@ def verify_signup_and_terms(context, origin):
     assert not errors, errors
     page.close()
     print('PASS signup and consent, policy navigation and optional decline at 320px and 390px')
+
+
+def verify_recovery_history(context, origin):
+    page = context.new_page()
+    page.set_viewport_size({'width': 320, 'height': 568})
+    page.add_init_script(script=FIXTURE)
+    errors = []
+    page.on('pageerror', lambda error: errors.append(error))
+    page.goto(f'{origin}/ia?view=research-r3&screen=onboarding&state=guest-2')
+    expect(page.locator('html')).to_have_attribute('data-product-screen', 'onboarding')
+    page.goto(f'{origin}/ia?view=research-r3&screen=login&state=empty')
+    page.get_by_text('비밀번호 찾기', exact=True).click()
+    page.locator('.lookup-link').click()
+    lookup = page.locator('dialog.order-recovery')
+    lookup.locator('[data-choose=document]').click()
+    viewer = page.locator('dialog.document-viewer')
+    preview = lookup.get_by_role('button', name='크게 보기')
+    # White local fixture. The center pixel changes only when a mask was applied.
+    data = page.evaluate("""()=>{
+        const c=document.createElement('canvas');c.width=400;c.height=600;
+        const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,400,600);
+        return c.toDataURL().split(',')[1];
+    }""")
+    lookup.locator('input[type=file]').set_input_files(
+        {'name': 'test.png', 'mimeType': 'image/png', 'buffer': b64decode(data)})
+    expect(viewer).to_be_visible()
+    if viewer.get_by_text('알겠어요').is_visible():
+        viewer.get_by_text('알겠어요').click()
+    viewer.get_by_role('button', name='가림 편집', exact=True).click()
+    canvas = viewer.locator('canvas')
+    box = canvas.bounding_box()
+    x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+    page.mouse.move(x-32, y-16)
+    page.mouse.down()
+    page.mouse.move(x+32, y+16, steps=5)
+    page.mouse.up()
+    pixel = 'c=>c.getContext("2d").getImageData(c.width/2,c.height/2,1,1).data[0]'
+    assert canvas.evaluate(pixel) == 0
+    page.go_back()
+    expect(viewer).to_be_hidden()
+    expect(preview).to_be_focused()
+    assert lookup.locator('canvas').evaluate(pixel) == 0
+    page.go_forward()
+    expect(viewer).to_be_visible()
+    assert canvas.evaluate(pixel) == 0
+    page.keyboard.press('Escape')
+    expect(preview).to_be_focused()
+    preview.click()
+    assert canvas.evaluate(pixel) == 0
+    viewer.get_by_role('button', name='닫기', exact=True).click()
+    expect(preview).to_be_focused()
+    lookup.get_by_role('button', name='등록증 확인 완료').click()
+    expect(lookup.get_by_text('등록증은 전송되지 않았어요.')).to_be_visible()
+    expect(page.locator('.auth-account-lookup canvas')).to_have_count(0)
+    page.keyboard.press('Escape')
+    expect(page.locator('.lookup-link')).to_be_focused()
+    assert not errors and page.evaluate('actions') == [], errors
+    page.go_back()
+    expect(page.locator('html')).to_have_attribute('data-product-screen', 'onboarding')
+    page.close()
+    print('PASS masked recovery preview, browser Back and Forward, Escape, close and completion')
 
 
 def verify(context, origin):
@@ -288,6 +406,15 @@ def verify(context, origin):
     expect(sheet).to_have_attribute('data-auth-state', 'motion')
     assert page.evaluate('actions') == [['verify-otp', None]]
     expect(sheet.locator('.account-toast')).to_have_count(0)
+    open_screen('otp', 'empty')
+    page.keyboard.type('123')
+    digit.nth(2).focus()
+    digit.nth(2).evaluate('el=>el.setSelectionRange(1,1)')
+    page.keyboard.insert_text('456789')
+    expect(sheet.locator('.auth-otp-glyph')).to_have_text(list('456789'))
+    expect(sheet.locator('.otp-action-status')).to_contain_text('맞지 않아요')
+    assert digit.evaluate_all("els=>els.map(el=>el.value).join('')") == '456789'
+    assert page.evaluate('actions') == [['verify-otp', None]]
     open_screen('otp', 'empty')
     button('resend').click()
     expect(sheet.locator('.account-toast')).to_have_text('인증번호를 다시 보내지 못했어요. 다시 시도해 주세요.')
@@ -388,6 +515,10 @@ def verify(context, origin):
     expect(page.locator('html')).to_have_attribute('data-product-state', 'member-4')
     expect(page.locator('.ob-main')).to_contain_text('견적 모드를')
     assert page.evaluate('actions.map(([action])=>action)') == ['send-login-code', 'send-login-code', 'verify-login-code']
+    page.set_viewport_size({'width': 320, 'height': 568})
+    open_screen('password', 'weak')
+    for field in ('new-password', 'password-confirm'):
+        expect(sheet.locator(f'input[name="{field}"]')).to_have_css('font-size', '16px')
     assert not errors, errors
     print('PASS OTP, sheet dismissal, signup entry, terms, pending email, password, reload, recovery code', page.evaluate('ORDER_RESEARCH_APP.build'))
 
@@ -401,6 +532,8 @@ def verify_returns(context, origin):
             tab = context.new_page()
             tab.goto(f'{origin}/ia?view=research-r3&screen=onboarding&state=guest-{step}')
             expect(tab.locator('html')).to_have_attribute('data-product-state', f'guest-{step}')
+            gesture = tab.locator('.ob-main').evaluate('el => getComputedStyle(el).touchAction')
+            assert 'pinch-zoom' in gesture or gesture in ('auto', 'manipulation'), (step, gesture)
             tab.locator('#order-app-header [data-app-auth]' if action == 'signup' else '.ob-login').click()
             expect(tab.locator('.product-auth-sheet')).to_have_attribute('data-auth-screen', action)
             tab.evaluate("target=>ORDER_RESEARCH_APP.inspectRoute(target)", target)
@@ -470,6 +603,7 @@ try:
         login.locator('#submit').click()
         login.wait_for_url('**/ia?view=qa-lab**')
         login.close()
+        verify_recovery_history(context, cfg['url'])
         verify(context, cfg['url'])
         verify_returns(context, cfg['url'])
         verify_signup_and_terms(context, cfg['url'])

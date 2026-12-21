@@ -38,7 +38,10 @@ function signupPresentation(win,bell){
     if(id==='privacy'){
       // This is a notice. Reading it must not grant a separate consent.
       check.required=false;
-      check.closest('label').remove();
+      const notice=root.ownerDocument.createElement('p');
+      notice.className='privacy-notice';
+      notice.textContent='회원가입에 필요한 개인정보는 계약 체결 및 이행을 위해 처리합니다.';
+      check.closest('label').replaceWith(notice);
     }
     if(id==='optional'){
       adUse(check.closest('label'),session.checks.adUse??session.draft?.adUse,signal,value=>{
@@ -78,15 +81,14 @@ function signupPresentation(win,bell){
         else h.append(main);
       }
       entries.push({h,section,label:h.textContent});
-      // A leading line names the disclosure. Keep the legally significant
-      // facts legible by size and colour without bolding body paragraphs.
+      // Emphasize key disclosures in their headings, keeping the body uniform.
       for(const p of section.querySelectorAll('p')){
         const split=p.textContent.indexOf('\n');
         if(split<1)continue;
         const caption=p.textContent.slice(0,split);
-        p.before(node('h4',caption));
+        const key=/^(제공받는 자|이전받는 자|이전 목적|보유|이용 목적|수집 및 이용 목적|동의 거부|수신 거부|이전 거부)/.test(caption);
+        p.before(node('h4',caption,key?'policy-key':''));
         p.textContent=p.textContent.slice(split+1);
-        if(/^(제공받는 자|이전받는 자|이전 목적|보유|이용 목적|수집 및 이용 목적|동의 거부|수신 거부|이전 거부)/.test(caption))p.classList.add('policy-key');
       }
     }
     function jumpTo(h){
@@ -97,7 +99,9 @@ function signupPresentation(win,bell){
     if(entries.length>8){
       const toggle=node('button','목차','policy-toggle'), toc=node('nav',null,'policy-index'), list=node('div');
       toggle.type='button';
-      toggle.append(node('span',null,'obm-chevron'));
+      const caret=node('span',null,'policy-caret');
+      caret.setAttribute('aria-hidden','true');
+      toggle.append(caret);
       toc.id=ui.uid('policy-index');
       toggle.setAttribute('aria-controls',toc.id);
       toc.setAttribute('aria-label','목차');
@@ -188,28 +192,35 @@ function signupPresentation(win,bell){
       if(['loading','notices'].includes(state))root.querySelector('[name=required-consent]').checked=true;
       if(state==='loading'){
         root.querySelector('[name=marketing-consent]').checked=true;
+        // In the pending preview all form controls are disabled. Keep the
+        // sheet itself reachable so a keyboard can scroll a short viewport.
+        const sheet=root.querySelector('.auth-sheet');
+        if(sheet)sheet.tabIndex=0;
       }
     }
-    let started=Boolean(password.value),checking=false,preview=sample;
+    let checking=false,preview=sample;
     const meter=root.querySelector('.password-meter');
     if(preview&&meter){
       meter.dataset.level='3';
       meter.querySelectorAll('.liquid-segments i').forEach((bar,index)=>bar.classList.toggle('filled',index<3));
     }
     const requirements=[['영문',v=>/[a-z]/i.test(v)],['숫자',v=>/[0-9]/.test(v)],['특수문자',v=>/[^a-z0-9\s]/i.test(v)],['10자 이상',v=>v.length>=10]];
+    const levels=['비밀번호 설정 조건','매우 약함','약함','보통','강함'];
     function describe(shake=false){
       if(!label)return;
-      const results=requirements.map(([,test])=>test(password.value));
-      const complete=results.every(Boolean);
-      if(!complete)label.style.removeProperty('min-height');
-      else if(!label.hidden&&label.offsetHeight)label.style.minHeight=label.offsetHeight+'px';
-      label.hidden=state==='loading'||preview||complete;
-      // Keep the measured hint slot when a keystroke completes the rules.
-      // Moving the sheet here would detach the animated glyphs for one frame.
-      label.toggleAttribute('data-reserved',!preview&&state!=='loading'&&label.hidden);
+      label.hidden=state==='loading';
       label.replaceChildren();
       if(label.hidden)return;
-      if(!started){label.textContent='비밀번호를 입력해 주세요';return;}
+      // Read the same score as the animated bars, including restored drafts.
+      const level=Number(meter.dataset.level);
+      const heading=doc.createElement('strong');
+      heading.textContent=level?'비밀번호 강도 '+levels[level]:levels[0];
+      label.append(heading);
+      if(level>=3){
+        label.append('10자 이상 사용 가능, 15자 이상 강함');
+        return;
+      }
+      const results=requirements.map(([,test])=>test(password.value));
       requirements.forEach(([text],i)=>{
         const part=doc.createElement('span');
         part.textContent=text;
@@ -226,7 +237,7 @@ function signupPresentation(win,bell){
         meter.dataset.level='0';
         meter.querySelectorAll('.liquid-segments i').forEach(bar=>bar.classList.remove('filled'));
       }
-      started=true;preview=false;
+      preview=false;
       checking=event.target===confirm;
       describe(checking&&event.type!=='focus');
     }
@@ -262,6 +273,22 @@ function signupPresentation(win,bell){
     }
     holdMessage(email,'이메일 양식을 확인해 주세요',2500);
     holdMessage(confirm,'입력한 비밀번호가 달라요',0);
+
+    // A blur must not steal the next tap or trigger submission validation.
+    email.addEventListener('blur',()=>{
+      if(email.value.trim()&&!email.disabled&&!email.readOnly)
+        ui.setFieldError(email,win.OrderEmail.parse(email.value).valid?'':'이메일 양식을 확인해 주세요');
+    },{signal});
+    function checkConfirmation(event){
+      if(event.relatedTarget===confirm||!confirm.value||confirm.disabled||confirm.readOnly)return;
+      ui.setFieldError(confirm,confirm.value===password.value?'':'입력한 비밀번호가 달라요');
+    }
+    confirm.addEventListener('blur',checkConfirmation,{signal});
+    password.addEventListener('blur',checkConfirmation,{signal});
+    password.addEventListener('input',()=>{
+      if(confirm.value&&confirm.value===password.value&&confirm.getAttribute('aria-invalid')==='true')
+        ui.setFieldError(confirm,'');
+    },{signal});
   }
 
   function markMissing(root,check,api){
@@ -287,8 +314,13 @@ function signupPresentation(win,bell){
     bar.prepend(thumb);
     const offset=i=>'translateX('+(i*100)+'%)';
     thumb.style.transform=offset(index);
-    if(Number.isInteger(previous)&&previous!==index&&!api.reduced?.()){
-      thumb.animate?.([{transform:offset(previous)},{transform:offset(index)}],{duration:300,easing:'cubic-bezier(.22,1,.36,1)'});
+    if(Number.isInteger(previous)&&previous!==index&&!api.reduced?.()&&thumb.animate){
+      // The new active button mounts before the thumb reaches it. During the
+      // slide, match each part of the label to its actual background.
+      bar.dataset.sliding='';
+      const settle=()=>{delete bar.dataset.sliding;};
+      const motion=thumb.animate([{transform:offset(previous)},{transform:offset(index)}],{duration:300,easing:'cubic-bezier(.22,1,.36,1)'});
+      motion.finished.then(settle,settle);
     }
   }
   return {mount,markMissing,rail,prepareProviders,providerIssue,reader,policyOptions};
@@ -316,7 +348,9 @@ export function signupSource(source,replaceOne,replaceSyntax){
   result=replaceOne(result,"s==='missing'?'terms-invalid':s==='required'?'active':''","s==='missing'||s==='required'?'active':''");
   result=replaceOne(result,'class="check-row ${s===\'missing\'?\'terms-invalid\':\'\'}"','class="check-row"');
   result=replaceOne(result,'let ready=false,index=null,request=0;', 'signupPresentation.rail(root,api,policyId);let ready=false,index=null,request=0;');
-  result=replaceOne(result,'ready=true;check.disabled=done.disabled=false;',`ready=true;check.disabled=false;done.disabled=policyId==='required'&&!check.checked;
+  result=replaceOne(result,'ready=false;check.disabled=done.disabled=true;',`ready=false;check.disabled=done.disabled=true;
+      const use=root.querySelector('[name=ad-use]');if(use)use.disabled=true;`);
+  result=replaceOne(result,'ready=true;check.disabled=done.disabled=false;',`ready=true;check.disabled=false;if(use)use.disabled=false;done.disabled=policyId==='required'&&!check.checked;
         if(session&&(s==='missing'||session.missing===policyId)){delete session.missing;signupPresentation.markMissing(root,check,api);}`);
   result=replaceOne(result,`if(!check.checked&&s!=='optional'){root.querySelector('[data-terms-feedback]').hidden=false;check.setAttribute('aria-invalid','true');const chip=root.querySelector('[data-term="'+(s==='privacy'?'privacy':'required')+'"]');chip?.classList.add('terms-invalid');check.closest('label').classList.add('terms-invalid');U.shake(chip);chip?.focus();return;}`, '');
   result=replaceSyntax(result,/\(id\s*===\s*['"]terms['"]\s*\|\|\s*oldScreen\s*===\s*['"]terms['"]\)\s*&&\s*slideTerms\(/g,"((id==='terms')!==(oldScreen==='terms'))&&slideTerms(");
@@ -337,22 +371,29 @@ export const signupCss=String.raw`
 .ds .provider-incidents time{font-size:13px;color:#586574}
 .ds .product-auth-sheet .auth-sheet :is(.consent-block,.terms-page) .check-row:not(.order-choice-row) input[type=checkbox]{width:20px;height:20px;min-width:20px;flex:none;align-self:center;margin:0;padding:0;vertical-align:middle}
 .ds .product-auth-sheet .auth-sheet .consent-block{display:grid;grid-template-columns:minmax(0,1fr) var(--order-choice-target,44px);grid-auto-rows:1fr;align-items:center;container-type:inline-size}
-.ds .product-auth-sheet .auth-sheet .consent-block .check-row{min-width:0;min-height:var(--order-choice-target,44px);padding:2px 0;font-size:13px;line-height:20px;word-break:keep-all;overflow-wrap:anywhere}
-.ds .product-auth-sheet .auth-sheet .consent-block .consent-details{display:flex;align-items:center;justify-content:flex-end;padding:0 7px 0 0;min-height:var(--order-choice-target,44px);border:0;background:none;color:var(--order-control-neutral,#617387)}
+.ds .product-auth-sheet .auth-sheet .consent-block .check-row{min-width:0;min-height:var(--order-choice-target,44px);padding:2px 0;font-size:13px;line-height:max(20px,1.5em);word-break:keep-all;overflow-wrap:anywhere}
+.ds .product-auth-sheet .auth-sheet .consent-block .consent-details{display:flex;align-items:center;justify-content:flex-end;padding:0 7px 0 0;height:var(--order-choice-target,44px);contain:layout paint;border:0;background:none;color:var(--order-control-neutral,#617387)}
 @container(max-width:304px){.ds .product-auth-sheet .auth-sheet .consent-block .check-row{font-size:12px}}
 .ds .product-auth-sheet .auth-sheet .consent-block .consent-details:enabled:hover{color:var(--order-control-active,#315de6)}
 .ds .product-auth-sheet .auth-sheet .consent-block .consent-details:disabled{color:var(--order-control-disabled,#8b95a1)}
+/* Only the shared chevron wrapper moves after enhancement. */
+.ds .product-auth-sheet .auth-sheet .consent-block .consent-details .order-arrow-direction svg{transform:none;transition:none}
 @media(prefers-reduced-motion:no-preference){
- .ds .product-auth-sheet .auth-sheet .consent-block .consent-details svg{transition:transform .18s ease-out}
- .ds .product-auth-sheet .auth-sheet .consent-block .consent-details:enabled:hover svg{transform:translateX(3px)}
+ .ds .product-auth-sheet .auth-sheet .consent-block .consent-details>svg{transition:transform .18s ease-out}
+ .ds .product-auth-sheet .auth-sheet .consent-block .consent-details:enabled:hover>svg{transform:translateX(3px)}
 }
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row input:disabled{accent-color:#adb5bd;cursor:default}
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row:has(input:disabled){color:#8b95a1}
-.ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .meter-label{font-size:12px;line-height:1.55;word-break:keep-all;color:var(--ink,#191f28)}
+.ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .sheet-title h1{word-break:keep-all;overflow-wrap:anywhere}
+/* Let multiline feedback set the row height at larger text sizes. */
+.ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .field.is-floating.shows-message .input-shell{display:grid;grid-template-columns:minmax(0,1fr);height:auto;min-height:64px}
+.ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .field.is-floating.shows-message .input-shell>:is(input,.ui-email-field){grid-area:1/1}
+.ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .field.is-floating.shows-message .inline-field-state{grid-area:1/1;position:relative;inset:auto;margin:6px 38px 6px 14px;transform:none;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+.ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .meter-label{font-size:12px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere;color:var(--ink,#191f28)}
+.ds .product-auth-sheet[data-auth-screen=signup] .meter-label strong{display:block;font-weight:600}
 .ds .product-auth-sheet[data-auth-screen=signup] .meter-label [data-requirement=met]{color:var(--blue,#2563eb)}
 .ds .product-auth-sheet[data-auth-screen=signup] .meter-label [data-requirement=missing]{display:inline-block;color:var(--danger,#d33443)}
 .ds .product-auth-sheet[data-auth-screen=signup] .meter-label[hidden],.ds .product-auth-sheet[data-auth-screen=signup]:is([data-auth-pending],[data-auth-state=loading]) .password-meter{display:none!important}
-.ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .meter-label[hidden][data-reserved]{display:block!important;visibility:hidden;min-height:1.55em}
 .ds .product-auth-sheet .auth-sheet .consent-choice[data-choice-open=true] h2{grid-column:1/-1;text-align:center;margin:2px 0 0;font-size:22px;font-weight:700;line-height:1.4;letter-spacing:-.035em}
 .ds .product-auth-sheet .auth-sheet .consent-choice[data-choice-open=true] .notice-image{grid-column:1/-1;display:grid;place-items:center;height:96px;margin:2px auto}
 .ds .product-auth-sheet .auth-sheet .notice-disc{position:relative;width:76px;height:76px;display:grid;place-items:center;border-radius:50%;background:var(--blue,#315de6);color:white;transform:rotate(-12deg)}
@@ -364,7 +405,8 @@ export const signupCss=String.raw`
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>.policy-thumb{position:absolute;inset:4px auto 4px 4px;width:calc((100% - 8px)/3);background:#20272b;border-radius:20px;pointer-events:none;z-index:-1}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.active{background:transparent}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button{font-size:clamp(12px,3.45vw,13px);line-height:1.3;letter-spacing:-.04em;padding-inline:2px;word-break:keep-all;overflow-wrap:anywhere}
-.ds .product-auth-sheet .auth-sheet .terms-page>.check-row{font-size:13px;min-height:44px;line-height:1.5;word-break:keep-all;align-items:center}
+.ds .product-auth-sheet .auth-sheet .terms-page>:is(.check-row,.privacy-notice){font-size:13px;min-height:44px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;align-items:center;margin:0}
+.ds .product-auth-sheet .auth-sheet .terms-page>.privacy-notice{display:flex;color:#374556;text-wrap:balance}
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row:has([aria-invalid=true]){color:var(--order-control-error,#d33443);outline:none;border:0;box-shadow:none}
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row input[aria-invalid=true]+.order-choice-mark{background:#fff0f2}
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row:not(.order-choice-row) input[aria-invalid=true]{appearance:none;box-sizing:border-box;border:2px solid var(--order-control-error,#d33443);border-radius:5px;background:#fff0f2}
@@ -374,9 +416,9 @@ export const signupCss=String.raw`
 .ds .product-auth-sheet .auth-sheet .policy-edition strong{font-size:18px;line-height:1.45;letter-spacing:-.035em;color:#191f28;word-break:keep-all;text-wrap:balance}
 .ds .product-auth-sheet .auth-sheet .policy-edition :is(time,small){margin-top:4px;font-size:12px;line-height:1.5;color:#526273}
 .ds .product-auth-sheet .auth-sheet .policy-edition button{border:0;background:transparent;cursor:pointer;padding:0;min-height:44px;font:inherit;font-size:14px;text-align:left;letter-spacing:-.02em}
-.ds .product-auth-sheet .auth-sheet .policy-edition .policy-toggle{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;color:#344053;font-weight:650}
-.ds .product-auth-sheet .auth-sheet .policy-toggle .obm-chevron{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;transform:rotate(90deg)}
-.ds .product-auth-sheet .auth-sheet .policy-toggle[aria-expanded=true] .obm-chevron{transform:rotate(-90deg)}
+.ds .product-auth-sheet .auth-sheet .policy-edition .policy-toggle{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;min-width:44px;color:#344053;font-weight:650}
+.ds .product-auth-sheet .auth-sheet .policy-toggle .policy-caret{border-inline:5px solid transparent;border-top:6px solid currentColor}
+.ds .product-auth-sheet .auth-sheet .policy-toggle[aria-expanded=true] .policy-caret{transform:rotate(180deg)}
 .ds .product-auth-sheet .auth-sheet .policy-index:not([hidden]){display:grid;grid-template-rows:1fr}
 .ds .product-auth-sheet .auth-sheet .policy-index[aria-hidden=true]{grid-template-rows:0fr;opacity:0}
 .ds .product-auth-sheet .auth-sheet .policy-index>div{min-height:0;overflow:hidden}
@@ -386,15 +428,14 @@ export const signupCss=String.raw`
 .ds .product-auth-sheet .auth-sheet [data-policy-content] h4{font-size:14px;margin:16px 0 4px}
 .ds .product-auth-sheet .auth-sheet [data-policy-content] h3 span{display:block;font-size:13px;color:#526273;margin-bottom:3px}
 .ds .product-auth-sheet .auth-sheet [data-policy-content] p{color:#374556;font-weight:400;font-size:14px;line-height:1.75;word-break:keep-all;overflow-wrap:anywhere;margin:0 0 12px;white-space:normal}
-.ds .product-auth-sheet .auth-sheet [data-policy-content] .policy-key{font-size:16px;color:#193c79}
+.ds .product-auth-sheet .auth-sheet [data-policy-content] h4.policy-key{text-decoration:underline;text-underline-offset:3px}
 @media(hover:hover){
  .ds .product-auth-sheet .auth-sheet .policy-edition button:hover{color:var(--order-control-active,#315de6)}
 }
 @media(prefers-reduced-motion:no-preference){
- .ds .product-auth-sheet .auth-sheet .policy-toggle .obm-chevron{transition:transform .28s cubic-bezier(.22,1,.36,1)}
+ .ds .product-auth-sheet .auth-sheet .policy-toggle .policy-caret{transition:transform .2s ease-out}
  .ds .product-auth-sheet .auth-sheet .policy-index{transition:grid-template-rows .34s ease-in-out,opacity .2s ease}
 }
-.ds .product-auth-sheet .auth-sheet .terms-page .ad-use{margin-bottom:8px}
 .ds .product-auth-sheet .auth-sheet .consent-error .check-row.ad-use{color:#191f28}
 .ds .product-auth-sheet .auth-sheet .terms-page .terms-body::-webkit-scrollbar{display:none}
 .ds .product-auth-sheet .terms-reading .pm-scroll-index{width:40px;right:6px}
@@ -405,13 +446,16 @@ export const signupCss=String.raw`
 .ds .product-auth-sheet .terms-reading .pm-scroll-tick[data-position=passed]:after{background:#8b95a1}
 .ds .product-auth-sheet .terms-reading .pm-scroll-tick[data-position=current]:after{background:var(--blue,#2563eb);width:18px;height:3px}
 .ds .product-auth-sheet .terms-reading .pm-scroll-label{right:56px;max-width:min(176px,48vw);border-radius:9px;font-size:12px;font-weight:600;background:#20272b;z-index:1}
+@media(forced-colors:none){
+ .ds .product-auth-sheet .auth-sheet .terms-page>.segmented[data-sliding]>button{color:white;mix-blend-mode:difference}
+}
 @media(prefers-reduced-motion:no-preference){
- .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button{transition:color 200ms ease}
  .ds .product-auth-sheet .terms-reading .pm-scroll-tick:after{transition:width .18s ease,background .18s ease}
  .ds .product-auth-sheet .terms-reading .pm-scroll-label{transition:opacity .12s ease}
 }
 @media(forced-colors:active){
  .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.active{border:2px solid Highlight}
+ .ds .product-auth-sheet .auth-sheet .policy-toggle .policy-caret{forced-color-adjust:none;color:ButtonText}
  .ds .product-auth-sheet .auth-sheet .terms-page>.check-row input[aria-invalid=true]{border-color:Highlight}
 }
 `;

@@ -186,6 +186,20 @@ export function researchOnboardingSource(source){
   source=once(source,"      if(prefix==='guest'&&step===4)return null;","      if(prefix==='member'&&(step===2||step===4))return null;");
   source=once(source,"prefix==='member'?'.ob-mode.detail':'.ob-mode.simple'","prefix==='member'?'.ob-mode.detail':'.ob-login'");
 
+  // Let the browser pan a magnified page without advancing the carousel.
+  // The slide is replaced on every step, so track zoom on the stable shell.
+  source=once(source,"    on(shell,'pointerdown',e=>{",`
+    const viewport=w.visualViewport;
+    function syncIntroZoom(){
+      const zoomed=viewport?.scale>1.01;
+      shell.toggleAttribute('data-intro-zoomed',zoomed);
+      if(zoomed)endDrag();
+    }
+    if(viewport){syncIntroZoom();on(viewport,'resize',syncIntroZoom);}
+    on(shell,'pointerdown',e=>{
+      if(e.pointerType==='touch'&&(e.isPrimary===false||viewport?.scale>1.01)){
+        endDrag();return;
+      }`);
   // A touch implicitly captures its initial child (art, text or a dot).
   // When the main surface takes over, the child's bubbling capture loss
   // must not terminate the new gesture. Vertical scrolling still cancels.
@@ -284,6 +298,8 @@ export const researchOnboardingCss=String.raw`
 #order-single #order-app-header .obm-brand[data-authenticated=false]{gap:4px}
 #order-single #order-app-header .obm-brand .obm-trigger:is(:hover,:active){background:transparent;box-shadow:none}
 #order-app-page .ob{isolation:auto}
+#order-app-page .ob .ob-main{touch-action:pan-y pinch-zoom}
+#order-app-page .ob[data-intro-zoomed] .ob-main{touch-action:auto}
 #order-single .ob footer>[data-company-open]{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 12px;background:none;border:0;box-shadow:none;font-family:inherit;font-size:13px;line-height:20px;font-weight:500;color:#617387;cursor:pointer}
 @media(hover:hover){#order-single .ob footer>[data-company-open]:hover{color:#315de6}}
 #order-app-quote:not([hidden]):has(#page-form.active:not([hidden])){display:flex;flex-direction:column}
@@ -309,6 +325,7 @@ export const researchOnboardingCss=String.raw`
 #order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-copy p{height:45px}
 #order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-visual{padding-top:32px}
 #order-app-page .ob .ob-art{width:min(100%,287px);height:226px;object-fit:contain}
+#order-app-page .ob .ob-copy,#order-app-page .ob .ob-art-caption{--ob-muted:#6b7684}
 #order-app-page .ob .ob-art-caption{margin-top:12px}
 #order-app-page .ob .ob-art-caption small{margin-top:0}
 #order-app-page .ob .ob-mode.card:active{transform:none}

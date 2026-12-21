@@ -113,10 +113,32 @@ export function mountRecoveryDocumentViewer({win,container,file,pages,save,onErr
     x=cx+dx-(cx-x)*next/scale;y=cy+dy-(cy-y)*next/scale;
     scale=next;position();
   }
+  // Back must return the same edited canvas to its thumbnail without letting
+  // the application router remount the password sheet. History only carries
+  // a marker. The raster and the selected file stay in this editor.
+  let entry=null,inViewer=false;
+  on(viewer,'r3-recovery-history',event=>{
+    const target=event.detail;
+    if(!entry||win.location.href!==entry.url||target?.route?.screen!=='password')return;
+    const forward=!inViewer&&target.recoveryViewer===entry.id;
+    const back=inViewer&&!target.recoveryViewer;
+    if(!forward&&!back)return;
+    event.preventDefault();
+    inViewer=forward;
+    if(forward)open();else close();
+  });
   function open(){
     if(!canvas||viewer.open)return;
     stage.append(canvas);setEditing(false);viewer.showModal();fit();
     if(!seen)showGuide(true);else{guide.hidden=true;dismiss.focus();}
+    const current=win.history.state;
+    if(!inViewer&&current?.research&&current.route?.screen==='password'){
+      const id=win.crypto.randomUUID();
+      try{
+        win.history.pushState({...current,recoveryViewer:id},'');
+        entry={id,url:win.location.href};inViewer=true;
+      }catch{entry=null;} // A restricted frame can still use Close and Escape.
+    }
   }
   function close(){
     cancelMask();pointers.clear();
@@ -125,6 +147,7 @@ export function mountRecoveryDocumentViewer({win,container,file,pages,save,onErr
       canvas.style.removeProperty('transform');canvas.style.removeProperty('width');preview.before(canvas);
     }
     viewer.close();preview.focus({preventScroll:true});
+    if(inViewer&&win.history.state?.recoveryViewer===entry.id)win.history.back();
   }
   on(preview,'click',open);
   on(confirm,'click',()=>showGuide(false));
@@ -185,5 +208,5 @@ export function mountRecoveryDocumentViewer({win,container,file,pages,save,onErr
   }
   on(file,'change',()=>{close();canvas=null;},capture);
   const observer=new win.MutationObserver(ready);observer.observe(save,{attributes:true,attributeFilter:['disabled']});
-  return ()=>{observer.disconnect();resize?.disconnect();close();viewer.remove();canvas=null;};
+  return ()=>{observer.disconnect();resize?.disconnect();inViewer=false;close();viewer.remove();canvas=null;};
 }

@@ -1027,21 +1027,83 @@ def check_quote_address(open_source, receipt):
         page.close()
 
 
-def check_saved_ticket_edge(open_source, receipt):
-    page, source, _ = open_source('saved-quote', 'expired', 'simple', 390)
+def check_expired_result_clearance(page, receipt):
+    # Check both sides of the short viewport breakpoint without resizing the QA frame.
+    probe = page.context.new_page()
     try:
-        ticket = page.locator('.sq-ticket').first
-        expect(ticket).to_be_visible()
-        ticket.hover()
-        edge = ticket.evaluate("""ticket=>{
-            const rim=getComputedStyle(ticket,'::after'),notch=getComputedStyle(ticket.querySelector('.sq-stub'),'::after');
-            return {inset:rim.inset,shadow:rim.boxShadow,notch:notch.backgroundImage,hit:rim.pointerEvents};
-        }""")
-        assert edge['inset']=='0px' and edge['hit']=='none', edge
-        assert 'rgb(166, 180, 203)' in edge['shadow'] and 'rgb(166, 180, 203)' in edge['notch'], edge
-        receipt['checks'].append({'check': 'Saved pass hover covers the full ticket', 'source': source})
+        probe.goto(page.frame.url)
+        result = probe.locator('[data-order-result][data-state=expired]')
+        expect(result).to_be_visible()
+        probe.evaluate('document.fonts.ready')
+        for width, height in [(320, 568), (360, 720), (360, 721), (375, 786), (390, 844)]:
+            probe.set_viewport_size({'width': width, 'height': height})
+            gaps = result.evaluate("""root=>{
+                const box=selector=>root.querySelector(selector).getBoundingClientRect();
+                const plot=box('.oq-plot'), dates=box('.oq-notice'), details=box('.oq-expired-details');
+                return [dates.top-plot.bottom, details.top-dates.bottom, box('.oq-actions').top-details.bottom];
+            }""")
+            assert min(gaps) >= 8, (width, height, gaps)
+            receipt['checks'].append({'check': 'Expired prices clear dates and actions',
+                                      'viewport': [width, height], 'gaps': gaps})
     finally:
-        page.close()
+        probe.close()
+
+
+def check_saved_ticket_edge(open_source, receipt):
+    for state, kind, color in [('list', 'active', 'rgb(49, 93, 230)'), ('expired', 'expired', 'rgb(166, 180, 203)')]:
+        page, source, _ = open_source('saved-quote', state, 'simple', 390)
+        try:
+            ticket = page.locator(f'.sq-ticket[data-saved-pass="{kind}"]').first
+            expect(ticket).to_be_visible()
+            ticket.hover()
+            edge = ticket.evaluate("""ticket=>{
+                const rim=getComputedStyle(ticket,'::after'),notch=getComputedStyle(ticket.querySelector('.sq-stub'),'::after');
+                return {inset:rim.inset,shadow:rim.boxShadow,notch:notch.backgroundImage,hit:rim.pointerEvents};
+            }""")
+            assert edge['inset']=='0px' and edge['hit']=='none', edge
+            assert color in edge['shadow'] and color in edge['notch'], edge
+            receipt['checks'].append({'check': 'Saved pass hover covers the full ticket', 'pass': kind, 'source': source})
+        finally:
+            page.close()
+
+
+def check_mobile_quote_fields(open_source, receipt):
+    # Measure the actual editable controls at the smallest supported width.
+    # This guards against tiny pre-focus text and clipping, not device zoom.
+    for screen, state, mode, selector, count in [
+            ('q3', 'open', 'simple', '#section-q3 input[data-region-query]', 2),
+            ('q3', 'saved-picker', 'detailed', '#saved-business-picker .directory-scope select', 1),
+            ('q4', 'open', 'simple', '#simple-preferred-date input[data-order-date-part]', 3),
+            ('q4', 'missing-dialog', 'detailed', '#q4-regular-dialog input[data-order-date-part]', 3)]:
+        page, _, _ = open_source(screen, state, mode, 320)
+        try:
+            if state == 'missing-dialog':
+                check_editor_close(page, 'q4-regular-close')
+                group = page.locator('#q4-contact-global')
+                expect(group).to_have_accessible_name(re.compile('연락 수단.*한 가지 이상 필수'))
+                assert group.get_attribute('aria-required') is None
+                page.locator('#q4-regular-dialog [data-choice=delivery][data-value=ONCE]').click()
+            fields = page.locator(selector + ':visible')
+            expect(fields).to_have_count(count)
+            for edited in (False, True):
+                if edited:
+                    if screen == 'q4':
+                        fields.last.fill('28')
+                    elif mode == 'simple':
+                        fields.first.fill('전남광주통합특별시')
+                    else:
+                        fields.first.focus()
+                boxes = fields.evaluate_all("""fields=>fields.map(field=>{
+                    const rect=field.getBoundingClientRect();
+                    return [parseFloat(getComputedStyle(field).fontSize), field.scrollWidth-field.clientWidth,
+                        rect.left,rect.right];
+                })""")
+                assert len(boxes) == count and all(size >= 16 and clip <= 1 and 0 <= left < right <= 320
+                                                   for size, clip, left, right in boxes), boxes
+            receipt['checks'].append({'check': 'Mobile quote input size and fit', 'viewport': 320,
+                                      'screen': screen, 'mode': mode, 'fields': boxes})
+        finally:
+            page.close()
 
 
 def check_q4_order_fields(open_source, receipt):
@@ -1498,6 +1560,7 @@ def main():
         qa_mode_navigation_checks(open_source, receipt)
         check_quote_phone(open_source, receipt)
         check_quote_address(open_source, receipt)
+        check_mobile_quote_fields(open_source, receipt)
         check_q4_order_fields(open_source, receipt)
         check_delivery_insets(open_source, receipt)
         check_saved_ticket_edge(open_source, receipt)
@@ -1573,6 +1636,7 @@ def main():
                     assert all(bar['disabled'] and bar['width'] == 53 for bar in bars)
                     assert bars[0]['height'] > bars[1]['height'] and bars[0]['color'] != bars[1]['color']
                     expect(expired.locator('.oq-expired-details')).to_be_visible()
+                    check_expired_result_clearance(page, receipt)
                     captured['expiredGraph'] = {'kind':'original issued prices and colors', 'bars':bars}
                 if screen == 'quote-wait' and state in ('entry', 'comparing', 'delayed', 'fast-response', 'slow-response'):
                     expect(page.locator('#order-app-header [data-app-back]')).to_be_hidden()
