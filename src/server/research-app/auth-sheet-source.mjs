@@ -63,6 +63,9 @@ export function researchAuthSheetSource(source){
   result=replaceSyntax(result,/disposeShared\s*=\s*null\s*,\s*viewEpoch\s*=\s*0/g,'disposeShared=null,disposePolish=null,viewEpoch=0');
   result=replaceSyntax(result,/function\s+clearView\s*\(\s*\)\s*\{\s*viewEpoch\s*\+\+\s*;/g,'function clearView(){viewEpoch++;disposePolish?.();disposePolish=null;');
   result=replaceSyntax(result,/const\s+viewApi\s*=\s*\{\s*\.\.\.api\s*,\s*screen\s*:\s*id\s*,/g,"const viewApi={...api,authState:window.ORDER_RESEARCH_AUTH_POLISH.state(api,id,next),performAction:typeof api.performAction==='function'?(...args)=>window.ORDER_RESEARCH_AUTH_POLISH.performAction(api,holder,...args):undefined,screen:id,");
+  // Do not open a keyboard over the provider choices during login ↔ signup.
+  result=replaceOne(result,'if(pendingFocus&&interactive(api))',`if(pendingFocus==='[name=email]'&&['login','signup'].includes(api.screen)&&w.ORDER_RESEARCH_AUTH_POLISH.touchEntry())return;
+    if(pendingFocus&&interactive(api))`);
   result=replaceSyntax(result,/namespace\s*\(\s*scene\s*,\s*id\s*\)\s*;/g,'namespace(scene,id);disposePolish=window.ORDER_RESEARCH_AUTH_POLISH.mount(holder,viewApi);');
   result=replaceOne(result,"if(!signal?.aborted&&result?.confirmed===true)callback?.();","if(!signal?.aborted&&result?.confirmed===true)return w.ORDER_RESEARCH_AUTH_POLISH.finish(btn,callback,signal);");
   // The signup receipt and OTP sheet share one transient failure notice.
@@ -74,7 +77,7 @@ export function researchAuthSheetSource(source){
   result=replaceOne(result,'이메일을 확인해 주세요.','등록된 이메일 정보가 없어요');
   result=replaceOne(result,"const c=new AbortController(),session=pendingTermsSession,check=root.querySelector('[name=terms-check]');",`const c=new AbortController(),session=pendingTermsSession||(api.reviewScenario&&(s==='missing'||api.consentReview)?{checks:{required:['privacy','optional'].includes(s),privacy:s==='optional'},review:true}:null),check=root.querySelector('[name=terms-check]');
     root.dataset.termsContext=session?'consent':'read';
-    if(session?.draft){session.checks.required??=session.draft.required;session.checks.privacy??=false;session.checks.optional??=session.draft.marketing;}`);
+    if(session?.draft){session.checks.required??=session.draft.required;session.checks.privacy??=Boolean(session.draft.privacyAck);session.checks.optional??=session.draft.marketing;}`);
   result=replaceOne(result,"if(session?.draft&&interactive(api))check.checked=session.checks[s]??(s==='optional'?session.draft.marketing:session.draft.required);",
     "if(session&&interactive(api))check.checked=Boolean(session.checks[s==='missing'?'required':s]);");
   result=replaceOne(result,"if(session)session.checks[s]=check.checked;","if(session)session.checks[policyId]=check.checked;");
@@ -88,12 +91,14 @@ export function researchAuthSheetSource(source){
         }
         if(policyId!=='optional'){openTerms(api,session,policyId==='required'?'privacy':'optional');return;}
         session.draft??={email:'',password:'',confirm:''};
+        session.draft.privacyAck=Boolean(session.checks.privacy);
         session.draft.required=true;session.draft.marketing=check.checked;session.draft.offer=!check.checked;`);
   result=replaceOne(result,"root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}},{signal:c.signal});",
     `root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}
       if(!ready||!session)return;session.checks[policyId]=check.checked;
       done.disabled=policyId==='required'&&!check.checked;
-      if(session.draft){session.draft.required=Boolean(session.checks.required);session.draft.marketing=Boolean(session.checks.optional);}
+      if(!session.checks.required)session.checks.privacy=false;
+      if(session.draft){session.draft.required=Boolean(session.checks.required);session.draft.privacyAck=Boolean(session.checks.privacy);session.draft.marketing=Boolean(session.checks.optional);}
       if(check.checked&&policyId==='required')openTerms(api,session,'privacy');},{signal:c.signal});`);
   result=replaceOne(result,'[필수] 내용을 확인하고 동의해요','[필수] 내용을 확인하고 동의해주세요');
   result=replaceSyntax(result,/function mountMeter\(root,c,api\) \{[\s\S]*?\n  \}\n  function exitSheet\(/g,
@@ -116,7 +121,7 @@ export function researchAuthSheetSource(source){
     `if(btn?.classList.contains('consent-details')){
         const draft=captureSignup(root);draft.returnAction=a;
         const jump=btn.dataset.section;
-        openTerms(api,{draft,checks:{},jump},jump?'optional':'required');
+        openTerms(api,{draft,checks:{},jump},a==='read-privacy'?'privacy':jump?'optional':'required');
       }`);
   result=replaceOne(result,"marketing:root.querySelector('[name=marketing-consent]').checked", "adUse:root.querySelector('[name=ad-use]').checked,marketing:root.querySelector('[name=marketing-consent]').checked");
   result=replaceOne(result,"signupPresentation.rail(root,api,policyId);",

@@ -125,7 +125,7 @@ def verify_signup_and_terms(context, origin):
             if state == 'loading':
                 expect(sheet.locator('.meter-label')).to_be_hidden()
                 expect(sheet.locator('[name=email]')).to_have_value('my@order.ooo')
-                expect(sheet.locator('[type=checkbox]:disabled:checked')).to_have_count(2)
+                expect(sheet.locator('[type=checkbox]:disabled:checked')).to_have_count(3)
                 assert sheet.locator('[name=password]').input_value() == ''
             if state == 'mismatch':
                 expect(sheet.locator('.field.shows-message')).to_contain_text('입력한 비밀번호가 달라요')
@@ -166,8 +166,7 @@ def verify_signup_and_terms(context, origin):
           }
           return true;
         }""")
-        # Only the three consent choices belong on signup. The privacy tab
-        # carries the legal basis for the core account data without an opt-in.
+        # Acknowledgment appears only after the agreement is accepted.
         expect(sheet.locator('.signup-collection, .consent-block details')).to_have_count(0)
         expect(sheet.locator('.consent-block input[type=checkbox]')).to_have_count(3)
         expect(sheet.locator('.consent-block :checked')).to_have_count(0)
@@ -259,13 +258,14 @@ def verify_signup_and_terms(context, origin):
         checkbox.click()
         expect(sheet).to_have_attribute('data-auth-state', 'privacy')
         expect(sheet.locator('[data-term=privacy]')).to_be_focused()
-        expect(checkbox).to_have_count(0)
+        expect(checkbox).to_be_visible()
+        expect(checkbox).not_to_be_checked()
         expect(sheet.locator('.privacy-notice')).to_have_count(0)
         account_terms = sheet.locator('[data-policy-section="privacy.4.2"]')
         expect(account_terms).to_contain_text('회원가입 및 계정 관리')
         expect(account_terms).to_contain_text('제15조제1항제4호')
         expect(account_terms).to_contain_text('비밀번호 검증값')
-        expect(sheet.locator('.terms-page > .check-row')).to_have_count(0)
+        expect(sheet.locator('.terms-page > .check-row')).to_have_count(1)
         toggle = sheet.locator('.policy-toggle')
         expect(toggle.locator('.t-learn-chevron')).to_have_count(0)
         expect(toggle.locator('.policy-caret')).to_have_attribute('aria-hidden', 'true')
@@ -299,6 +299,19 @@ def verify_signup_and_terms(context, origin):
         expect(sheet.locator('.notice-image')).to_be_visible()
         action('skip-notices').click()
         expect(sheet.locator('[name=required-consent]')).to_be_checked()
+        ack = sheet.locator('[name=privacy-ack]')
+        expect(ack).not_to_be_checked()
+        action('read-privacy').click()
+        expect(sheet.locator('[data-policy-section="privacy.4.2"] h3')).to_be_in_viewport()
+        expect(checkbox).not_to_be_checked()
+        action('back').click()
+        expect(ack).not_to_be_checked()
+        ack.click()
+        expect(ack).to_be_checked()
+        sheet.locator('[name=required-consent]').click()
+        expect(ack).to_have_count(0)
+        sheet.locator('[name=required-consent]').click()
+        expect(ack).not_to_be_checked()
         expect(sheet.locator('[name=marketing-consent]')).not_to_be_checked()
         expect(password).to_have_value('Test-phrase-100')
         assert page.evaluate('actions') == []
@@ -568,6 +581,13 @@ def verify_touch_viewport(browser, state, origin):
             tab.goto(f'{origin}/ia?view={route}')
             control = tab.locator(field or '#frame')
             expect(control).to_be_visible()
+            assert 'viewport-fit=cover' in tab.locator('meta[name=viewport]').get_attribute('content')
+            if route.startswith('research-r3&screen=signup'):
+                expect(control).not_to_be_focused()
+                providers = tab.locator('.auth-sheet .integrated-providers')
+                expect(providers.locator('button')).to_have_count(3)
+                expect(providers).to_be_in_viewport(ratio=1)
+                assert providers.bounding_box()['y'] < control.bounding_box()['y']
             assert tab.evaluate("getComputedStyle(document.documentElement).webkitTextSizeAdjust") in ('none', '100%')
             if field:
                 assert control.evaluate("el=>parseFloat(getComputedStyle(el).fontSize)") >= 16
@@ -608,7 +628,27 @@ def verify_touch_viewport(browser, state, origin):
         region = '#section-q3 input[data-region-query=root]'
         tab.locator(region).tap()
         tab.locator(region).fill('서')
-        check_keyboard(region, '.simple-region-overlay:not([hidden])', 3)
+        # The iOS keyboard can move the document before its scroll event.
+        # Sample that very frame, then hit-test the overlapping accordion.
+        tab.locator(region).fill('')
+        for level, option in (('root', '서울특별시'), ('leaf', '종로구')):
+            field = f'#section-q3 input[data-region-query={level}]'
+            check_keyboard(field, '.simple-region-overlay:not([hidden])', 4)
+            evidence = tab.locator(field).evaluate("""el=>{
+              const ctl=el.closest('.qa-combo-trigger'),list=ctl.parentNode.querySelector('.simple-region-overlay');
+              const doc=document.scrollingElement, before=doc.scrollTop;
+              doc.scrollTop-=41;
+              const a=ctl.getBoundingClientRect(),m=list.getBoundingClientRect();
+              const moved=before-doc.scrollTop;
+              doc.scrollTop=before;
+              const b=list.getBoundingClientRect(),x=b.left+b.width/2;
+              return [moved,m.top-a.bottom,m.left-a.left,m.width-a.width,
+                [b.top+15,b.bottom-15].every(y=>list.contains(document.elementFromPoint(x,y)))];
+            }""")
+            moved, gap, left, width, reachable = evidence
+            assert moved>35 and 4<=gap<=6 and abs(left)<1 and abs(width)<1 and reachable, evidence
+            tab.get_by_role('option', name=option, exact=True).tap()
+            expect(tab.locator(field)).to_have_value(option)
         tab.goto(base + '&screen=q3&state=open&mode=detailed')
         tab.locator('#q3-address-slot').tap()
         tab.locator('#address-query').tap()

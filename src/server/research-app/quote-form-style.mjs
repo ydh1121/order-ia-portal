@@ -280,6 +280,13 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] #q3-view-map{font-size:var(--type-small);font-weight:600;color:var(--blue);padding-block:4px;text-underline-offset:3px}
 /* Extend the document only while its focused mobile region editor needs room. */
 #order-app-quote:has(.simple-region-field:focus-within){padding-bottom:var(--region-room,0px)}
+/* The touch list stays in the control's scroll layer, including during a
+   keyboard pan. Release only the active accordion's two clipping wrappers. */
+#order-app-quote #section-q3[data-open=true]:has(.simple-region-overlay:not([hidden],[popover])){position:relative;z-index:3}
+#order-app-quote #section-q3[data-open=true] :is(#body-q3,.t-acc-panel-inner):has(.simple-region-overlay:not([hidden],[popover])){overflow:visible}
+#order-app-quote .simple-region-field .qa-combo>.simple-region-overlay:not([popover]){
+  position:absolute;inset:calc(100% + 5px) 0 auto;width:100%;max-height:190px
+}
 /* The native popover escapes the modal scroller. Bound the entire menu,
  * including the live status and paging controls, to the available side. */
 #order-app-quote [data-research-quote] #address-search-field{position:relative}

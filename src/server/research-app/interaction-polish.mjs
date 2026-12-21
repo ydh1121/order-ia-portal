@@ -99,6 +99,24 @@ ${bottomSheets}{
    Only the outer paint containers may overflow. The sheets still scroll. */
 @media (any-pointer:coarse){
   #order-single .product-auth-sheet>.auth-scene,#order-single .ob .ob-shade{overflow:visible}
+  /* Safari samples the background of the fixed surface at the screen edge.
+     A relative sheet inside a blurred popover only paints to the visual
+     viewport. Keep the blur on a separate layer behind the opaque sheet. */
+  html:has(#order-single .ob .ob-shade[data-research-open=true]:not([hidden])),
+  body:has(#order-single .ob .ob-shade[data-research-open=true]:not([hidden])){
+    background-color:#292f31
+  }
+  #order-single .ob .ob-shade{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
+  #order-single .ob .ob-shade::before{
+    content:"";position:absolute;inset:0;pointer-events:none;background:rgb(22 29 36 / 35%);
+    -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)
+  }
+  /* Two scroll layers may round a fractional sheet height differently.
+     Back the seam with the same paint, outside the moving scrollport. */
+  #order-single .ob .ob-shade::after{
+    content:"";position:fixed;inset:auto 0 0;height:8px;background:#292f31;pointer-events:none
+  }
+  #order-single .ob .ob-drawer{position:fixed;inset:auto 0 0;width:100%;box-sizing:border-box;background-color:#292f31;z-index:1}
   ${bottomSheets}{
     --toolbar-depth:clamp(80px,100lvh - 100svh,112px);
     --sheet-fill:0 var(--sheet-bleed) 0 var(--sheet-paper,#fff),
@@ -113,6 +131,24 @@ ${bottomSheets}{
 #order-single .product-auth-sheet .auth-sheet{border-bottom-left-radius:0;border-bottom-right-radius:0;box-shadow:var(--sheet-fill),0 -12px 40px #101a2a12}
 #order-single .functional-drawer{box-shadow:var(--sheet-fill),0 -8px 40px #191f2812}
 #order-single .r3-bottom-panel{--sheet-paper:var(--paper,#fff);box-shadow:var(--sheet-fill),0 -10px 45px #14223926}
+/* Keep the drag surface in the same scrollport as the body so the existing
+   pointer capture and dismissal animation continue to move the whole sheet. */
+#order-single :is(.ob-drawer,.functional-drawer,.r3-bottom-panel,[data-withdraw-dialog] .auth-sheet){
+  scroll-padding-top:48px
+}
+#order-single :is(.functional-drawer,.r3-bottom-panel,[data-withdraw-dialog] .auth-sheet){padding-top:0}
+#order-single :is(.ob-drawer>.ob-grip,.functional-drawer>.drawer-handle,.r3-bottom-panel>.r3-panel-handle,[data-withdraw-dialog] .auth-sheet>.sheet-handle){
+  position:sticky;top:0;left:auto;transform:none;z-index:5;display:grid;place-items:center;width:100%;
+  min-height:32px;margin:0 auto;border-radius:0;background-color:var(--sheet-paper,#fff);
+  box-shadow:-40px 0 var(--sheet-paper,#fff),40px 0 var(--sheet-paper,#fff)
+}
+#order-single .functional-drawer:has(>.drawer-close:not([hidden]))>.drawer-handle{height:44px}
+#order-single .functional-drawer>.drawer-close{
+  position:sticky;top:0;right:auto;z-index:6;margin:-44px -8px 0 auto
+}
+#order-single .functional-drawer:has(>.drawer-close:not([hidden]))>h1{margin-top:6px}
+#order-single [data-withdraw-dialog] .auth-sheet>.sheet-handle{height:34px}
+#order-single [data-withdraw-dialog] .sheet-handle::before{margin:0}
 /* The wide withdrawal dialog floats above the edge. */
 @container (width < 650px){
   #order-single [data-withdraw-dialog] .auth-sheet{box-shadow:var(--sheet-fill),0 -12px 40px #101a2a12}

@@ -21,7 +21,10 @@ test('the approved QA shell renders its original HTML without loading the catalo
   // The host embeds the shared server-backed quote silhouette and lock controller.
   // Its navigation, feedback controls and rendered shell markup stay byte-pinned.
   const markup=html.slice(0,html.indexOf('<script')).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
-  assert.equal(createHash('sha256').update(markup).digest('hex'),'79f73b27dc9518fcb796c6d89e2dd9b2ea0a37b73f0f0f2e1827cbcd2bae0cb1');
+  // The phone layout now draws behind the Safari toolbar. Verify that
+  // the viewport addition is the only non-style change in the header.
+  assert.match(markup,/maximum-scale=1,viewport-fit=cover"/);
+  assert.equal(createHash('sha256').update(markup.replace(',viewport-fit=cover','')).digest('hex'),'79f73b27dc9518fcb796c6d89e2dd9b2ea0a37b73f0f0f2e1827cbcd2bae0cb1');
   // Preserve the exact issued QA39 shell as the current script gains calculator-mode navigation.
   const {readVerifiedPart}=await import('../src/server/private-review-part.mjs');
   // Reuse the actual shared lock stylesheet. Pin the previous entire shell,
@@ -87,7 +90,10 @@ test('the approved QA shell renders its original HTML without loading the catalo
   const {browserFunction}=await import('../src/server/browser-source.mjs');
   assert.equal(html.replace(touchViewport,'width=device-width,initial-scale=1').replace(touchCss,'')
     .replace('('+browserFunction(installTouchViewport)+')();',''),beforeTouch);
-  assert.equal(createHash('sha256').update(html).digest('hex'),'fe30b7515183e3bbe58e7e322854b1dc091f9f46cf962e808a94fd0adb5f365d');
+  const beforeInsets=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
+    '7bb2dccd4ce609c0947e1e5e20ca3df9f33e2b7ea2e9a76f6737fa93578c5ac7')).join(nonce);
+  assert.equal(createHash('sha256').update(beforeInsets).digest('hex'),'fe30b7515183e3bbe58e7e322854b1dc091f9f46cf962e808a94fd0adb5f365d');
+  assert.equal(createHash('sha256').update(html).digest('hex'),'4e78d5baa9e2f502b9bfd722b6b679d7483f6aea3068a796680460442b40dd39');
   assert.equal(createHash('sha256').update(previousModes).digest('hex'),'e1c6ef4e0b23a9fab2c9951554babab2bff280086b7224686d98e60e4a0986d0');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);
