@@ -83,7 +83,7 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] #section-q1 .saved-quantity-tags>span{display:inline-flex;align-items:center;min-width:0;padding:3px 7px;border-radius:6px;background:#e8edf3;color:var(--text-primary,#20272a);font-size:var(--type-meta,.75rem);font-weight:var(--type-weight-information,400);line-height:1.5;overflow-wrap:anywhere}
 /* The existing overlay action makes the whole stack editable; no visible edit
  * label is added. More/actions and Escape remain available without a swipe. */
-#order-app-quote [data-research-quote] #page-form [data-saved-row]{touch-action:pan-y pinch-zoom}
+#order-app-quote [data-research-quote] #page-form [data-saved-row]{touch-action:pan-y}
 #order-app-quote [data-research-quote] #page-form [data-saved-row] .saved-row-actions>.code1-text-action:first-child{inset-inline-end:56px}
 #order-app-quote [data-research-quote] #page-form [data-saved-open=true] .saved-row-actions>.code1-text-action:nth-child(2){min-height:44px;padding-inline:10px}
 /* Q2 fields and totals are the original calculation controls, in the same card. */
@@ -119,7 +119,7 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote=detailed] #section-q3 .q3-site-actions [data-site-edit]{position:static;width:auto;overflow:visible;text-indent:0;color:var(--blue);font-weight:600}
 #order-app-quote [data-research-quote=detailed] #section-q3 .q3-site-actions [data-site-edit]::before{content:"";position:absolute;inset:0 88px 0 0}
 #order-app-quote [data-research-quote] #section-q3 .q3-site-accordion,#order-app-quote [data-research-quote] #section-q4 .q4-body-item{border:0;border-radius:10px;background:var(--surface-soft,#f5f7fa);margin-block:8px}
-#order-app-quote [data-research-quote] .q3-site-accordion>.accordion-trigger,#order-app-quote [data-research-quote] .q4-body-toggle{touch-action:pan-y pinch-zoom}
+#order-app-quote [data-research-quote] .q3-site-accordion>.accordion-trigger,#order-app-quote [data-research-quote] .q4-body-toggle{touch-action:pan-y}
 #order-app-quote [data-research-quote] .research-q3-tags{display:inline-flex;align-items:center;margin-inline-start:8px;padding:3px 7px;border-radius:6px;background:#e8edf3;color:var(--text-secondary,#576579);font-size:var(--type-meta,.75rem);font-weight:var(--type-weight-information,400);white-space:nowrap}
 #order-app-quote [data-research-quote] .q3-site-accordion>.accordion-trigger[aria-expanded=true] .research-q3-tags{display:none}
 #order-app-quote [data-research-quote] .research-q4-tag{display:inline-flex;align-items:center;padding:3px 7px;border-radius:6px;background:#e8edf3;color:var(--text-secondary,#576579);font-size:var(--type-meta,.75rem);font-weight:var(--type-weight-information,400);white-space:nowrap}

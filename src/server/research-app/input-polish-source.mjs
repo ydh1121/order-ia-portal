@@ -9,6 +9,20 @@ export function researchInputMotionSource(source){
   // generated rows and dates. Keep the regular input owner, IME and selection.
   replace('   record.make=ch=>{',`   record.numeric=input.matches('input[data-numeric-state],input[type=number],[data-research-quote] input[inputmode=numeric]');
    record.make=ch=>{`);
+  // Keep animated quote and account text in the control's own coordinate space.
+  // A viewport-fixed copy can drift when the keyboard pans the visible page.
+  replace("const portal=input.closest('dialog,[popover]');",`const field=input.closest('[data-research-quote] .ui-egg-number,[data-research-quote] .order-date-anchor,.product-auth-sheet .ui-email-field,.product-auth-sheet .input-shell');
+   if(field&&field!==input.offsetParent)return null;
+   const portal=field||input.closest('dialog,[popover]');`);
+  // A reflow or a moved editor must release the native text before paint.
+  replace('record.layer.scrollTop=input.scrollTop;return true;',`record.layer.scrollTop=input.scrollTop;
+   if(portal&&!portal.matches('dialog,[popover]')){
+    const painted=record.layer.getBoundingClientRect();
+    return portal===input.offsetParent&&Math.abs(painted.top-box.top)<1&&Math.abs(painted.left-box.left)<1;
+   }
+   return true;`);
+  replace('   place(input,record);drawCaret(input,record);wake(input,record);',
+    '   if(!place(input,record)){stop(input);return;}drawCaret(input,record);wake(input,record);');
   // An overflowing native field clips its text at the content edge. Scrolling
   // a mirror would paint into both the label inset and the clear button.
   replace("if(reduced()||!input.animate||selected(input)||input.closest('.shows-message'))",

@@ -1,3 +1,4 @@
+import {touchViewport,touchCss,installTouchViewport} from './mobile-interaction.mjs';
 import {browserFunction} from './browser-source.mjs';
 import {reviewPanelAuthStates} from './r3-ui/qa-shell-auth-states.gen.mjs';
 import {hostCode,frameCode} from './r3-ui/review-engine.gen.mjs';
@@ -24,8 +25,8 @@ const pinPresentationStyle='.r3-pin.is-resolved{background:#315de6;border-style:
 const reviewFrameCode='function presentReviewFrame(session,replay){const pointerOnly=!replay&&session.version==="current";('+browserFunction(installReviewPanels)+')(session,'+JSON.stringify(reviewPanelAuthStates)+');('+browserFunction(installPinProjection)+')(session);const pinStyle=document.createElement("style");pinStyle.textContent='+JSON.stringify(pinPresentationStyle)+';document.head.append(pinStyle);if(replay){replay(session);}else{window.ORDER_QA_REVIEW_RUNTIME?.(session);('+browserFunction(mountQuoteJourneyBridge)+')(session);('+browserFunction(installReviewShortcut)+')(session,pointerOnly);('+browserFunction(installReviewMotion)+')(session);('+frameCode+')(session);}('+browserFunction(mountApprovedMarkers)+')(session,pointerOnly);}';
 
 export function renderR3Qa(nonce){
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Order · QA 검토</title><style>${shellStyles}
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="${touchViewport}"><meta name="robots" content="noindex,nofollow"><title>Order · QA 검토</title><style>${shellStyles}${touchCss}
 ${buyerResultCss.replaceAll('#buyerResult','#snapshot')}</style></head><body>
 ${approvedShellBody()}
-<script nonce="${esc(nonce)}">(${browserFunction(installQaSession)})();(${hostCode})(${js(nonce)},${js(reviewFrameCode)},(${browserFunction(bootApprovedShell)}),(${browserFunction(mountReviewDownloads)}),(${buyerResultClient}),(${browserFunction(projectBuyerResult)}),${js({product:quoteCommit,requirements:motionRequirements})},(${browserFunction(createResearchExportTools)}))</script></body></html>`;
+<script nonce="${esc(nonce)}">(${browserFunction(installTouchViewport)})();(${browserFunction(installQaSession)})();(${hostCode})(${js(nonce)},${js(reviewFrameCode)},(${browserFunction(bootApprovedShell)}),(${browserFunction(mountReviewDownloads)}),(${buyerResultClient}),(${browserFunction(projectBuyerResult)}),${js({product:quoteCommit,requirements:motionRequirements})},(${browserFunction(createResearchExportTools)}))</script></body></html>`;
 }

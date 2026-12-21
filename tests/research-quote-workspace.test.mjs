@@ -198,6 +198,10 @@ for(const mode of ['simple','detailed']){
         return {finished:Promise.resolve(),cancel(){},pause(){},play(){}};
       };
       f.win.eval(researchInputMotionSource(getProductUiBootstrap().script));
+      // JSDOM has no layout. Give the number field its real containing block.
+      const field=qty.closest('.ui-egg-number');
+      assert.ok(field);
+      Object.defineProperty(qty,'offsetParent',{get:()=>field});
       qty.getBoundingClientRect=()=>({left:0,top:0,right:128,bottom:44,width:128,height:44});
       qty.focus();
       qty.value='999';qty.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:'999'}));
@@ -208,7 +212,8 @@ for(const mode of ['simple','detailed']){
         assert.deepEqual(states(),['draft-valid','draft-valid']);
         assert.equal(f.root.querySelector('#section-q2').dataset.complete,'false','pending save still blocks completion');
         await Promise.resolve();
-        const line=f.win.document.querySelector('.r3-input-glyphs');
+        const line=field.querySelector('.r3-input-glyphs');
+        assert.ok(line,'stepped values should animate inside their own number field');
         assert.equal(line.textContent,value);assert.equal(line.querySelector('[data-input-exit]'),null);
         assert.equal(line.querySelector('.r3-input-caret'),null);
         assert.notEqual(qty.style.caretColor,'transparent');

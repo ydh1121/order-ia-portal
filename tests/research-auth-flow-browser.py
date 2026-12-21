@@ -166,6 +166,19 @@ def verify_signup_and_terms(context, origin):
           }
           return true;
         }""")
+        notice = sheet.locator('.signup-collection')
+        summary = notice.locator('summary')
+        expect(summary).to_be_visible()
+        assert summary.bounding_box()['height'] >= 44
+        selected_choices = sheet.locator('.consent-block :checked')
+        summary.click()
+        expect(notice.locator('dl')).to_be_visible()
+        expect(notice.locator('dl')).to_contain_text('비밀번호 검증값')
+        expect(selected_choices).to_have_count(0)
+        assert notice.evaluate("el=>el.scrollWidth<=el.clientWidth")
+        summary.press('Enter')
+        expect(notice.locator('dl')).to_be_hidden()
+        expect(selected_choices).to_have_count(0)
         for name, section in [('read-ad-use', 'optional.5.3'), ('read-optional', 'optional.5.4')]:
             action(name).click()
             expect(sheet).to_have_attribute('data-auth-state', 'optional')
@@ -195,13 +208,30 @@ def verify_signup_and_terms(context, origin):
           el.style.removeProperty('font-size');
           return expanded.top>=outer.top && expanded.bottom<=outer.bottom;
         }""")
+        email.click()
+        expect(email).to_have_value('order.example')
+        expect(email).to_be_focused()
+        assert email.evaluate("e=>!e.closest('.field').classList.contains('shows-message') && getComputedStyle(e).caretColor!=='rgba(0, 0, 0, 0)'")
+        email.fill('order@example.com')
+        password.focus()
         confirm.focus()
         expect(sheet.locator('[data-requirement=missing]')).to_have_text('숫자')
+        meter = sheet.locator('.password-meter')
+        length = sheet.locator('.meter-label [data-requirement]').last
+        password.fill('Test-1234')
+        expect(length).to_have_text('10자 이상')
+        pending_color = length.evaluate('el=>getComputedStyle(el).color')
+        sentence = sheet.locator('.meter-label').inner_text()
         password.fill('Test-12345')
-        expect(sheet.locator('.meter-label strong')).to_have_text('비밀번호 강도 보통')
-        expect(sheet.locator('.meter-label')).to_contain_text('10자 이상 사용 가능, 15자 이상 강함')
+        expect(meter).to_have_attribute('data-level', '3')
+        expect(length).to_have_attribute('data-requirement', 'met')
+        expect(length).not_to_have_css('color', pending_color)
+        expect(sheet.locator('.meter-label')).to_have_text(sentence)
+        password.fill('vJ7$kZ2!pR')
+        expect(meter).to_have_attribute('data-level', '4')
+        expect(sheet.locator('.meter-label')).to_have_text(sentence)
         password.fill('Test-phrase-100')
-        expect(sheet.locator('.meter-label strong')).to_have_text('비밀번호 강도 강함')
+        expect(meter).to_have_attribute('data-level', '4')
         confirm.fill('Test-phrase-101')
         email.fill('long-address-for-mobile-qa-1234567890@example.com')
         expect(confirm).to_have_attribute('aria-invalid', 'true')
@@ -238,7 +268,8 @@ def verify_signup_and_terms(context, origin):
         expect(sheet).to_have_attribute('data-auth-state', 'privacy')
         expect(sheet.locator('[data-term=privacy]')).to_be_focused()
         expect(checkbox).to_have_count(0)
-        expect(sheet.locator('.privacy-notice')).to_contain_text('계약 체결 및 이행')
+        expect(sheet.locator('.privacy-notice')).to_have_count(0)
+        expect(sheet.locator('.terms-page > .check-row')).to_have_count(0)
         toggle = sheet.locator('.policy-toggle')
         expect(toggle.locator('.t-learn-chevron')).to_have_count(0)
         expect(toggle.locator('.policy-caret')).to_have_attribute('aria-hidden', 'true')
@@ -254,6 +285,7 @@ def verify_signup_and_terms(context, origin):
         action('terms-done').click()
         expect(sheet).to_have_attribute('data-auth-state', 'optional')
         expect(sheet.locator('[data-policy-section="optional.5.3"] h4').first).to_have_text('수집 및 이용 목적')
+        assert sheet.locator('[data-policy-content] h4').evaluate_all("nodes=>nodes.length>0 && nodes.every(h=>getComputedStyle(h).textDecorationLine==='none')")
         disclosure = sheet.locator('[data-policy-section="optional.5.3"] p')
         expect(disclosure.first).to_have_css('font-size', '14px')
         expect(disclosure.first).to_have_css('color', 'rgb(55, 69, 86)')
@@ -523,6 +555,40 @@ def verify(context, origin):
     print('PASS OTP, sheet dismissal, signup entry, terms, pending email, password, reload, recovery code', page.evaluate('ORDER_RESEARCH_APP.build'))
 
 
+def verify_touch_viewport(browser, state, origin):
+    # The review host and the standalone application own separate viewports.
+    phone = browser.new_context(storage_state=state, is_mobile=True, has_touch=True,
+                                viewport={'width': 390, 'height': 844})
+    try:
+        tab = phone.new_page()
+        session = phone.new_cdp_session(tab)
+        for route, field in [
+                ('qa-lab&screen=signup%2Fempty%2Femail&width=390&preview=focus', None),
+                ('research-r3&screen=signup&state=empty&variant=email', '.auth-sheet input[name=email]'),
+                ('research-r3&screen=q3&state=saved-picker&variant=email&mode=detailed',
+                 '#saved-business-picker .directory-scope select')]:
+            if route.startswith('research-r3&screen=q3'):
+                route += '&preview=single&build=' + tab.evaluate('ORDER_RESEARCH_APP.build')
+            tab.goto(f'{origin}/ia?view={route}')
+            control = tab.locator(field or '#frame')
+            expect(control).to_be_visible()
+            assert tab.evaluate("getComputedStyle(document.documentElement).webkitTextSizeAdjust") in ('none', '100%')
+            if field:
+                assert control.evaluate("el=>parseFloat(getComputedStyle(el).fontSize)") >= 16
+                assert control.evaluate("el=>getComputedStyle(el).webkitTapHighlightColor") == 'rgba(0, 0, 0, 0)'
+                if field.endswith('select'):
+                    control.focus()
+                else:
+                    control.tap()
+                expect(control).to_be_focused()
+            for factor in (2, 0.5, 1):
+                session.send('Emulation.setPageScaleFactor', {'pageScaleFactor': factor})
+                assert tab.evaluate('visualViewport.scale') == 1, (route, factor)
+        print('PASS mobile viewport, input focus, dropdown and tap highlight')
+    finally:
+        phone.close()
+
+
 def verify_returns(context, origin):
     # Each tab starts with fresh research fixture state. Review completions
     # authorize only a presentation transition, never a provider session.
@@ -533,7 +599,7 @@ def verify_returns(context, origin):
             tab.goto(f'{origin}/ia?view=research-r3&screen=onboarding&state=guest-{step}')
             expect(tab.locator('html')).to_have_attribute('data-product-state', f'guest-{step}')
             gesture = tab.locator('.ob-main').evaluate('el => getComputedStyle(el).touchAction')
-            assert 'pinch-zoom' in gesture or gesture in ('auto', 'manipulation'), (step, gesture)
+            assert gesture == 'pan-y', (step, gesture)
             tab.locator('#order-app-header [data-app-auth]' if action == 'signup' else '.ob-login').click()
             expect(tab.locator('.product-auth-sheet')).to_have_attribute('data-auth-screen', action)
             tab.evaluate("target=>ORDER_RESEARCH_APP.inspectRoute(target)", target)
@@ -605,6 +671,7 @@ try:
         login.close()
         verify_recovery_history(context, cfg['url'])
         verify(context, cfg['url'])
+        verify_touch_viewport(browser, context.storage_state(), cfg['url'])
         verify_returns(context, cfg['url'])
         verify_signup_and_terms(context, cfg['url'])
         verify_provider_maintenance(context, cfg['url'])

@@ -559,12 +559,18 @@ def check_quote_numeric_motion(open_source, receipt):
                 const ink=()=>[getComputedStyle(check).backgroundColor,...retained.flatMap(section=>[
                     getComputedStyle(section).outlineColor,getComputedStyle(section.querySelector('.t-acc-chevron')).color
                 ])].join('|'),initial=ink();
-                const report={spring:false,overlap:false,blink:false,values:[],counting:[],badOutput:false,nativeCaret:true};
+                const report={spring:false,overlap:false,blink:false,values:[],counting:[],badOutput:false,nativeCaret:true,localDigits:true,maxDrift:0};
                 const costs=input.closest('#section-q2')?.querySelectorAll('output.order-spinning-counter')||[];
                 let frame;
                 const sample=()=>{
                     const line=document.querySelector('.r3-input-glyphs');
                     if(line){
+                        // A keyboard pan can move the field between animation
+                        // frames. The numeric layer must share its local box.
+                        const layer=line.closest('.r3-input-mirror');
+                        const rect=layer.getBoundingClientRect(),field=input.getBoundingClientRect();
+                        report.localDigits &&= !!input.offsetParent && layer.offsetParent===input.offsetParent;
+                        report.maxDrift=Math.max(report.maxDrift,Math.abs(rect.top-field.top),Math.abs(rect.left-field.left));
                         // A mirrored caret starts at the old offset even when the
                         // formatted value and the native selection are correct.
                         report.nativeCaret &&= document.activeElement===input && !line.querySelector('.r3-input-caret')
@@ -605,6 +611,7 @@ def check_quote_numeric_motion(open_source, receipt):
             observed = trace.evaluate('read=>read()')
             trace.dispose()
             assert observed['spring'] and observed['nativeCaret'] and not observed['overlap'] and not observed['blink'], observed
+            assert observed['localDigits'] and observed['maxDrift']<1, observed
             assert field.input_value() in observed['values'], observed
             if screen == 'q2':
                 assert '9,999' in observed['values'], observed

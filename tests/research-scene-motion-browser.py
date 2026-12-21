@@ -201,7 +201,8 @@ def check_cta(page):
                 expect(button.locator('span')).to_have_css('color', 'rgb(40, 79, 189)')
                 if state == 'member-4':
                     expect(button.locator('svg')).to_have_css('stroke', 'rgb(40, 79, 189)')
-            # Capture transient flights before either navigation replaces them.
+            # A one-frame border can disappear before navigation settles.
+            # Watch both directions, allowing only the borderless return.
             page.evaluate("""() => {
               const root=document.getElementById('order-app-page');
               const trace=window.__flights=[];
@@ -210,8 +211,8 @@ def check_cta(page):
                   if(!node.matches?.('.ob-mode-flight'))continue;
                   const target=root.getBoundingClientRect();
                   trace.push([node.offsetTop,node.offsetWidth,node.offsetHeight,
-                    target.top,target.width,target.height]);
-                  if(trace.length===2)observer.disconnect();
+                    target.top,target.width,target.height,getComputedStyle(node).borderTopWidth]);
+                  observer.disconnect();
                 }
               });
               observer.observe(root,{childList:true,subtree:true});
@@ -219,12 +220,13 @@ def check_cta(page):
             button.click()
             expect(page.locator('html')).to_have_attribute('data-product-screen', 'q1')
             assert page.evaluate('ORDER_RESEARCH_APP.snapshot().route.mode') == mode
+            assert page.evaluate('__flights.length') == 0
             page.go_back()
             expect(page.locator('html')).to_have_attribute('data-product-state', state)
-            wait_for_expression(page, '__flights.length===2', timeout=2500)
+            wait_for_expression(page, '__flights.length===1', timeout=2500)
             expect(page.locator('.ob-mode-flight')).to_have_count(0)
             for row in page.evaluate('__flights'):
-                assert row[:3] == row[3:] == [78, 390, 766], row
+                assert row[:3] == row[3:6] == [78, 390, 766] and row[6]=='0px', row
 
 
 def main():

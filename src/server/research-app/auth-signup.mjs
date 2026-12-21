@@ -1,5 +1,6 @@
 import {runtimes} from '../product-ui/runtime.gen.mjs';
 import {browserFunction} from '../browser-source.mjs';
+import {createStrengthMeter} from './strength-motion.mjs';
 
 /** Keep review examples and transient inputs local to one mounted form. */
 function signupPresentation(win,bell){
@@ -33,15 +34,28 @@ function signupPresentation(win,bell){
     before.before(label);
     return label;
   }
+  // This disclosure is independent of the three choices and never submits a
+  // value. The sign-up form does not collect or pre-authorize later evidence.
+  function accountNotice(block){
+    const info=block.ownerDocument.createElement('details');
+    info.className='signup-collection';
+    info.innerHTML=`<summary>회원가입 시 개인정보 수집 및 이용 안내</summary>
+      <dl>
+        <dt>이용 목적</dt><dd>회원가입, 로그인, 본인 확인 및 계정 관리</dd>
+        <dt>수집 항목</dt><dd>이메일 주소, 회원 식별자, 인증 결과, 동의한 약관의 버전과 동의 일시</dd>
+        <dd>이메일로 가입하면 비밀번호 검증값을, 간편 로그인으로 가입하면 해당 서비스의 계정 식별자와 인증 상태를 추가로 처리합니다.</dd>
+        <dt>보유 기간</dt><dd>가입 정보는 회원 탈퇴 시까지, 간편 로그인 연결 정보는 연결 해제 또는 탈퇴 시까지 보유합니다. 법령에 따라 보존해야 하는 기록은 해당 기간 동안 별도로 보관합니다.</dd>
+        <dt>처리 근거</dt><dd>개인정보 보호법 제15조 제1항 제4호에 따라 가입에 필요한 정보를 별도 동의 없이 처리합니다.</dd>
+        <dt>증빙서류</dt><dd>사업자등록증과 거래 증빙은 가입할 때 받지 않습니다. 해당 기능을 신청할 때 필요한 서류와 이용 목적을 안내합니다.</dd>
+      </dl>`;
+    block.append(info);
+  }
   function policyOptions(root,session,check,id,signal){
     if(!session)return;
     if(id==='privacy'){
       // This is a notice. Reading it must not grant a separate consent.
       check.required=false;
-      const notice=root.ownerDocument.createElement('p');
-      notice.className='privacy-notice';
-      notice.textContent='회원가입에 필요한 개인정보는 계약 체결 및 이행을 위해 처리합니다.';
-      check.closest('label').replaceWith(notice);
+      check.closest('label').remove();
     }
     if(id==='optional'){
       adUse(check.closest('label'),session.checks.adUse??session.draft?.adUse,signal,value=>{
@@ -86,8 +100,7 @@ function signupPresentation(win,bell){
         const split=p.textContent.indexOf('\n');
         if(split<1)continue;
         const caption=p.textContent.slice(0,split);
-        const key=/^(제공받는 자|이전받는 자|이전 목적|보유|이용 목적|수집 및 이용 목적|동의 거부|수신 거부|이전 거부)/.test(caption);
-        p.before(node('h4',caption,key?'policy-key':''));
+        p.before(node('h4',caption));
         p.textContent=p.textContent.slice(split+1);
       }
     }
@@ -164,6 +177,7 @@ function signupPresentation(win,bell){
       row.after(arrow);
       if(restore?.returnAction===action)arrow.focus({preventScroll:true});
     }
+    accountNotice(marketing.closest('.consent-block'));
     const media=doc.createElement('div');media.className='notice-image';
     media.innerHTML='<span class="notice-disc">'+bell+'<span class="quick-unread t-badge" data-open="true"><span class="t-badge-dot">1</span></span></span>';
     choice.prepend(media);
@@ -198,34 +212,36 @@ function signupPresentation(win,bell){
         if(sheet)sheet.tabIndex=0;
       }
     }
-    let checking=false,preview=sample;
+    let started=Boolean(password.value)||sample,checking=false,preview=sample;
     const meter=root.querySelector('.password-meter');
-    if(preview&&meter){
-      meter.dataset.level='3';
-      meter.querySelectorAll('.liquid-segments i').forEach((bar,index)=>bar.classList.toggle('filled',index<3));
+    function showSample(active){
+      const level=active?'3':'0',track=meter.querySelector('.liquid-segments');
+      meter.dataset.level=level;
+      track.setAttribute('aria-valuenow',level);
+      track.setAttribute('aria-valuetext',active?'사용할 수 있는 조합이에요':'비밀번호를 입력해 주세요');
+      track.querySelectorAll('i').forEach((bar,index)=>bar.classList.toggle('filled',active&&index<3));
     }
+    if(preview&&meter)showSample(true);
     const requirements=[['영문',v=>/[a-z]/i.test(v)],['숫자',v=>/[0-9]/.test(v)],['특수문자',v=>/[^a-z0-9\s]/i.test(v)],['10자 이상',v=>v.length>=10]];
-    const levels=['비밀번호 설정 조건','매우 약함','약함','보통','강함'];
+    let parts;
     function describe(shake=false){
       if(!label)return;
       label.hidden=state==='loading';
-      label.replaceChildren();
       if(label.hidden)return;
-      // Read the same score as the animated bars, including restored drafts.
-      const level=Number(meter.dataset.level);
-      const heading=doc.createElement('strong');
-      heading.textContent=level?'비밀번호 강도 '+levels[level]:levels[0];
-      label.append(heading);
-      if(level>=3){
-        label.append('10자 이상 사용 가능, 15자 이상 강함');
-        return;
+      if(!started){label.textContent='비밀번호를 입력해 주세요';return;}
+      if(!parts){
+        label.replaceChildren();
+        parts=requirements.map(([text],i)=>{
+          const part=doc.createElement('span');
+          part.textContent=text;
+          label.append(part,[', ',', ','를 포함해 ',' 입력해 주세요.'][i]);
+          return part;
+        });
       }
-      const results=requirements.map(([,test])=>test(password.value));
-      requirements.forEach(([text],i)=>{
-        const part=doc.createElement('span');
-        part.textContent=text;
-        part.dataset.requirement=results[i]?'met':checking?'missing':'pending';
-        label.append(part,[', ',', ','를 포함해 ',' 입력해 주세요.'][i]);
+      // Keep the same sentence and geometry before and after the tenth character.
+      parts.forEach((part,i)=>{
+        const next=preview||requirements[i][1](password.value)?'met':checking?'missing':'pending';
+        if(part.dataset.requirement!==next)part.dataset.requirement=next;
         if(shake&&part.dataset.requirement==='missing'&&!api.reduced?.()){
           part.animate?.([0,-2,2,-1,1,0].map(x=>({transform:'translateX('+x+'px)'})),{duration:240,easing:'ease-in-out'});
         }
@@ -233,11 +249,8 @@ function signupPresentation(win,bell){
     }
     function edit(event){
       if(event.isComposing)return;
-      if(preview&&meter&&!password.value){
-        meter.dataset.level='0';
-        meter.querySelectorAll('.liquid-segments i').forEach(bar=>bar.classList.remove('filled'));
-      }
-      preview=false;
+      if(preview&&meter&&!password.value)showSample(false);
+      started=true;preview=false;
       checking=event.target===confirm;
       describe(checking&&event.type!=='focus');
     }
@@ -268,11 +281,23 @@ function signupPresentation(win,bell){
       observer.observe(feedback,{childList:true});
       update();
       for(const name of ['input','compositionstart'])input.addEventListener(name,release,{signal});
-      if(!delay)input.addEventListener('click',()=>{if(held)release();},{signal});
       signal.addEventListener('abort',()=>{observer.disconnect();win.clearTimeout(timer);},{once:true});
     }
     holdMessage(email,'이메일 양식을 확인해 주세요',2500);
     holdMessage(confirm,'입력한 비밀번호가 달라요',0);
+
+    // Submission also focuses the first invalid input. Only an explicit
+    // return to editing should dismiss its message and restore the caret.
+    function resumeEditing({target}){
+      if(target!==email&&target!==password&&target!==confirm)return;
+      if(!target.disabled&&!target.readOnly&&target.getAttribute('aria-invalid')==='true')
+        ui.setFieldError(target,'');
+    }
+    let tabbing=false;
+    root.addEventListener('keydown',event=>{tabbing=event.key==='Tab';},{capture:true,signal});
+    root.addEventListener('keyup',()=>{tabbing=false;},{signal});
+    root.addEventListener('focusin',event=>{if(tabbing)resumeEditing(event);tabbing=false;},{signal});
+    root.addEventListener('click',resumeEditing,{signal});
 
     // A blur must not steal the next tap or trigger submission validation.
     email.addEventListener('blur',()=>{
@@ -331,6 +356,8 @@ export function signupSource(source,replaceOne,replaceSyntax){
   if(!bell?.includes('ob-notice-icon'))throw Error('ONBOARDING_NOTICE_ICON_CHANGED');
   let result=replaceOne(source,'  function captureSignup(root) {',
     '  const signupPresentation=('+browserFunction(signupPresentation)+')(w,'+JSON.stringify(bell)+');\n  function captureSignup(root) {');
+  result=replaceOne(result,'const strength = value => !value ? 0 : meetsPasswordRule(value) ? (value.length >= 15 ? 4 : 3) : value.length < 6 ? 1 : 2;',
+    ()=>'const strength='+browserFunction(createStrengthMeter)+'(meetsPasswordRule);');
   const mount='const dispose=commonAuthMount(root,s,api),c=new AbortController();mountMeter(root,c,api);';
   result=replaceOne(result,mount,mount+'signupPresentation.mount(root,s,api,c.signal,restore);');
   result=replaceOne(result,"choice.dataset.answered='1';","choice.dataset.answered='1';if(choice.dataset.fromTerms){delete choice.dataset.fromTerms;return;}");
@@ -370,7 +397,16 @@ export const signupCss=String.raw`
 .ds .provider-incidents strong{color:var(--danger,#d33443)}
 .ds .provider-incidents time{font-size:13px;color:#586574}
 .ds .product-auth-sheet .auth-sheet :is(.consent-block,.terms-page) .check-row:not(.order-choice-row) input[type=checkbox]{width:20px;height:20px;min-width:20px;flex:none;align-self:center;margin:0;padding:0;vertical-align:middle}
-.ds .product-auth-sheet .auth-sheet .consent-block{display:grid;grid-template-columns:minmax(0,1fr) var(--order-choice-target,44px);grid-auto-rows:1fr;align-items:center;container-type:inline-size}
+.ds .product-auth-sheet .auth-sheet .consent-block{display:grid;grid-template-columns:minmax(0,1fr) var(--order-choice-target,44px);grid-template-rows:repeat(3,1fr);align-items:center;container-type:inline-size}
+.ds .product-auth-sheet .auth-sheet .signup-collection{grid-column:1/-1;min-width:0;word-break:keep-all;overflow-wrap:anywhere;text-align:left;color:#374556;font-size:13px;line-height:1.6}
+.ds .product-auth-sheet .auth-sheet .signup-collection summary{display:flex;align-items:center;gap:8px;min-height:44px;list-style:none;color:#526273;cursor:pointer;font-weight:500;letter-spacing:-.025em}
+.ds .product-auth-sheet .auth-sheet .signup-collection summary::-webkit-details-marker{display:none}
+.ds .product-auth-sheet .auth-sheet .signup-collection summary:before{content:"";flex:none;margin:0 5px;border-inline:5px solid transparent;border-top:6px solid currentColor}
+.ds .product-auth-sheet .auth-sheet .signup-collection[open] summary:before{transform:rotate(180deg)}
+.ds .product-auth-sheet .auth-sheet .signup-collection dl{margin:0 0 8px;padding:14px 16px;border-radius:12px;background:#f2f4f6}
+.ds .product-auth-sheet .auth-sheet .signup-collection dt{color:#191f28;font-weight:700}
+.ds .product-auth-sheet .auth-sheet .signup-collection dd{margin:3px 0 0}
+.ds .product-auth-sheet .auth-sheet .signup-collection dd+dt{margin-top:12px}
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row{min-width:0;min-height:var(--order-choice-target,44px);padding:2px 0;font-size:13px;line-height:max(20px,1.5em);word-break:keep-all;overflow-wrap:anywhere}
 .ds .product-auth-sheet .auth-sheet .consent-block .consent-details{display:flex;align-items:center;justify-content:flex-end;padding:0 7px 0 0;height:var(--order-choice-target,44px);contain:layout paint;border:0;background:none;color:var(--order-control-neutral,#617387)}
 @container(max-width:304px){.ds .product-auth-sheet .auth-sheet .consent-block .check-row{font-size:12px}}
@@ -390,7 +426,6 @@ export const signupCss=String.raw`
 .ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .field.is-floating.shows-message .input-shell>:is(input,.ui-email-field){grid-area:1/1}
 .ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .field.is-floating.shows-message .inline-field-state{grid-area:1/1;position:relative;inset:auto;margin:6px 38px 6px 14px;transform:none;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
 .ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .meter-label{font-size:12px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere;color:var(--ink,#191f28)}
-.ds .product-auth-sheet[data-auth-screen=signup] .meter-label strong{display:block;font-weight:600}
 .ds .product-auth-sheet[data-auth-screen=signup] .meter-label [data-requirement=met]{color:var(--blue,#2563eb)}
 .ds .product-auth-sheet[data-auth-screen=signup] .meter-label [data-requirement=missing]{display:inline-block;color:var(--danger,#d33443)}
 .ds .product-auth-sheet[data-auth-screen=signup] .meter-label[hidden],.ds .product-auth-sheet[data-auth-screen=signup]:is([data-auth-pending],[data-auth-state=loading]) .password-meter{display:none!important}
@@ -405,8 +440,7 @@ export const signupCss=String.raw`
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>.policy-thumb{position:absolute;inset:4px auto 4px 4px;width:calc((100% - 8px)/3);background:#20272b;border-radius:20px;pointer-events:none;z-index:-1}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.active{background:transparent}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button{font-size:clamp(12px,3.45vw,13px);line-height:1.3;letter-spacing:-.04em;padding-inline:2px;word-break:keep-all;overflow-wrap:anywhere}
-.ds .product-auth-sheet .auth-sheet .terms-page>:is(.check-row,.privacy-notice){font-size:13px;min-height:44px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;align-items:center;margin:0}
-.ds .product-auth-sheet .auth-sheet .terms-page>.privacy-notice{display:flex;color:#374556;text-wrap:balance}
+.ds .product-auth-sheet .auth-sheet .terms-page>.check-row{font-size:13px;min-height:44px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;align-items:center;margin:0}
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row:has([aria-invalid=true]){color:var(--order-control-error,#d33443);outline:none;border:0;box-shadow:none}
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row input[aria-invalid=true]+.order-choice-mark{background:#fff0f2}
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row:not(.order-choice-row) input[aria-invalid=true]{appearance:none;box-sizing:border-box;border:2px solid var(--order-control-error,#d33443);border-radius:5px;background:#fff0f2}
@@ -428,7 +462,6 @@ export const signupCss=String.raw`
 .ds .product-auth-sheet .auth-sheet [data-policy-content] h4{font-size:14px;margin:16px 0 4px}
 .ds .product-auth-sheet .auth-sheet [data-policy-content] h3 span{display:block;font-size:13px;color:#526273;margin-bottom:3px}
 .ds .product-auth-sheet .auth-sheet [data-policy-content] p{color:#374556;font-weight:400;font-size:14px;line-height:1.75;word-break:keep-all;overflow-wrap:anywhere;margin:0 0 12px;white-space:normal}
-.ds .product-auth-sheet .auth-sheet [data-policy-content] h4.policy-key{text-decoration:underline;text-underline-offset:3px}
 @media(hover:hover){
  .ds .product-auth-sheet .auth-sheet .policy-edition button:hover{color:var(--order-control-active,#315de6)}
 }
