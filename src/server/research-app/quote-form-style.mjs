@@ -66,6 +66,14 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote=simple] #section-q1 .sku-manager>#simple-consultation-row{margin-bottom:0}
 #order-app-quote [data-research-quote=simple] #page-form>.stack>#section-q1[data-open=true]>.accordion-body>.t-acc-panel-inner:has(.sku-manager>#simple-consultation-row:not([hidden])){padding-bottom:var(--ui-field-nested-gap)}
 #order-app-quote [data-research-quote=simple] #section-q1 #q1-step-actions[hidden]{display:none}
+/* The regular SKU editor moves between the accordion and a native dialog.
+ * These compact insets apply only while the unknown-spec header is visible. */
+#order-app-quote #sku-dialog:has(#sku-editor:not([hidden]) #simple-unknown-selection:not([hidden])){--ui-modal-role-width:var(--ui-modal-selection-width)}
+#order-app-quote #sku-dialog #simple-unknown-selection:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:var(--ui-confirm-content-gap);margin:0}
+#order-app-quote #sku-dialog #simple-unknown-selection h2{margin:0;font-size:var(--type-control);font-weight:var(--type-weight-title);line-height:1.5;color:var(--ui-title-color);word-break:keep-all}
+#order-app-quote #sku-dialog #simple-known-edit{flex:none;padding-inline-end:0;font-size:var(--type-body);font-weight:var(--type-weight-field)}
+#order-app-quote #sku-dialog #simple-consultation-row{margin-block:var(--ui-field-control-gap) 0;font-size:var(--type-body)}
+#order-app-quote #sku-dialog #simple-consultation-row:not([hidden]) + .sku-editor-actions{margin-top:var(--ui-confirm-actions-gap)}
 #order-app-quote [data-research-quote] #site-editor .ui-phone-shell{cursor:text}
 /* Both contact numbers use the same parser. Reserve four digits even while
  * the representative prefix is still being entered, before the split. */

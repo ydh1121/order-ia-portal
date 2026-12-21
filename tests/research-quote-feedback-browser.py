@@ -479,6 +479,33 @@ def check_simple_consultation_and_regions(open_source, receipt):
                   rect(panel).bottom - rect(row).bottom];
         }""")
         assert gaps[0] > 0 and abs(gaps[0] - gaps[1]) < 1, gaps
+        page.locator('#added-lines [data-edit]').first.click()
+        dialog = page.locator('#sku-dialog')
+        heading = dialog.get_by_role('heading', name='계란 규격 미확인')
+        choose = dialog.get_by_role('button', name='규격 선택')
+        expect(heading).to_be_visible()
+        settle(page)
+        bounds = dialog.evaluate('''el => [
+          '#simple-unknown-selection h2','#simple-known-edit','#simple-consultation-row',
+          '#cancel-sku','#commit-sku'
+        ].map(s => el.querySelector(s).getBoundingClientRect().toJSON())''')
+        title, action, option, cancel, save = bounds
+        assert title['right'] < action['left']
+        assert abs(title['y'] + title['height']/2 - action['y'] - action['height']/2) < 1.5
+        assert option['top'] >= action['bottom'] and cancel['top'] > option['bottom']
+        assert abs(cancel['width'] - save['width']) <= 1 and cancel['right'] < save['left']
+        assert min(item['height'] for item in bounds[1:]) >= 43.5
+        choose.click()
+        dialog.locator('#commit-sku').click()
+        expect(dialog.locator('.picks[aria-invalid=true]')).to_have_count(3)
+        dialog.locator('#simple-spec-unknown').click()
+        expect(choose).to_be_visible()
+        expect(dialog.locator('.picks[aria-invalid=true]')).to_have_count(0)
+        dialog.locator('#simple-consultation-row').click()
+        dialog.locator('#cancel-sku').click()
+        page.locator('[data-discard-confirm]').click()
+        expect(dialog).to_be_hidden()
+        expect(row.locator('input')).not_to_be_checked()
     finally:
         page.close()
     page, _, _ = open_source('q3', 'incomplete', 'simple', 390)

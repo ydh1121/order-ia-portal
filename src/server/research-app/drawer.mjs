@@ -64,6 +64,22 @@ export function mountResearchDrawer({container,scene,module,api,signal,onClose})
   const receiptExample=scene.state==='done'&&Boolean(api.reviewScenario&&api.adapter?.fixture);
   try{disposeShared=window.QAUI?.sharedMount?.(root,mountedApi);disposeModule=window.ORDER_PRODUCT_UI?.mount(module,root,scene.state,mountedApi)||module.mount(root,scene.state,mountedApi);polish=polishConsultation(root,()=>targets,local.signal,module.renderPassDetail,api.reduced,receiptExample);}
   catch(error){dispose();throw error;}
+  // The shared drag handler cancels the synthetic click after a pull. The
+  // consultation module also delegates every close action on the parent.
+  // A long touch can omit that click entirely, so only consume a cancellation
+  // from this drag. A subsequent tap or keyboard click must still close.
+  const grip=sheet.querySelector('.drawer-handle');
+  let startY=null,pulled=false;
+  grip?.addEventListener('pointerdown',e=>{
+    if(e.isPrimary&&e.button===0){startY=e.clientY;pulled=false;}
+  },{signal:local.signal});
+  grip?.addEventListener('pointerup',e=>{
+    if(e.isPrimary&&startY!==null){pulled=Math.abs(e.clientY-startY)>=4;startY=null;}
+  },{signal:local.signal});
+  grip?.addEventListener('click',e=>{
+    if(pulled&&e.detail>0&&e.defaultPrevented)e.stopPropagation();
+    pulled=false;
+  },{signal:local.signal});
   return dispose;
 }
 

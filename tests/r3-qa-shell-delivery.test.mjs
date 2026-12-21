@@ -27,9 +27,17 @@ test('the approved QA shell renders its original HTML without loading the catalo
   assert.equal(createHash('sha256').update(markup.replace(',viewport-fit=cover','')).digest('hex'),'79f73b27dc9518fcb796c6d89e2dd9b2ea0a37b73f0f0f2e1827cbcd2bae0cb1');
   // Preserve the exact issued QA39 shell as the current script gains calculator-mode navigation.
   const {readVerifiedPart}=await import('../src/server/private-review-part.mjs');
-  // Reuse the actual shared lock stylesheet. Pin the previous entire shell,
-  // then compare every surrounding byte, including the sandbox and header.
-  const {quoteLockCss}=await import('../src/server/research-app/quote-preview.mjs');
+  // Preserve R15 in full. Only the shared lock stylesheet and its public
+  // markup function may differ, including in the embedded review client.
+  const {quoteLockCss,quoteLockMarkup,mountQuoteLock}=await import('../src/server/research-app/quote-preview.mjs');
+  const {browserFunction}=await import('../src/server/browser-source.mjs');
+  const beforeVeil=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
+    'c57276fc4a9d76a6440c791985aa7ad66372d1bd73462a70c9b58d10719fdfab')).join(nonce);
+  assert.equal(createHash('sha256').update(beforeVeil).digest('hex'),'4e78d5baa9e2f502b9bfd722b6b679d7483f6aea3068a796680460442b40dd39');
+  const oldStyle=beforeVeil.slice(beforeVeil.indexOf('\n[data-order-result].oq-lock{'),beforeVeil.indexOf('</style>'));
+  const oldRenderer=beforeVeil.slice(beforeVeil.indexOf('((__name)=>(function quoteLockMarkup('),beforeVeil.indexOf(','+browserFunction(mountQuoteLock)));
+  assert.ok(oldStyle && oldRenderer);
+  assert.equal(html,beforeVeil.replace(oldStyle,()=>quoteLockCss).replace(oldRenderer,()=>browserFunction(quoteLockMarkup)));
   const pr54=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
     'c3a42b90ad6f2e8381fac752caf09faf9669c1e361d0941133e36c16e4984c9a')).join(nonce);
   assert.equal(createHash('sha256').update(pr54).digest('hex'),'3afd9f37988d08c4e597980e877717125b317527304a032dedce9880bcc6046d');
@@ -45,7 +53,7 @@ test('the approved QA shell renders its original HTML without loading the catalo
   assert.match(markup,/id="copy-address"/);
   assert.match(html,/navigator\.clipboard\.writeText/);
   const liveMarkup=beforeDialogScroll.slice(0,beforeDialogScroll.indexOf('<script'));
-  const [prefix,suffix,...more]=liveMarkup.split(quoteLockCss);
+  const [prefix,suffix,...more]=liveMarkup.split(oldStyle);
   assert.equal(more.length,0);assert.ok(prefix&&suffix);
   assert.ok(previousMarkup.startsWith(prefix)&&previousMarkup.endsWith(suffix));
   const oldLock=previousMarkup.slice(prefix.length,-suffix.length);
@@ -87,13 +95,11 @@ test('the approved QA shell renders its original HTML without loading the catalo
   const beforeTouch=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','276d9348fba6a3719a10141a3181c410845ff722d4a8867305da8e3dbb733b3e')).join(nonce);
   assert.equal(createHash('sha256').update(beforeTouch).digest('hex'),'a4e3ce6d823472128c7d8c867e2c71d1b9f9a2b2d69154829cbf07ca2c93c0f7');
   const {touchViewport,touchCss,installTouchViewport}=await import('../src/server/mobile-interaction.mjs');
-  const {browserFunction}=await import('../src/server/browser-source.mjs');
-  assert.equal(html.replace(touchViewport,'width=device-width,initial-scale=1').replace(touchCss,'')
+  assert.equal(beforeVeil.replace(touchViewport,'width=device-width,initial-scale=1').replace(touchCss,'')
     .replace('('+browserFunction(installTouchViewport)+')();',''),beforeTouch);
   const beforeInsets=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
     '7bb2dccd4ce609c0947e1e5e20ca3df9f33e2b7ea2e9a76f6737fa93578c5ac7')).join(nonce);
   assert.equal(createHash('sha256').update(beforeInsets).digest('hex'),'fe30b7515183e3bbe58e7e322854b1dc091f9f46cf962e808a94fd0adb5f365d');
-  assert.equal(createHash('sha256').update(html).digest('hex'),'4e78d5baa9e2f502b9bfd722b6b679d7483f6aea3068a796680460442b40dd39');
   assert.equal(createHash('sha256').update(previousModes).digest('hex'),'e1c6ef4e0b23a9fab2c9951554babab2bff280086b7224686d98e60e4a0986d0');
   const {renderR3Qa:legacyEntry}=await import('../src/server/r3-qa-page.mjs');
   assert.equal(legacyEntry(nonce),html);

@@ -5,7 +5,7 @@ import {researchAuthMotionCss} from './auth-motion.mjs';
 /** Research-owned presentation and response fixtures for the preserved auth
  * renderer. No fixture value is an authentication result or a sent email. */
 export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
-#order-single .product-auth-sheet .auth-sheet[data-keyboard-fit]{bottom:var(--auth-bottom);max-height:var(--auth-height)}
+#order-single .product-auth-sheet .auth-sheet[data-keyboard-fit]{bottom:calc(var(--auth-bottom) - var(--sheet-pull,0px));max-height:calc(var(--auth-height) + var(--sheet-pull,0px))}
 #order-single .product-auth-sheet .auth-sheet .ui-email-suggestions{max-height:var(--email-room,192px)}
 /* The handle owns the original headroom. Its opaque strip stays above
    floating labels and clips the scrolling content at the rounded corners. */

@@ -84,53 +84,114 @@ export function mountResearchTouchPress(document, signal) {
   signal.addEventListener('abort', clear, {once:true});
 }
 
-const bottomSheets='#order-single :is(.ob-drawer,.product-auth-sheet .auth-sheet,.functional-drawer,.r3-bottom-panel,[data-withdraw-dialog] .auth-sheet)';
+// The original gestures freeze document scrolling while a sheet is open.
+// A document-positioned overlay must retain that position even when opened
+// from the footer of a long form. The visual viewport can pan during editing.
+export function mountResearchSheetViewport(root,signal){
+  const doc=root.ownerDocument,win=doc.defaultView;
+  // The common controllers own the resistance and snap animation. Extend
+  // the scrollport only by their actual upward travel, including during
+  // the return, so text and controls keep their original size.
+  let drag=null;
+  const owners=new WeakMap();
+  const options={passive:true,signal};
+  doc.addEventListener('pointerdown',event=>{
+    if(!event.isPrimary||event.button!==0||!root.contains(event.target))return;
+    const target=event.target,handle=target.closest('.ob-grip,.sheet-handle,.drawer-handle,.r3-panel-handle');
+    const sheet=handle?.closest('.ob-drawer,.auth-sheet,.r3-bottom-panel')||
+      (target.matches('.ob-shade')&&target.querySelector('.ob-drawer'))||
+      (target.matches('.sheet-dim')&&target.parentElement.querySelector('.auth-sheet'));
+    if(!sheet)return;
+    drag={sheet,id:event.pointerId};
+    owners.set(sheet,drag);
+  },options);
+  doc.addEventListener('pointermove',event=>{
+    if(event.pointerId!==drag?.id)return;
+    const sheet=drag.sheet,transform=sheet.style.transform;
+    const lift=transform&&transform!=='none'?-new win.DOMMatrixReadOnly(transform).m42:0;
+    if(lift>0)sheet.style.setProperty('--sheet-pull',Math.ceil(lift)+'px');
+    else sheet.style.removeProperty('--sheet-pull');
+  },options);
+  function finish(event){
+    if(event.pointerId!==drag?.id)return;
+    const current=drag,{sheet}=drag;drag=null;
+    if(!sheet.style.getPropertyValue('--sheet-pull'))return;
+    const animations=sheet.getAnimations().filter(a=>a.playState==='running'&&a.effect?.getTiming().iterations!==Infinity);
+    Promise.allSettled(animations.map(a=>a.finished)).then(()=>{
+      if(owners.get(sheet)===current)sheet.style.removeProperty('--sheet-pull');
+    });
+  }
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])doc.addEventListener(type,finish,options);
+  if(!win.matchMedia?.('(any-pointer:coarse)')?.matches)return;
+  const page=doc.scrollingElement||doc.documentElement;
+  function update(){root.style.setProperty('--sheet-origin',Math.max(0,win.scrollY)+'px');}
+  function clear(){
+    win.removeEventListener('scroll',update);
+    root.style.removeProperty('--sheet-origin');
+  }
+  function sync(){
+    if(page.style.overflow!=='hidden'){clear();return;}
+    update();
+    win.addEventListener('scroll',update,{passive:true,signal});
+  }
+  const lock=new win.MutationObserver(sync);
+  lock.observe(page,{attributes:true,attributeFilter:['style']});
+  signal.addEventListener('abort',()=>{lock.disconnect();clear();},{once:true});
+  sync();
+}
+
 export const researchInteractionCss = String.raw`
 #order-single{--action-hover-blue:#284fbd;--action-press-scale:${actionPressScale}}
-/* A sheet is also its own scrollport, so an internal pseudo-element would be
-   clipped. Paint an opaque, zero-blur continuation behind the moving edge.
-   It travels with the original transform during both the pull and the snap. */
-${bottomSheets}{
-  --sheet-bleed:max(64px,8dvh,env(safe-area-inset-bottom,0px));
-  --sheet-fill:0 var(--sheet-bleed) 0 var(--sheet-paper,#fff)
-}
-/* On a phone the browser bar can rise while a sheet is already pulled up.
-   Continue the paper through both areas without moving the grip or buttons.
-   Only the outer paint containers may overflow. The sheets still scroll. */
+#order-single .ob .ob-drawer{--sheet-paper:#292f31}
+#order-single .product-auth-sheet .auth-sheet{border-bottom-left-radius:0;border-bottom-right-radius:0;box-shadow:0 -12px 40px #101a2a12}
+#order-single .functional-drawer{box-shadow:0 -8px 40px #191f2812}
+#order-single .r3-bottom-panel{--sheet-paper:var(--paper,#fff)}
+/* Let the actual scrolling content extend beneath floating browser controls.
+   At the end of the scroll, the matching inset brings the last control back
+   into the dynamic viewport. No document tint, overlay strip or shadow fill.
+   The browser owns compositing outside its web content area. */
 @media (any-pointer:coarse){
-  #order-single .product-auth-sheet>.auth-scene,#order-single .ob .ob-shade{overflow:visible}
-  /* Safari samples the background of the fixed surface at the screen edge.
-     A relative sheet inside a blurred popover only paints to the visual
-     viewport. Keep the blur on a separate layer behind the opaque sheet. */
-  html:has(#order-single .ob .ob-shade[data-research-open=true]:not([hidden])),
-  body:has(#order-single .ob .ob-shade[data-research-open=true]:not([hidden])){
-    background-color:#292f31
+  #order-single{--sheet-underlap:max(0px,100lvh - 100dvh)}
+  #order-single .product-auth-sheet,#order-single .ob .ob-shade:popover-open,
+  #order-single>.research-drawer:not([data-research-consult-entry]){
+    position:absolute;inset:var(--sheet-origin,0px) 0 auto;height:100dvh;min-height:0;overflow:visible;background:transparent
   }
-  #order-single .ob .ob-shade{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
+  #order-single .product-auth-sheet>.auth-scene{overflow:visible}
+  #order-single .ob .ob-shade{overflow:visible;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
   #order-single .ob .ob-shade::before{
     content:"";position:absolute;inset:0;pointer-events:none;background:rgb(22 29 36 / 35%);
     -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)
   }
-  /* Two scroll layers may round a fractional sheet height differently.
-     Back the seam with the same paint, outside the moving scrollport. */
-  #order-single .ob .ob-shade::after{
-    content:"";position:fixed;inset:auto 0 0;height:8px;background:#292f31;pointer-events:none
+  #order-single .ob .ob-drawer{position:absolute;inset:auto 0 0;width:100%;box-sizing:border-box}
+  /* In the connected consultation route only the sheet and dimmer remain.
+     Keep the inline consultation picker in the page's normal flow. */
+  #order-single>.research-drawer:not([data-research-consult-entry]) :is(.qa-screen,.drawer-scene){
+    position:static;overflow:visible;container-type:normal;min-height:0;height:0;background:transparent
   }
-  #order-single .ob .ob-drawer{position:fixed;inset:auto 0 0;width:100%;box-sizing:border-box;background-color:#292f31;z-index:1}
-  ${bottomSheets}{
-    --toolbar-depth:clamp(80px,100lvh - 100svh,112px);
-    --sheet-fill:0 var(--sheet-bleed) 0 var(--sheet-paper,#fff),
-      0 calc(var(--sheet-bleed) + var(--toolbar-depth)) 0 var(--sheet-paper,#fff)
-  }
-  #order-single .product-auth-sheet .auth-sheet{padding-bottom:max(24px,env(safe-area-inset-bottom,0px))}
-  #order-single .ob .ob-drawer{padding-bottom:max(20px,env(safe-area-inset-bottom,0px))}
-  /* The older 740px cap wins by source order in the consultation scene. */
-  #order-single .functional-drawer{max-height:min(740px,85dvh);padding-bottom:max(30px,env(safe-area-inset-bottom,0px))}
+  #order-single>.research-drawer:not([data-research-consult-entry]) :is(.drawer-dim,.functional-drawer){position:absolute!important}
 }
-#order-single .ob .ob-drawer{--sheet-paper:#292f31;box-shadow:var(--sheet-fill)}
-#order-single .product-auth-sheet .auth-sheet{border-bottom-left-radius:0;border-bottom-right-radius:0;box-shadow:var(--sheet-fill),0 -12px 40px #101a2a12}
-#order-single .functional-drawer{box-shadow:var(--sheet-fill),0 -8px 40px #191f2812}
-#order-single .r3-bottom-panel{--sheet-paper:var(--paper,#fff);box-shadow:var(--sheet-fill),0 -10px 45px #14223926}
+#order-single :is(.ob-drawer,.product-auth-sheet .auth-sheet,.r3-bottom-panel){
+  --sheet-extension:calc(var(--sheet-underlap,0px) + var(--sheet-pull,0px));
+  scroll-padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--sheet-extension))
+}
+#order-single .ob .ob-drawer{
+  bottom:calc(-1 * var(--sheet-extension));max-height:calc(82dvh + var(--sheet-extension));
+  padding-bottom:calc(max(20px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension))
+}
+#order-single .product-auth-sheet .auth-sheet{
+  bottom:calc(-1 * var(--sheet-extension));max-height:calc(100% - 20px + var(--sheet-extension));
+  padding-bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension))
+}
+#order-single .product-auth-sheet .auth-sheet[data-keyboard-fit]{--sheet-underlap:0px}
+#order-single .r3-bottom-panel{
+  bottom:calc(-1 * var(--sheet-extension))!important;
+  max-height:calc(min(840px,90dvh) + var(--sheet-extension));
+  padding-bottom:calc(max(22px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension))
+}
+#order-single .functional-drawer{
+  max-height:calc(min(740px,85dvh) + var(--sheet-extension));
+  padding-bottom:calc(max(30px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension))
+}
 /* Keep the drag surface in the same scrollport as the body so the existing
    pointer capture and dismissal animation continue to move the whole sheet. */
 #order-single :is(.ob-drawer,.functional-drawer,.r3-bottom-panel,[data-withdraw-dialog] .auth-sheet){
@@ -151,7 +212,12 @@ ${bottomSheets}{
 #order-single [data-withdraw-dialog] .sheet-handle::before{margin:0}
 /* The wide withdrawal dialog floats above the edge. */
 @container (width < 650px){
-  #order-single [data-withdraw-dialog] .auth-sheet{box-shadow:var(--sheet-fill),0 -12px 40px #101a2a12}
+  #order-single [data-withdraw-dialog] .auth-sheet{
+    --sheet-extension:calc(var(--sheet-underlap,0px) + var(--sheet-pull,0px));
+    bottom:calc(-1 * var(--sheet-extension));max-height:calc(100% - 20px + var(--sheet-extension));
+    padding-bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension));
+    box-shadow:0 -12px 40px #101a2a12
+  }
 }
 @media(hover:hover) and (pointer:fine){
   ${blueAction}:hover{background-color:var(--action-hover-blue);color:white}

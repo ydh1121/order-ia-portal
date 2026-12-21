@@ -19,6 +19,7 @@ export function quoteLockMarkup(audience, preview = null) {
   // Outlines of the chart's public labels in the bundled Pretendard font
   // at 13px / weight 400 / -.035em. The price row uses a constant-width
   // skeleton with grouping marks and the public unit, never value glyphs.
+  // Solid runs cannot read as a zero price even without browser filters.
   const titles={
     current:'M39 -7H35V-41H39ZM37 -26H27V-29H37ZM37 -16H27V-20H37ZM27 -32H2V-35H27ZM25 -21Q25 -19 24 -17Q22 -15 20 -14Q18 -12 15 -12Q12 -12 9 -14Q7 -15 6 -17Q5 -19 5 -21Q5 -24 6 -26Q7 -28 9 -29Q12 -30 15 -30Q18 -30 20 -29Q22 -28 24 -26Q25 -24 25 -21ZM8 -21Q8 -20 9 -18Q10 -17 11 -16Q13 -16 15 -16Q17 -16 18 -16Q20 -17 20 -18Q21 -20 21 -21Q21 -23 20 -24Q20 -25 18 -26Q17 -27 15 -27Q13 -27 11 -26Q10 -25 9 -24Q8 -23 8 -21ZM17 -33H13V-41H17ZM40 3H10V0H40ZM14 1H10V-10H14ZM84 4H80V-41H84ZM81 -19H73V-23H81ZM74 2H70V-40H74ZM47 -5 44 -8Q48 -10 50 -13Q52 -16 53 -20Q54 -24 54 -29V-34H58V-29Q58 -23 56 -19Q55 -14 53 -11Q50 -7 47 -5ZM68 -10 66 -7Q62 -9 60 -12Q58 -15 56 -19Q55 -24 55 -29V-34H58V-29Q58 -25 59 -21Q61 -17 63 -14Q65 -11 68 -10ZM67 -32H46V-36H67ZM135 -17H131V-41H135ZM141 -28H134V-31H141ZM105 -21H101V-39H105ZM126 -25 126 -22Q121 -21 116 -20Q111 -20 105 -20H101V-23H105Q111 -23 116 -23Q121 -24 126 -25ZM110 -9H131V-15H135V4H106V-15H110ZM131 0V-6H110V0ZM165 -9H161V-17H165ZM184 -16H142V-19H184ZM180 -36H146V-40H180ZM179 -23H146V-27H179ZM157 -24H153V-38H157ZM173 -24H169V-38H173ZM179 4H147V-11H179ZM151 0H175V-7H151ZM220 4H217V-41H220ZM228 -19H219V-23H228ZM188 -4 186 -8Q192 -11 196 -15Q201 -19 203 -24Q205 -30 205 -35V-36H209Q209 -30 207 -24Q204 -18 200 -13Q195 -8 188 -4ZM207 -33H188V-36H207Z',
     lowest:'M19 -7H15V-17H19ZM5 -16 3 -19Q7 -20 9 -22Q12 -24 13 -26Q15 -29 15 -32V-33H18V-32Q18 -28 17 -25Q15 -22 12 -19Q9 -17 5 -16ZM31 -19 29 -16Q25 -17 22 -20Q19 -22 17 -25Q16 -28 16 -32V-33H19V-32Q19 -29 20 -27Q22 -24 25 -22Q27 -20 31 -19ZM30 -32H5V-35H30ZM19 -34H15V-41H19ZM39 4H35V-41H39ZM32 -10 32 -7Q27 -6 22 -6Q17 -5 13 -5Q8 -5 3 -5L2 -9Q8 -9 13 -9Q17 -9 22 -9Q27 -9 32 -10ZM82 4H78V-41H82ZM80 -21H68V-25H80ZM47 -5 45 -8Q48 -10 51 -13Q53 -16 55 -20Q57 -24 57 -28V-35H60V-28Q60 -23 58 -18Q56 -14 53 -10Q51 -7 47 -5ZM73 -9 70 -6Q67 -8 64 -11Q61 -14 59 -19Q57 -23 57 -28V-35H61V-28Q61 -24 62 -20Q64 -16 67 -13Q69 -10 73 -9ZM71 -33H46V-36H71ZM123 4H119V-41H123ZM130 -19H122V-23H130ZM91 -4 88 -8Q95 -11 99 -15Q103 -19 105 -24Q107 -30 107 -35V-36H111Q111 -30 109 -24Q107 -18 102 -13Q98 -8 91 -4ZM109 -33H90V-36H109Z',
@@ -28,20 +29,20 @@ export function quoteLockMarkup(audience, preview = null) {
   const unit='M15 -6H10V-14H15ZM31 -5H26V-32H31ZM32 3H5V-1H32ZM10 0H5V-8H10ZM24 -17 24 -14Q19 -13 13 -13Q8 -12 2 -12L1 -16Q8 -16 14 -16Q19 -17 24 -17ZM27 -8H19V-11H27ZM21 -24Q21 -22 20 -21Q19 -20 17 -19Q15 -18 12 -18Q10 -18 8 -19Q6 -20 5 -21Q4 -22 4 -24Q4 -26 5 -28Q6 -29 8 -30Q10 -31 12 -31Q15 -31 17 -30Q19 -29 20 -28Q21 -26 21 -24ZM8 -24Q8 -24 9 -23Q9 -22 10 -22Q11 -22 12 -22Q14 -22 15 -22Q16 -22 16 -23Q17 -24 17 -24Q17 -25 16 -26Q16 -26 15 -27Q14 -27 12 -27Q11 -27 10 -27Q9 -26 9 -26Q8 -25 8 -24Z';
   const label=(x,y,key,color,right=false)=>{
     const titleX=right?-57:0,amountX=right?-103:0;
-    const digits=[0,10,23,33,43,56,66,76].map(dx=>`<rect x="${dx}" y="-12" width="7" height="10" rx="3" stroke="currentColor" stroke-width="2.2" fill="none"/>`).join('');
-    return `<g fill="${color}" color="${color}" transform="translate(${x} ${y})">
+    const stencil=[[0,17],[23,27],[56,27]].map(([x,width])=>`<rect x="${x}" y="-12" width="${width}" height="10" rx="3"/>`).join('');
+    return `<g fill="${color}" transform="translate(${x} ${y})">
       <path transform="translate(${titleX} -39) scale(.25)" d="${titles[key]}"/>
-      <g transform="translate(${amountX} -15)">${digits}<path d="M18 -3h3l-2 5h-2zM51 -3h3l-2 5h-2z"/><path transform="translate(89 -1) scale(.25)" d="${unit}"/></g>
+      <g transform="translate(${amountX} -15)">${stencil}<path d="M18 -3h3l-2 5h-2zM51 -3h3l-2 5h-2z"/><path transform="translate(89 -1) scale(.25)" d="${unit}"/></g>
     </g>`;
   };
   const x=offerOnly?137:180;
   return `<article class="oq-lock" data-order-result data-state="${guest ? 'guest' : 'unverified'}">
     <header class="oq-lock-heading"><h2>${showSaving ? '최저가를 찾았어요!' : '납품가 비교 결과'}</h2><p>${prefix}<br>${copy}</p></header>
-    <svg class="oq-lock-graph" aria-hidden="true" focusable="false" viewBox="0 0 327 309" preserveAspectRatio="none" fill="none">
+    <div class="oq-lock-veil" aria-hidden="true"><svg class="oq-lock-graph" aria-hidden="true" focusable="false" viewBox="0 0 327 309" preserveAspectRatio="none" fill="none">
       ${offerOnly?'':label(148,tops[0],'current',leftWins?blue:ink,true)}
       ${label(x,tops[1],offerOnly?'offer':showSaving?'lowest':'found',leftWins?ink:blue)}
       ${offerOnly?'':bar(95,tops[0],leftWins?blue:gray)}${bar(x,tops[1],leftWins?gray:blue)}
-    </svg>
+    </svg></div>
     <div class="oq-lock-gate"><span class="oq-lock-symbol" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" focusable="false">
       <path d="M10.6667 13.3332V7.99984C10.6667 6.58535 11.2286 5.2288 12.2288 4.2286C13.229 3.22841 14.5855 2.6665 16 2.6665C17.4145 2.6665 18.771 3.22841 19.7712 4.2286C20.7714 5.2288 21.3333 6.58535 21.3333 7.99984V13.3332M8 13.3332H24V27.9998H8V13.3332Z" stroke="white" stroke-width="2.26667" stroke-linecap="round" stroke-linejoin="round"/>
     </svg></span><button type="button" class="oq-lock-primary" data-action="${guest ? 'signup' : 'verify'}">${guest ? '사업장 회원가입' : '사업장 인증하기'}</button></div>
@@ -51,20 +52,22 @@ export function quoteLockMarkup(audience, preview = null) {
 
 // The IA shell owns the 78px application header. Keep the graph, icon and
 // actions anchored inside its remaining viewport at every screen size.
+// WebKit can report a blur on individual SVG paths but still paint them
+// sharply. Composite the entire chart in its own HTML layer behind the gate.
 export const quoteLockCss = `
-[data-order-result].oq-lock{box-sizing:border-box;isolation:isolate;display:block;position:relative;margin:0 auto;padding:0;width:100%;max-width:590px;height:clamp(528px,calc(100svh - 78px),842px);background:#fff;color:#20272b;text-align:center;font-family:var(--font,Pretendard,sans-serif)}
-.oq-lock .oq-lock-heading{position:absolute;top:8.27%;left:24px;right:24px;background:none;padding:0;margin:0;color:#20272b;text-align:center}
+[data-order-result].oq-lock{box-sizing:border-box;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(200px,1fr) auto;position:relative;margin:0 auto;padding:clamp(20px,calc(8.27svh - 6px),70px) 0 30px;width:100%;max-width:590px;height:clamp(462px,calc(100svh - 78px),842px);background:#fff;color:#20272b;text-align:center;font-family:var(--font,Pretendard,sans-serif)}
+.oq-lock .oq-lock-heading{position:static;background:none;padding:0;margin:0 24px;color:#20272b;text-align:center}
 .oq-lock .oq-lock-heading h2{font:700 26px/35.5px var(--font,Pretendard,sans-serif);letter-spacing:-.045em;margin:0}
 .oq-lock .oq-lock-heading p{font:400 14px/22.5px var(--font,Pretendard,sans-serif);letter-spacing:-.025em;color:#545e6c;margin:12px 0 0}
-.oq-lock .oq-lock-graph{display:block;position:absolute;bottom:170px;left:50%;transform:translateX(-50%);width:min(327px,100%);height:clamp(159px,37.33svh,309px);pointer-events:none;overflow:visible}
-@media(max-height:720px){.oq-lock .oq-lock-graph{bottom:156px}}
-.oq-lock .oq-lock-graph>path{filter:blur(6px)}
-.oq-lock .oq-lock-graph>g{filter:blur(3.25px)}
-.oq-lock .oq-lock-gate{position:absolute;top:33.73%;left:0;right:0;display:grid;justify-items:center;gap:24px}
+.oq-lock .oq-lock-veil,.oq-lock .oq-lock-gate{grid-area:2 / 1;place-self:center}
+.oq-lock .oq-lock-veil{width:min(327px,100%);height:min(309px,calc(100% - 48px));pointer-events:none;filter:blur(5px);opacity:.65}
+.oq-lock .oq-lock-graph{display:block;width:100%;height:100%}
+.oq-lock .oq-lock-gate{position:relative;display:grid;justify-items:center;gap:24px}
 .oq-lock .oq-lock-symbol{display:grid;place-items:center;width:76px;height:76px;border-radius:26px;background:#333d4b}
 .oq-lock button.oq-lock-primary,.oq-lock button.oq-lock-consult{appearance:none;cursor:pointer;border:0;box-shadow:none;letter-spacing:-.025em;padding:0}
 .oq-lock button.oq-lock-primary{height:52px;min-width:131px;border-radius:14px;background:#315de6;color:#fff;font:600 15px/22.5px var(--font,Pretendard,sans-serif)}
-.oq-lock button.oq-lock-consult{position:absolute;left:24px;bottom:30px;width:calc(100% - 48px);height:54px;border-radius:12px;background:#f1f3f6;color:#313945;font:700 17px/25.5px var(--font,Pretendard,sans-serif)}
+.oq-lock button.oq-lock-consult{margin:0 24px;width:calc(100% - 48px);height:54px;border-radius:12px;background:#f1f3f6;color:#313945;font:700 17px/25.5px var(--font,Pretendard,sans-serif)}
+.oq-lock button.oq-lock-primary,.oq-lock .oq-lock-symbol{box-shadow:0 0 0 4px #ffffffcf,0 1px 12px #fff}
 [data-order-result] button:focus-visible{outline:0}@media(forced-colors:active){[data-order-result] button:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
 `;
 
