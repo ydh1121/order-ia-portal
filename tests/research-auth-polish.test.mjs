@@ -85,7 +85,7 @@ test('auth fields share the current copy and short passwords receive their speci
   assert.equal(f.w.getComputedStyle(checked).backgroundColor,'rgb(255, 255, 255)');
   f.controller.open('signup','empty');f.type('[name=email]','qa@example.com');
   f.type('[name=password]','Short!1');
-  assert.equal(f.sheet().querySelector('.meter-label').textContent,'영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요.');
+  assert.match(f.sheet().querySelector('.meter-label').textContent,/영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요\.$/);
   f.type('[name=password-confirm]','Short!1');
   f.sheet().querySelector('[data-action=submit-signup]').click();await flush();
   assert.match(f.sheet().querySelector('[name=password]').closest('.field').querySelector('.inline-field-state').textContent,/비밀번호는 10자 이상/);
@@ -420,6 +420,8 @@ test('terms read the published sections, retain the signup draft and advance fro
   check.checked=true;check.dispatchEvent(new f.w.Event('change',{bubbles:true}));assert.equal(check.getAttribute('aria-invalid'),'false');
   await flush();assert.equal(f.sheet().dataset.authState,'privacy');
   assert.equal(f.sheet().querySelector('[name=terms-check]'),null);
+  assert.equal(f.sheet().querySelector('.privacy-notice').textContent,'회원가입에 필요한 개인정보는 계약 체결 및 이행을 위해 처리합니다.');
+  assert.equal(f.sheet().querySelector('[data-action=terms-done]').textContent,'확인');
   f.sheet().querySelector('[data-action=terms-done]').click();await flush();assert.equal(f.sheet().dataset.authState,'optional');
   assert.equal(f.sheet().querySelector('[name=terms-check]').checked,false);
   f.sheet().querySelector('[data-action=terms-done]').click();await flush();assert.equal(f.sheet().dataset.authScreen,'signup');
@@ -860,6 +862,28 @@ test('provider outages use the shared popup in both entry modes without reportin
   assert.deepEqual(failures,[['naver','signup'],['naver','login']]);
 });
 
+test('signup validates populated fields on blur without submitting or stealing the next focus',async t=>{
+  const f=await setup(t);await f.open('signup','empty');
+  const email=f.type('[name=email]','order.example');
+  const password=f.type('[name=password]','TestPass!1');
+  assert.equal(email.getAttribute('aria-invalid'),'true');
+  assert.equal(email.closest('.field').querySelector('.inline-field-state').textContent,'이메일 양식을 확인해 주세요');
+  assert.equal(f.w.document.activeElement,password);
+  const confirm=f.type('[name=password-confirm]','TestPass!2');
+  f.type('[name=email]','order@example.com');
+  assert.equal(confirm.getAttribute('aria-invalid'),'true');
+  assert.equal(confirm.closest('.field').querySelector('.inline-field-state').textContent,'입력한 비밀번호가 달라요');
+  assert.equal(f.w.document.activeElement,email);
+  f.type('[name=password]',confirm.value);
+  assert.equal(email.getAttribute('aria-invalid'),'false');
+  assert.equal(confirm.getAttribute('aria-invalid'),'false');
+  f.type('[name=password]','TestPass!3');
+  email.focus();
+  assert.equal(confirm.getAttribute('aria-invalid'),'true');
+  assert.equal(f.w.document.activeElement,email);
+  assert.equal(f.calls.length,0);
+});
+
 test('signup keeps format feedback briefly and marks unmet requirements only when confirming',async t=>{
   const f=await setup(t);await f.open('signup','email-error');
   const email=f.sheet().querySelector('[name=email]').closest('.field');
@@ -867,15 +891,20 @@ test('signup keeps format feedback briefly and marks unmet requirements only whe
   await f.advance(500);assert.ok(!email.classList.contains('shows-message'));
   await f.open('signup','empty');
   const label=f.sheet().querySelector('.meter-label');
-  assert.equal(label.textContent,'비밀번호를 입력해 주세요');
+  assert.equal(label.querySelector('strong').textContent,'비밀번호 설정 조건');
   f.sheet().querySelector('[name=password]').focus();
   assert.equal(label.querySelectorAll('[data-requirement=pending]').length,4);
   f.type('[name=password]','VeryLongPass1');
   assert.equal(label.querySelector('[data-requirement=pending]').textContent,'특수문자');
   f.sheet().querySelector('[name=password-confirm]').focus();
   assert.equal(label.querySelector('[data-requirement=missing]').textContent,'특수문자');
-  f.type('[name=password]','VeryLongPass1!');
-  assert.ok(label.hidden);assert.equal(label.textContent,'');
+  for(const [value,level,text] of [['Pass',1,'매우 약함'],['Pass1234!',2,'약함'],['Pass12345!',3,'보통'],['VeryLongPass1!',3,'보통'],['VeryLongPass11!',4,'강함'],['VeryLongPass111',2,'약함']]){
+    f.type('[name=password]',value);
+    assert.equal(label.closest('.password-meter').dataset.level,String(level));
+    assert.equal(label.querySelector('strong').textContent,'비밀번호 강도 '+text);
+    assert.equal(label.hidden,false);
+    if(level>=3)assert.match(label.textContent,/10자 이상 사용 가능, 15자 이상 강함/);
+  }
 });
 
 test('signup keeps live inputs through missing consent and masks their exact length only while submitting',async t=>{
@@ -918,12 +947,14 @@ test('terms reader separates article numbers, linked headings, body and edition 
   f.api.loadPolicy=async id=>reviewPolicy(id);
   await f.open('terms','privacy');
   const q=selector=>f.sheet().querySelector(selector);
+  assert.equal(q('.privacy-notice'),null);
   assert.deepEqual([...f.sheet().querySelectorAll('[data-term]')].map(b=>b.textContent),['이용약관','개인정보처리방침','마케팅 수신 동의']);
   assert.match(q('.policy-edition time').textContent,/^\d{4}년 \d+월 \d+일 00시 00분$/);
   const title=q('[data-policy-section="privacy.4.1"] h3'),toggle=q('.policy-toggle'),index=q('.policy-index');
   assert.equal(title.querySelector('.policy-clause').textContent.trim(),'제1조');
   assert.equal(index.querySelector('button').textContent,'제1조 적용 범위 및 처리 원칙');
   assert.equal(toggle.textContent,'목차');assert.equal(toggle.getAttribute('aria-controls'),index.id);
+  assert.ok(toggle.querySelector('.policy-caret[aria-hidden=true]'));
   assert.equal(index.inert,true);toggle.click();assert.equal(index.inert,false);
   index.querySelector('button').click();assert.equal(f.w.document.activeElement,title);
   assert.equal(toggle.getAttribute('aria-expanded'),'false');
@@ -931,8 +962,27 @@ test('terms reader separates article numbers, linked headings, body and edition 
   assert.equal(f.w.document.activeElement,toggle);assert.equal(index.inert,true);
   q('[data-term=optional]').click();await flush();
   assert.equal(q('[data-policy-section="optional.5.3"] h4').textContent,'수집 및 이용 목적');
+  assert.ok(q('[data-policy-section="optional.5.3"] h4.policy-key'));
+  assert.equal(q('[data-policy-content] p.policy-key'),null);
   assert.equal(q('[data-policy-content] p strong'),null);
   assert.doesNotMatch(q('[data-policy-content]').textContent,/\[|시행 전 검토본/);
+});
+
+test('marketing terms keep both checkboxes unavailable until the same policy loads, including a retry',async t=>{
+  const f=await setup(t);
+  await f.open('signup','empty');
+  let finish;
+  const load=f.api.loadPolicy;
+  f.api.loadPolicy=()=>new Promise(resolve=>{finish=resolve;});
+  f.sheet().querySelector('[data-action=read-ad-use]').click();await flush();
+  const disabled=()=>Array.from(f.sheet().querySelectorAll('.terms-page>.check-row input'),input=>input.disabled);
+  assert.deepEqual(disabled(),[true,true]);
+  finish(null);await flush();
+  assert.deepEqual(disabled(),[true,true]);
+  f.sheet().querySelector('[data-policy-retry]').click();await flush();
+  assert.deepEqual(disabled(),[true,true]);
+  finish(await load('optional'));await flush();
+  assert.deepEqual(disabled(),[false,false]);
 });
 
 test('required terms button locks again on deselection and reopening privacy grants no consent',async t=>{

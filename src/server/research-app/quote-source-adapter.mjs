@@ -850,6 +850,12 @@ function deliveryQuantityMarkup(line,allocation,review=false){`);
   }
   if(path==='web/q4-review.mjs'){
     source=once(source,'export function createQ4Review({bridge}){','export function createQ4Review({bridge,researchEnvironment=null}){'+environmentBindings);
+    // A checkbox group requires one or more choices. ARIA has no required
+    // state for role=group, and requiring each checkbox would mean all four.
+    source=once(source,'연락 수단 ${requiredStar}</div>',
+      '연락 수단 ${requiredStar}<span class="ui-feedback-sr">한 가지 이상 필수</span></div>');
+    source=once(source,'aria-labelledby="${id}-label" aria-required="true" aria-invalid="${bad}"',
+      'aria-labelledby="${id}-label" aria-invalid="${bad}"');
     // Preserve the order engine and the independent one-time summary. Do
     // not create a recurring estimate card or focus a removed summary.
     source=once(source,`function resultSection(){const hasRecurring=state.mode==='MIXED'?state.siteModes.some(m=>m!=='ONCE'):state.mode!=='ONCE';

@@ -309,6 +309,7 @@ export const researchOnboardingCss=String.raw`
 #order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-copy p{height:45px}
 #order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-visual{padding-top:32px}
 #order-app-page .ob .ob-art{width:min(100%,287px);height:226px;object-fit:contain}
+#order-app-page .ob .ob-copy,#order-app-page .ob .ob-art-caption{--ob-muted:#6b7684}
 #order-app-page .ob .ob-art-caption{margin-top:12px}
 #order-app-page .ob .ob-art-caption small{margin-top:0}
 #order-app-page .ob .ob-mode.card:active{transform:none}

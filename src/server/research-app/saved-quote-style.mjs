@@ -22,7 +22,7 @@ mask:radial-gradient(circle at var(--sq-stub-width) 0,transparent 4px,#000 5px) 
 #order-single .sq-info>*{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #order-single .sq-info .sq-site{color:#20272b;font-size:15px;font-weight:700}
 #order-single .sq-info .sq-product,#order-single .sq-info .sq-issued{font-size:13px;font-weight:500;color:#526176}
-#order-single .sq-info .sq-total{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;color:#244fc9}
+#order-single .sq-info .sq-total{white-space:normal;overflow-wrap:anywhere;word-break:keep-all;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;color:#244fc9}
 #order-single [data-saved-pass=expired] .sq-stub{background:#ebeff4;color:#526176}
 #order-single dialog.sq-all[open]{position:fixed;inset:0;margin:auto;width:min(420px,calc(100% - 32px));height:max-content;max-height:calc(100dvh - 40px);padding:0;border:0;border-radius:22px;overflow:auto;background:white;color:inherit;text-align:left;overscroll-behavior:contain}
 #order-single dialog.sq-all::backdrop{background:rgb(22 31 49 / 38%);backdrop-filter:blur(7px)}
@@ -51,9 +51,12 @@ mask:radial-gradient(circle at var(--sq-stub-width) 0,transparent 4px,#000 5px) 
 #order-single .sq-drafts button.sq-resume{display:grid;grid-template-columns:1lh minmax(0,1fr) 20px;gap:8px;align-items:center;font-size:13px;width:100%;padding-right:2px;color:#475872}
 #order-single .sq-resume .research-order-icon{width:1lh;height:1lh}
 #order-single .research-saved-quote-panel .sq-status:empty{display:none}
+@media(pointer:coarse),(max-width:600px){#order-single .sq-all .sq-search{font-size:16px}}
+@media(max-width:359px){#order-single .sq-info .sq-total{font-size:15px}}
 @media(hover:hover){
   #order-single .research-saved-quote-panel :is(button.sq-archive,button.sq-show-all,button.sq-resume,button.sq-all-close):hover,#order-single .research-saved-quote-panel button:hover .obm-chevron{color:var(--blue,#315de6)}
-  #order-single .sq-list button.sq-ticket:hover{--sq-edge:#a6b4cb}
+  #order-single .sq-list button.sq-ticket[data-saved-pass=expired]:hover{--sq-edge:#a6b4cb}
+  #order-single .sq-list button.sq-ticket[data-saved-pass=active]:hover{--sq-edge:var(--blue,#315de6)}
   #order-single .research-saved-quote-panel .sq-action:hover{background:#214cd2}
 }
 @media(forced-colors:active){

@@ -216,6 +216,8 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] #section-q3 .r3-saved-business-actions:has(>[data-order-saved-business-open]:not([hidden])):not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
 #order-app-quote [data-research-quote] #section-q3 .r3-saved-business-actions[hidden],
 #order-app-quote [data-research-quote] #section-q3 .r3-saved-business-actions>#add-site[hidden]{display:none}
+/* Guests have no business actions row to separate the region and submit controls. */
+#order-app-quote [data-research-quote=simple] #section-q3 .r3-saved-business-actions[hidden]+.stage-footer{padding-block-start:18px}
 #order-app-quote #site-directory-choice[hidden]{display:none}
 #order-app-quote #site-directory-choice{margin-top:8px;font-size:14px;gap:8px;min-height:44px}
 #order-app-quote #site-directory-error{font-size:13px}
@@ -256,6 +258,13 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] #section-q3 .simple-region-field .qa-combo-editable[data-error=true],
 #order-app-quote [data-research-quote] #site-editor [data-q3-field][data-error=true] :is(.ui-input-control,.ui-phone-shell){background:#fff0f2;border-color:var(--ui-danger,#b42332)}
 #order-app-quote [data-research-quote] #section-q3 .qa-combo-editable[data-error=true] :is(input,.t-acc-chevron){color:var(--ui-danger,#b42332)}
+/* Give editable mobile fields their full size before focus. Keep pinch zoom
+ * available and leave the unit labels, checkboxes and quantity controls alone. */
+@media(max-width:600px),(pointer:coarse){
+  #order-app-quote [data-research-quote] :is(#section-q3,#q4-regular-dialog) .qa-combo-editable input,
+  #order-app-quote [data-research-quote] :is(#section-q4,#q4-regular-dialog) .qa-date-segments input[data-order-date-part],
+  #order-app-quote #saved-business-picker .directory-scope select{font-size:max(16px,1rem)}
+}
 #order-app-quote [data-research-quote] #site-editor :is(input,.ui-phone-shell){font-weight:400;font-synthesis:none;translate:none;transition-property:color,background-color,border-color}
 #order-app-quote [data-research-quote] #site-editor-dialog .r3-input-glyphs>span{font-weight:inherit;letter-spacing:inherit}
 #order-app-quote [data-research-quote] #site-editor .ui-phone-shell:is([data-phone-kind=national],[data-phone-kind=unknown])>.ui-phone-part{flex-basis:calc(4ch + 2px);min-width:calc(4ch + 2px)}

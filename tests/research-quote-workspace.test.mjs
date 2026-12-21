@@ -456,6 +456,12 @@ test('detailed Q4 missing dialog exposes real editable errors without saving its
     assert.equal(dialog.open,true);
     assert.equal(dialog.querySelectorAll('[data-choice=delivery][aria-pressed=false][aria-invalid=true]').length,3);
     assert.equal(dialog.querySelectorAll('[data-qty][aria-invalid=true]').length,2);
+    const contacts=dialog.querySelector('#q4-contact-global');
+    assert.equal(contacts.getAttribute('role'),'group');
+    assert.equal(contacts.hasAttribute('aria-required'),false);
+    assert.match(dialog.querySelector('#'+contacts.getAttribute('aria-labelledby')).textContent,/한 가지 이상 필수/);
+    assert.equal(contacts.querySelectorAll('input[type=checkbox]').length,4);
+    assert.equal(contacts.querySelector('input:required,input[aria-required=true]'),null);
     assert.doesNotMatch(dialog.textContent,/주문 방식을 선택해 주세요/);
     assert.match(dialog.textContent,/월 주문 수량을 입력해 주세요/);
     dialog.querySelector('#q4-regular-save').click();await settle();

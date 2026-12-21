@@ -9,6 +9,10 @@ export function researchInputMotionSource(source){
   // generated rows and dates. Keep the regular input owner, IME and selection.
   replace('   record.make=ch=>{',`   record.numeric=input.matches('input[data-numeric-state],input[type=number],[data-research-quote] input[inputmode=numeric]');
    record.make=ch=>{`);
+  // An overflowing native field clips its text at the content edge. Scrolling
+  // a mirror would paint into both the label inset and the clear button.
+  replace("if(reduced()||!input.animate||selected(input)||input.closest('.shows-message'))",
+    "if(reduced()||!input.animate||selected(input)||input.closest('.shows-message')||(input.closest('.product-auth-sheet .field')&&(input.scrollLeft||input.scrollWidth>input.clientWidth)))");
   // Grouping, stepping and segmented entries already set a native selection.
   // Spring only the glyphs. Replaying the old offset in a second caret starts
   // it at zero on first entry and makes it lag behind fast typing or a paste.
