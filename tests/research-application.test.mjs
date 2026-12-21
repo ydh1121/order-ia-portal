@@ -730,6 +730,24 @@ test('quote result detail and QA state changes retain the original chart control
  }finally{await f.close();}
 });
 
+test('locked QA examples and live previews never reuse each other’s price bands',async()=>{
+ const f=await setup();try{
+  const guest={screen:'quote-result',state:'locked-guest'},buyer={screen:'quote-result',state:'locked'};
+  const heading=()=>f.doc.querySelector('.oq-lock-heading h2').textContent;
+  await f.app.inspectRoute(guest);await settle();
+  assert.equal(heading(),'최저가를 찾았어요!');
+  await f.app.navigate(buyer);await settle();
+  assert.equal(heading(),'납품가 비교 결과');
+  await f.app.inspectRoute(buyer);await settle();
+  assert.equal(heading(),'최저가를 찾았어요!');
+  f.doc.dispatchEvent(new f.win.Event('visibilitychange'));await settle();
+  assert.equal(heading(),'최저가를 찾았어요!');
+  await f.app.navigate(buyer);await settle();
+  assert.equal(heading(),'납품가 비교 결과');
+  assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+
 test('locked research preview contains only public shapes and recompare has two choices',async()=>{
  const f=await setup({screen:'quote-result',state:'locked'});try{
   const lock=f.doc.querySelector('.oq-lock');

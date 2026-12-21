@@ -230,42 +230,65 @@ def check_cta(page):
 
 
 def check_mobile_sheets(page, origin):
-    # A short visual viewport must keep the grip visible. Only the sheet
-    # content should scroll. Its outer host must let the lower fill paint.
+    # Inject the difference between large and dynamic viewports because
+    # headless Chromium has no floating toolbar. The sheet itself must grow
+    # while its handle, resting position and last reachable control stay put.
     build = page.evaluate('ORDER_RESEARCH_APP.build')
     page.set_viewport_size({'width': 320, 'height': 530})
     page.emulate_media(reduced_motion='reduce')
-    for screen, state, selector, wrapper in (
-            ('login', 'empty', '.product-auth-sheet .auth-sheet', '.auth-scene'),
-            ('onboarding', 'company', '.ob-drawer', '.ob-shade'),
-            ('drawer', 'booking', '.functional-drawer', None)):
+    for screen, state, selector, wrapper, last in (
+            ('login', 'empty', '.product-auth-sheet .auth-sheet', '.auth-scene', '.auth-layout'),
+            ('onboarding', 'company', '.ob-drawer', '.ob-shade', '.ob-copyright'),
+            ('q3', 'open', '.ob-drawer', '.ob-shade', '.ob-copyright'),
+            ('drawer', 'booking', '.functional-drawer', '.research-drawer', 'button.btn.primary.wide')):
         page.goto(f'{origin}/ia?view=research-r3&preview=single&build={build}'
-                  f'&screen={screen}&state={state}&variant=email')
+                  f'&screen={screen}&state={state}&variant=email&mode=simple')
+        if screen == 'q3':
+            page.locator('[data-company-open]').first.tap()
+            assert page.evaluate('scrollY > 0')
         panel = page.locator(selector)
         expect(panel).to_be_visible()
         expect(panel).to_have_css('overflow-y', 'auto')
-        if wrapper:
-            expect(page.locator(wrapper)).to_have_css('overflow', 'visible')
+        expect(panel).to_have_css('position', 'absolute')
+        expect(page.locator(wrapper)).to_have_css('overflow', 'visible')
         box = panel.bounding_box()
         assert box['y'] >= 0 and abs(box['y'] + box['height'] - 530) <= 1, (screen, box)
-        # Include simultaneous browser toolbar travel and an upward finger drag.
         shadows = panel.evaluate('el=>getComputedStyle(el).boxShadow')
         layers = re.sub(r'rgba?\([^)]+\)', '', shadows).split(',')
-        offsets = [float(layer.split()[1][:-2]) for layer in layers
-                   if layer.strip().startswith('0px ') and layer.split()[2] == '0px']
-        assert offsets and max(offsets) >= 86 + 38, (screen, shadows)
+        assert not any(layer.strip().startswith('0px ') and layer.split()[2] == '0px'
+                       for layer in layers), (screen, shadows)
         grip = panel.locator('.sheet-handle, .ob-grip, .drawer-handle').first
         expect(grip).to_have_css('position', 'sticky')
-        if screen == 'onboarding':
-            expect(panel).to_have_css('position', 'fixed')
-            for surface in (panel, page.locator('html'), page.locator('body')):
-                expect(surface).to_have_css('background-color', 'rgb(41, 47, 49)')
+        if selector == '.ob-drawer':
+            expect(panel).to_have_css('background-color', 'rgb(41, 47, 49)')
+            for surface in (page.locator('html'), page.locator('body')):
+                expect(surface).to_have_css('background-color', 'rgb(255, 255, 255)')
+            assert page.locator(wrapper).evaluate("el=>getComputedStyle(el,'::after').content") == 'none'
+        page.locator('#order-single').evaluate("e=>e.style.setProperty('--sheet-underlap','86px')")
+        grown = panel.bounding_box()
+        assert abs(grown['y'] - box['y']) <= 1 and abs(grown['height'] - box['height'] - 86) <= 1, (screen, box, grown)
         page.set_viewport_size({'width': 320, 'height': 320})
         before = grip.bounding_box()['y']
-        moved = panel.evaluate('el=>{el.scrollTop=100;return el.scrollTop}')
-        if moved:
-            assert abs(grip.bounding_box()['y'] - before) <= 1, (screen, moved)
+        moved = panel.evaluate('el=>{el.scrollTop=el.scrollHeight;return el.scrollTop}')
+        assert moved > 0 and abs(grip.bounding_box()['y'] - before) <= 1, (screen, moved)
+        end = panel.locator(last).last.bounding_box()
+        assert 0 < end['y'] + end['height'] <= 320, (screen, end)
         page.set_viewport_size({'width': 320, 'height': 530})
+        if screen == 'drawer' and page.context.browser.browser_type.name == 'chromium':
+            # Chromium sends a synthetic click for a short touch drag. The
+            # panel cancels it, and the delegated close action must respect it.
+            session = page.context.new_cdp_session(page)
+            try:
+                r = grip.bounding_box()
+                x, y = round(r['x'] + r['width']/2), round(r['y'] + r['height']/2)
+                for kind, points in [('touchStart', [{'x': x, 'y': y}]),
+                                     ('touchMove', [{'x': x, 'y': y - 8}]), ('touchEnd', [])]:
+                    session.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
+                expect(panel).to_have_attribute('data-open', 'true')
+                grip.press('Enter')
+                expect(panel).to_be_hidden()
+            finally:
+                session.detach()
 
 
 def main():

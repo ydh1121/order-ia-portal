@@ -588,6 +588,18 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
       '<path class="egg-shape" d="'+eggPath+'" vector-effect="non-scaling-stroke" clip-path="url(#'+clipId+')"/>');
     source=once(source,"$('q1-step-actions').hidden=!S.lines.length||!!editorMode;",
       "$('q1-step-actions').hidden=simpleMode||!S.lines.length||!!editorMode;");
+    // The unknown SKU is a heading and an editor shortcut, not a saved list row.
+    // Retain the original controls and draft owner across edit, save and cancel.
+    source=once(source,
+      `selected.className='sku-entry';selected.innerHTML='<div class="sku-entry-copy"><div class="sku-name">계란 규격 미확인</div></div><button class="ui-copy-action" type="button" id="simple-known-edit">다시 선택</button>';`,
+      `selected.innerHTML='<h2>계란 규격 미확인</h2><button class="ui-copy-action ui-copy-action--primary" data-copy-align="end" type="button" id="simple-known-edit">규격 선택</button>';`);
+    // Switching back hides the picker that owned focus and its validation.
+    source=once(source,"if(editorMode==='initial')void upsertSku();else render();",`if(editorMode==='initial')void upsertSku();
+   else{
+    if($('err-q1').hasAttribute('data-missing-choices'))err('err-q1','');
+    render();
+    if(!researchEnvironment||researchEnvironment.canFocus())$('simple-known-edit').focus({preventScroll:true});
+   }`);
     // A one-time order belongs to the linked delivery rows. A quantity of
     // one alone says nothing about how often a customer will order.
     source=once(source," q2Numeric.refresh();q2UnitMenu.refresh();paintQ2Costs();syncQ2Tracks();",`
@@ -649,11 +661,44 @@ function syncQ2Tracks(){`);
       "exposedErrors=orderErrorExposure?visibleErrors:visibleErrors.filter(i=>i.stage==='q4'?researchQ4Missing:i.stage==='q2'&&!!$('err-q2')&&!$('err-q2').hidden);");
     source=once(source,"node.hidden=!message;legacyErrorState(id,message)};",
       "node.hidden=!message;legacyErrorState(id,message);if(id==='err-q2')refreshCompletionBadges();};");
-    // A missing price blocks a detailed quote, but simple Q2 only needs the
-    // monthly quantity. Mark and clear the same fields as the stage verdict.
-    source=once(source,"!valid(l.price)?document.getElementById('price-'+l.id)", "!simpleMode&&!valid(l.price)?document.getElementById('price-'+l.id)");
-    source=once(source,"if(simpleUnknown()?inspectSimpleQuote(S).stages.q2.ready:buyerTotal()!==null)err('err-q2','');",
-      "if(simpleMode?inspectSimpleQuote(S).stages.q2.ready:buyerTotal()!==null)err('err-q2','');");
+    // The original draft permits a missing price. Comparing a known SKU
+    // requires a computable current cost. Never price an unknown SKU from
+    // its optional monthly budget or the dormant known line.
+    source=once(source,"projectSimpleInput,inspectSimpleQuote} from './simple-quote-contract.mjs';",`
+projectSimpleInput,inspectSimpleQuote as inspectSimpleDraft} from './simple-quote-contract.mjs';
+import {evaluateDate} from './order-date.mjs';
+import {dateModeOptions} from './q4-date.mjs';`);
+    source=once(source,"function simpleVerdict(){",`function inspectSimpleQuote(state){
+ const verdict=inspectSimpleDraft(state),{q2,q4}=verdict.stages,simple=state.simpleQuote;
+ if(q2.ready&&!simple.specUnknown&&verdict.proofBlockers.includes('CURRENT_PRICE_OR_PACKAGE_REQUIRED')){
+  q2.issues.push('CURRENT_PRICE_REQUIRED');q2.ready=false;
+ }
+ // Empty is optional. An existing date can expire between save and restore.
+ if(q4.ready&&simple.preferredDate){
+  const mode=simple.orderKind==='ONCE'?'ONCE':'FIXED';
+  if(!evaluateDate({date:simple.preferredDate,now:new Date(),...dateModeOptions(mode).policyOptions}).selectable){
+   q4.issues.push('PREFERRED_DATE_INVALID');q4.ready=false;
+  }
+ }
+ verdict.readyToAdvance=verdict.readyToAdvance&&q2.ready&&q4.ready;
+ return verdict;
+}
+function simpleVerdict(){`);
+    source=once(source,"fieldKey:stage==='q2'?'qty':stage,issueId:",
+      "fieldKey:code==='CURRENT_PRICE_REQUIRED'?'price':code==='PREFERRED_DATE_INVALID'?'preferredDate':stage==='q2'?'qty':stage,issueId:");
+    source=once(source,'message:messages[stage]',"message:code==='CURRENT_PRICE_REQUIRED'?'현재 구매가격을 확인해 주세요.':code==='PREFERRED_DATE_INVALID'?'납품 희망 시기를 확인해 주세요.':messages[stage]");
+    source=once(source,"issue.stage==='q2'?$('qty-'+S.lines[0]?.id):",`issue.stage==='q2'?$(issue.fieldKey+'-'+S.lines[0]?.id):
+    issue.fieldKey==='preferredDate'?document.querySelector('#simple-preferred-date [data-order-date-part=day]'):`);
+    // Ensure a refused direct navigation cannot be reported as a successful
+    // result route to the host. Already-issued receipts have their own reader.
+    source=once(source,"if(page==='result'&&!issuedId()&&!complete(emailProofs)){page='form';",
+      "if(page==='result'&&!issuedId()&&!complete(emailProofs)){if(simpleMode&&current==='form'){requestValidationFeedback('result');return false;}page='form';");
+    source=once(source,"if(id==='err-q2')invalid=S.lines.flatMap(", "if(id==='err-q2'&&!simpleMode)invalid=S.lines.flatMap(");
+    source=once(source,"if($('err-q2')&&!$('err-q2').hidden){legacyErrorState(",
+      `if($('err-q2')&&!$('err-q2').hidden&&simpleMode){
+  const issue=simpleVerdict().fieldErrors.find(i=>i.stage==='q2');
+  if($('err-q2').textContent!==(issue?.message||''))err('err-q2',issue?.message);
+ }else if($('err-q2')&&!$('err-q2').hidden){legacyErrorState(`);
     source=once(source,"if(!matchMedia('(prefers-reduced-motion: reduce)').matches){control.classList.remove('legacy-error-shake');",
       "if(id!=='err-q2'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){control.classList.remove('legacy-error-shake');");
     source=once(source,"if(id==='err-q1'&&message.includes('난각번호'))","if(id==='err-q1'&&$(id).hasAttribute('data-missing-choices'))");
@@ -1056,21 +1101,70 @@ function q4QuantityMessage(i,key){
   }
   function activeRegions(){`);
     source=once(source,"bridge.error('err-q3','사업장 수와 지역을 확인해 주세요.');focusQ3();","revealRegions()?.focus({preventScroll:true});");
-    source=once(source,"function focusQ3(){","function focusQ3(){const missing=revealRegions();if(missing){missing.focus({preventScroll:true});return;}");
+    // Blur precedes a pointer click. Restoring the saved count here would
+    // turn a cleared field into a valid submission while the user is tapping.
+    source=once(source,'function finishCount(){','function finishCount(event){');
+    source=once(source,"if(parsed.value===''){numeric.replace(field,get().siteCount,{history:'append'});notify();",
+      "if(parsed.value===''){field.setAttribute('aria-invalid','true');if(!event)focusQ3();notify();");
+    source=once(source,"function focusQ3(){",`function focusQ3(){
+  const count=$('simple-site-count');
+  if(!numeric.inspect().valid||numeric.read(count).value!==get().siteCount){
+   count.setAttribute('aria-invalid','true');bridge.error('err-q3','사업장 수를 확인해 주세요.');count.focus();return;
+  }
+  const missing=revealRegions();if(missing){missing.focus({preventScroll:true});return;}`);
     source=once(source,'focusDraft,focusQ3,hasDraft:', 'focusDraft,focusQ3,revealRegions,hasDraft:');
     source=once(source,"next.regionsDiffer=event.target.checked;if(next.regionsDiffer){",`next.regionsDiffer=event.target.checked;
    const countField=$('simple-site-count'),count=numeric.read(countField);
+   if(!count.valid||!count.value||!numeric.inspect().valid){
+    event.target.checked=get().regionsDiffer;finishCount();countField.focus();return;
+   }
    if(next.regionsDiffer&&Number(count.value||next.siteCount)>500){
     event.target.checked=false;bridge.error('err-q3','지역별 입력은 500곳까지 가능해요.');countField.focus();return;
    }
    if(!next.regionsDiffer&&count.valid&&Number(count.value)>500)next.siteCount=count.value;
    bridge.error('err-q3','');countField.setAttribute('aria-invalid','false');
    if(next.regionsDiffer){`);
+    // The shared field and site 1 represent one address. Keep its controller
+    // alive across both layouts so partial queries and IME state stay local.
+    source=once(source,'bridge.expandKnownSites(next);',`
+    const view=regionOwners.get('shared').inspect();
+    if(!view.editing&&!view.composing&&!next.sharedRegion&&!next.sharedRegionSelection&&!next.sites.length)bridge.expandKnownSites(next);
+    `);
+    source=once(source,'growSites(next,Number(next.siteCount));write(next);',`growSites(next,Number(next.siteCount));
+   const first=next.sites[0];
+   if(first){
+    if(next.regionsDiffer&&(next.sharedRegion||next.sharedRegionSelection)){
+     first.region=next.sharedRegion;first.regionSelection=next.sharedRegionSelection;
+    }else{
+     next.sharedRegion=first.region;next.sharedRegionSelection=first.regionSelection;
+    }
+   }
+   write(next);`);
+    source=once(source,'next.sharedRegion=selectionText(selection);',`next.sharedRegion=selectionText(selection);
+     if(next.regionsDiffer&&next.sites[0]){
+      next.sites[0].region=next.sharedRegion;next.sites[0].regionSelection=selection;
+     }`);
+    // Keep saved row IDs on a fresh multi-site mount. Toggling in place
+    // retains the existing input, label and aria-controls relationships.
+    source=once(source,"idPrefix:key==='shared'?'simple-region':'simple-site-'+key",
+      "idPrefix:host.dataset.simpleSiteRegionHost?'simple-site-'+host.dataset.simpleSiteRegionHost:'simple-region'");
+    source=once(source,'value.sites.map(site=>regionOwners.get(site.id))',"value.sites.map((site,index)=>regionOwners.get(index?site.id:'shared'))");
+    source=once(source,`shared.hidden=value.regionsDiffer;regionOwner(shared,'shared',bridge.businessName(value.sites.length===1?value.sites[0].id:'')||'사업장 1',value.sharedRegionSelection,value.sharedRegion);
+  const sites=$('simple-site-regions');sites.hidden=!value.regionsDiffer;const ids=new Set(value.sites.map(site=>site.id));`,`
+  const first=value.regionsDiffer?value.sites[0]:null,others=value.sites.slice(1);
+  if(first)shared.dataset.simpleSiteRegionHost=first.id;else delete shared.dataset.simpleSiteRegionHost;
+  const label=bridge.businessName(first?.id||(value.sites.length===1?value.sites[0].id:''))||'사업장 1';
+  regionOwner(shared,'shared',label,first?first.regionSelection:value.sharedRegionSelection,first?first.region:value.sharedRegion);
+  const sites=$('simple-site-regions');sites.hidden=!value.regionsDiffer||!others.length;const ids=new Set(others.map(site=>site.id));`);
+    source=once(source,'value.sites.forEach((site,index)=>{','others.forEach((site,index)=>{');
+    source=once(source,"bridge.businessName(site.id)||'사업장 '+(index+1)","bridge.businessName(site.id)||'사업장 '+(index+2)");
     source=once(source,String.raw`if(!/^[1-9]\d{0,2}$/.test(value)||Number(value)>500){$('simple-site-count').setAttribute('aria-invalid','true');bridge.error('err-q3','사업장 수를 확인해 주세요.');`,
       String.raw`if(!/^[1-9]\d{0,4}$/.test(value)||(get().regionsDiffer&&Number(value)>500)){$('simple-site-count').setAttribute('aria-invalid','true');bridge.error('err-q3',get().regionsDiffer&&Number(value)>500?'지역별 입력은 500곳까지 가능해요.':'사업장 수를 확인해 주세요.');`);
     source=once(source,String.raw`/^[1-9]\d{0,2}$/.test(parsed.value)&&Number(parsed.value)<=500`,
       String.raw`/^[1-9]\d{0,4}$/.test(parsed.value)&&(!get().regionsDiffer||Number(parsed.value)<=500)`);
     source=once(source,'export function createSimpleQuoteUI({bridge}){','export function createSimpleQuoteUI({bridge,researchEnvironment=null}){'+environmentBindings);
+    source=once(source,"dateLocalValue=value||'';if(result?.source==='calendar')",
+      "dateLocalValue=value||'';if(value&&get().orderKind)bridge.error('err-q4','');if(result?.source==='calendar')");
     // Native removal blurs a focused site count after the workspace has released its validators.
     source=once(source,"$('simple-site-count').addEventListener('blur',()=>finishCount());","$('simple-site-count').addEventListener('blur',finishCount);");
     source=once(source,'return Object.freeze({render,resetLocal,',"return Object.freeze({destroy(){$('simple-site-count')?.removeEventListener('blur',finishCount);paintPeriod?.destroy();resetLocal();numeric?.destroy();},render,resetLocal,");

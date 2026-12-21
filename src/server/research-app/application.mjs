@@ -14,7 +14,7 @@ import {mountResearchScenePanel} from './scene-panels.mjs';
 import {mountResearchDrawer} from './drawer.mjs';
 import {createResearchQuoteRepository} from './quote-repository.mjs';
 import {mountResearchSavedQuotePanel} from './saved-quote-panel.mjs';
-import {mountResearchArrowMotion,mountResearchTouchPress} from './interaction-polish.mjs';
+import {mountResearchArrowMotion,mountResearchTouchPress,mountResearchSheetViewport} from './interaction-polish.mjs';
 import {mountResearchNotifications} from './notifications.mjs';
 import {installResearchWorkflowPolish} from './workflow-polish.mjs';
 import {mountResearchListFilter} from './toolbar-select.mjs';
@@ -33,9 +33,15 @@ export async function mountResearchApplication(config, environment) {
   const providerIncidents=createProviderIncidents(win);
   const arrowMotion=mountResearchArrowMotion(doc,{signal});
   mountResearchTouchPress(doc,signal);
+  mountResearchSheetViewport(root,signal);
   const workflowPolish=installResearchWorkflowPolish(win),releasePasses=installResearchPasses(win,environment.bindToolbarMenu);
   let route=researchRoute(config.initial), pageRoute=null, epoch=0, pageDispose=null, sharedDispose=null, workspace=null, priceWorkspace=null, brandMenu=null, authSheet=null, drawerDispose=null, disposed=false,started=false,reviewSelecting=false,fixtureSelecting=false,navigating=0,activeAccountPanel=null,authReturn=null;
   const isQuoteLock=state=>state==='locked'||state==='locked-guest';
+  // The mounted preview retains its own scenario flag. Reusing its controller
+  // across the review/live boundary would reuse the example saving too.
+  let lockScenario=false;
+  const switchesLockSource=next=>pageRoute?.kind==='page'&&pageRoute.screen==='quote-result'&&isQuoteLock(pageRoute.state)
+    &&next.screen==='quote-result'&&isQuoteLock(next.state)&&lockScenario!==fixtureSelecting;
   // A guest following a saved link must sign in before the personal order
   // or evidence editor loads. The adapter still owns access decisions.
   const requiresSignIn=target=>target?.screen==='account-settings'&&target.state==='withdraw'||['notifications','drawer','proof','signature','delivery-request'].includes(target?.screen)||
@@ -342,7 +348,7 @@ export async function mountResearchApplication(config, environment) {
       pageRoute=next;return;
     }
     quote.hidden=true;page.hidden=false;
-    if(pageRoute?.screen==='quote-result'&&next.screen==='quote-result'&&isQuoteLock(pageRoute.state)===isQuoteLock(next.state)&&page.querySelector('[data-review-result]')){
+    if(pageRoute?.screen==='quote-result'&&next.screen==='quote-result'&&isQuoteLock(pageRoute.state)===isQuoteLock(next.state)&&!switchesLockSource(next)&&page.querySelector('[data-review-result]')){
       page.dispatchEvent(new win.CustomEvent('r3-result-state',{detail:{state:next.state,replay:false}}));pageRoute=next;return;
     }
     if(retainsIntroduction(next)){
@@ -363,6 +369,7 @@ export async function mountResearchApplication(config, environment) {
     const linksDispose=!module&&!entryDispose&&mountReadOnlyLinks(page,presentation,{navigate});
     const inspectDocument=(fixtureSelecting||!pageRoute)&&environment.kind==='research-fixture'&&['admin-billing','receipt'].includes(next.screen);
     const mountedApi={...api,screen:purchaseEntry?'store-purchase':next.screen,variant:next.variant,module,...(inspectDocument?{reviewDocumentState:next.state}:{}),...(next.screen==='business'&&quoteVerification?{returnToLockedQuote}:{})};
+    if(next.screen==='quote-result'&&isQuoteLock(next.state))lockScenario=mountedApi.reviewScenario;
     const disposeFilter=mountResearchListFilter(page,next.screen,environment.bindToolbarMenu);
     sharedDispose=win.QAUI?.sharedMount?.(page,mountedApi);
     const mountState=purchaseEntry?'select':presentation.state;
@@ -500,7 +507,8 @@ export async function mountResearchApplication(config, environment) {
       }
     }else{
       authSheet?.close?.({immediate:true});brandMenu?.close?.({immediate:true});
-      const retained=!resumeIssued&&!scenario&&!restartQuote&&pageRoute&&['screen','state','variant','mode'].every(key=>next[key]===pageRoute[key]);
+      const retained=!resumeIssued&&!scenario&&!restartQuote&&pageRoute&&['screen','state','variant','mode'].every(key=>next[key]===pageRoute[key])
+        &&!(route.screen==='quote-result'&&switchesLockSource(next));
       if(next.screen==='account-settings'&&next.state==='withdraw')withdrawalParent=route.kind==='account'?route.parent:null;
       const previousRoute=route;route=next;
       if(!retained&&await mountPage(next,sequence,{restartQuote,introScene,priceSelected,quoteFixtureScope,resumeIssued})===false){route=previousRoute;if(!history)updateLocation(true);return false;}

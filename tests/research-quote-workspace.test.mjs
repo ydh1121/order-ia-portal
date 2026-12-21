@@ -65,8 +65,13 @@ test('research endpoint keeps sealed business modules exact and fails closed on 
   assert.equal(projected.replace(String.raw`&&!(value.regionsDiffer===false&&typeof value.siteCount==='string'&&/^[1-9]\d{2,4}$/.test(value.siteCount))`,''),originalContract);
   for(const path of ['web/quantity-contract.mjs','web/cadence-contract.mjs','web/q4-validation.mjs','web/address-contract.mjs','web/quote-result.mjs'])assert.equal(getResearchQuoteSource(path,served(path)),served(path),path);
   const original=served('web/app.mjs'),adapted=getResearchQuoteSource('web/app.mjs',original);
+  // Mapping the two comparison errors to their controls is the sole
+  // change inside the original simple verdict builder.
+  const mapped=adapted
+    .replace("code==='CURRENT_PRICE_REQUIRED'?'price':code==='PREFERRED_DATE_INVALID'?'preferredDate':",'')
+    .replace("code==='CURRENT_PRICE_REQUIRED'?'현재 구매가격을 확인해 주세요.':code==='PREFERRED_DATE_INVALID'?'납품 희망 시기를 확인해 주세요.':",'');
   for(const [from,to]of [['function simpleVerdict()','const buyerTotal='],['function complete(','function changeOpen('],['function finishAddress()','$(\'start\').onclick=']]){
-    const begin=original.indexOf(from),end=original.indexOf(to,begin);assert.ok(begin>=0&&end>begin,from);assert.ok(adapted.includes(original.slice(begin,end)),from);
+    const begin=original.indexOf(from),end=original.indexOf(to,begin);assert.ok(begin>=0&&end>begin,from);assert.ok(mapped.includes(original.slice(begin,end)),from);
   }
   assert.throws(()=>getResearchQuoteSource('web/app.mjs',original.replace('const addressEditor=createAddressEditor({','const addressEditor = createAddressEditor({')),/SOURCE_MISMATCH/);
   assert.equal(digest(JSON.stringify(quoteFiles)),sealedBefore);
@@ -172,8 +177,9 @@ for(const mode of ['simple','detailed']){
         await idle(workspace);await settle();
       };
       await input(qty,'12345');assert.equal(qty.hasAttribute('aria-invalid'),false);
-      assert.equal(stage.dataset.orderErrorStage,String(mode==='detailed'));
-      assert.equal(price.getAttribute('aria-invalid')==='true',mode==='detailed');
+      assert.equal(stage.dataset.orderErrorStage,'true');
+      assert.equal(price.getAttribute('aria-invalid'),'true');
+      if(mode==='simple')assert.equal(helper.textContent,'현재 구매가격을 확인해 주세요.');
       await input(price,'5000');
       assert.equal(stage.dataset.orderErrorStage,'false');assert.equal(helper.hidden,true);
       assert.equal(qty,f.root.querySelector('[data-line-qty]'));assert.equal(qty.value,'12,345');
@@ -380,6 +386,91 @@ test('research saved-row actions follow actual Q1/Q3/Q4 data without changing va
     assert.equal(workspace.inspect().validation.valid,false,'hiding completion buttons cannot validate missing business/allocation data');
     workspace.dispose();assert.deepEqual(f.failures,[]);
   }finally{f.close();}
+});
+
+test('simple comparison rejects an empty or zero current price after restoring an otherwise complete draft',async()=>{
+  const f=setup();let workspace;
+  try{
+    const by=selector=>f.root.querySelector(selector),submit=()=>by('#to-result');
+    const edit=async(field,value)=>{
+      field.focus();field.value=value;
+      field.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:value?'insertText':'deleteContentBackward',data:value}));
+      field.blur();await idle(workspace);await settle();
+    };
+    workspace=await f.mount('simple',{fixtureScope:true});
+    assert.ok((await workspace.applyScenario({screen:'q4',state:'open'})).ok);
+    const draft=workspace.snapshot();workspace.dispose();
+    draft.lines[0].price='';
+    workspace=await f.mount('simple');
+    assert.ok((await workspace.app.quoteDraftBridge.restore(draft)).ok);
+    await idle(workspace);workspace.dispose();
+    workspace=await f.mount('simple',{step:'q4'});
+    assert.equal(submit().dataset.actionState,'review');
+    assert.equal(workspace.navigate({page:'result'}),false);
+    assert.equal(workspace.inspect().page,'form');assert.equal(workspace.inspect().step,'q2');
+    const price=by('#q2-lines [data-line-price]');
+    assert.equal(f.win.document.activeElement,price);
+    assert.equal(by('#err-q2').textContent,'현재 구매가격을 확인해 주세요.');
+    for(const value of ['0','5500','']){
+      await edit(price,value);const ready=value==='5500';
+      assert.equal(submit().dataset.actionState,ready?'result':'review');
+      if(!ready){
+        submit().click();await settle();
+        assert.equal(price.getAttribute('aria-invalid'),'true');
+        assert.equal(workspace.inspect().page,'form');
+        assert.equal(f.navigate.length,0);
+      }
+    }
+    await edit(price,'5500');
+    submit().click();await settle();
+    assert.equal(workspace.inspect().page,'result');
+    assert.equal(f.navigate.at(-1)?.page,'result');
+    assert.deepEqual(f.failures,[]);
+  }finally{workspace?.dispose();f.close();}
+});
+
+test('simple comparison preserves an empty count draft through blur and a submission, then accepts a repaired count',async()=>{
+  const f=setup(),workspace=await f.mount('simple',{fixtureScope:true});
+  try{
+    assert.ok((await workspace.applyScenario({screen:'q4',state:'open'})).ok);
+    assert.ok(workspace.navigate({step:'q3'}));await settle();
+    const by=selector=>f.root.querySelector(selector),field=by('#simple-site-count'),submit=by('#to-result');
+    const enter=value=>{
+      field.focus();field.value=value;
+      field.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:value?'insertText':'deleteContentBackward',data:value}));
+      field.blur();
+    };
+    enter('');await idle(workspace);submit.click();await settle();
+    assert.equal(workspace.inspect().page,'form');assert.equal(field.value,'');
+    assert.equal(f.win.document.activeElement,field);
+    assert.equal(field.getAttribute('aria-invalid'),'true');
+    assert.equal(submit.dataset.actionState,'review');
+    by('#simple-regions-differ').click();
+    assert.equal(by('#simple-regions-differ').checked,false);
+    assert.equal(field.value,'');assert.equal(workspace.snapshot().simpleQuote.siteCount,'1');
+    enter('2');await idle(workspace);await settle();
+    assert.equal(field.getAttribute('aria-invalid'),'false');assert.equal(submit.dataset.actionState,'result');
+    assert.deepEqual(f.failures,[]);
+  }finally{workspace.dispose();f.close();}
+});
+
+test('simple comparison validates a restored date without requiring a preferred date or unknown-spec budget',async()=>{
+  const f=setup(),workspace=await f.mount('simple',{fixtureScope:true});
+  try{
+    assert.ok((await workspace.applyScenario({screen:'q4',state:'open'})).ok);
+    const input=workspace.snapshot(),simple=input.simpleQuote;
+    const load=async()=>{assert.ok((await workspace.applyScenario({screen:'q4',state:'open',payload:input})).ok);await idle(workspace);};
+    const action=()=>f.root.querySelector('#to-result').dataset.actionState;
+    simple.preferredDate='2001-01-01';await load();assert.equal(action(),'review');
+    assert.equal(workspace.navigate({page:'result'}),false);
+    assert.equal(f.win.document.activeElement.dataset.orderDatePart,'day');
+    simple.preferredDate='';await load();assert.equal(action(),'result');
+    simple.specUnknown=true;Object.assign(simple.unknownMonthly,{qty:'',unit:'each',budget:''});
+    await load();assert.equal(action(),'review');
+    input.lines[0].price='';simple.unknownMonthly.qty='90';await load();
+    assert.equal(action(),'result');
+    assert.deepEqual(f.failures,[]);
+  }finally{workspace.dispose();f.close();}
 });
 
 test('simple Q4 exposes missing fields and commits only periods for the selected order kind',async()=>{
@@ -1085,6 +1176,82 @@ test('issued result gate uses the live actor and re-reads the same quote after v
     assert.deepEqual(requests,[preview,detail,preview,detail,detail,preview]);
     workspace.dispose();
   }finally{f.close();}
+});
+
+test('simple Q3 keeps the shared district as site 1 across edits, count changes and remount',async()=>{
+  const f=setup();let w;
+  try{
+    w=await f.mount('simple',{step:'q3'});
+    const find=selector=>f.root.querySelector(selector),count=find('#simple-site-count'),multi=find('#simple-regions-differ');
+    const first=find('#simple-region-leaf'),state=()=>w.snapshot().simpleQuote;
+    const choose=async (index,root,district)=>{
+      const host=f.root.querySelectorAll('[data-simple-region]')[index];
+      for(const field of host.querySelectorAll('input'))field.parentElement.getBoundingClientRect=()=>({left:10,right:150,top:10,bottom:54,width:140,height:44});
+      host.querySelector('[data-region-toggle='+(root?'root':'leaf')+']').click();
+      for(const code of [root,district].filter(Boolean))host.querySelector('[data-region-option="'+code+'"]').click();
+      await idle(w);
+    };
+    const toggle=async()=>{multi.click();await idle(w);assert.equal(find('#simple-region-leaf'),first);};
+    const resize=async value=>{
+      count.focus();count.value=value;
+      count.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
+      count.blur();await idle(w);
+    };
+    await resize('2');await choose(0,'1100000000','1111000000');await toggle();
+    assert.equal(first.value,'종로구');
+    assert.equal(state().sites[0].regionSelection.leafCode,'1111000000');
+    assert.equal(state().sites[1].regionSelection,null);
+    find('#q3-next').click();await settle();assert.equal(w.inspect().step,'q3');
+    await choose(1,'1100000000','1114000000');await toggle();await choose(0,null,'1117000000');await toggle();
+    const rows=()=>Array.from(state().sites,site=>site.regionSelection?.leafLabel);
+    assert.deepEqual(rows(),['용산구','중구']);
+    await choose(0,null,'1111000000');await toggle();
+    assert.equal(state().sharedRegion,'서울특별시 종로구');
+    first.value='강';first.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,data:'강'}));
+    await toggle();await resize('3');await resize('2');
+    assert.equal(first.value,'강');assert.deepEqual(rows(),['종로구','중구']);
+    find('#q3-next').click();await settle();assert.equal(w.inspect().step,'q3','unconfirmed query blocks the previous selection');
+    first.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    await choose(0,null,'1168000000');find('#q3-next').click();await until(()=>w.inspect().step==='q4');
+    await idle(w);w.dispose();w=await f.mount('simple',{step:'q3'});
+    assert.deepEqual(rows(),['강남구','중구']);
+    assert.deepEqual(Array.from(f.root.querySelectorAll('[data-region-query=leaf]'),el=>el.value),rows());
+    assert.deepEqual(f.failures,[]);
+  }finally{w?.dispose();f.close();}
+});
+
+test('simple Q3 expands an untouched directory without overriding a typed or chosen shared location',async()=>{
+  const f=setup();let w;
+  try{
+    const records=['부산 해운대구','서울 중구'].map((region,i)=>({id:'store-'+i,profile:{name:'가게 '+i,region}}));
+    const toggle=async()=>{f.root.querySelector('#simple-regions-differ').click();await idle(w);};
+    const state=()=>w.snapshot().simpleQuote;
+    for(const kind of ['empty','typed','selected']){
+      w=await f.mount('simple',{fixtureScope:true,namespace:'region-'+kind});
+      const result=await w.applyScenario({screen:kind==='selected'?'q4':'q3',state:'open'});
+      assert.ok(result.ok,kind+' '+result.status);
+      await w.app.savedBusinessBridge.registerDirectory(records,()=>true);
+      const city=f.root.querySelector('#simple-region-root');
+      if(kind==='typed'){
+        city.dispatchEvent(new f.win.CompositionEvent('compositionstart',{bubbles:true}));
+        city.value='서';city.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,data:'서',isComposing:true}));
+      }
+      await toggle();
+      if(kind==='empty'){
+        assert.deepEqual(Array.from(state().sites,s=>s.regionSelection.leafLabel),['해운대구','중구']);
+        assert.equal(state().sharedRegionSelection.leafLabel,'해운대구');
+        await toggle();await toggle();
+        assert.deepEqual(Array.from(state().sites,s=>s.id),['saved-store-0','saved-store-1']);
+      }else{
+        assert.equal(state().siteCount,'1');
+        assert.equal(city.value,kind==='typed'?'서':'서울특별시');
+        assert.equal(state().sites[0].regionSelection?.leafLabel,kind==='typed'?undefined:'종로구');
+        if(kind==='typed')city.dispatchEvent(new f.win.CompositionEvent('compositionend',{bubbles:true}));
+      }
+      w.dispose();
+    }
+    assert.deepEqual(f.failures,[]);
+  }finally{w?.dispose();f.close();}
 });
 
 test('shared-region site counts accept five digits without creating unbounded address rows',async()=>{

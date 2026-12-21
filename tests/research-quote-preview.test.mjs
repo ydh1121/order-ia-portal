@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {webcrypto} from 'node:crypto';
 import {readQuotePreview} from '../src/server/research-app/quote-preview-client.mjs';
-import {quoteLockMarkup} from '../src/server/research-app/quote-preview.mjs';
+import {quoteLockMarkup,quoteLockCss,mountQuoteLock} from '../src/server/research-app/quote-preview.mjs';
 import {researchScene,serveResearchAsset,researchAssetBase} from '../src/server/research-app/page.mjs';
 
 const require=createRequire(new URL('./build-tools/package.json',import.meta.url));
@@ -12,7 +12,13 @@ function graph(markup){
   const fragment=JSDOM.fragment(markup),svg=fragment.querySelector('.oq-lock-graph');
   assert.equal(svg.getAttribute('aria-hidden'),'true');
   assert.ok([...svg.children].every(child=>['g','path'].includes(child.localName)));
-  assert.ok(svg.querySelectorAll('g rect').length>=4);
+  assert.ok(svg.parentElement.matches('div.oq-lock-veil[aria-hidden="true"]'));
+  const rows=svg.querySelectorAll('g > g');
+  assert.equal(rows.length,svg.children.length/2);
+  for(const row of rows){
+    assert.deepEqual([...row.querySelectorAll('rect')].map(rect=>rect.getAttribute('width')),['17','27','27']);
+    assert.equal(row.querySelector('rect[stroke],rect[fill="none"],text'),null);
+  }
   assert.equal(svg.textContent.trim(),'');
   return svg.outerHTML;
 }
@@ -45,6 +51,27 @@ test('locked graph follows the real plot geometry and direction without varying 
   assert.match(bars[1].getAttribute('d'),/^M180 309/);
   assert.equal(svg.children[0].querySelector('g').innerHTML,svg.children[1].querySelector('g').innerHTML);
  }
+});
+
+test('async locked previews refresh only the chart and copy inside a persistent HTML blur layer',()=>{
+ const dom=new JSDOM('<style>'+quoteLockCss+'</style><main></main>');
+ try{
+   const {window}=dom,host=window.document.querySelector('main'),actions=[];
+   const update=mountQuoteLock(host,quoteLockMarkup('guest'),value=>actions.push(value));
+   const layer=host.querySelector('.oq-lock-veil'),signup=host.querySelector('[data-action=signup]');
+   assert.match(window.getComputedStyle(layer).filter,/^blur\([1-9]/);
+   assert.equal(window.getComputedStyle(layer).pointerEvents,'none');
+   assert.equal(layer.querySelector('button'),null);
+   signup.focus();
+   for(const preview of [{band:'wide',direction:'lower'},{band:'offer-low'},null]){
+     const markup=quoteLockMarkup('guest',preview);
+     update(markup);
+     assert.equal(host.querySelector('.oq-lock-veil'),layer);
+     assert.equal(layer.querySelector('.oq-lock-graph').outerHTML,graph(markup));
+     assert.equal(host.ownerDocument.activeElement,signup);
+   }
+   signup.click();assert.deepEqual(actions,['signup']);
+ }finally{dom.window.close();}
 });
 
 test('explicit guest comparison creates one receipt, reuses it on reload, and keeps edited drafts and issued results separate',async()=>{
