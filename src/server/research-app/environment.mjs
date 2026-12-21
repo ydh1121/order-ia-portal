@@ -5,7 +5,13 @@ export function createResearchEnvironment(config, installFixture, installAdapter
   // Explicit review scenarios use the quote workspace's separate fixture scope.
   // Supplied only by Pages after validating this owner, active run and persona.
   const run=config.accountRun;
-  const namespace=run?'research:lab:'+run.runId+':'+run.persona:config.inspection?.version==='recorded'?'research:recorded:'+config.build.slice(0,16):'research:v1', storageKey='order-research-session-v1:'+namespace;
+  // A copied URL replays only a sealed example in a separate fixture namespace.
+  // It carries no QA bridge, customer session or server-issued lab persona.
+  const address=new URLSearchParams(globalThis.location?.search);
+  const singlePreview=!run&&!config.inspect&&address.get('preview')==='single'&&
+    address.get('view')==='research-r3'&&address.get('build')===config.build;
+  const reviewExample=config.inspect||singlePreview;
+  const namespace=run?'research:lab:'+run.runId+':'+run.persona:singlePreview?'research:single:'+config.build.slice(0,16):config.inspection?.version==='recorded'?'research:recorded:'+config.build.slice(0,16):'research:v1', storageKey='order-research-session-v1:'+namespace;
   let adapter=null, session=null, saved=null,ownerSession=null,scenarioBackup=null;
   try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch{}
   let directoryBackup=null, accountBackup=null;
@@ -60,7 +66,7 @@ export function createResearchEnvironment(config, installFixture, installAdapter
     }
     return priceLoading;
   }
-  return {kind:run?'research-lab':'research-fixture',namespace,
+  return {kind:run?'research-lab':'research-fixture',namespace,singlePreview,
     // The review account is deliberately separate from real credentials,
     // authenticated lab personas and the portal owner's session. Ordinary
     // addresses and passwords never enter this request, storage or logs.
@@ -118,7 +124,7 @@ export function createResearchEnvironment(config, installFixture, installAdapter
       // Product deep links carry no membership grant. Only explicit review
       // examples can supply a synthetic buyer for the detailed form.
       if(!saved&&(initial.screen==='quote-result'&&initial.state==='locked-guest'||
-          !config.inspect&&initial.kind==='quote'&&initial.mode==='detailed')){
+          !reviewExample&&initial.kind==='quote'&&initial.mode==='detailed')){
         session.fixture={authenticated:false,persona:'guest',...session.fixture};
       }
       adapter=installFixture(session,(context,options)=>installAdapter(context,{...options,navigate:(screen,state)=>navigate(typeof screen==='object'?screen:{screen,state}),onOperation(operation){options.onOperation?.(operation);persist();}}));
@@ -181,7 +187,7 @@ export function createResearchEnvironment(config, installFixture, installAdapter
       }
       // Review-only role examples must never replace a saved directory. Leave
       // other fixture data live and restore this slice on the next selection.
-      const siteReview=config.inspect&&route.screen==='q3'&&['guest','member-empty','member-saved','saved-picker','new-site','new-site-save','duplicate-site','no-sites','address-search','long-name','incomplete'].includes(route.state);
+      const siteReview=reviewExample&&route.screen==='q3'&&['guest','member-empty','member-saved','saved-picker','new-site','new-site-save','duplicate-site','no-sites','address-search','long-name','incomplete'].includes(route.state);
       if(directoryBackup&&!siteReview){
         current.fixture.configure({data:{businesses:directoryBackup.businesses}});
         directoryBackup=null;
@@ -195,7 +201,7 @@ export function createResearchEnvironment(config, installFixture, installAdapter
       const restore=selectedScenario!=='empty'&&scenarioBackup?scenarioBackup:null;
       // This sample has linked methods and no orders. Keep the user's
       // fixture separate so withdrawal cannot alter other review states.
-      const accountReview=config.inspect&&selectedScenario==='normal'&&!fixture?.data&&
+      const accountReview=reviewExample&&selectedScenario==='normal'&&!fixture?.data&&
         (route.screen==='profile'&&['default','profile-menu','account','connections'].includes(route.state)||
         route.screen==='account-settings'&&route.state==='withdraw');
       if(accountReview){

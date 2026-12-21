@@ -68,7 +68,7 @@ const expiredResultDetailsSource=String.raw`
   function showExpiredDetails(){
     if(model?.state!=='expired'||dialog?.open)return;
     dialog=node('dialog','dialog',stage);
-    dialog.setAttribute('aria-label','이전 견적서 상세보기');
+    dialog.setAttribute('aria-label','견적 상세보기');
     dialog.dataset.kind='previous';
     const ticket=node('article','previous-pass',dialog);
     const own=dialog,amounts=[];
@@ -286,8 +286,12 @@ export function researchQuoteResultSource(source){
   source=once(source,"unit = node('span','unit',heading)","unitSpace = node('span','unit-space',heading), unit = node('span','unit',heading)");
   source=once(source,"text(unit,numeric?'원':'')","text(unitSpace,numeric?' ':''); text(unit,numeric?'원':'')");
   source=once(source,"[number,lead,ending,sub,...dates","[number,unitSpace,unit,lead,ending,sub,...dates");
-  source=once(source,"button.onclick = () => select(selection === kind ? null : kind);",
-    "expiry.setAttribute('role','timer'); expiry.setAttribute('aria-live','off');\n    button.onclick = () => select(selection === kind ? null : kind);");
+  // A buyer's own price has a delivery quantity, not an offer deadline.
+  // Reuse the cleared bottom slot without exposing a second live timer.
+  source=once(source,"expiry = node('span','clock',details);",
+    "expiry = node('span',kind==='current'?'volume':'clock',details);\n    if(kind==='proposed'){expiry.setAttribute('role','timer');expiry.setAttribute('aria-live','off');}");
+  source=once(source,"text(s.expiry,'');",
+    "text(s.expiry,kind==='current'&&active&&formatted&&m.quantityLabel?'1회 납품 '+m.quantityLabel:'');");
   source=once(source,"text(s.priceUnit,formatted?'원':''); text(s.detailUnit,formatted?'원':'');","text(s.priceUnit,formatted?' 원':''); text(s.detailUnit,formatted?' 원':'');");
   // Keep the graph and the exact money reel on one decelerating timeline.
   source=once(source,"const fractionDone=Math.min(1000000,Math.max(0,Math.round((t-start)*1000000/460)));",
@@ -367,7 +371,7 @@ export function researchQuoteResultSource(source){
     "if(prior && same && selection!==lastSelected)stage.setAttribute('data-morph','');else if(!prior || !same)stage.removeAttribute('data-morph');");
   source=once(source,"  const note = node('p','note',notice), basis = node('p','basis',notice);",`  const note = node('p','note',notice), basis = node('p','basis',notice);
   const expiredDetails=node('button','expired-details',stage);expiredDetails.type='button';expiredDetails.hidden=true;
-  text(expiredDetails,'이전 견적서 상세보기');expiredDetails.onclick=showExpiredDetails;`);
+  text(expiredDetails,'견적 상세보기');expiredDetails.onclick=showExpiredDetails;`);
   source=once(source,"    stage.dataset.state=host.dataset.state=m.state;","    stage.dataset.state=host.dataset.state=m.state;\n    expiredDetails.hidden=m.state!=='expired';\n    plot.setAttribute('aria-label',m.state==='expired'?'만료된 견적의 발급 당시 납품가 비교':'1회 납품가 비교');");
   source=once(source,"[['new','새로운 견적'],['same','동일한 조건'],['close','닫기']]","[['new','새로운 견적'],['same','동일한 조건']]");
   source=once(source,"  function chooseConditions() {",expiredResultDetailsSource+"\n  function chooseConditions() {");

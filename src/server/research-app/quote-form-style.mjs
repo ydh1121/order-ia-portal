@@ -108,7 +108,6 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] #q2-lines .ui-egg-number{width:100%}
 #order-app-quote [data-research-quote] #q2-lines .ui-egg-number>input{flex:1 1 0%;width:100%;font-variant-numeric:tabular-nums;letter-spacing:0;text-align:left}
 @media(max-width:374px){#order-app-quote [data-research-quote] #q2-lines .pair{grid-template-columns:minmax(0,1fr)}}
-#order-app-quote [data-research-quote] #page-form>.stack:has(#q2-lines:focus-within)>.t-acc[data-stored-complete=true][data-valid=true][data-error=false]{outline-color:var(--order-blue,#315de6)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-error=false]>.accordion-trigger>.stage-check[data-state=draft-valid]{background:var(--stage-done-icon);color:white}
 #order-app-quote [data-research-quote] #section-q3 :is(.q3-information-group,.q3-contact-grid,.q3-contact-cell,.q3-products-frame,.q3-item-copy){text-align:left;justify-items:start}
 #order-app-quote [data-research-quote] #section-q3 .q3-contact-copy-action{justify-self:start;min-height:40px;padding-block:8px}
@@ -135,10 +134,11 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc{outline:1px solid transparent;outline-offset:-1px;transition:outline-color 180ms ease}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-open=true],[data-complete=true]){outline-color:var(--order-blue,#315de6)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-open=true],[data-complete=true])>.accordion-trigger .t-acc-chevron{color:var(--order-blue,#315de6)}
-/* The Q4 fixture supplies populated contact drafts without a provider or
- * DNS verdict. Show the draft state without changing stored validity. */
-#order-app-quote [data-research-quote=detailed] #section-q3:has(>.accordion-trigger>.stage-check[data-state=draft-valid]){outline-color:var(--order-blue,#315de6)}
-#order-app-quote [data-research-quote=detailed] #section-q3:has(>.accordion-trigger>.stage-check[data-state=draft-valid])>.accordion-trigger .t-acc-chevron{color:var(--order-blue,#315de6)}
+/* An inline save temporarily clears data-complete on all stages. Follow
+ * the retained checkmark through every save, including wheel and blur.
+ * This also covers the populated contact preview before DNS validation. */
+#order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-error=false]:has(>.accordion-trigger>.stage-check[data-state=draft-valid]){outline-color:var(--order-blue,#315de6)}
+#order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-error=false]:has(>.accordion-trigger>.stage-check[data-state=draft-valid])>.accordion-trigger .t-acc-chevron{color:var(--order-blue,#315de6)}
 #order-app-quote [data-research-quote=detailed] #section-q3 .q3-site-accordion[data-error=false]>.accordion-trigger>.ui-completion[data-state=draft-valid]{background:var(--stage-done-icon);color:white}
 ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-order-error-stage=true]>.accordion-trigger .t-acc-chevron{color:var(--ui-danger,#d33443)}
@@ -161,8 +161,12 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] .q4-summary-line .allocation-quantity .saved-quantity-tag{overflow-wrap:break-word}
 #order-app-quote [data-research-quote] :is(.research-q4-tag,.q4-summary-line .saved-quantity-tag):not([data-unset]){color:#34445b;background:#dfe6ef}
 #order-app-quote [data-research-quote] .q4-summary-line [aria-invalid=true] .research-q4-tag:is([data-unset],[data-kind=method]){background:#fff0f2;color:#b42332}
+/* Let each missing badge wrap as a unit. The validation groups retain
+ * their field keys and error state without forcing two badges into one box. */
+#order-app-quote [data-research-quote] .q4-summary-line:has([data-unset]){flex-wrap:wrap}
+#order-app-quote [data-research-quote] .q4-summary-line [data-q4-summary-fields]:has([data-unset]){display:contents}
+#order-app-quote [data-research-quote] .q4-summary-line .research-q4-tag[data-unset]{flex:none;max-width:100%}
 @media(max-width:389px){
- #order-app-quote [data-research-quote] .q4-summary-line:has([data-unset]){flex-wrap:wrap}
  #order-app-quote [data-research-quote] .q4-summary-line :is(.saved-quantity-tag,.research-q4-tag){padding-inline:5px}
 }
 #order-app-quote [data-research-quote] .q4-item-controls{display:flex;align-items:stretch;gap:8px;padding-bottom:12px}

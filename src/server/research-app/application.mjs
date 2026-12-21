@@ -571,6 +571,6 @@ export async function mountResearchApplication(config, environment) {
   };
   root.__researchApplication=app;win.ORDER_RESEARCH_APP=app;
   win.addEventListener('pagehide',()=>app.dispose(),{once:true,signal});
-  if(await navigate(route,{replace:true,scenario:Boolean(config.inspect)})===false){app.dispose();throw Error('RESEARCH_INITIAL_ROUTE_UNAVAILABLE');}
+  if(await navigate(route,{replace:true,scenario:Boolean(config.inspect||environment.singlePreview)})===false){app.dispose();throw Error('RESEARCH_INITIAL_ROUTE_UNAVAILABLE');}
   started=true;mountFields();return app;
 }

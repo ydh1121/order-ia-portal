@@ -131,6 +131,37 @@ def verify_signup_and_terms(context, origin):
                 sheet.locator('[name=password-confirm]').click()
                 expect(sheet.locator('.field.shows-message')).to_have_count(0)
         expect(action('social-google')).to_have_css('border-top-width', '0px')
+        # The checkbox, copy and details icon share a center line even if an
+        # option wraps. Its separate 44px button must not toggle the label.
+        page.evaluate('document.fonts.ready')
+        expect(sheet.locator('.consent-block .order-choice-mark')).to_have_count(3)
+        rows = sheet.locator('.consent-block label').evaluate_all("""labels => {
+          const center = element => {
+            const r = element.getBoundingClientRect();
+            return {x:r.x + r.width/2,y:r.y + r.height/2};
+          };
+          return labels.map(label => {
+            const arrow = label.nextElementSibling;
+            const box = arrow.getBoundingClientRect();
+            return {mark:center(label.querySelector('.order-choice-mark')),copy:center(label.querySelector('span')),
+              arrow:center(arrow.querySelector('svg')),target:Math.min(box.width,box.height)};
+          });
+        }""")
+        assert len(rows) == 3, rows
+        pitch = rows[1]['mark']['y'] - rows[0]['mark']['y']
+        for i, row in enumerate(rows):
+            assert row['target'] >= 44 and pitch >= 44, rows
+            assert abs(row['mark']['y'] - row['copy']['y']) < 0.6, rows
+            assert abs(row['mark']['y'] - row['arrow']['y']) < 0.6, rows
+            assert abs(row['arrow']['x'] - rows[0]['arrow']['x']) < 0.6, rows
+            assert abs(row['mark']['y'] - rows[0]['mark']['y'] - pitch*i) < 0.6, rows
+        for name, section in [('read-ad-use', 'optional.5.3'), ('read-optional', 'optional.5.4')]:
+            action(name).click()
+            expect(sheet).to_have_attribute('data-auth-state', 'optional')
+            expect(sheet.locator(f'[data-policy-section="{section}"] h3')).to_be_in_viewport()
+            action('back').click()
+            expect(action(name)).to_be_focused()
+            expect(sheet.locator('.consent-block :checked')).to_have_count(0)
         password = sheet.locator('[name=password]')
         confirm = sheet.locator('[name=password-confirm]')
         password.fill('Test-phrase')
@@ -141,6 +172,9 @@ def verify_signup_and_terms(context, origin):
         action('open-terms').click()
         body = sheet.locator('.terms-body')
         expect(body).to_have_attribute('aria-busy', 'false')
+        expect(action('terms-done')).to_be_disabled()
+        expect(sheet.locator('[data-term]')).to_have_text(['이용약관', '개인정보처리방침', '마케팅 수신 동의'])
+        assert sheet.locator('[data-term]').evaluate_all('nodes=>nodes.every(n=>n.scrollWidth<=n.clientWidth)')
         rail = sheet.locator('.pm-scroll-index')
         expect(rail).to_be_visible()
         expect(rail.locator('.pm-scroll-head')).to_be_hidden()
@@ -157,9 +191,24 @@ def verify_signup_and_terms(context, origin):
         checkbox = sheet.locator('[name=terms-check]')
         expect(checkbox).to_have_attribute('aria-invalid', 'true')
         expect(sheet.locator('.terms-invalid')).to_have_count(0)
-        for state in ('privacy', 'optional'):
-            checkbox.click()
-            expect(sheet).to_have_attribute('data-auth-state', state)
+        expect(action('terms-done')).to_be_disabled()
+        checkbox.click()
+        expect(sheet).to_have_attribute('data-auth-state', 'privacy')
+        expect(checkbox).to_have_count(0)
+        toggle = sheet.locator('.policy-toggle')
+        expect(toggle.locator('.t-learn-chevron')).to_have_count(1)
+        toggle.click()
+        expect(toggle).to_have_attribute('aria-expanded', 'true')
+        links = sheet.locator('.policy-index button')
+        expect(links.first).to_have_text('제1조 적용 범위 및 처리 원칙')
+        links.nth(7).click()
+        expect(toggle).to_have_attribute('aria-expanded', 'false')
+        target = sheet.locator('[data-policy-section="privacy.4.8"] h3')
+        expect(target).to_be_focused()
+        assert abs(target.bounding_box()['y'] - body.bounding_box()['y'] - 6) <= 1
+        action('terms-done').click()
+        expect(sheet).to_have_attribute('data-auth-state', 'optional')
+        expect(sheet.locator('[data-policy-section="optional.5.3"] h4').first).to_have_text('수집 및 이용 목적')
         action('terms-done').click()
         expect(sheet.locator('[data-opt-choice]')).to_be_visible()
         expect(sheet.locator('.notice-image')).to_be_visible()

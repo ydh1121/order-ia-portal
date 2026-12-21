@@ -1,3 +1,4 @@
+import {mountRecoveryDocumentViewer,recoveryDocumentCss} from './recovery-document-viewer.mjs';
 import {signatureReceiptMarkup} from './signature-receipt.mjs';
 /** Presentation for the existing business/evidence contracts. The original
  * editor owns rasterization, masking, signature hashes, retries and disposal. */
@@ -116,7 +117,7 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       return businessClasses;
     })().catch(error=>{classesPromise=null;throw error;});return classesPromise;
   }
-  const style=doc.createElement('style');style.dataset.researchWorkflowPolish='';style.textContent=researchWorkflowPolishCss+evidenceScreenCss;doc.head.append(style);
+  const style=doc.createElement('style');style.dataset.researchWorkflowPolish='';style.textContent=researchWorkflowPolishCss+evidenceScreenCss+recoveryDocumentCss;doc.head.append(style);
   const el=(tag,text,className)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
   const icon=(type)=>{if(type==='alert'){const holder=doc.createElement('span');holder.innerHTML=win.QAUI.icon('alert',18);return holder.firstElementChild;}const n=doc.createElementNS('http://www.w3.org/2000/svg','svg');n.setAttribute('viewBox','0 0 24 24');n.setAttribute('fill','none');n.setAttribute('stroke','currentColor');n.setAttribute('stroke-width','1.8');n.setAttribute('aria-hidden','true');n.innerHTML=type==='upload'?'<path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/>':'<circle cx="12" cy="12" r="10"/><path d="m7 12 3 3 7-7"/>';return n;};
   const lifecycle=(signal)=>{const controller=new win.AbortController();let done=false;const work=[];const dispose=()=>{if(done)return;done=true;controller.abort();signal?.removeEventListener('abort',dispose);for(const fn of work.reverse())fn();active.delete(dispose);};active.add(dispose);signal?.addEventListener('abort',dispose,{once:true});if(signal?.aborted)dispose();return {signal:controller.signal,add:fn=>work.push(fn),dispose};};
@@ -469,7 +470,7 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       settings.classList.add('research-evidence-settings');
       if(expired)settings.append(el('div','검토용 파일과 서명은 새로고침 후에는 열 수 없어요.'));
       const upload=file?.closest('label'),hint=settings.querySelector(':scope > p'),pages=settings.querySelector(':scope > div'),signature=settings.querySelector(':scope > .wf-signature'),consent=settings.querySelector(':scope > label>input[type=checkbox]')?.parentElement,save=[...settings.querySelectorAll(':scope > button')].find(button=>button.textContent==='가림 처리본 제출');
-      if(hint)hint.textContent='제3자의 개인정보는 가릴 영역의 범위를 지정해서 가려 주세요.';
+      if(hint)hint.textContent=options.recovery?'제3자의 개인정보는 범위를 지정해서 가려 주세요.':'제3자의 개인정보는 가릴 영역의 범위를 지정해서 가려 주세요.';
       const status=container.closest('.research-evidence-page')?.querySelector('.wf-status');
       const clearFailure=()=>{
         if(status?.dataset.error==='true'){status.textContent='';status.dataset.error='false';}
@@ -501,6 +502,34 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       pages?.classList.add('research-evidence-pages');
       for(const item of [upload,hint,pages,signature,consent,save])if(item)settings.append(item);
       const legend=signature?.querySelector('legend');if(legend)legend.textContent='서명';const clear=signature?.querySelector(':scope > .wf-button');if(clear){clear.classList.remove('wf-button');clear.classList.add('btn','text');}
+    }
+    if(file){
+      const label=file.closest('label');
+      label.classList.add('research-file-drop');file.classList.add('research-file-input');
+      for(const node of [...label.childNodes])if(node.nodeType===3)node.remove();
+      label.prepend(icon('upload'),el('strong',options.kind==='business'?'사업자등록증을 선택해 주세요':'증빙 파일을 선택해 주세요'));
+      const limit=options.recovery?'PDF, JPG, PNG 한 장, 최대 10MB':file.multiple?'PDF, JPG, PNG 파일당 10MB, 최대 8쪽':'PDF, JPG, PNG 파일당 10MB';
+      label.append(el('small',limit),el('small','파일을 이곳에 끌어놓을 수도 있어요.','research-drop-desktop'));
+      on(file,'change',()=>{
+        if(!options.recovery)close(true);
+        const files=[...file.files||[]];
+        selectedProblem=files.some(f=>!f.size||f.size>10_000_000)?'파일당 10MB 이하로 줄여 다시 올려주세요.':
+          files.some(f=>!['application/pdf','image/png','image/jpeg'].includes(f.type))?'PDF, JPG 또는 PNG 파일을 다시 올려주세요.':'';
+      },{capture:true});
+      on(label,'dragover',e=>{if(!file.matches(':disabled')){e.preventDefault();label.dataset.drag='true';}});
+      on(label,'dragleave',()=>delete label.dataset.drag);
+      on(label,'drop',e=>{
+        e.preventDefault();delete label.dataset.drag;
+        if(file.matches(':disabled')||!e.dataTransfer?.files.length)return;
+        if(!file.multiple&&e.dataTransfer.files.length>1){options.onError?.('사업자등록증은 한 파일만 선택해 주세요.');return;}
+        file.files=e.dataTransfer.files;file.dispatchEvent(new win.Event('change',{bubbles:true}));
+      });
+    }
+    if(options.recovery){
+      life.add(base);
+      life.add(mountRecoveryDocumentViewer({win,container,file,el,on,onError:options.onError,
+        pages:settings.querySelector('.research-evidence-pages'),save:settings.querySelector('[data-evidence-submit]')}));
+      return life.dispose;
     }
     const viewer=el('dialog',undefined,'research-evidence-viewer t-modal'),toolbar=el('div',undefined,'research-viewer-toolbar'),count=el('output'),viewport=el('div',undefined,'research-evidence-viewport'),controls=el('div');viewer.setAttribute('aria-label','첨부 자료 크게 보기');viewer.append(toolbar,viewport,controls);container.append(viewer);
     const button=(text,fn)=>{const b=el('button',text);b.type='button';on(b,'click',fn);return b;};
@@ -547,7 +576,6 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     on(viewer,'cancel',e=>{e.preventDefault();close();});on(viewer,'click',e=>{if(e.target===viewer)close();});on(viewer,'keydown',e=>{if(editing||/INPUT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='ArrowLeft'){e.preventDefault();show(position-1);}if(e.key==='ArrowRight'){e.preventDefault();show(position+1);}});
     let swipe;
     on(viewport,'pointerdown',e=>{if(editing)return;e.stopPropagation();swipe={x:e.clientX,y:e.clientY};},{capture:true});on(viewport,'pointerup',e=>{if(editing)return;e.stopPropagation();if(swipe&&Math.abs(e.clientX-swipe.x)>48&&Math.abs(e.clientY-swipe.y)<32)show(position+(e.clientX<swipe.x?1:-1));swipe=null;},{capture:true});
-    if(file){const label=file.closest('label');label.classList.add('research-file-drop');file.classList.add('research-file-input');for(const node of [...label.childNodes])if(node.nodeType===3)node.remove();label.prepend(icon('upload'),el('strong',options.kind==='business'?'사업자등록증을 선택해 주세요':'증빙 파일을 선택해 주세요'));label.append(el('small',file.multiple?'PDF, JPG, PNG · 파일당 10MB · 최대 8쪽':'PDF, JPG, PNG · 파일당 10MB'),el('small','파일을 이곳에 끌어놓을 수도 있어요.','research-drop-desktop'));on(file,'change',()=>{close(true);const files=[...file.files||[]];selectedProblem=files.some(f=>!f.size||f.size>10_000_000)?'파일당 10MB 이하로 줄여 다시 올려주세요.':files.some(f=>!['application/pdf','image/png','image/jpeg'].includes(f.type))?'PDF, JPG 또는 PNG 파일을 다시 올려주세요.':'';},{capture:true});on(label,'dragover',e=>{if(!file.matches(':disabled')){e.preventDefault();label.dataset.drag='true';}});on(label,'dragleave',()=>delete label.dataset.drag);on(label,'drop',e=>{e.preventDefault();delete label.dataset.drag;if(file.matches(':disabled')||!e.dataTransfer?.files.length)return;if(!file.multiple&&e.dataTransfer.files.length>1){options.onError?.('사업자등록증은 한 파일만 선택해 주세요.');return;}file.files=e.dataTransfer.files;file.dispatchEvent(new win.Event('change',{bubbles:true}));});}
     function enhance(){for(const section of sections()){const canvas=section.querySelector('canvas');if(!canvas||canvas.dataset.researchPreview!==undefined)continue;canvas.dataset.researchPreview='';const coordinates=section.querySelector('details');if(coordinates)coordinates.hidden=true;canvas.tabIndex=0;canvas.setAttribute('role','button');canvas.setAttribute('aria-haspopup','dialog');section.parentElement.classList.add('research-evidence-pages');const open=()=>show(sections().indexOf(section));on(canvas,'pointerdown',e=>{if(current?.canvas===canvas)return;e.preventDefault();e.stopImmediatePropagation();},{capture:true});on(canvas,'pointerup',e=>{if(current?.canvas===canvas)return;e.stopImmediatePropagation();},{capture:true});on(canvas,'click',()=>{if(current?.canvas!==canvas)open();});on(canvas,'keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});const preview=button('크게 보기',open);preview.className='btn text';section.append(preview);container.dispatchEvent(new win.CustomEvent('research-evidence-loaded',{bubbles:true}));}if(current&&(!current.canvas.width||!current.section.isConnected))close(true);}
     const observer=new win.MutationObserver(enhance);observer.observe(container,{subtree:true,childList:true,attributes:true,attributeFilter:['width','height']});enhance();on(container,'click',e=>{if(e.target.closest('button')&&!viewer.contains(e.target))close(true);},{capture:true});
     life.add(()=>{if(disposed)return;disposed=true;observer.disconnect();win.clearTimeout(closing);close(true);viewer.remove();base?.();});return life.dispose;

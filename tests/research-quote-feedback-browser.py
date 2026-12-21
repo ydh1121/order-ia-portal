@@ -554,7 +554,11 @@ def check_quote_numeric_motion(open_source, receipt):
             field.click()
             trace = field.evaluate_handle("""input=>{
                 const check=document.querySelector('#section-q2 .stage-check');
-                const ink=()=>getComputedStyle(check).backgroundColor,initial=ink();
+                const retained=input.id==='simple-site-count'
+                    ? [...document.querySelectorAll('#section-q1,#section-q2,#section-q3')] : [];
+                const ink=()=>[getComputedStyle(check).backgroundColor,...retained.flatMap(section=>[
+                    getComputedStyle(section).outlineColor,getComputedStyle(section.querySelector('.t-acc-chevron')).color
+                ])].join('|'),initial=ink();
                 const report={spring:false,overlap:false,blink:false,values:[],counting:[],badOutput:false,nativeCaret:true};
                 const costs=input.closest('#section-q2')?.querySelectorAll('output.order-spinning-counter')||[];
                 let frame;
@@ -1023,9 +1027,26 @@ def check_quote_address(open_source, receipt):
         page.close()
 
 
+def check_saved_ticket_edge(open_source, receipt):
+    page, source, _ = open_source('saved-quote', 'expired', 'simple', 390)
+    try:
+        ticket = page.locator('.sq-ticket').first
+        expect(ticket).to_be_visible()
+        ticket.hover()
+        edge = ticket.evaluate("""ticket=>{
+            const rim=getComputedStyle(ticket,'::after'),notch=getComputedStyle(ticket.querySelector('.sq-stub'),'::after');
+            return {inset:rim.inset,shadow:rim.boxShadow,notch:notch.backgroundImage,hit:rim.pointerEvents};
+        }""")
+        assert edge['inset']=='0px' and edge['hit']=='none', edge
+        assert 'rgb(166, 180, 203)' in edge['shadow'] and 'rgb(166, 180, 203)' in edge['notch'], edge
+        receipt['checks'].append({'check': 'Saved pass hover covers the full ticket', 'source': source})
+    finally:
+        page.close()
+
+
 def check_q4_order_fields(open_source, receipt):
-    for state in ('missing', 'missing-dialog'):
-        page, source, _ = open_source('q4', state, 'detailed', 390)
+    for state, width in [('missing', 320), ('missing', 390), ('missing-dialog', 390)]:
+        page, source, _ = open_source('q4', state, 'detailed', width)
         try:
             dialog = page.locator('#q4-regular-dialog')
             if state == 'missing':
@@ -1035,6 +1056,15 @@ def check_q4_order_fields(open_source, receipt):
                 badges = row.locator('[data-q4-summary-fields][aria-invalid=true] [data-unset]')
                 expect(badges).to_have_text(['주문 방식 : 미설정', '월 수량 : 미설정', '회당 수량 : 미설정'])
                 expect(badges.first).to_have_css('background-color', 'rgb(255, 240, 242)')
+                geometry = badges.evaluate_all("""tags=>tags.map(tag=>{
+                    const range=document.createRange();range.selectNodeContents(tag);
+                    const rect=tag.getBoundingClientRect(),line=tag.closest('.q4-summary-line').getBoundingClientRect();
+                    return {top:rect.top,lines:range.getClientRects().length,fits:rect.left>=line.left-1&&rect.right<=line.right+1};
+                })""")
+                assert all(b['lines']==1 and b['fits'] for b in geometry), geometry
+                if width == 320:
+                    assert geometry[0]['top']==geometry[1]['top']<geometry[2]['top'], geometry
+                    continue
                 row.locator('[data-q4-edit-line]').click()
             expect(dialog).to_be_visible()
             expect(dialog.locator('[data-choice=delivery][aria-invalid=true][aria-pressed=false]')).to_have_count(3)
@@ -1470,6 +1500,7 @@ def main():
         check_quote_address(open_source, receipt)
         check_q4_order_fields(open_source, receipt)
         check_delivery_insets(open_source, receipt)
+        check_saved_ticket_edge(open_source, receipt)
         check_quote_numeric_motion(open_source, receipt)
         core_checks(open_source, receipt)
         mode_motion_checks(open_source, receipt)
@@ -1624,9 +1655,10 @@ def main():
                 if screen == 'quote-result' and state == 'expired':
                     page.evaluate('scrollTo(0,0)')
                     opener = page.locator('.oq-expired-details')
+                    expect(opener).to_have_text('견적 상세보기')
                     opener.click()
                     dialog = page.locator('dialog[open]')
-                    expect(dialog).to_have_accessible_name('이전 견적서 상세보기')
+                    expect(dialog).to_have_accessible_name('견적 상세보기')
                     expect(dialog.locator('.oq-dialog-copy')).to_contain_text('2026.11.14 ~ 2026.11.21')
                     expect(dialog.locator('.oq-dialog-copy')).not_to_contain_text('가격을 표시하지 않아요')
                     # The expired pass may repeat the two already disclosed bar amounts.

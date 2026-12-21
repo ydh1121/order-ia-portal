@@ -123,45 +123,58 @@ export const researchQuoteCss=`
 #order-single [data-order-result] .oq-unit{letter-spacing:0}
 /* The savings chip and expiry row have independent roles. Keep the timer
    and its helper in normal flow so short screens never stack them on top. */
-#order-single [data-order-result] [data-kind=proposed][data-front=true] .oq-card-copy{
+#order-single [data-order-result] [data-front=true] .oq-card-copy{
   padding:clamp(8px,2.2svh,18px) 8px clamp(8px,1.6svh,14px);justify-content:center
 }
-#order-single [data-order-result][data-state=saving] [data-kind=proposed] .oq-card-name{
-  display:flex;align-items:center;justify-content:center;gap:6px
+#order-single [data-order-result][data-state=saving] .oq-card-name{
+  display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink)
 }
-#order-single [data-order-result][data-state=saving] [data-kind=proposed] .oq-card-name::before{
+#order-single [data-order-result][data-state=saving] .oq-card-name::before{
   content:"";display:block;width:24px;height:21px;
   background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 40'%3E%3Cpath d='M7 7h16l15 15-14 14L7 19z' fill='%23b4c7ff' transform='rotate(-14 22 21)'/%3E%3Cpath d='M5 11q0-3 3-3h14q2 0 4 2l11 11q3 3 0 6L26 38q-2 2-5 0L7 24q-2-2-2-4Z' fill='%23315de6'/%3E%3Ccircle cx='13' cy='15' r='3' fill='white'/%3E%3Ccircle cx='35' cy='14' r='11' fill='%23ffb51d'/%3E%3Cpath d='M35 8v12m-5-5 5 5 5-5' fill='none' stroke='white' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
 }
-@media(min-height:786px){
-  #order-single [data-order-result][data-state=saving] [data-kind=proposed] .oq-card-name{flex-direction:column;gap:3px}
-  #order-single [data-order-result][data-state=saving] [data-kind=proposed] .oq-card-name::before{height:29px;width:35px}
+#order-single [data-order-result][data-state=saving] [data-kind=current] .oq-card-name::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 40'%3E%3Cpath d='M7 7h16l15 15-14 14L7 19z' fill='%23bcc7d6' transform='rotate(-14 22 21)'/%3E%3Cpath d='M5 11q0-3 3-3h14q2 0 4 2l11 11q3 3 0 6L26 38q-2 2-5 0L7 24q-2-2-2-4Z' fill='%23535f70'/%3E%3Ccircle cx='13' cy='15' r='3' fill='white'/%3E%3Ccircle cx='35' cy='14' r='11' fill='%23e53a2b'/%3E%3Cpath d='M35 20V8m-5 5 5-5 5 5' fill='none' stroke='white' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
 }
-#order-single [data-order-result] [data-kind=proposed] .oq-rate:not(:empty){
+@media(min-height:786px){
+  #order-single [data-order-result][data-state=saving] .oq-card-name{flex-direction:column;gap:3px}
+  #order-single [data-order-result][data-state=saving] .oq-card-name::before{height:29px;width:35px}
+}
+#order-single [data-order-result] .oq-rate:not(:empty){
   display:inline-flex;align-items:center;gap:5px;padding:5px 10px;margin-top:10px;
   background:#eaf0ff;color:#234ecb;border-radius:18px;font-weight:600
 }
-#order-single [data-order-result] [data-kind=proposed] .oq-rate::before,
-#order-single [data-order-result] [data-kind=proposed] .oq-clock::before{
+#order-single [data-order-result] [data-kind=current] .oq-rate:not(:empty){background:#ffe4e1;color:#aa271f}
+#order-single [data-order-result] [data-kind=current] .oq-rate::before{transform:scaleY(-1)}
+#order-single [data-order-result] :is(.oq-rate,.oq-clock,.oq-volume)::before{
   content:"";display:block;flex:none;width:16px;height:16px;background:currentColor;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 6 7 7 4-4 7 8m0-7v7h-7'/%3E%3C/svg%3E") center / contain no-repeat
 }
 #order-single [data-order-result] [data-kind=proposed] .oq-expiry-note{
   position:static;order:1;margin:5px 0 0;color:#626f82;font-size:10px
 }
-#order-single [data-order-result] [data-kind=proposed] .oq-clock:not(:empty){
+#order-single [data-order-result] :is(.oq-clock,.oq-volume):not(:empty){
   position:static;display:flex;justify-content:center;align-items:center;gap:6px;
   margin-top:auto;width:90%;height:auto;min-height:30px;border-top:1px dashed #d3dbea;
   padding-top:10px;background:none;border-radius:0;color:#34445b;font-size:15px;
   font-variant-numeric:tabular-nums;letter-spacing:-.02em;pointer-events:none
 }
-#order-single [data-order-result] [data-kind=proposed] .oq-clock::before{
+#order-single [data-order-result] .oq-volume:empty{display:none}
+#order-single [data-order-result] .oq-volume:not(:empty){
+  white-space:normal;word-break:keep-all;overflow-wrap:anywhere;font-weight:700;
+  border-top-color:#c5cedb;margin-bottom:10px
+}
+#order-single [data-order-result] .oq-volume::before{
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='m3 7 9-5 9 5v10l-9 5-9-5zm0 0 9 5 9-5m-9 5v10M7.5 4.5l9 5'/%3E%3C/svg%3E")
+}
+#order-single [data-order-result] .oq-clock::before{
   mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E")
 }
 @media(max-height:720px),(max-width:359px){
-  #order-single [data-order-result] [data-kind=proposed][data-front=true] .oq-card-copy{padding:6px}
-  #order-single [data-order-result] [data-kind=proposed] .oq-rate:not(:empty){padding:3px 8px;margin-top:5px}
-  #order-single [data-order-result] [data-kind=proposed] .oq-clock:not(:empty){font-size:13px;padding-top:4px;width:96%;gap:4px}
+  #order-single [data-order-result] .oq-volume:not(:empty){margin-bottom:0}
+  #order-single [data-order-result] [data-front=true] .oq-card-copy{padding:6px}
+  #order-single [data-order-result] .oq-rate:not(:empty){padding:3px 8px;margin-top:5px}
+  #order-single [data-order-result] :is(.oq-clock,.oq-volume):not(:empty){font-size:13px;padding-top:4px;width:96%;gap:4px}
 }
 @media(max-height:720px){#order-single [data-order-result] .oq-unit-space:not(:empty){font-size:38px;line-height:44px}}
 #order-single [data-order-result] :is(.oq-number,.oq-unit){transition:color 230ms ease}

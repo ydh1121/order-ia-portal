@@ -1011,7 +1011,7 @@ test('issued and expiry dates appear together only when disclosed on the regular
    assert.equal(host.querySelectorAll('.oq-series:not([hidden])').length,0);
    const details=host.querySelector('.oq-expired-details');assert.equal(details.hidden,false);details.click();
    const dialog=host.querySelector('dialog');assert.ok(dialog.open);
-   assert.equal(dialog.getAttribute('aria-label'),'이전 견적서 상세보기');
+   assert.equal(dialog.getAttribute('aria-label'),'견적 상세보기');
    assert.ok(dialog.textContent.includes(host.querySelector('.oq-note').textContent));
    assert.doesNotMatch(host.textContent,/11,?940,?000/,'expired prices stay absent even when supplied to the renderer');
    assert.deepEqual([...dialog.querySelectorAll('button')].map(button=>button.getAttribute('aria-label')||button.textContent),['닫기','상담 예약','동일한 견적 재검색']);

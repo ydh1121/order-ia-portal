@@ -33,6 +33,7 @@ export async function handlePreview(context,fetcher=fetch) {
       if(view==='research-r3'){
         for(const name of ['screen','state','componentVariant','mode','variant']){const value=url.searchParams.get(name);if(value&&/^[-\w]{1,100}$/.test(value))dest.searchParams.set(name,value);}
         const build=url.searchParams.get('build');if(build&&/^[a-f0-9]{64}$/.test(build))dest.searchParams.set('build',build);
+        if(url.searchParams.get('preview')==='single'&&/^[a-f0-9]{64}$/.test(build||''))dest.searchParams.set('preview','single');
       }
       if(view==='qa-lab'){
         const screen=url.searchParams.get('screen'),width=url.searchParams.get('width');

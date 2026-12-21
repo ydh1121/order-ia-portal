@@ -9,8 +9,10 @@ export const savedQuoteCss=`
 #order-single .sq-body :is(button.sq-archive,button.sq-show-all){font-size:13px;color:#53627a;display:flex;align-items:center;gap:4px;padding:0 2px}
 #order-single .sq-body>button.sq-show-all{margin:4px 0 0 auto}
 #order-single .research-saved-quote-panel .sq-list{display:grid;gap:10px}
-#order-single .sq-list button.sq-ticket{--sq-stub-width:72px;--sq-edge:#dce1e9;display:grid;grid-template-columns:var(--sq-stub-width) minmax(0,1fr) 20px;align-items:center;width:100%;gap:10px;padding-right:10px;background:white;border-radius:15px;overflow:hidden;min-height:96px;box-shadow:inset 0 0 0 1px var(--sq-edge);
+#order-single .sq-list button.sq-ticket{--sq-stub-width:72px;--sq-edge:#dce1e9;display:grid;grid-template-columns:var(--sq-stub-width) minmax(0,1fr) 20px;align-items:center;width:100%;gap:10px;padding-right:10px;background:white;border-radius:15px;overflow:hidden;min-height:96px;position:relative;
 mask:radial-gradient(circle at var(--sq-stub-width) 0,transparent 4px,#000 5px) top /100% 51% no-repeat,radial-gradient(circle at var(--sq-stub-width) 100%,transparent 4px,#000 5px) bottom /100% 51% no-repeat}
+/* Paint one uninterrupted edge above both the filled stub and the body. */
+#order-single .sq-list button.sq-ticket::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--sq-edge);pointer-events:none}
 #order-single .sq-stub{position:relative;display:grid;align-content:center;justify-items:center;gap:3px;align-self:stretch;color:white;background:var(--blue,#315de6);font-variant-numeric:tabular-nums}
 /* The ticket mask clips the inner radius of both arcs, leaving a 1px rim. */
 #order-single .sq-stub::after{content:'';position:absolute;inset-block:0;right:-6px;width:12px;pointer-events:none;background:radial-gradient(circle at 50% 0,var(--sq-edge) 5px,transparent 6px),radial-gradient(circle at 50% 100%,var(--sq-edge) 5px,transparent 6px)}

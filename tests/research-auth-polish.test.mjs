@@ -227,6 +227,51 @@ test('signup success shows its response deadline and inbox advice, and cancels i
   f.controller.close({immediate:true});const last=copy.textContent;await f.advance(2000);assert.equal(copy.textContent,last);assert.equal(f.sheet(),null);
 });
 
+test('all input hints and live in-field errors share punctuation rules without changing entered text or addresses',async t=>{
+  const f=await setup(t),root=f.w.document.createElement('div');
+  root.innerHTML=f.w.QAUI.field('상호','business','상호를 입력해 주세요.',{value:'주식회사 오더.',error:'상호를 확인해 주세요.'})
+    +f.w.QAUI.field('도메인','domain','example.co.kr')
+    +f.w.QAUI.field('신청일','date-text','2026.12.21');
+  f.root.append(root);
+  const first=root.querySelector('input');
+  assert.deepEqual([...root.querySelectorAll('input')].map(input=>input.placeholder),['상호를 입력해 주세요','example.co.kr','2026.12.21']);
+  assert.equal(root.querySelector('.float-hint').textContent,first.placeholder);
+  assert.equal(root.querySelector('.inline-field-state').textContent,'상호를 확인해 주세요');
+  f.w.QAUI.setFieldError(first,'상호가 달라요.');
+  assert.equal(root.querySelector('.inline-field-state').textContent,'상호가 달라요');
+  assert.equal(first.value,'주식회사 오더.');
+  for(const [screen,state] of [['login','error'],['login','unregistered'],['login','email-error'],['signup','mismatch'],['password','request-error']]){
+    const sheet=await f.open(screen,state);
+    for(const text of sheet.querySelectorAll('.float-hint,.inline-field-state'))assert.doesNotMatch(text.textContent,/\.$/u);
+  }
+  await f.open('login','empty');
+  f.sheet().querySelector('[data-action=submit-login]').click();await flush();
+  assert.deepEqual([...f.sheet().querySelectorAll('.inline-field-state')].map(el=>el.textContent),['이메일 주소를 입력해 주세요','비밀번호를 입력해 주세요']);
+});
+
+test('signup links each consent to details without toggling the checkbox or dropping the form draft',async t=>{
+  const f=await setup(t);await f.open('signup','empty');
+  const checks=()=>[...f.sheet().querySelectorAll('.consent-block input')].map(input=>input.checked);
+  assert.equal(f.sheet().querySelector('.policy-links'),null);
+  assert.deepEqual(checks(),[false,false,false]);
+  assert.match(f.sheet().querySelector('.ad-use').textContent,/마케팅 목적 개인정보 수집 및 이용 동의/);
+  f.type('[name=email]','local@example.com');f.sheet().querySelector('[name=ad-use]').click();
+  for(const [action,state] of [['open-terms','required'],['read-ad-use','optional'],['read-optional','optional']]){
+    const selector='[data-action='+action+']',arrow=f.sheet().querySelector(selector);
+    assert.equal(arrow.closest('label'),null);
+    assert.ok(arrow.previousElementSibling.matches('label.check-row'));
+    arrow.click();await flush();
+    assert.equal(f.sheet().dataset.authState,state);
+    f.sheet().querySelector('[data-action=back]').click();await flush();
+    assert.equal(f.sheet().querySelector('[name=email]').value,'local@example.com');
+    assert.deepEqual(checks(),[false,true,false]);
+    assert.equal(f.w.document.activeElement,f.sheet().querySelector(selector));
+  }
+  assert.equal(f.calls.length,0);
+  const pending=await f.open('signup','loading');
+  assert.equal(pending.querySelectorAll('.consent-details:disabled').length,3);
+});
+
 test('required consent highlights its contents without a group border and optional opt-out submits false',async t=>{
   let resolve;const f=await setup(t,{performAction:()=>new Promise(done=>{resolve=done;})});await f.open('signup','terms');
   const row=f.sheet().querySelector('.consent-error .check-row');
@@ -369,12 +414,13 @@ test('terms read the published sections, retain the signup draft and advance fro
   assert.equal(f.sheet().dataset.authScreen,'terms');assert.equal(f.sheet().querySelectorAll('[data-term]').length,3);
   assert.equal(f.sheet().querySelectorAll('[data-policy-section]').length,5);assert.equal(scrollIndices,1);
   const check=f.sheet().querySelector('[name=terms-check]'),done=f.sheet().querySelector('[data-action=terms-done]');
-  assert.equal(done.disabled,false);done.click();assert.equal(check.getAttribute('aria-invalid'),'true');
-  assert.equal(f.w.document.activeElement,check);assert.equal(f.sheet().querySelector('.terms-invalid'),null);
-  assert.equal(f.w.getComputedStyle(check.closest('label')).outline,'none');
+  assert.equal(done.disabled,true);done.click();
+  assert.equal(check.getAttribute('aria-invalid'),'false');
+  assert.equal(f.sheet().dataset.authState,'required');
   check.checked=true;check.dispatchEvent(new f.w.Event('change',{bubbles:true}));assert.equal(check.getAttribute('aria-invalid'),'false');
   await flush();assert.equal(f.sheet().dataset.authState,'privacy');
-  f.sheet().querySelector('[name=terms-check]').click();await flush();assert.equal(f.sheet().dataset.authState,'optional');
+  assert.equal(f.sheet().querySelector('[name=terms-check]'),null);
+  f.sheet().querySelector('[data-action=terms-done]').click();await flush();assert.equal(f.sheet().dataset.authState,'optional');
   assert.equal(f.sheet().querySelector('[name=terms-check]').checked,false);
   f.sheet().querySelector('[data-action=terms-done]').click();await flush();assert.equal(f.sheet().dataset.authScreen,'signup');
   assert.equal(f.sheet().querySelector('[name=email]').value,'draft@example.com');assert.equal(f.sheet().querySelector('[name=password]').value,'Saved-pass-123!');assert.equal(f.sheet().querySelector('[name=required-consent]').checked,true);
@@ -689,7 +735,7 @@ test('reported login failures keep typed values and use only the provider count 
   submit.click();await flush();await f.advance(0);assert.equal(f.calls.length,2);assert.equal(pass.disabled,true);
 });
 
-test('the recovery rehearsal exposes retry, masked success and three separate social choices without credentials',async t=>{
+test('recovery links stay inspectable without a device prompt and show only the masked address after a social choice',async t=>{
   const f=await setup(t),sheet=await f.open('password','lookup');
   f.w.ORDER_RECOVERY_IDENTITY=()=>assert.fail('review does not call the recovery provider');
   const query=selector=>sheet.querySelector('.order-recovery '+selector);
@@ -697,26 +743,34 @@ test('the recovery rehearsal exposes retry, masked success and three separate so
   const click=selector=>query(selector).click();
   assert.deepEqual([...sheet.querySelectorAll('[data-choose]')].map(b=>b.textContent),['패스키','소셜 로그인','사업자등록증']);
   click('[data-choose=passkey]');assert.equal(current(),'passkey');assert.equal(query('[data-step=passkey] input'),null);
-  click('[data-step=passkey] .quiet');assert.equal(current(),'failed');
-  click('[data-step=failed] button');assert.equal(current(),'passkey');
-  click('[data-check]');assert.equal(current(),'found');
-  assert.match(query('[data-step=found]').textContent,/or\*\*\*@example\.com/);
+  assert.ok(query('[data-close] svg'));
+  assert.equal(query('[data-step=passkey] .quiet'),null);
+  assert.doesNotMatch(query('[data-step=passkey]').textContent,/연습용|확인 취소/);
+  assert.equal(query('[data-step=failed] p'),null);
+  // The synthetic clicks used to present QA destinations cannot request a credential.
+  click('[data-check]');await flush();assert.equal(current(),'passkey');
   click('[data-back]');
   for(const [provider,label] of [['kakao','카카오'],['naver','네이버'],['google','구글']]){
     click('[data-choose=social]');assert.equal(current(),'social');
+    assert.equal(query('[data-provider='+provider+']').getAttribute('aria-label'),label+'로 확인');
+    assert.equal(query('[data-step=social]').lastElementChild.textContent,'가입할 때 연결한 소셜 계정을 선택해 주세요.');
     click('[data-provider='+provider+']');assert.equal(current(),'found');
-    assert.ok(query('[data-step=found]').textContent.includes(label));click('[data-back]');
+    assert.equal(query('.lookup-address').textContent,'or***@example.com');
+    assert.doesNotMatch(query('[data-step=found]').textContent,/연습용|카카오|네이버|구글/);click('[data-back]');
   }
   for(const [state,expected] of [['lookup-passkey-success','found'],['lookup-passkey-failed','failed']]){
-    await f.open('password',state);assert.equal(current(),expected);click('[data-back]');assert.equal(current(),'methods');
+    await f.open('password',state);assert.equal(current(),expected);
+    assert.doesNotMatch(query('[data-step]:not([hidden])').textContent,/연습용|다시 시도하거나/);
+    if(expected==='failed'){click('[data-step=failed] button');assert.equal(current(),'passkey');}
+    click('[data-back]');assert.equal(current(),'methods');
   }
   assert.deepEqual(f.calls,[]);assert.deepEqual(f.navigation,[]);
 });
 
 test('lookup uses the business document editor locally and releases previews on back and close',async t=>{
   const f=await setup(t);let disposed=0;
-  f.w.ORDER_EVIDENCE_EDITOR=({container,kind})=>{
-    assert.equal(kind,'business');
+  f.w.ORDER_EVIDENCE_EDITOR=({container,kind,recovery})=>{
+    assert.equal(kind,'business');assert.equal(recovery,true);
     container.innerHTML='<label class="research-file-drop"><input type="file"></label><label class="check-row"><input type="checkbox"></label><button data-evidence-submit></button><div class="research-evidence-pages"></div>';
     return ()=>{disposed++;};
   };
@@ -725,10 +779,11 @@ test('lookup uses the business document editor locally and releases previews on 
   assert.ok(dialog.querySelector('.research-file-drop'));
   assert.equal(dialog.querySelector('[data-consent],input[type=checkbox],[data-evidence-submit]'),null);
   const request=dialog.querySelector('[data-step=document] .lookup-action');
-  assert.ok(request.disabled);
+  assert.equal(request.textContent,'등록증 확인 완료');assert.ok(request.disabled);
   const pages=dialog.querySelector('.research-evidence-pages');pages.append(f.w.document.createElement('canvas'));
   pages.dispatchEvent(new f.w.CustomEvent('research-evidence-loaded',{bubbles:true}));assert.ok(!request.disabled);
   request.click();assert.equal(disposed,1);assert.equal(dialog.querySelector('canvas'),null);
+  assert.match(dialog.querySelector('[data-step=received]').textContent,/등록증은 전송되지 않았어요/);
   dialog.querySelector('[data-back]').click();dialog.querySelector('[data-choose=document]').click();
   dialog.querySelector('[data-back]').click();assert.equal(disposed,2);
   dialog.querySelector('[data-choose=document]').click();dialog.querySelector('[data-close]').click();assert.equal(disposed,3);
@@ -849,11 +904,49 @@ test('confirming another policy slides to the missing policy and shakes only its
   assert.equal(f.sheet().dataset.authState,'required');
   assert.equal(check.getAttribute('aria-invalid'),'true');assert.equal(f.w.document.activeElement,check);
   assert.equal(f.sheet().querySelector('.terms-invalid'),null);
+  assert.equal(f.sheet().querySelector('[data-action=terms-done]').disabled,true);
   const rail=f.animations.find(anim=>anim.target.classList.contains('policy-thumb'));
   assert.equal(rail.frames[0].transform,'translateX(200%)');assert.equal(rail.frames[1].transform,'translateX(0%)');
   const visibleCheck=check.closest('label').querySelector('.order-choice-mark')||check;
   assert.ok(f.animations.some(anim=>anim.target===visibleCheck));
   assert.ok(!f.animations.some(anim=>anim.target.matches('[data-term],.check-row')));
+});
+
+test('terms reader separates article numbers, linked headings, body and edition without changing section IDs',async t=>{
+  const {reviewPolicy}=await import('../src/server/research-app/service-policies.mjs');
+  const f=await setup(t);
+  f.api.loadPolicy=async id=>reviewPolicy(id);
+  await f.open('terms','privacy');
+  const q=selector=>f.sheet().querySelector(selector);
+  assert.deepEqual([...f.sheet().querySelectorAll('[data-term]')].map(b=>b.textContent),['이용약관','개인정보처리방침','마케팅 수신 동의']);
+  assert.match(q('.policy-edition time').textContent,/^\d{4}년 \d+월 \d+일 00시 00분$/);
+  const title=q('[data-policy-section="privacy.4.1"] h3'),toggle=q('.policy-toggle'),index=q('.policy-index');
+  assert.equal(title.querySelector('.policy-clause').textContent.trim(),'제1조');
+  assert.equal(index.querySelector('button').textContent,'제1조 적용 범위 및 처리 원칙');
+  assert.equal(toggle.textContent,'목차');assert.equal(toggle.getAttribute('aria-controls'),index.id);
+  assert.equal(index.inert,true);toggle.click();assert.equal(index.inert,false);
+  index.querySelector('button').click();assert.equal(f.w.document.activeElement,title);
+  assert.equal(toggle.getAttribute('aria-expanded'),'false');
+  toggle.click();index.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  assert.equal(f.w.document.activeElement,toggle);assert.equal(index.inert,true);
+  q('[data-term=optional]').click();await flush();
+  assert.equal(q('[data-policy-section="optional.5.3"] h4').textContent,'수집 및 이용 목적');
+  assert.equal(q('[data-policy-content] p strong'),null);
+  assert.doesNotMatch(q('[data-policy-content]').textContent,/\[|시행 전 검토본/);
+});
+
+test('required terms button locks again on deselection and reopening privacy grants no consent',async t=>{
+  const f=await setup(t);await f.open('signup','empty');
+  const tap=async sel=>{f.sheet().querySelector(sel).click();await flush();};
+  await tap('[data-action=open-terms]');await tap('[name=terms-check]');
+  await tap('[data-term=required]');
+  const done=f.sheet().querySelector('[data-action=terms-done]');
+  assert.equal(done.disabled,false);
+  await tap('[name=terms-check]');assert.equal(done.disabled,true);
+  await tap('[data-term=privacy]');await tap('[data-action=terms-done]');
+  assert.equal(f.sheet().dataset.authState,'required');
+  assert.equal(f.sheet().querySelector('[name=terms-check]').checked,false);
+  assert.equal(f.sheet().querySelector('[data-action=terms-done]').disabled,true);
 });
 
 test('review policies preserve the production document shape without publishing drafts',async()=>{
@@ -882,7 +975,7 @@ test('privacy notice can be skipped and advertising choices are separate, unchec
   assert.ok(!field('ad-use').checked&&!field('marketing-consent').checked);
   await tap('open-terms');field('terms-check').click();await flush();
   assert.equal(f.sheet().dataset.authState,'privacy');
-  assert.equal(field('terms-check').required,false);
+  assert.equal(field('terms-check'),null);
   await tap('terms-done');
   assert.equal(f.sheet().dataset.authState,'optional');
   assert.ok(!field('ad-use').checked&&!field('terms-check').checked);

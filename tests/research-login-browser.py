@@ -44,12 +44,12 @@ try:
                 page.evaluate("state=>ORDER_RESEARCH_APP.inspectRoute({screen:'login',state,variant:'email'})",state)
                 expect(sheet).to_have_attribute('data-auth-state',state)
                 if state=='unregistered':
-                    expect(sheet.locator('.shows-message')).to_contain_text('등록된 이메일 정보가 없어요')
+                    expect(sheet.locator('.shows-message .inline-field-state')).to_have_text('등록된 이메일 정보가 없어요')
                     expect(count).to_be_hidden()
                     continue
                 expect(count).to_have_text('로그인 5회 중 '+('4' if state=='error' else '0')+'회 남음')
                 if state=='error':
-                    expect(sheet.locator('.shows-message')).to_contain_text('비밀번호가 틀렸어요')
+                    expect(sheet.locator('.shows-message .inline-field-state')).to_have_text('비밀번호가 틀렸어요')
                 else:
                     expect(submit).to_be_disabled()
                 box = count.bounding_box()
@@ -61,7 +61,7 @@ try:
         email.fill('unknown@example.com')
         password.fill('local-only-sample')
         submit.click()
-        expect(sheet.locator('.shows-message')).to_contain_text('등록된 이메일 정보가 없어요')
+        expect(sheet.locator('.shows-message .inline-field-state')).to_have_text('등록된 이메일 정보가 없어요')
         expect(count).to_be_hidden()
         email.fill('my@order.ooo')
         for remaining in range(4,-1,-1):

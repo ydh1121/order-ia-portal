@@ -153,14 +153,15 @@ async function loginDestination(t,search){
 
 test('expired login and preview return preserve archive hashes and live selection without accepting arbitrary redirect fields',async t=>{
  const hash=oldBrand.archivedRows['profile/menu/email'].hashes[390];
- const cases=[{view:'qa-lab'},{view:'qa-lab',screen:'account-settings/normal/email',width:'390'},
+ const cases=[{view:'research-r3',screen:'password',state:'lookup-passkey',variant:'email',mode:'simple',build:'c'.repeat(64),preview:'single'},
+  {view:'qa-lab'},{view:'qa-lab',screen:'account-settings/normal/email',width:'390'},
   {view:'qa-lab',screen:'account-settings/normal/email',run:'1'.repeat(32),persona:'buyer',width:'390'},
   {view:'qa-lab',screen:'account-settings/normal/email',labRun:'1'.repeat(32),persona:'buyer',width:'390'},
   {view:'qa-lab',screen:'profile/menu/email',archive:'1',version:'recorded',artifactHash:hash,width:'390'},
   {view:'qa-lab',page:'component-library',screen:'component-library',state:'asset-select',variant:'email',componentVariant:'select-123456789abc',run:'1'.repeat(32),persona:'operator'}];
  for(const expected of cases){
   const redirect=await iaPage({request:new Request(origin+'/ia?'+query({...expected,ignored:'discard-me',returnTo:'https://other.invalid',redirect:'//other.invalid'})),env:{}});assert.equal(redirect.status,302);
-  const login=new URL(redirect.headers.get('Location'),origin),wanted={...expected};delete wanted.view;assert.deepEqual(Object.fromEntries(login.searchParams),{returnView:'qa-lab',...wanted});
+  const login=new URL(redirect.headers.get('Location'),origin),wanted={...expected};delete wanted.view;assert.deepEqual(Object.fromEntries(login.searchParams),{returnView:expected.view,...wanted});
   const restored=await loginDestination(t,login.search);assert.equal(restored.origin,origin);assert.equal(restored.pathname,'/ia');assert.deepEqual(Object.fromEntries(restored.searchParams),expected);
   const previewOrigin='https://qa-route.order-ia-portal.pages.dev';const preview=await handlePreview({request:new Request(previewOrigin+'/login'+login.search),env:{IA_PREVIEW_OWNER_ORIGIN:previewOrigin},next(){assert.fail('login restoration must not fall through');}});
   assert.equal(preview.status,303);assert.deepEqual(Object.fromEntries(new URL(preview.headers.get('Location'),previewOrigin).searchParams),expected);

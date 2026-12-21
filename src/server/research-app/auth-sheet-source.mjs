@@ -5,12 +5,21 @@ import {installResearchAuthMotion} from './auth-motion.mjs';
 import {signupSource} from './auth-signup.mjs';
 import {authProviderVectors} from './auth-provider-assets.mjs';
 
-// Extend the inline message only on the active research login sheet. Editing
-// or IME composition still dismisses it immediately through the shared owner.
+// The native hint, floating hint and inline errors share the placeholder slot.
+// Strip sentence endings only in that slot, preserving dates, domains, actual
+// field values and punctuation in help text or toasts.
 export function researchLoginMessageSource(source){
-  const marker='errorTimers.delete(input);\n    }, 1800);';
-  if(source.split(marker).length!==2)throw Error('RESEARCH_LOGIN_MESSAGE_SOURCE_CHANGED');
-  return source.replace(marker,"errorTimers.delete(input);\n    }, input.closest('[data-auth-screen=login]')?5000:1800);");
+  const replace=(from,to)=>{
+    if(source.split(from).length!==2)throw Error('RESEARCH_LOGIN_MESSAGE_SOURCE_CHANGED');
+    source=source.replace(from,()=>to);
+  };
+  replace("const field=(label,name,placeholder='',opts={})=>{",String.raw`const fieldCopy=value=>typeof value==='string'?value.replace(/([가-힣])\.$/u,'$1'):value;
+  const field=(label,name,placeholder='',opts={})=>{
+    if(opts.error)opts={...opts,error:fieldCopy(opts.error)};`);
+  replace("const hint=isEmail?'my@order.ooo':placeholder||label;", "const hint=isEmail?'my@order.ooo':fieldCopy(placeholder||label);");
+  replace("function setFieldError(input,message='') {","function setFieldError(input,message='') {\n    message=fieldCopy(message);");
+  replace('errorTimers.delete(input);\n    }, 1800);',"errorTimers.delete(input);\n    }, input.closest('[data-auth-screen=login]')?5000:1800);");
+  return source;
 }
 
 /** The ordinary product sheet keeps its guarded entry. An explicitly selected
@@ -61,8 +70,8 @@ export function researchAuthSheetSource(source){
   result=replaceSyntax(result,/if\s*\(\s*signup\s*\)\s*toast\(\s*root\s*,\s*message\s*,\s*signal\s*\);\s*else\s+status\.textContent\s*=\s*message;/g,
     "if(receipt?.error!=='LOGIN_CHALLENGE_REQUIRED')toast(root,message,signal);");
 
-  result=replaceOne(result,'비밀번호를 확인해 주세요.','비밀번호가 틀렸어요.');
-  result=replaceOne(result,'이메일을 확인해 주세요.','등록된 이메일 정보가 없어요.');
+  result=replaceOne(result,'비밀번호를 확인해 주세요.','비밀번호가 틀렸어요');
+  result=replaceOne(result,'이메일을 확인해 주세요.','등록된 이메일 정보가 없어요');
   result=replaceOne(result,"const c=new AbortController(),session=pendingTermsSession,check=root.querySelector('[name=terms-check]');",`const c=new AbortController(),session=pendingTermsSession||(api.reviewScenario&&(s==='missing'||api.consentReview)?{checks:{required:['privacy','optional'].includes(s),privacy:s==='optional'},review:true}:null),check=root.querySelector('[name=terms-check]');
     root.dataset.termsContext=session?'consent':'read';
     if(session?.draft){session.checks.required??=session.draft.required;session.checks.privacy??=false;session.checks.optional??=session.draft.marketing;}`);
@@ -77,14 +86,15 @@ export function researchAuthSheetSource(source){
           else {session.missing=missing;openTerms(api,session,missing);}
           return;
         }
-        if(policyId!=='optional'){openTerms(api,session,'optional');return;}
+        if(policyId!=='optional'){openTerms(api,session,policyId==='required'?'privacy':'optional');return;}
         session.draft??={email:'',password:'',confirm:''};
         session.draft.required=true;session.draft.marketing=check.checked;session.draft.offer=!check.checked;`);
   result=replaceOne(result,"root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}},{signal:c.signal});",
     `root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}
       if(!ready||!session)return;session.checks[policyId]=check.checked;
+      done.disabled=policyId==='required'&&!check.checked;
       if(session.draft){session.draft.required=Boolean(session.checks.required);session.draft.marketing=Boolean(session.checks.optional);}
-      if(check.checked&&policyId!=='optional')openTerms(api,session,policyId==='required'?'privacy':'optional');},{signal:c.signal});`);
+      if(check.checked&&policyId==='required')openTerms(api,session,'privacy');},{signal:c.signal});`);
   result=replaceOne(result,'[필수] 내용을 확인하고 동의해요','[필수] 내용을 확인하고 동의해주세요');
   result=replaceSyntax(result,/function mountMeter\(root,c,api\) \{[\s\S]*?\n  \}\n  function exitSheet\(/g,
     ()=>"function mountMeter(root,c,api){return "+browserFunction(linkStrength)+"(root,c,api,{strength,meterText,uid:key=>U.uid(key)}); }\n  function exitSheet(");
@@ -99,17 +109,20 @@ export function researchAuthSheetSource(source){
     .replace('계란 시세가 바뀌면 알려드려요. 시세 변동 알림을 받으실까요?','할인 행사와 이벤트에 관한 광고를 웹 푸시로 수신할 수 있습니다.');
   result=signupSource(result,replaceOne,replaceSyntax);
   // Viewing the privacy notice never grants a processing or advertising consent.
-  result=replaceOne(result,"[필수] 이용약관·개인정보 처리방침 동의","[필수] 오더 서비스 이용약관 동의");
+  result=replaceOne(result,"[필수] 이용약관·개인정보 처리방침 동의","<span>[필수] 오더 서비스 이용약관 동의</span>");
   result=replaceOne(result,"[필수] 내용을 확인하고 동의해주세요","[필수] 오더 서비스 이용약관에 동의합니다");
   result=replaceOne(result,"[선택] 소식과 혜택을 받아볼게요","[선택] 광고성 웹 푸시 수신 동의");
-  result=replaceOne(result,'<div class="consent-block', '<div class="policy-links"><button type="button" data-action="read-privacy">개인정보 처리방침</button><button type="button" data-action="read-optional">선택 동의 내용</button></div><div class="consent-block');
   result=replaceOne(result,"if(a==='open-terms')openTerms(api,{draft:captureSignup(root),checks:{}},'required');",
-    "if(['open-terms','read-privacy','read-optional'].includes(a))openTerms(api,{draft:captureSignup(root),checks:{}},a==='read-privacy'?'privacy':a==='read-optional'?'optional':'required');");
+    `if(btn?.classList.contains('consent-details')){
+        const draft=captureSignup(root);draft.returnAction=a;
+        const jump=btn.dataset.section;
+        openTerms(api,{draft,checks:{},jump},jump?'optional':'required');
+      }`);
   result=replaceOne(result,"marketing:root.querySelector('[name=marketing-consent]').checked", "adUse:root.querySelector('[name=ad-use]').checked,marketing:root.querySelector('[name=marketing-consent]').checked");
   result=replaceOne(result,"signupPresentation.rail(root,api,policyId);",
     "signupPresentation.rail(root,api,policyId);signupPresentation.policyOptions(root,session,check,policyId,c.signal);");
   result=replaceOne(result,"status.hidden=true;check.dataset.policyVersion=policy.version;",
-    "signupPresentation.reader(content,policy,fixture,c.signal);status.hidden=true;check.dataset.policyVersion=policy.version;");
+    "signupPresentation.reader(content,policy,fixture,c.signal,session);status.hidden=true;check.dataset.policyVersion=policy.version;");
   result=replaceOne(result,"session.draft.required=true;session.draft.marketing=check.checked;",
     "session.draft.required=true;session.draft.adUse=Boolean(session.checks.adUse??session.draft.adUse);session.draft.marketing=check.checked;");
   return '('+browserFunction(installResearchAuthMotion)+')(window);\n('+browserFunction(installResearchAuthPolish)+')(window);\n'+result;
