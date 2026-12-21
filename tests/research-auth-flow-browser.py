@@ -166,28 +166,11 @@ def verify_signup_and_terms(context, origin):
           }
           return true;
         }""")
-        notice = sheet.locator('.signup-collection')
-        summary = notice.locator('summary')
-        expect(summary).to_be_visible()
-        assert summary.bounding_box()['height'] >= 44
-        selected_choices = sheet.locator('.consent-block :checked')
-        summary.click()
-        expect(notice.locator('dl')).to_be_visible()
-        expect(notice.locator('dl')).to_contain_text('비밀번호 검증값')
-        expect(selected_choices).to_have_count(0)
-        # The host also styles definition lists as paired price columns.
-        # Each signup heading and its descriptions must use the full next row.
-        assert notice.evaluate("""el=>{
-            const block=el.querySelector('dl'),rows=[...block.children];
-            return el.scrollWidth<=el.clientWidth && rows.length>0 && rows.every((row,i)=>{
-                const box=row.getBoundingClientRect();
-                return box.width>=block.clientWidth-34 && getComputedStyle(row).textAlign==='left'
-                    && (!i || box.top>=rows[i-1].getBoundingClientRect().bottom-0.5);
-            });
-        }""")
-        summary.press('Enter')
-        expect(notice.locator('dl')).to_be_hidden()
-        expect(selected_choices).to_have_count(0)
+        # Only the three consent choices belong on signup. The privacy tab
+        # carries the legal basis for the core account data without an opt-in.
+        expect(sheet.locator('.signup-collection, .consent-block details')).to_have_count(0)
+        expect(sheet.locator('.consent-block input[type=checkbox]')).to_have_count(3)
+        expect(sheet.locator('.consent-block :checked')).to_have_count(0)
         for name, section in [('read-ad-use', 'optional.5.3'), ('read-optional', 'optional.5.4')]:
             action(name).click()
             expect(sheet).to_have_attribute('data-auth-state', 'optional')
@@ -278,6 +261,10 @@ def verify_signup_and_terms(context, origin):
         expect(sheet.locator('[data-term=privacy]')).to_be_focused()
         expect(checkbox).to_have_count(0)
         expect(sheet.locator('.privacy-notice')).to_have_count(0)
+        account_terms = sheet.locator('[data-policy-section="privacy.4.2"]')
+        expect(account_terms).to_contain_text('회원가입 및 계정 관리')
+        expect(account_terms).to_contain_text('제15조제1항제4호')
+        expect(account_terms).to_contain_text('비밀번호 검증값')
         expect(sheet.locator('.terms-page > .check-row')).to_have_count(0)
         toggle = sheet.locator('.policy-toggle')
         expect(toggle.locator('.t-learn-chevron')).to_have_count(0)
@@ -594,6 +581,39 @@ def verify_touch_viewport(browser, state, origin):
                 session.send('Emulation.setPageScaleFactor', {'pageScaleFactor': factor})
                 assert tab.evaluate('visualViewport.scale') == 1, (route, factor)
         print('PASS mobile viewport, input focus, dropdown and tap highlight')
+
+        # Model a keyboard that pans and shrinks only the visual viewport.
+        tab.emulate_media(reduced_motion='reduce')
+        build = tab.evaluate('ORDER_RESEARCH_APP.build')
+        def check_keyboard(field, menu, gap):
+            expect(tab.locator(menu)).to_be_visible()
+            for top, height in ((0, 405), (130, 346), (0, 844)):
+                bounds = tab.evaluate("""async ([field,menu,top,height])=>{
+                  const vp=window.visualViewport;
+                  Object.defineProperties(vp,{offsetTop:{value:top,configurable:true},height:{value:height,configurable:true}});
+                  vp.dispatchEvent(new Event('resize'));
+                  vp.dispatchEvent(new Event('scroll'));
+                  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+                  const trigger=document.querySelector(field).getBoundingClientRect();
+                  const panel=document.querySelector(menu).getBoundingClientRect();
+                  return [panel.top-trigger.bottom,panel.bottom,panel.height];
+                }""", [field, menu, top, height])
+                assert abs(bounds[0]-gap)<1.1 and bounds[1]<=top+height+1 and bounds[2]>20, (field,top,height,bounds)
+
+        base = f'{origin}/ia?view=research-r3&variant=email&build={build}&preview=single'
+        tab.goto(base + '&screen=login&state=empty')
+        tab.locator('.auth-sheet input[name=email]').fill('sample@')
+        check_keyboard('.auth-sheet .ui-email-field', '.ui-email-suggestions', 4)
+        tab.goto(base + '&screen=q3&state=open&mode=simple')
+        region = '#section-q3 input[data-region-query=root]'
+        tab.locator(region).tap()
+        tab.locator(region).fill('서')
+        check_keyboard(region, '.simple-region-overlay:not([hidden])', 3)
+        tab.goto(base + '&screen=q3&state=open&mode=detailed')
+        tab.locator('#q3-address-slot').tap()
+        tab.locator('#address-query').tap()
+        check_keyboard('#address-query', '#address-dropdown', 7)
+        print('PASS mobile keyboard dropdown alignment on login, region and address fields')
     finally:
         phone.close()
 

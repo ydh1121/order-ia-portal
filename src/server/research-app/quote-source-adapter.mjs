@@ -395,13 +395,14 @@ function addressSuggestions(dialog,query,view,dismiss){
   if(!menu)return {sync(){},close(){},get open(){return false;}};
   const field=query.closest('.ui-search-field'),scroll=dialog.querySelector('#address-scroll');
   const viewport=view.visualViewport,native=typeof menu.showPopover==='function';
+  const touch=view.matchMedia?.('(any-pointer:coarse)')?.matches;
   if(native)menu.setAttribute('popover','manual');
   let listening=null;
   function position(){
     if(menu.hidden||!native)return;
     const box=field.getBoundingClientRect(),top=viewport?.offsetTop||0;
     const below=top+(viewport?.height||view.innerHeight)-box.bottom-14,above=box.top-top-14;
-    const up=below<175&&above>below;
+    const up=!touch&&below<175&&above>below;
     menu.dataset.side=up?'above':'below';
     Object.assign(menu.style,{left:box.left+'px',width:box.width+'px',
       top:(up?box.top-6:box.bottom+6)+'px',maxHeight:Math.max(0,Math.min(320,up?above:below))+'px'});
@@ -419,8 +420,10 @@ function addressSuggestions(dialog,query,view,dismiss){
       if(native)menu.showPopover();
       listening=new AbortController();
       const on={signal:listening.signal,passive:true};
-      for(const target of [view,viewport])target?.addEventListener('resize',position,on);
-      for(const target of [viewport,scroll])target?.addEventListener('scroll',position,on);
+      // The modal owner first sizes and pans the editor in its animation
+      // frame. Position against that final field, not the pre-keyboard box.
+      scroll?.addEventListener('scroll',position,on);
+      dialog.addEventListener('order-modal-viewport',position,on);
       dialog.addEventListener('transitionend',position,on);
       dialog.addEventListener('animationend',position,on);
     }
@@ -801,6 +804,9 @@ function deliveryQuantityMarkup(line,allocation,review=false){`);
     // installation and globals now belong to this application's mount lifetime.
     source=once(source,'window.OrderRepeatContract=','export let CODE1_UI,CODE1_ORDER_VALIDATION,CODE1_ORDER_ERRORS;\nexport function installRegularQuoteUI(researchEnvironment){'+environmentBindings+'\nwindow.OrderRepeatContract=');
     source=once(source,'const CODE1_UI =','CODE1_UI =');
+    // A top-layer list cannot inherit a keyboard-driven change of the
+    // dialog's origin. Notify it only after the shared owner has resized.
+    source=once(source,'else revealFocusedControl(d);','else revealFocusedControl(d);d.dispatchEvent(new window.Event("order-modal-viewport"));');
     source=once(source,'const CODE1_ORDER_VALIDATION=','CODE1_ORDER_VALIDATION=');
     source=once(source,'const CODE1_ORDER_ERRORS=','CODE1_ORDER_ERRORS=');
     source=once(source,'if(!dialog.open)dialog.showModal();','if(!dialog.open){if(researchEnvironment)researchEnvironment.showModal(dialog);else dialog.showModal();}');
@@ -833,6 +839,14 @@ function deliveryQuantityMarkup(line,allocation,review=false){`);
     source=once(source,"const document=root.ownerDocument,view=document.defaultView,menu=document.createElement('div');",`const document=researchEnvironment?.document??root.ownerDocument,view=researchEnvironment?.window??document.defaultView,menu=document.createElement('div');
  const toolbar=researchEnvironment?.toolbar;
  const listen=(target,type,action,capture=false)=>target.addEventListener(type,action,toolbar?{capture,signal:toolbar.signal}:capture);`);
+    // Keyboard dismissal can pan the viewport without a window resize.
+    // Reanchor visible unit and toolbar menus in their own portal space.
+    source=once(source,' function highlight(next){',` const updateMenu=()=>{if(owner)view.requestAnimationFrame(()=>{if(owner)position();});};
+ if(view.visualViewport){
+  listen(view.visualViewport,'resize',updateMenu);
+  listen(view.visualViewport,'scroll',updateMenu);
+ }
+ function highlight(next){`);
     source=once(source,"menu.id='order-quantity-menu'","menu.id=toolbar?.id??'order-quantity-menu'");
     source=once(source,"menu.setAttribute('aria-label','월 구매량 단위')","menu.setAttribute('aria-label',toolbar?.label??'월 구매량 단위');if(toolbar)menu.dataset.orderToolbarMenu=toolbar.motion??''");
     source=once(source,"document.body.append(menu)","(toolbar?.portal??document.body).append(menu)");
@@ -849,6 +863,11 @@ function deliveryQuantityMarkup(line,allocation,review=false){`);
     return source;
   }
   if(path==='web/q4-review.mjs'){
+    source=once(source,"$('q4-regular-scroll')?.addEventListener('scroll',",`$('q4-regular-dialog')?.addEventListener('order-modal-viewport',()=>{
+ if(state.drop)positionQ4Dropdown();
+ if(state.calendarOpen)positionCalendar();
+});
+$('q4-regular-scroll')?.addEventListener('scroll',`);
     source=once(source,'export function createQ4Review({bridge}){','export function createQ4Review({bridge,researchEnvironment=null}){'+environmentBindings);
     // A checkbox group requires one or more choices. ARIA has no required
     // state for role=group, and requiring each checkbox would mean all four.
@@ -968,6 +987,31 @@ function q4QuantityMessage(i,key){
       String.raw`if(!countValid(value.siteCount)&&!(value.regionsDiffer===false&&typeof value.siteCount==='string'&&/^[1-9]\d{2,4}$/.test(value.siteCount)))fail(`);
   }
   if(path==='web/simple-region-ui.mjs'){
+    // Opening the virtual keyboard can leave the focused control below the
+    // visual viewport before the browser's own focus scroll has completed.
+    // Reserve only the missing scroll range, and keep it through IME edits.
+    source=once(source,' function placeOpenMenu(f){',` const touch=view.matchMedia?.('(any-pointer:coarse)')?.matches;
+ const form=host.closest('#order-app-quote');
+ function clearRoom(){form?.style.removeProperty('--region-room');}
+ on(host,'focusout',event=>{if(!host.contains(event.relatedTarget))clearRoom();});
+ function placeOpenMenu(f){`);
+    source=once(source,'if(destroyed)return;generation++;close','if(destroyed)return;generation++;clearRoom();close');
+    source=once(source,'const position=()=>{\n   const rect=control.getBoundingClientRect(),viewport=menuViewport(view);',`const position=event=>{
+   const viewport=menuViewport(view);
+   if(event?.type==='resize'&&viewport.height>=view.innerHeight-1)clearRoom();
+   let rect=control.getBoundingClientRect();
+   if(touch&&(!event||event.type==='resize')){
+    const scroller=doc.scrollingElement;
+    const delta=Math.min(rect.top-viewport.top-8,rect.bottom+116-viewport.top-viewport.height);
+    if(scroller&&delta>0){
+     const missing=delta+scroller.scrollTop+scroller.clientHeight-scroller.scrollHeight;
+     if(form&&missing>0)form.style.setProperty('--region-room',Math.ceil(missing+(parseFloat(form.style.getPropertyValue('--region-room'))||0))+'px');
+     scroller.scrollTop+=Math.ceil(delta);
+     rect=control.getBoundingClientRect();
+    }
+   }`);
+    source=once(source,'const placement=getMenuPlacement(rect,{width:rect.width,height},viewport);',`const room=Math.max(0,viewport.top+viewport.height-rect.bottom-12);
+   const placement=getMenuPlacement(rect,{width:rect.width,height:touch&&room>=48?Math.min(height,room):height},viewport);`);
     // A failed submit can focus the invalid field itself. Only a user edit or
     // list opening suspends the error paint. The missing value stays invalid.
     source=once(source,'function paint(){',`let exposed=false;

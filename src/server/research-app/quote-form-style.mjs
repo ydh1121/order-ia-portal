@@ -278,6 +278,8 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] #site-editor [data-q3-field=address]:has(#q3-view-map:not([hidden])){grid-template-columns:minmax(0,1fr) auto;align-items:center}
 #order-app-quote [data-research-quote] #site-editor [data-q3-field=address]>:is(button,p){grid-column:1/-1}
 #order-app-quote [data-research-quote] #q3-view-map{font-size:var(--type-small);font-weight:600;color:var(--blue);padding-block:4px;text-underline-offset:3px}
+/* Extend the document only while its focused mobile region editor needs room. */
+#order-app-quote:has(.simple-region-field:focus-within){padding-bottom:var(--region-room,0px)}
 /* The native popover escapes the modal scroller. Bound the entire menu,
  * including the live status and paging controls, to the available side. */
 #order-app-quote [data-research-quote] #address-search-field{position:relative}

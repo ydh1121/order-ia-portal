@@ -34,22 +34,6 @@ function signupPresentation(win,bell){
     before.before(label);
     return label;
   }
-  // This disclosure is independent of the three choices and never submits a
-  // value. The sign-up form does not collect or pre-authorize later evidence.
-  function accountNotice(block){
-    const info=block.ownerDocument.createElement('details');
-    info.className='signup-collection';
-    info.innerHTML=`<summary>회원가입 시 개인정보 수집 및 이용 안내</summary>
-      <dl>
-        <dt>이용 목적</dt><dd>회원가입, 로그인, 본인 확인 및 계정 관리</dd>
-        <dt>수집 항목</dt><dd>이메일 주소, 회원 식별자, 인증 결과, 동의한 약관의 버전과 동의 일시</dd>
-        <dd>이메일로 가입하면 비밀번호 검증값을, 간편 로그인으로 가입하면 해당 서비스의 계정 식별자와 인증 상태를 추가로 처리합니다.</dd>
-        <dt>보유 기간</dt><dd>가입 정보는 회원 탈퇴 시까지, 간편 로그인 연결 정보는 연결 해제 또는 탈퇴 시까지 보유합니다. 법령에 따라 보존해야 하는 기록은 해당 기간 동안 별도로 보관합니다.</dd>
-        <dt>처리 근거</dt><dd>개인정보 보호법 제15조 제1항 제4호에 따라 가입에 필요한 정보를 별도 동의 없이 처리합니다.</dd>
-        <dt>증빙서류</dt><dd>사업자등록증과 거래 증빙은 가입할 때 받지 않습니다. 해당 기능을 신청할 때 필요한 서류와 이용 목적을 안내합니다.</dd>
-      </dl>`;
-    block.append(info);
-  }
   function policyOptions(root,session,check,id,signal){
     if(!session)return;
     if(id==='privacy'){
@@ -177,7 +161,6 @@ function signupPresentation(win,bell){
       row.after(arrow);
       if(restore?.returnAction===action)arrow.focus({preventScroll:true});
     }
-    accountNotice(marketing.closest('.consent-block'));
     const media=doc.createElement('div');media.className='notice-image';
     media.innerHTML='<span class="notice-disc">'+bell+'<span class="quick-unread t-badge" data-open="true"><span class="t-badge-dot">1</span></span></span>';
     choice.prepend(media);
@@ -398,16 +381,6 @@ export const signupCss=String.raw`
 .ds .provider-incidents time{font-size:13px;color:#586574}
 .ds .product-auth-sheet .auth-sheet :is(.consent-block,.terms-page) .check-row:not(.order-choice-row) input[type=checkbox]{width:20px;height:20px;min-width:20px;flex:none;align-self:center;margin:0;padding:0;vertical-align:middle}
 .ds .product-auth-sheet .auth-sheet .consent-block{display:grid;grid-template-columns:minmax(0,1fr) var(--order-choice-target,44px);grid-template-rows:repeat(3,1fr);align-items:center;container-type:inline-size}
-.ds .product-auth-sheet .auth-sheet .signup-collection{grid-column:1/-1;min-width:0;word-break:keep-all;overflow-wrap:anywhere;text-align:left;color:#374556;font-size:13px;line-height:1.6}
-.ds .product-auth-sheet .auth-sheet .signup-collection summary{display:flex;align-items:center;gap:8px;min-height:44px;list-style:none;color:#526273;cursor:pointer;font-weight:500;letter-spacing:-.025em}
-.ds .product-auth-sheet .auth-sheet .signup-collection summary::-webkit-details-marker{display:none}
-.ds .product-auth-sheet .auth-sheet .signup-collection summary:before{content:"";flex:none;margin:0 5px;border-inline:5px solid transparent;border-top:6px solid currentColor}
-.ds .product-auth-sheet .auth-sheet .signup-collection[open] summary:before{transform:rotate(180deg)}
-.ds .product-auth-sheet .auth-sheet .signup-collection dl{display:block;margin:0 0 8px;padding:14px 16px;border-radius:12px;background:#f2f4f6}
-.ds .product-auth-sheet .auth-sheet .signup-collection :is(dt,dd){display:block;width:auto;max-width:none;margin:0;padding:0;text-align:left;font-size:13px;line-height:1.65}
-.ds .product-auth-sheet .auth-sheet .signup-collection dt{color:#191f28;font-weight:700}
-.ds .product-auth-sheet .auth-sheet .signup-collection dd{margin:3px 0 0;font-weight:400;color:#374556}
-.ds .product-auth-sheet .auth-sheet .signup-collection dd+dt{margin-top:12px}
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row{min-width:0;min-height:var(--order-choice-target,44px);padding:2px 0;font-size:13px;line-height:max(20px,1.5em);word-break:keep-all;overflow-wrap:anywhere}
 .ds .product-auth-sheet .auth-sheet .consent-block .consent-details{display:flex;align-items:center;justify-content:flex-end;padding:0 7px 0 0;height:var(--order-choice-target,44px);contain:layout paint;border:0;background:none;color:var(--order-control-neutral,#617387)}
 @container(max-width:304px){.ds .product-auth-sheet .auth-sheet .consent-block .check-row{font-size:12px}}

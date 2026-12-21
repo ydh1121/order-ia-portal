@@ -9,10 +9,21 @@ export function researchInputMotionSource(source){
   // generated rows and dates. Keep the regular input owner, IME and selection.
   replace('   record.make=ch=>{',`   record.numeric=input.matches('input[data-numeric-state],input[type=number],[data-research-quote] input[inputmode=numeric]');
    record.make=ch=>{`);
-  // Keep animated quote and account text in the control's own coordinate space.
-  // A viewport-fixed copy can drift when the keyboard pans the visible page.
-  replace("const portal=input.closest('dialog,[popover]');",`const field=input.closest('[data-research-quote] .ui-egg-number,[data-research-quote] .order-date-anchor,.product-auth-sheet .ui-email-field,.product-auth-sheet .input-shell');
-   if(field&&field!==input.offsetParent)return null;
+  // Committing a syllable can happen while the software keyboard pans the
+  // viewport. Keep the native text and caret through commit, including mobile
+  // keyboards that insert whole Korean words without composition events.
+  replace(' function bindInputs(scope=doc){',` function bindInputs(scope=doc){
+  const touchInput=win.matchMedia?.('(any-pointer:coarse)')?.matches;`);
+  replace('   if(before.value===next)return;',String.raw`   if(touchInput&&(finishingComposition.has(input)||input.tagName==='TEXTAREA'||/\p{Script=Hangul}/u.test(next)||/\p{Script=Hangul}/u.test(before.value))){
+    stop(input);return;
+   }
+   if(before.value===next)return;`);
+  // In a nested scroller, even a dialog-relative copy can stay behind for a
+  // frame. On touch screens animate only inside a local field container.
+  replace("const portal=input.closest('dialog,[popover]');",`const parent=input.offsetParent;
+   const field=input.closest('[data-research-quote] .ui-egg-number,[data-research-quote] .order-date-anchor,.product-auth-sheet .ui-email-field,.product-auth-sheet .input-shell')
+    ||(touchInput&&parent?.matches('.qa-combo,.ui-email-field,.ui-input-field,.q3-editor-field,.ui-search-field,.input-shell,.ui-phone-shell')?parent:null);
+   if(field?field!==parent:touchInput)return null;
    const portal=field||input.closest('dialog,[popover]');`);
   // A reflow or a moved editor must release the native text before paint.
   replace('record.layer.scrollTop=input.scrollTop;return true;',`record.layer.scrollTop=input.scrollTop;
@@ -92,6 +103,7 @@ export function researchInputMotionSource(source){
   replace('record.glyphs.splice(start,0,...inserted);record.chars=b;record.value=next;','record.glyphs.splice(start,0,...inserted);record.chars=b;record.value=next;alignNativeGlyphs(input,record);');
   replace('const from=positions.get(span);if(!from)continue;', 'const from=positions?.get(span);if(!from)continue;');
   replace('const x=from.x-span.offsetLeft,y=from.y-span.offsetTop;','const current=glyphPosition(record,span),x=from.x-current.x,y=from.y-current.y;');
-  replace("media?.addEventListener?.('change',stopAll,{signal:controller.signal});","media?.addEventListener?.('change',stopAll,{signal:controller.signal});doc.fonts?.addEventListener?.('loadingdone',stopAll,{signal:controller.signal});");
+  replace("media?.addEventListener?.('change',stopAll,{signal:controller.signal});",`media?.addEventListener?.('change',stopAll,{signal:controller.signal});doc.fonts?.addEventListener?.('loadingdone',stopAll,{signal:controller.signal});
+  if(touchInput)for(const event of ['resize','scroll'])win.visualViewport?.addEventListener(event,stopAll,{signal:controller.signal});`);
   return source;
 }
