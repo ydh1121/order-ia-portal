@@ -175,7 +175,16 @@ def verify_signup_and_terms(context, origin):
         expect(notice.locator('dl')).to_be_visible()
         expect(notice.locator('dl')).to_contain_text('비밀번호 검증값')
         expect(selected_choices).to_have_count(0)
-        assert notice.evaluate("el=>el.scrollWidth<=el.clientWidth")
+        # The host also styles definition lists as paired price columns.
+        # Each signup heading and its descriptions must use the full next row.
+        assert notice.evaluate("""el=>{
+            const block=el.querySelector('dl'),rows=[...block.children];
+            return el.scrollWidth<=el.clientWidth && rows.length>0 && rows.every((row,i)=>{
+                const box=row.getBoundingClientRect();
+                return box.width>=block.clientWidth-34 && getComputedStyle(row).textAlign==='left'
+                    && (!i || box.top>=rows[i-1].getBoundingClientRect().bottom-0.5);
+            });
+        }""")
         summary.press('Enter')
         expect(notice.locator('dl')).to_be_hidden()
         expect(selected_choices).to_have_count(0)

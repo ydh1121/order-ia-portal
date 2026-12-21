@@ -403,9 +403,10 @@ export const signupCss=String.raw`
 .ds .product-auth-sheet .auth-sheet .signup-collection summary::-webkit-details-marker{display:none}
 .ds .product-auth-sheet .auth-sheet .signup-collection summary:before{content:"";flex:none;margin:0 5px;border-inline:5px solid transparent;border-top:6px solid currentColor}
 .ds .product-auth-sheet .auth-sheet .signup-collection[open] summary:before{transform:rotate(180deg)}
-.ds .product-auth-sheet .auth-sheet .signup-collection dl{margin:0 0 8px;padding:14px 16px;border-radius:12px;background:#f2f4f6}
+.ds .product-auth-sheet .auth-sheet .signup-collection dl{display:block;margin:0 0 8px;padding:14px 16px;border-radius:12px;background:#f2f4f6}
+.ds .product-auth-sheet .auth-sheet .signup-collection :is(dt,dd){display:block;width:auto;max-width:none;margin:0;padding:0;text-align:left;font-size:13px;line-height:1.65}
 .ds .product-auth-sheet .auth-sheet .signup-collection dt{color:#191f28;font-weight:700}
-.ds .product-auth-sheet .auth-sheet .signup-collection dd{margin:3px 0 0}
+.ds .product-auth-sheet .auth-sheet .signup-collection dd{margin:3px 0 0;font-weight:400;color:#374556}
 .ds .product-auth-sheet .auth-sheet .signup-collection dd+dt{margin-top:12px}
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row{min-width:0;min-height:var(--order-choice-target,44px);padding:2px 0;font-size:13px;line-height:max(20px,1.5em);word-break:keep-all;overflow-wrap:anywhere}
 .ds .product-auth-sheet .auth-sheet .consent-block .consent-details{display:flex;align-items:center;justify-content:flex-end;padding:0 7px 0 0;height:var(--order-choice-target,44px);contain:layout paint;border:0;background:none;color:var(--order-control-neutral,#617387)}
