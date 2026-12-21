@@ -135,14 +135,24 @@ export function createResearchExportTools(){
     const style=output.createElement('style');style.textContent=loaded.css+'\nhtml{min-width:'+data.viewport.width+'px}body{width:'+data.viewport.width+'px;max-width:none;margin:0 auto}#order-single{width:'+data.viewport.width+'px;max-width:'+data.viewport.width+'px}*,*::before,*::after{animation-play-state:paused!important;transition:none!important;caret-color:transparent!important}';output.head.append(style);output.body.append(output.importNode(root,true));
     return finish(arguments_,live,output,data,'snapshot');
   }
-  async function link(arguments_){
+  function executionRoute(arguments_){
     const live=confirm(arguments_),data=metadata(live,arguments_.expected,'order-research-execution-link/v1'),application=arguments_.application,url=new URL(application?.url||'',arguments_.origin);
-    if(application?.build!==data.build||url.origin!==arguments_.origin||url.pathname!=='/ia'||url.searchParams.get('view')!=='research-r3'||url.searchParams.has('build')&&url.searchParams.get('build')!==data.build)fail('RESEARCH_EXPORT_APPLICATION_URL');
+    if(url.username||url.password||application?.build!==data.build||url.origin!==arguments_.origin||url.pathname!=='/ia'||url.searchParams.get('view')!=='research-r3'||url.searchParams.has('build')&&url.searchParams.get('build')!==data.build)fail('RESEARCH_EXPORT_APPLICATION_URL');
     if((url.searchParams.has('mode')?url.searchParams.get('mode'):'simple')!==data.route.mode)fail('RESEARCH_EXPORT_APPLICATION_URL');
     url.search=new URLSearchParams({view:'research-r3',build:data.build,...data.route});url.hash='';data.url=url.href;
+    return {live,data,url};
+  }
+  // Keep this synchronous so the clipboard write retains the user's gesture on iOS.
+  function address(arguments_){
+    const {url}=executionRoute(arguments_);
+    url.searchParams.set('preview','single');
+    return url.href;
+  }
+  async function link(arguments_){
+    const {live,data,url}=executionRoute(arguments_);
     const output=documentFor(live,'Order · 연구본 실행 링크',data),style=output.createElement('style');style.textContent='body{max-width:560px;margin:64px auto;padding:24px;font:16px/1.7 system-ui,sans-serif;color:#182238}h1{font-size:24px}a{display:inline-block;padding:12px 20px;border-radius:12px;background:#315de6;color:white;text-decoration:none}';output.head.append(style);
     const title=output.createElement('h1');title.textContent='연구본 실행 링크';const description=output.createElement('p');description.textContent='검토한 연구 빌드를 엽니다. 인터넷 연결과 접근 권한이 필요합니다.';const action=output.createElement('a');action.textContent='연구본 열기';action.href=url.href;action.rel='noopener noreferrer';output.body.append(title,description,action);
     return finish(arguments_,live,output,data,'link');
   }
-  return Object.freeze({snapshot,link});
+  return Object.freeze({snapshot,link,address});
 }

@@ -50,6 +50,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   const exportLabels=new Map(['export','export-editable','export-runnable'].map(id=>[id,$(id)?.textContent]));
   let researchExportPending=false;
   function presentExports(){
+    $('copy-address').hidden=!artifact?.application;
     for(const [id,label]of exportLabels)if($(id))$(id).textContent=artifact?.application?(id==='export-runnable'?'연구본 실행 링크':'현재 화면 HTML'):label;
   }
   let displayed=null, transitionTimeout=0, exitAnimation=null, publication=null;
@@ -845,7 +846,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     $('editor-label').textContent=rework?'재작업 지시사항':'코멘트';
     $('authoring-help').hidden=!rework;
     if(rework)body.setAttribute('aria-describedby','authoring-help');else body.removeAttribute('aria-describedby');
-    body.placeholder=rework?'다시 작업할 내용과 확인할 기준을 남겨 주세요.':'수정할 부분을 남겨 주세요.';
+    body.placeholder=rework?'다시 작업할 내용과 확인할 기준을 남겨 주세요':'수정할 부분을 남겨 주세요';
     $('save').textContent=rework?'재작업 지시 저장':editor.parent?'답글 저장':'의견 저장';
     const sourceNote=$('editor-source');
     if(sourceNote){sourceNote.hidden=!artifact?.archivedSource;sourceNote.textContent=artifact?.archivedSource?'이전 판의 화면에서 이어 쓰는 중입니다. 작성 당시 화면에 저장됩니다.':'';}
@@ -1185,18 +1186,29 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   function download(filename,bytes,mime){const url=URL.createObjectURL(new Blob([bytes],{type:mime}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   async function exportResearch(kind='snapshot'){
     if(researchExportPending)return;
-    if(!artifact?.application||!current||!target||!displayed||!researchExports?.[kind]){status('현재 연구 화면이 확인된 뒤 다시 내보내기를 눌러 주세요.');return;}
+    if(!artifact?.application||!current||!target||!displayed||!researchExports?.[kind]){status('화면을 불러온 후 다시 시도해 주세요.');return;}
     const item=artifact,snapshotTarget={...target},acknowledged={...displayed},epoch=generation,channel=session;
     const expected={build:item.application.build,artifact:item.hash,channel,width:target.viewport,version:item.version,screen:current.screen,state:current.state,variant:current.variant,...modeFields(modeOf(target))};
     researchExportPending=true;
     try{
-      const file=await researchExports[kind]({frame,expected,acknowledged,origin:location.origin,application:item.application});
+      const context={frame,expected,acknowledged,origin:location.origin,application:item.application};
+      if(kind==='address'){
+        const address=researchExports.address(context);
+        try{
+          await navigator.clipboard.writeText(address);
+          status('단일 화면 주소를 복사했습니다.');
+        }catch{
+          if(epoch===generation&&artifact===item)window.prompt('이 주소를 복사해 주세요.',address);
+        }
+        return;
+      }
+      const file=await researchExports[kind](context);
       if(epoch!==generation||artifact!==item||session!==channel||displayed?.channel!==channel||target?.artifactHash!==snapshotTarget.artifactHash)throw Error('RESEARCH_EXPORT_TARGET_CHANGED');
       download(file.file,file.html,'text/html;charset=utf-8');
       // Only the digest and review target enter the audit record. Product DOM,
       // input values and the host's private quote panel never leave this file.
       await write('figma',crypto.randomUUID(),{target:snapshotTarget,status:'exported',evidenceRef:'sha256:'+file.sha256},0);
-    }catch{status('현재 화면을 내보내지 못했습니다. 화면과 이미지가 모두 열린 뒤 다시 시도해 주세요.');}
+    }catch{status(kind==='address'?'화면 전환이 끝난 뒤 다시 복사해 주세요.':'현재 화면을 내보내지 못했습니다. 화면과 이미지가 모두 열린 뒤 다시 시도해 주세요.');}
     finally{researchExportPending=false;}
   }
   function frameDocument(a,row,channel,reference=null){
@@ -1341,7 +1353,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const previous=displayed||researchLive;displayed=null;researchPending=null;
     if(row && row.id !== current?.id) authOriginStep = originStep;
     continuousPoints=false;send('mode',false);wantsPoint=false;clearPrivateQuote();$('buyer').hidden=row.screen!=='quote-result'||version!=='current';remember();editor=null;drawer.hidden=true;$('pick-cancel').hidden=true;$('conflict').hidden=true;
-    document.querySelectorAll('[data-review]').forEach(b=>b.disabled=version!=='current');const n=++generation;current=row;$('quote-candidates').hidden=version!=='current'||!['q1','q2','q3','q4','quote-review'].includes(row.screen);target=null;artifact=null;session='';missing.clear();updatePinLocations();frame.inert=true;$('caption').textContent=row.label+' · '+row.stateLabel;
+    document.querySelectorAll('[data-review]').forEach(b=>b.disabled=version!=='current');const n=++generation;current=row;$('quote-candidates').hidden=version!=='current'||!['q1','q2','q3','q4','quote-review'].includes(row.screen);target=null;artifact=null;session='';presentExports();missing.clear();updatePinLocations();frame.inert=true;$('caption').textContent=row.label+' · '+row.stateLabel;
     const width=widthFor(row);shell?.render();$('surface').style.setProperty('--width',width+'px');
     for(const id of ['new','general','figma-stage','figma-url','figma-memo','link-figma'])$(id).disabled=version==='prior-r3'||version==='recorded';
     const url=sameOriginUrl(location.href);url.searchParams.set('screen',row.id);url.searchParams.set('width',width);
@@ -1802,6 +1814,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   addEventListener('keydown',event=>{if(event.key==='Escape'&&!feedbackDialog?.open&&(continuousPoints||wantsPoint)){event.preventDefault();cancelPoint();}});
   $('save').onclick=()=>saveDraft(false);$('draft').onclick=()=>saveDraft(true);$('sync').onclick=async()=>{pinSourceAttempted.clear();for(const [key,value] of pinSources)if(value===null||value.mountedUnavailable)forgetPinSource(key);await refresh();syncPins();};body.oninput=()=>{if(editor){editor.dirty=true;remember();}};
   if(exportReview) exportReview({release, notify:status, getLocalDrafts:()=>{remember();return [...edits];}});
+  $('copy-address').onclick=()=>exportResearch('address');
   $('export').onclick=async()=>{if(!artifact)return;if(artifact.application)return exportResearch();const item=artifact, snapshotTarget={...target};download(item.file,item.editable,'text/html');await write('figma',crypto.randomUUID(),{target:snapshotTarget,status:'exported',evidenceRef:'sha256:'+item.exportHash},0);};
   const memoDrafts=new Map();
   const memoTimers=new Map();

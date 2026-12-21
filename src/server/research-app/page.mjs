@@ -127,6 +127,9 @@ export async function listResearchAssetPaths(){
   return [...new Set([...Object.keys(researchAssets),...Object.keys(quoteFiles),'extension/brand-account-menu.mjs','bridge/contact-ui.mjs','bridge/business-directory.mjs','research/bootstrap.js','research/application.css','research/quote-document.html','research/quote-integrations.mjs','research/price-integrations.mjs','research/inspector-panels.mjs',...['product','researchQuoteLock','researchAdminIcons',...Object.keys(runtimes)].map(family=>'runtime/'+family+'.mjs'),...rows.filter(row=>row.screen!=='price-workspace').map(row=>'scene/'+row.id+'.mjs')])].sort();
 }
 
+// Tracking hints in shipment pages and account panels arrive as pre-rendered
+// markup, before the research field renderer can format the input.
+const shipmentHints=source=>source.replaceAll('직접 배송은 비워 둘 수 있어요.','직접 배송은 비워 둘 수 있어요');
 export async function researchScene(screen,state='default',variant='email'){
   if(screen==='login'&&variant==='email'&&state==='unregistered')return {...await researchScene(screen,'error',variant),row:unregisteredLogin};
   if(screen==='q4'&&variant==='email'&&state===orderMissingDialog.state)return {...await researchScene('q4','missing',variant),row:orderMissingDialog};
@@ -178,6 +181,9 @@ export async function researchScene(screen,state='default',variant='email'){
       const calendar=booking.html.match(/<button class="booking-day"[^>]*data-action="choose-consult-date"[\s\S]*?<\/section>/)?.[0];
       if(!calendar||!document.body.includes('<label class="consult-memo">'))throw Error('CONSULTATION_DATE_MARKUP_CHANGED');
       document={...document,body:document.body.replace('<label class="consult-memo">',calendar+'<label class="consult-memo">')};
+    }
+    if(state==='packing'&&['admin-shipments','supplier-shipments'].includes(screen)){
+      document={...document,body:shipmentHints(document.body)};
     }
     if(screen==='signature'&&state==='done'){
       // Keep the issued review scene and its hydrated receipt on the same asset.
@@ -253,7 +259,7 @@ function researchFoundation(){return foundation??=(async()=>{
   const sceneRules=css.replace(/:root(?=\s*\{)/g,':scope').replace(/(^|[{},\s])html(?=[\s,.#[:{>+~])/g,'$1:scope');
   const sceneCss='@scope (html) to ([data-research-quote]){\n'+sceneRules+'\n}\n';
   return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+researchNotificationsCss+savedQuoteCss+managementCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors),
-    script:'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n' +researchLoginMessageSource(sharedCoreScript)+'\n'+commonMotionScript+'\n'+brandMotionScript+'\n'+brandAccountScript+'\n'+researchGooeySource(researchInputMotionSource(getProductUiBootstrap().script))+'\n'+panels.script+'\n'+researchAuthSheetSource(auth.script)+'\nwindow.ORDER_CREATE_RESEARCH_ENV=config=>('+browserFunction(createResearchEnvironment)+')(config,('+researchEvidenceFixtureSource(researchNotificationFixtureSource(researchAccountFixtureSource(browserFunction(installQaFixtureAdapter))))+'),('+productAccountAdapterSource()+'));'};
+    script:'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n' +researchLoginMessageSource(sharedCoreScript)+'\n'+commonMotionScript+'\n'+brandMotionScript+'\n'+brandAccountScript+'\n'+researchGooeySource(researchInputMotionSource(getProductUiBootstrap().script))+'\n'+shipmentHints(panels.script)+'\n'+researchAuthSheetSource(auth.script)+'\nwindow.ORDER_CREATE_RESEARCH_ENV=config=>('+browserFunction(createResearchEnvironment)+')(config,('+researchEvidenceFixtureSource(researchNotificationFixtureSource(researchAccountFixtureSource(browserFunction(installQaFixtureAdapter))))+'),('+productAccountAdapterSource()+'));'};
 })();}
 
 export async function renderResearchApplication(nonce,parameters=new URLSearchParams(),env,origin='https://order-ia-portal.pages.dev',labContext=null){

@@ -5,6 +5,11 @@ import {researchAuthMotionCss} from './auth-motion.mjs';
 /** Research-owned presentation and response fixtures for the preserved auth
  * renderer. No fixture value is an authentication result or a sent email. */
 export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
+.ds .product-auth-sheet .order-recovery{padding-block:16px;border-radius:20px;overscroll-behavior:contain}
+.ds .product-auth-sheet .order-recovery>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0;margin:0 0 16px;border:0;background:transparent}
+.ds .product-auth-sheet .order-recovery>header h2{padding:0;margin:0;line-height:30px;text-align:left}
+.ds .product-auth-sheet .order-recovery [data-close]{display:grid;place-items:center;flex:0 0 44px;height:44px;margin-inline-end:-10px;padding:0;border-radius:50%;color:#657181}
+@media(hover:hover){.ds .product-auth-sheet .order-recovery [data-close]:hover{background:#f2f4f6;color:#191f28}}
 .ds .product-auth-sheet .auth-sheet .order-recovery [data-step=methods] button{padding-inline:6px;min-width:0;font-size:clamp(11.5px,3.95cqi,13px)}
 .ds .product-auth-sheet .auth-sheet .order-recovery [data-choose]>span:last-child{min-height:auto;max-width:none;white-space:nowrap}
 .ds .product-auth-sheet .order-recovery [data-back]{display:block;width:100%;text-align:center;margin:8px auto 0}
@@ -17,17 +22,15 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .order-recovery [data-step=failed] .lookup-symbol{background:#fff0f2;color:#d33443}
 .ds .product-auth-sheet .order-recovery [data-step] .lookup-action{font-size:15px;border-radius:14px;text-align:center;min-height:48px;line-height:1.45}
 .ds .product-auth-sheet .order-recovery [data-step] .lookup-action.primary{background:#315de6;color:white}
-.ds .product-auth-sheet .order-recovery [data-step] .lookup-action.quiet{background:transparent;color:#526475;min-height:44px}
-.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider]{display:grid;grid-template-columns:24px 1fr 24px;align-items:center;background:#f2f4f6!important;color:#191f28!important}
-.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider] img{width:24px;height:24px;border-radius:50%}
-.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider] span{grid-column:2}
+.ds .product-auth-sheet .order-recovery :is([data-step=passkey],[data-step=failed]) .lookup-action{margin-top:8px}
+.ds .product-auth-sheet .order-recovery [data-step=found] .lookup-address[role=status]{font-size:22px;line-height:1.4;letter-spacing:-.02em;overflow-wrap:anywhere;color:#315de6;margin:0 0 14px}
+.ds .product-auth-sheet .order-recovery [data-step=social]{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;container-type:inline-size}
+.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider]{display:grid;justify-items:center;align-content:center;gap:8px;box-sizing:border-box;aspect-ratio:1;min-width:0;padding:0;font-size:clamp(12px,4.2cqi,14px);line-height:1.3;border-radius:16px;background:#f2f4f6!important;color:#191f28!important}
+.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider] img{width:clamp(24px,10cqi,32px);height:auto;border-radius:50%}
+.ds .product-auth-sheet .order-recovery [data-step=social] .lookup-note{grid-column:1/-1;margin:8px 0 0;color:#526475}
 .ds .product-auth-sheet .order-recovery .research-file-drop{min-width:0;padding:18px 10px;justify-items:center}
 .ds .product-auth-sheet .order-recovery .research-file-drop .research-file-input{width:1px;height:1px;margin:-1px}
 .ds .product-auth-sheet .order-recovery .research-evidence-settings{gap:12px}
-.ds .product-auth-sheet .order-recovery .research-evidence-pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.ds .product-auth-sheet .order-recovery .research-evidence-pages:empty{display:none}
-.ds .product-auth-sheet .order-recovery .research-evidence-pages>section{width:auto;min-width:0;padding:8px}
-.ds .product-auth-sheet .order-recovery .research-evidence-pages>section button{text-align:center}
 @media(hover:hover){.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider]:hover{background:#e5e8eb!important}}
 .ds .product-auth-sheet .auth-sheet .float-hint,.ds .product-auth-sheet .auth-sheet input::placeholder{font-size:16px;line-height:1.5}
 .ds .product-auth-sheet .auth-sheet .field.shows-message .inline-field-state{font-size:16px;line-height:24px;font-weight:500}
@@ -49,7 +52,7 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .consent-error .check-row:has([name=marketing-consent]){color:var(--ink,#191f28)}
 .ds .product-auth-sheet .auth-sheet .consent-error .check-row:first-child::after{content:none}
 .ds .product-auth-sheet .auth-sheet .consent-error .check-row:first-child input{accent-color:var(--danger,#d33443)}
-.ds .product-auth-sheet .auth-sheet .consent-error .check-row:first-child [data-action=open-terms]{color:inherit}
+.ds .product-auth-sheet .auth-sheet .consent-error .check-row:first-child+.consent-details{color:var(--danger,#d33443)}
 .ds .product-auth-sheet .auth-sheet .consent-choice{box-sizing:border-box;padding:22px;border:1px solid #e5e8eb;border-radius:20px;background:#fff;color:var(--ink,#1f2937);box-shadow:0 16px 48px #191f2829}
 .ds .product-auth-sheet .auth-sheet .consent-choice[hidden]{display:none}
 .ds .product-auth-sheet .auth-sheet .consent-choice[data-choice-open=true]{position:fixed;inset:50% auto auto 50%;translate:-50% -50%;width:min(342px,calc(100vw - 48px));max-height:calc(100dvh - 48px);overflow:auto;margin:0;z-index:1000;display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -213,9 +216,14 @@ export function installResearchAuthPolish(win=window){
     }
     const keyArt=get('[data-choose=passkey] .recovery-art');
     keyArt.innerHTML='<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M13.2 11.9a6.4 6.4 0 1 1 3 3L13 18h-2v3H8v3H3v-5.1Z"/><circle cx="20" cy="8" r="1"/></svg>';
-    // A passkey never asks for text or a PIN in an Order form. Real account
-    // verification stays with the native ceremony and its consent checks.
-    if(!(api.reviewScenario===true||api.adapter?.fixture||api.adapter?.context?.mode==='lab'))return;
+    get('[data-close]').innerHTML=win.QAUI.icon('close');
+    // Only an actual method selection can open the OS prompt. Loading a QA
+    // destination (including either outcome) must leave that view in place.
+    const chooseKey=get('[data-choose=passkey]');
+    if(!(api.reviewScenario===true||api.adapter?.fixture||api.adapter?.context?.mode==='lab')){
+      listen(chooseKey,'click',event=>{if(event.isTrusted)get('[data-check]').click();});
+      return;
+    }
     const passkey=get('[data-step=passkey]'),social=get('[data-step=social]'),paper=get('[data-step=document]');
     const notice=get('[data-lookup-state]'),back=get('[data-back]'),dismiss=get('[data-close]');
     const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
@@ -235,30 +243,58 @@ export function installResearchAuthPolish(win=window){
       art.setAttribute('aria-hidden','true');
       if(icon==='key')art.append(keyArt.firstElementChild.cloneNode(true));
       else art.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="'+(icon==='error'?'M12 5v9m0 4v.3':'M4 12l5 5L20 6')+'"/></svg>';
-      heading.tabIndex=-1;section.replaceChildren(art,heading,note(detail));
+      heading.tabIndex=-1;section.replaceChildren(art,heading);
+      if(detail)section.append(note(detail));
     }
-    function result(provider){
-      headline(found,'가입한 이메일을 찾았어요',provider+' · 연습용 계정');
-      const address=el('strong','lookup-title','or***@example.com');
+    function result(){
+      headline(found,'가입한 이메일을 찾았어요');
+      const address=el('strong','lookup-address','or***@example.com');
       address.setAttribute('role','status');
       found.append(address,button('이메일 입력으로 돌아가기',()=>{
         dismiss.click();lookup.closest('.auth-sheet')?.querySelector('input[name=email]')?.focus();
       },'primary'));
       show(found);
     }
-    headline(passkey,'패스키로 본인 확인','이 기기에 등록한 연습용 패스키로 확인해 주세요.','key');
-    const confirm=button('이 기기의 패스키 사용',()=>result('패스키'),'primary');
+    headline(passkey,'패스키로 본인 확인',null,'key');
+    const confirm=button('이 기기의 패스키 사용',promptForKey,'primary');
     confirm.dataset.check='';
-    passkey.append(confirm,button('확인 취소',()=>show(failed),'quiet'));
-    headline(failed,'패스키 확인을 마치지 못했어요','다시 시도하거나 다른 방법을 선택해 주세요.','error');
-    failed.append(button('다시 시도하기',()=>show(passkey),'primary'));
-    social.replaceChildren(note('가입할 때 연결한 소셜 계정을 선택해 주세요.'));
+    passkey.append(confirm);
+    headline(failed,'패스키 확인을 마치지 못했어요',null,'error');
+    failed.append(button('다시 시도하기',event=>{show(passkey);promptForKey(event);},'primary'));
+    let pendingKey;
+    function cancelPrompt(){
+      pendingKey?.abort();pendingKey=null;
+      confirm.disabled=false;confirm.textContent='이 기기의 패스키 사용';
+    }
+    async function promptForKey(event){
+      if(!event.isTrusted||pendingKey||!dialog.open||passkey.hidden||signal.aborted)return;
+      const own=pendingKey=new win.AbortController();
+      confirm.disabled=true;confirm.textContent='패스키 확인 중';
+      // A local prompt only. This disposable challenge belongs to the QA
+      // origin. Never read, save or submit credential data, or sign anyone in.
+      let completed=false;
+      try{
+        completed=Boolean(await win.navigator.credentials.get({signal:own.signal,
+          publicKey:{challenge:win.crypto.getRandomValues(new Uint8Array(32)),userVerification:'required',timeout:60000}}));
+      }catch{/* Unavailable or dismissed, allow retry or another method. */}
+      if(own!==pendingKey)return;
+      cancelPrompt();
+      if(completed)result();else show(failed);
+    }
+    listen(chooseKey,'click',promptForKey);
+    listen(back,'click',cancelPrompt);listen(dismiss,'click',cancelPrompt);
+    listen(dialog,'cancel',cancelPrompt);
+    listen(dialog,'keydown',e=>{if(e.key==='Escape')cancelPrompt();});
+    signal.addEventListener('abort',cancelPrompt,{once:true});
+    social.replaceChildren();
     for(const [i,[provider,label]] of [['kakao','카카오'],['naver','네이버'],['google','구글']].entries()){
-      const choice=button('',()=>result(label)),image=get('[data-choose=social] img:nth-child('+(i+1)+')');
+      const choice=button('',result),image=get('[data-choose=social] img:nth-child('+(i+1)+')');
       choice.dataset.provider=provider;choice.dataset.social='';
       if(image)choice.append(image.cloneNode(true));
-      choice.append(el('span','',label+'로 확인'));social.append(choice);
+      choice.setAttribute('aria-label',label+'로 확인');
+      choice.append(el('span','',label));social.append(choice);
     }
+    social.append(note('가입할 때 연결한 소셜 계정을 선택해 주세요.'));
     // The business editor supplies the existing drop target, format and size
     // checks, page viewer, mask controls and disposal. This preview has neither
     // a remote case nor a submission channel. No bytes leave the document.
@@ -273,11 +309,11 @@ export function installResearchAuthPolish(win=window){
       }
       const container=el('div','research-evidence-editor');
       paper.append(container);
-      const request=button('확인 요청',()=>{
+      const request=button('등록증 확인 완료',()=>{
         if(!container.querySelector('.research-evidence-pages canvas'))return;
         clearPaper();show(received);
       },'primary');
-      dispose=win.ORDER_EVIDENCE_EDITOR({container,kind:'business',caseId:'lookup-preview',
+      dispose=win.ORDER_EVIDENCE_EDITOR({container,kind:'business',recovery:true,caseId:'lookup-preview',
         fetcher:async()=>{throw Error('LOCAL_PREVIEW_ONLY');},
         onError:text=>{
           if(!container.isConnected)return;
@@ -300,7 +336,7 @@ export function installResearchAuthPolish(win=window){
       container.addEventListener('research-evidence-loaded',()=>{request.disabled=false;});
       file.focus();
     }
-    headline(received,'등록증 확인을 연습했어요','파일을 전송하지 않고 미리보기를 닫았어요.');
+    headline(received,'미리보기를 마쳤어요','등록증은 전송되지 않았어요.');
     received.append(button('닫기',()=>dismiss.click(),'primary'));
     listen(get('[data-choose=document]'),'click',openPaper);
     listen(back,'click',clearPaper);listen(dismiss,'click',clearPaper);
@@ -311,7 +347,7 @@ export function installResearchAuthPolish(win=window){
       lookup.querySelector('.lookup-link').click();
       const method=state.split('-')[1];
       if(['passkey','social','document'].includes(method))get('[data-choose="'+method+'"]').click();
-      if(state==='lookup-passkey-success')result('패스키');
+      if(state==='lookup-passkey-success')result();
       if(state==='lookup-passkey-failed')show(failed);
     }
   }
@@ -395,7 +431,7 @@ export function installResearchAuthPolish(win=window){
     attemptsText(api.authState);
     if(state==='unregistered'&&api.reviewScenario){
       email.value='unknown@example.com';win.QAUI.syncField(email);
-      win.QAUI.setFieldError(email,'등록된 이메일 정보가 없어요.');
+      win.QAUI.setFieldError(email,'등록된 이메일 정보가 없어요');
     }else if(state==='error'&&api.authState?.fixture&&api.authState.reason==='password_incorrect'){
       email.value='my@order.ooo';win.QAUI.syncField(email);
     }
@@ -446,7 +482,7 @@ export function installResearchAuthPolish(win=window){
       attemptsText(result);
       if(field){
         const input=root.querySelector('[name='+field+']');
-        win.QAUI.setFieldError(input,field==='password'?'비밀번호가 틀렸어요.':'등록된 이메일 정보가 없어요.');
+        win.QAUI.setFieldError(input,field==='password'?'비밀번호가 틀렸어요':'등록된 이메일 정보가 없어요');
         win.QAUI.shake(input.closest('.field'));
       }
       const attempts=result?.failedAttempts,remaining=result?.remainingAttempts;
@@ -533,7 +569,7 @@ export function installResearchAuthPolish(win=window){
         placeholder.textContent=input.name.includes('password')?'•'.repeat(Array.from(input.value).length)||input.placeholder:input.value||input.placeholder;
         shell.dataset.authPendingField='';shell.append(placeholder);pending.fields.push({shell,placeholder});
       }
-      for(const button of root.querySelectorAll('[data-action=password-visibility],[data-action=open-terms],.policy-links button,[data-submit-action=submit-signup] .integrated-provider')){pending.eyes.push({button,disabled:button.disabled});button.disabled=true;}
+      for(const button of root.querySelectorAll('[data-action=password-visibility],.consent-block .consent-details,[data-submit-action=submit-signup] .integrated-provider')){pending.eyes.push({button,disabled:button.disabled});button.disabled=true;}
     }
     if(api.screen==='login'&&api.reviewScenario&&root.dataset.authState==='loading')beginPending();
     let submitMotion;
@@ -640,7 +676,7 @@ export function installResearchAuthPolish(win=window){
         // registration. Transport failures and invalid syntax remain distinct.
         if(fromChooser&&result?.reason==='email_unknown'){
           const email=root.querySelector('[name=email]');
-          win.QAUI.setFieldError(email,'등록된 이메일 정보가 없어요.');
+          win.QAUI.setFieldError(email,'등록된 이메일 정보가 없어요');
           win.QAUI.shake(email.closest('.field'));
         }else if(result?.error==='AUTH_PROVIDER_UNAVAILABLE')view.toast('이메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.');
         else if(result?.error!=='INVALID_CONTACT')failed();

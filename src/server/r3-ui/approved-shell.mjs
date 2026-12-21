@@ -4,6 +4,11 @@ import {approvedShellStyle} from './approved-shell-style.mjs';
 
 const additions = `
 html,body{overflow:hidden}
+#copy-address:not([hidden]){display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;flex:none;background:#f2f4f6;color:#4e5968}
+#copy-address:hover{background:#e8efff;color:#315de6}
+@media(max-width:1000px){#copy-address span{display:none}#copy-address{width:32px;padding:0;height:30px}}
+@media(min-width:681px) and (max-width:800px){.lab-topbar .lab-context{flex-basis:calc(100% - 115px)}}
+@media(max-width:680px){.lab-main .lab-topbar{grid-template-columns:auto minmax(0,1fr) auto auto}.lab-topbar #copy-address{grid-row:1;grid-column:3}.lab-topbar .lab-note-btn{grid-column:4}.lab-topbar .lab-mode{grid-column:1/4}.lab-topbar .pin-mode-button{grid-column:4}}
 .lab-drawer:not([hidden]){visibility:visible;transform:translateX(0)}
 .lab-drawer{top:62px}
 .review-section-head{flex-wrap:wrap;gap:8px}
@@ -104,6 +109,7 @@ export function approvedShellBody(){
       <div class="lab-context"><h1 class="lab-title" id="caption"></h1><p class="lab-subtitle" id="current-description"></p></div>
       <div class="lab-mode" aria-label="보기 방식"><button data-mode="focus" class="active">집중 보기</button><button data-mode="board">상태 한눈에</button><button data-mode="dual">모바일·PC</button></div>
       <button id="new" class="pin-mode-button" data-lab-action="pin-mode" aria-pressed="false">위치 코멘트</button>
+      <button type="button" id="copy-address" hidden aria-label="단일 화면 주소 복사" title="단일 화면 주소 복사"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2.5"/><path d="M15 5a2 2 0 0 0-2-2H6a2.5 2.5 0 0 0-2.5 2.5V14a2 2 0 0 0 2 2"/></svg><span>주소 복사</span></button>
       <button id="export" class="export-current" data-lab-action="export-html">개별 HTML</button>
       <button class="lab-note-btn" id="points" data-lab-action="notes">검토</button>
     </header>
@@ -130,7 +136,7 @@ export function approvedShellBody(){
       <div id="blocks">
         <h3 id="review-heading">이 화면 검토</h3><div id="review-viewports" class="review-viewports"></div>
         <div class="review-options"><button data-review="unreviewed">미검토</button><button data-review="approved">사용자 통과</button><button data-review="changes_requested">수정 요청</button></div>
-        <label for="review-note">화면 의견<textarea id="review-note" maxlength="8000" placeholder="수정할 부분을 남겨 주세요."></textarea></label>
+        <label for="review-note">화면 의견<textarea id="review-note" maxlength="8000" placeholder="수정할 부분을 남겨 주세요"></textarea></label>
         <button class="drawer-button" id="save-review-note">화면 의견 저장</button><output id="review-note-state" aria-live="polite"></output>
         <details id="history-details" hidden><summary>가져온 이전 기록</summary><div id="record-history"></div></details>
         <div id="other-width-history"></div>
@@ -143,7 +149,7 @@ export function approvedShellBody(){
           <label for="figma-stage">진행 상태<select id="figma-stage"><option value="none">미착수</option><option value="exported">HTML 내보냄</option><option value="imported">피그마로 가져옴</option><option value="editing">수정 중</option><option value="commented">코멘트 완료</option><option value="reviewed">검토 완료</option></select></label>
           <label for="figma-url">프레임 링크<input id="figma-url" type="url" placeholder="https://www.figma.com/design/…" maxlength="2000"></label>
           <a id="figma-open" target="_blank" rel="noopener noreferrer" hidden>피그마에서 열기</a>
-          <label for="figma-memo">피그마 변경 메모<textarea id="figma-memo" maxlength="4000" placeholder="편집한 내용이나 남긴 코멘트를 기록해 주세요."></textarea></label>
+          <label for="figma-memo">피그마 변경 메모<textarea id="figma-memo" maxlength="4000" placeholder="편집한 내용이나 남긴 코멘트를 기록해 주세요"></textarea></label>
           <button class="drawer-button" id="link-figma">피그마 작업 기록 저장</button><p id="export-record"></p>
         </details>
       </div>
@@ -152,7 +158,7 @@ export function approvedShellBody(){
       </details>
       <div id="authoring" hidden>
         <p id="point-state" class="comment-location"></p><p id="editor-source" hidden></p><button class="qa-inline-button" id="reposition">위치 다시 선택</button>
-        <label for="body-text"><span id="editor-label">코멘트</span><textarea id="body-text" maxlength="10000" placeholder="수정할 부분을 남겨 주세요."></textarea></label><p id="authoring-help" hidden>원래 의견에 추가됩니다. 의견 상태는 그대로 유지됩니다.</p><p id="save-error" role="alert" hidden></p><p id="conflict" hidden></p>
+        <label for="body-text"><span id="editor-label">코멘트</span><textarea id="body-text" maxlength="10000" placeholder="수정할 부분을 남겨 주세요"></textarea></label><p id="authoring-help" hidden>원래 의견에 추가됩니다. 의견 상태는 그대로 유지됩니다.</p><p id="save-error" role="alert" hidden></p><p id="conflict" hidden></p>
         <div class="composer-actions"><button id="draft">임시저장</button><button class="primary" id="save">의견 저장</button></div>
       </div>
     </div>

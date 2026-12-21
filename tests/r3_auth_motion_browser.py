@@ -219,6 +219,58 @@ def check_guest_cards(page, screens):
     return receipts
 
 
+def check_lookup_prompt(dialog):
+    # Exercise trusted user gestures with the OS boundary replaced. No device
+    # credential, identity service or live account participates in this test.
+    dialog.evaluate("""el=>{
+        el.attempts=[];
+        Object.defineProperty(navigator, 'credentials', {configurable:true, value:{
+            get:({publicKey,signal})=>new Promise((resolve,reject)=>{
+                el.attempts.push({publicKey,signal,resolve,reject});
+            })
+        }});
+    }""")
+    try:
+        choose = dialog.locator("[data-choose=passkey]")
+        choose.press("Enter")
+        pending = dialog.locator("[data-check]")
+        expect(pending).to_be_disabled()
+        assert dialog.evaluate("""el=>{
+            const box=sel=>el.querySelector(sel).getBoundingClientRect();
+            const header=box('header'),close=box('[data-close]'),title=box('header h2');
+            const icon=box('[data-step=passkey] .lookup-symbol'),text=box('[data-step=passkey] .lookup-title');
+            const top=icon.top-header.bottom,bottom=box('[data-check]').top-text.bottom;
+            const request=el.attempts[0]?.publicKey;
+            return el.attempts.length===1 && request.userVerification==='required' &&
+                Math.abs(top-bottom)<1 && top>=16 && close.width>=40 &&
+                Math.abs(title.top+title.height/2-close.top-close.height/2)<1;
+        }""")
+        dialog.evaluate("el=>el.attempts[0].reject(new DOMException('Canceled','NotAllowedError'))")
+        dialog.locator("[data-step=failed] button").press("Enter")
+        expect(pending).to_be_disabled()
+        dialog.evaluate("el=>el.attempts[1].resolve({})")
+        address = dialog.locator(".lookup-address")
+        expect(address).to_have_text("or***@example.com")
+        assert address.evaluate("""el=>parseFloat(getComputedStyle(el).fontSize)>=20 &&
+            el.nextElementSibling.getBoundingClientRect().top-el.getBoundingClientRect().bottom>=20""")
+        back = dialog.locator("[data-back]")
+        back.press("Enter")
+        choose.press("Enter")
+        back.press("Enter")
+        assert dialog.evaluate("el=>el.attempts.length===3 && el.attempts[2].signal.aborted")
+        dialog.evaluate("el=>el.attempts[2].resolve({})")
+        dialog.locator("[data-choose=social]").press("Enter")
+        assert dialog.locator("[data-step=social]").evaluate("""el=>{
+            const buttons=[...el.querySelectorAll('[data-provider]')].map(b=>b.getBoundingClientRect());
+            return buttons.length===3 && buttons.every(b=>b.width>=44 &&
+                Math.abs(b.width-b.height)<1 && Math.abs(b.top-buttons[0].top)<1) &&
+                el.querySelector('.lookup-note').getBoundingClientRect().top>buttons[0].bottom;
+        }""")
+        back.press("Enter")
+    finally:
+        dialog.evaluate("el=>{delete navigator.credentials;delete el.attempts;}")
+
+
 def check_login_recovery(page, screens):
     frame = screens.screen("login", "limited")
     sheet = frame.locator(".product-auth-sheet")
@@ -254,6 +306,7 @@ def check_login_recovery(page, screens):
        return [box.height/parseFloat(getComputedStyle(n).lineHeight), box.width-parent.width,box.top];
     })""")
     assert all(abs(lines-1)<.08 and extra<=-10 and abs(y-sizes[0][2])<1 for lines,extra,y in sizes), sizes
+    check_lookup_prompt(dialog)
     dialog.get_by_role("button", name="패스키로 찾기").press("Escape")
     expect(dialog).to_be_hidden()
     expect(lookup).to_be_focused()

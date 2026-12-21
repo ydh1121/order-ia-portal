@@ -26,17 +26,19 @@ function signupPresentation(win,bell){
   function adUse(before,checked,signal,update){
     const label=before.ownerDocument.createElement('label');
     label.className='check-row ad-use';
-    label.innerHTML='<input type="checkbox" name="ad-use"><span>[선택] 광고 목적의 개인정보 수집 및 이용 동의</span>';
+    label.innerHTML='<input type="checkbox" name="ad-use"><span>[선택] 마케팅 목적 개인정보 수집 및 이용 동의</span>';
     const input=label.firstChild;
     input.checked=Boolean(checked);
     if(update)input.addEventListener('change',()=>update(input.checked),{signal});
     before.before(label);
+    return label;
   }
   function policyOptions(root,session,check,id,signal){
     if(!session)return;
     if(id==='privacy'){
-      check.required=false;check.setAttribute('aria-description','동의 없이 확인 버튼으로 넘어갈 수 있습니다.');
-      check.closest('label').lastChild.textContent='개인정보 처리방침을 확인했습니다';
+      // This is a notice. Reading it must not grant a separate consent.
+      check.required=false;
+      check.closest('label').remove();
     }
     if(id==='optional'){
       adUse(check.closest('label'),session.checks.adUse??session.draft?.adUse,signal,value=>{
@@ -45,42 +47,95 @@ function signupPresentation(win,bell){
       });
     }
   }
-  function reader(content,policy,fixture,signal){
-    const doc=content.ownerDocument, info=doc.createElement('div');
-    info.className='policy-edition';
-    const name=doc.createElement('strong');
-    name.textContent=policy.title;
-    const version=doc.createElement('span');
-    version.textContent=(fixture?'시행 전 검토본  ':'')+policy.version;
-    info.append(name,version);
-    if(policy.sections.length>8){
-      const toc=doc.createElement('details'),summary=doc.createElement('summary');
-      summary.textContent='목차에서 찾기';
-      toc.append(summary);
-      for(const section of content.querySelectorAll('[data-policy-section]')){
-        const h=section.querySelector('h3'),jump=doc.createElement('button');
-        jump.type='button';jump.textContent=h.textContent;
-        jump.addEventListener('click',()=>{
-          toc.open=false;
-          h.tabIndex=-1;h.focus({preventScroll:true});
-          const frame=content.closest('.terms-body');
-          frame.scrollTop+=h.getBoundingClientRect().top-frame.getBoundingClientRect().top-6;
-        },{signal});
-        toc.append(jump);
+  function reader(content,policy,fixture,signal,session){
+    const doc=content.ownerDocument, frame=content.closest('.terms-body');
+    const node=(tag,text,cls)=>{
+      const el=doc.createElement(tag);
+      if(text)el.textContent=text;
+      if(cls)el.className=cls;
+      return el;
+    };
+    const info=node('div',null,'policy-edition');
+    info.append(node('strong',policy.title));
+    // The edition date identifies this snapshot, not a legal commencement date.
+    const date=policy.version.match(/^(\d{4})\.(\d{2})\.(\d{2})(?:-r\d+)?$/);
+    if(fixture&&date){
+      const [,year,month,day]=date;
+      const time=node('time',year+'년 '+Number(month)+'월 '+Number(day)+'일 00시 00분');
+      time.dateTime=year+'-'+month+'-'+day+'T00:00:00+09:00';
+      time.setAttribute('aria-label','문서 기준일 '+time.textContent);
+      info.append(time);
+    }else info.append(node('small',policy.version));
+    const entries=[];
+    for(const section of content.querySelectorAll('[data-policy-section]')){
+      const h=section.querySelector('h3'), title=h.textContent;
+      const parts=title.split('\n'), main=parts.pop(), scope=parts.join(' ');
+      const clause=main.match(/^(제\d+조)(?:\s+(.+)|\((.+)\))$/);
+      if(clause||scope){
+        h.replaceChildren();
+        if(scope)h.append(node('span',scope+' ','policy-scope'));
+        if(clause)h.append(node('span',clause[1]+' ','policy-clause'),clause[2]||clause[3]);
+        else h.append(main);
       }
-      info.append(toc);
+      entries.push({h,section,label:h.textContent});
+      // A leading line names the disclosure. Keep the legally significant
+      // facts legible by size and colour without bolding body paragraphs.
+      for(const p of section.querySelectorAll('p')){
+        const split=p.textContent.indexOf('\n');
+        if(split<1)continue;
+        const caption=p.textContent.slice(0,split);
+        p.before(node('h4',caption));
+        p.textContent=p.textContent.slice(split+1);
+        if(/^(제공받는 자|이전받는 자|이전 목적|보유|이용 목적|수집 및 이용 목적|동의 거부|수신 거부|이전 거부)/.test(caption))p.classList.add('policy-key');
+      }
     }
-    // Highlight the subject, purpose, retention period and withdrawal terms in each consent.
-    for(const p of content.querySelectorAll('[data-policy-section] p')){
-      const text=p.textContent;
-      if(!text.startsWith('[')||!text.includes('] '))continue;
-      const end=text.indexOf(']')+1,em=doc.createElement('strong');
-      const whole=/^\[(제공받는 자|이전받는 자|이전 목적|보유|이용 목적|수집 및 이용 목적|동의 거부|수신 거부|이전 거부)/.test(text);
-      em.textContent=whole?text:text.slice(0,end);
-      p.replaceChildren(em);
-      if(!whole)p.append(text.slice(end));
+    function jumpTo(h){
+      h.tabIndex=-1;
+      h.focus({preventScroll:true});
+      frame.scrollTop+=h.getBoundingClientRect().top-frame.getBoundingClientRect().top-6;
+    }
+    if(entries.length>8){
+      const toggle=node('button','목차','policy-toggle'), toc=node('nav',null,'policy-index'), list=node('div');
+      toggle.type='button';
+      toggle.append(node('span',null,'obm-chevron'));
+      toc.id=ui.uid('policy-index');
+      toggle.setAttribute('aria-controls',toc.id);
+      toc.setAttribute('aria-label','목차');
+      toc.append(list);
+      info.append(toggle,toc);
+      function expand(open){
+        toggle.setAttribute('aria-expanded',String(open));
+        toc.inert=!open;
+        toc.setAttribute('aria-hidden',String(!open));
+      }
+      expand(false);
+      toggle.addEventListener('click',()=>expand(toc.inert),{signal});
+      info.addEventListener('keydown',event=>{
+        if(event.key!=='Escape'||toc.inert)return;
+        event.preventDefault();event.stopPropagation();
+        expand(false);toggle.focus();
+      },{signal});
+      for(const {h,label} of entries){
+        const jump=node('button',label);
+        jump.type='button';
+        jump.addEventListener('click',()=>{
+          // Collapse immediately before measuring the selected heading.
+          toc.hidden=true;
+          expand(false);
+          jumpTo(h);
+          toc.hidden=false;
+        },{signal});
+        list.append(jump);
+      }
     }
     content.prepend(info);
+    if(session?.jump){
+      const entry=entries.find(e=>e.section.dataset.policySection===session.jump);
+      if(entry){
+        delete session.jump;
+        win.requestAnimationFrame(()=>{if(!signal.aborted)jumpTo(entry.h);});
+      }
+    }
   }
 
   function mount(root,state,api,signal,restore){
@@ -89,7 +144,22 @@ function signupPresentation(win,bell){
     const confirm=root.querySelector('[name=password-confirm]'),email=root.querySelector('[name=email]');
     const choice=root.querySelector('[data-opt-choice]'),label=root.querySelector('.meter-label');
     const doc=root.ownerDocument;
-    adUse(root.querySelector('[name=marketing-consent]').closest('label'),restore?.adUse,signal);
+    const marketing=root.querySelector('[name=marketing-consent]').closest('label');
+    const use=adUse(marketing,restore?.adUse,signal),terms=root.querySelector('[data-action=open-terms]');
+    // Keep the three links outside their labels. Reading a policy must never
+    // change a checkbox, and each arrow has its own keyboard return target.
+    for(const [row,action,name,section] of [
+      [terms.closest('label'),'open-terms','이용약관 및 개인정보처리방침 보기'],
+      [use,'read-ad-use','마케팅 목적 개인정보 수집 및 이용 내용 보기','optional.5.3'],
+      [marketing,'read-optional','광고성 웹 푸시 수신 내용 보기','optional.5.4']
+    ]){
+      const arrow=section?terms.cloneNode(true):terms;
+      arrow.className='consent-details';arrow.dataset.action=action;
+      arrow.setAttribute('aria-label',name);arrow.disabled=state==='loading';
+      if(section)arrow.dataset.section=section;
+      row.after(arrow);
+      if(restore?.returnAction===action)arrow.focus({preventScroll:true});
+    }
     const media=doc.createElement('div');media.className='notice-image';
     media.innerHTML='<span class="notice-disc">'+bell+'<span class="quick-unread t-badge" data-open="true"><span class="t-badge-dot">1</span></span></span>';
     choice.prepend(media);
@@ -118,7 +188,6 @@ function signupPresentation(win,bell){
       if(['loading','notices'].includes(state))root.querySelector('[name=required-consent]').checked=true;
       if(state==='loading'){
         root.querySelector('[name=marketing-consent]').checked=true;
-        root.querySelector('[data-action=open-terms]').disabled=true;
       }
     }
     let started=Boolean(password.value),checking=false,preview=sample;
@@ -207,6 +276,8 @@ function signupPresentation(win,bell){
   // across sibling policies, without translating the entire reading viewport.
   function rail(root,api,policyId){
     const bar=root.querySelector('.terms-page>.segmented');
+    bar.querySelector('[data-term=privacy]').textContent='개인정보처리방침';
+    bar.querySelector('[data-term=optional]').textContent='마케팅 수신 동의';
     const index=['required','privacy','optional'].indexOf(policyId);
     const previous=Number(root.dataset.policyIndex);
     root.dataset.policyIndex=String(index);
@@ -245,7 +316,7 @@ export function signupSource(source,replaceOne,replaceSyntax){
   result=replaceOne(result,"s==='missing'?'terms-invalid':s==='required'?'active':''","s==='missing'||s==='required'?'active':''");
   result=replaceOne(result,'class="check-row ${s===\'missing\'?\'terms-invalid\':\'\'}"','class="check-row"');
   result=replaceOne(result,'let ready=false,index=null,request=0;', 'signupPresentation.rail(root,api,policyId);let ready=false,index=null,request=0;');
-  result=replaceOne(result,'ready=true;check.disabled=done.disabled=false;',`ready=true;check.disabled=done.disabled=false;
+  result=replaceOne(result,'ready=true;check.disabled=done.disabled=false;',`ready=true;check.disabled=false;done.disabled=policyId==='required'&&!check.checked;
         if(session&&(s==='missing'||session.missing===policyId)){delete session.missing;signupPresentation.markMissing(root,check,api);}`);
   result=replaceOne(result,`if(!check.checked&&s!=='optional'){root.querySelector('[data-terms-feedback]').hidden=false;check.setAttribute('aria-invalid','true');const chip=root.querySelector('[data-term="'+(s==='privacy'?'privacy':'required')+'"]');chip?.classList.add('terms-invalid');check.closest('label').classList.add('terms-invalid');U.shake(chip);chip?.focus();return;}`, '');
   result=replaceSyntax(result,/\(id\s*===\s*['"]terms['"]\s*\|\|\s*oldScreen\s*===\s*['"]terms['"]\)\s*&&\s*slideTerms\(/g,"((id==='terms')!==(oldScreen==='terms'))&&slideTerms(");
@@ -265,9 +336,16 @@ export const signupCss=String.raw`
 .ds .provider-incidents strong{color:var(--danger,#d33443)}
 .ds .provider-incidents time{font-size:13px;color:#586574}
 .ds .product-auth-sheet .auth-sheet :is(.consent-block,.terms-page) .check-row:not(.order-choice-row) input[type=checkbox]{width:20px;height:20px;min-width:20px;flex:none;align-self:center;margin:0;padding:0;vertical-align:middle}
-.ds .product-auth-sheet .auth-sheet .consent-block .check-row{font-size:13px;word-break:keep-all}
-.ds .product-auth-sheet .auth-sheet .consent-block .check-row .order-choice-mark{translate:0 -1px}
-.ds .product-auth-sheet .auth-sheet .consent-block .marketing-label{display:inline-block}
+.ds .product-auth-sheet .auth-sheet .consent-block{display:grid;grid-template-columns:minmax(0,1fr) var(--order-choice-target,44px);grid-auto-rows:1fr;align-items:center;container-type:inline-size}
+.ds .product-auth-sheet .auth-sheet .consent-block .check-row{min-width:0;min-height:var(--order-choice-target,44px);padding:2px 0;font-size:13px;line-height:20px;word-break:keep-all;overflow-wrap:anywhere}
+.ds .product-auth-sheet .auth-sheet .consent-block .consent-details{display:flex;align-items:center;justify-content:flex-end;padding:0 7px 0 0;min-height:var(--order-choice-target,44px);border:0;background:none;color:var(--order-control-neutral,#617387)}
+@container(max-width:304px){.ds .product-auth-sheet .auth-sheet .consent-block .check-row{font-size:12px}}
+.ds .product-auth-sheet .auth-sheet .consent-block .consent-details:enabled:hover{color:var(--order-control-active,#315de6)}
+.ds .product-auth-sheet .auth-sheet .consent-block .consent-details:disabled{color:var(--order-control-disabled,#8b95a1)}
+@media(prefers-reduced-motion:no-preference){
+ .ds .product-auth-sheet .auth-sheet .consent-block .consent-details svg{transition:transform .18s ease-out}
+ .ds .product-auth-sheet .auth-sheet .consent-block .consent-details:enabled:hover svg{transform:translateX(3px)}
+}
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row input:disabled{accent-color:#adb5bd;cursor:default}
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row:has(input:disabled){color:#8b95a1}
 .ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .meter-label{font-size:12px;line-height:1.55;word-break:keep-all;color:var(--ink,#191f28)}
@@ -285,22 +363,37 @@ export const signupCss=String.raw`
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented{position:relative;isolation:isolate;gap:0}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>.policy-thumb{position:absolute;inset:4px auto 4px 4px;width:calc((100% - 8px)/3);background:#20272b;border-radius:20px;pointer-events:none;z-index:-1}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.active{background:transparent}
-.ds .product-auth-sheet .auth-sheet .terms-page>.check-row:has([aria-invalid=true]){color:var(--ink,#191f28);outline:none;border:0;box-shadow:none}
+.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button{font-size:clamp(12px,3.45vw,13px);line-height:1.3;letter-spacing:-.04em;padding-inline:2px;word-break:keep-all;overflow-wrap:anywhere}
+.ds .product-auth-sheet .auth-sheet .terms-page>.check-row{font-size:13px;min-height:44px;line-height:1.5;word-break:keep-all;align-items:center}
+.ds .product-auth-sheet .auth-sheet .terms-page>.check-row:has([aria-invalid=true]){color:var(--order-control-error,#d33443);outline:none;border:0;box-shadow:none}
 .ds .product-auth-sheet .auth-sheet .terms-page>.check-row input[aria-invalid=true]+.order-choice-mark{background:#fff0f2}
-.ds .product-auth-sheet .auth-sheet .terms-page>.check-row:not(.order-choice-row) input[aria-invalid=true]{appearance:none;box-sizing:border-box;border:2px solid var(--danger,#d33443);border-radius:5px;background:#fff0f2}
+.ds .product-auth-sheet .auth-sheet .terms-page>.check-row:not(.order-choice-row) input[aria-invalid=true]{appearance:none;box-sizing:border-box;border:2px solid var(--order-control-error,#d33443);border-radius:5px;background:#fff0f2}
 .ds .product-auth-sheet .auth-sheet .terms-page .terms-body{scrollbar-width:none;overflow-wrap:anywhere}
 .ds .product-auth-sheet .terms-reading .pm-scroll-index:not(:hover):not(:focus-within):not([data-dragging]) .pm-scroll-label{opacity:0!important}
-.ds .product-auth-sheet .auth-sheet .policy-edition{display:grid;gap:6px;margin-bottom:18px;text-align:left}
-.ds .product-auth-sheet .auth-sheet .policy-edition strong{font-size:18px;line-height:1.45;letter-spacing:-.035em;color:#191f28}
-.ds .product-auth-sheet .auth-sheet .policy-edition span{font-size:12px;color:#526273}
-.ds .product-auth-sheet .auth-sheet .policy-edition summary{cursor:pointer;font-size:14px;color:var(--blue,#315de6);font-weight:650;line-height:38px}
-.ds .product-auth-sheet .auth-sheet .policy-edition button{display:block;text-align:left;line-height:1.55;width:100%;min-height:40px;border:0;border-bottom:1px solid #e6ebf2;padding:9px 0;font-size:14px;background:transparent;color:#344053}
-.ds .product-auth-sheet .auth-sheet [data-policy-content] section{text-align:left;margin:0 0 24px;padding:0}
-.ds .product-auth-sheet .auth-sheet [data-policy-content] h3{color:#191f28;letter-spacing:-.025em;font-size:16px;line-height:1.5;margin:0 0 10px;word-break:keep-all}
-.ds .product-auth-sheet .auth-sheet [data-policy-content] p{color:#374556;font-size:14px;line-height:1.75;word-break:normal;margin:0 0 12px;white-space:normal}
-.ds .product-auth-sheet .auth-sheet [data-policy-section="required.1.1"] p{font-weight:600;color:#213859}
-.ds .product-auth-sheet .auth-sheet .policy-links{display:flex;gap:16px;flex-wrap:wrap}
-.ds .product-auth-sheet .auth-sheet .policy-links button{border:0;background:transparent;font:inherit;font-size:13px;color:#526273;padding:6px 0;text-decoration:underline;text-underline-offset:3px}
+.ds .product-auth-sheet .auth-sheet .policy-edition{display:flex;flex-direction:column;margin-bottom:18px;text-align:left}
+.ds .product-auth-sheet .auth-sheet .policy-edition strong{font-size:18px;line-height:1.45;letter-spacing:-.035em;color:#191f28;word-break:keep-all;text-wrap:balance}
+.ds .product-auth-sheet .auth-sheet .policy-edition :is(time,small){margin-top:4px;font-size:12px;line-height:1.5;color:#526273}
+.ds .product-auth-sheet .auth-sheet .policy-edition button{border:0;background:transparent;cursor:pointer;padding:0;min-height:44px;font:inherit;font-size:14px;text-align:left;letter-spacing:-.02em}
+.ds .product-auth-sheet .auth-sheet .policy-edition .policy-toggle{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;color:#344053;font-weight:650}
+.ds .product-auth-sheet .auth-sheet .policy-toggle .obm-chevron{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;transform:rotate(90deg)}
+.ds .product-auth-sheet .auth-sheet .policy-toggle[aria-expanded=true] .obm-chevron{transform:rotate(-90deg)}
+.ds .product-auth-sheet .auth-sheet .policy-index:not([hidden]){display:grid;grid-template-rows:1fr}
+.ds .product-auth-sheet .auth-sheet .policy-index[aria-hidden=true]{grid-template-rows:0fr;opacity:0}
+.ds .product-auth-sheet .auth-sheet .policy-index>div{min-height:0;overflow:hidden}
+.ds .product-auth-sheet .auth-sheet .policy-index button{display:block;line-height:1.55;width:100%;border-bottom:1px solid #e6ebf2;padding:9px 0;color:#344053;word-break:keep-all;overflow-wrap:anywhere}
+.ds .product-auth-sheet .auth-sheet [data-policy-content] section{text-align:left;margin:0 0 28px;padding:0}
+.ds .product-auth-sheet .auth-sheet [data-policy-content] :is(h3,h4){font-weight:700;color:#191f28;letter-spacing:-.025em;font-size:16px;line-height:1.5;margin:0 0 10px;word-break:keep-all;text-wrap:balance}
+.ds .product-auth-sheet .auth-sheet [data-policy-content] h4{font-size:14px;margin:16px 0 4px}
+.ds .product-auth-sheet .auth-sheet [data-policy-content] h3 span{display:block;font-size:13px;color:#526273;margin-bottom:3px}
+.ds .product-auth-sheet .auth-sheet [data-policy-content] p{color:#374556;font-weight:400;font-size:14px;line-height:1.75;word-break:keep-all;overflow-wrap:anywhere;margin:0 0 12px;white-space:normal}
+.ds .product-auth-sheet .auth-sheet [data-policy-content] .policy-key{font-size:16px;color:#193c79}
+@media(hover:hover){
+ .ds .product-auth-sheet .auth-sheet .policy-edition button:hover{color:var(--order-control-active,#315de6)}
+}
+@media(prefers-reduced-motion:no-preference){
+ .ds .product-auth-sheet .auth-sheet .policy-toggle .obm-chevron{transition:transform .28s cubic-bezier(.22,1,.36,1)}
+ .ds .product-auth-sheet .auth-sheet .policy-index{transition:grid-template-rows .34s ease-in-out,opacity .2s ease}
+}
 .ds .product-auth-sheet .auth-sheet .terms-page .ad-use{margin-bottom:8px}
 .ds .product-auth-sheet .auth-sheet .consent-error .check-row.ad-use{color:#191f28}
 .ds .product-auth-sheet .auth-sheet .terms-page .terms-body::-webkit-scrollbar{display:none}

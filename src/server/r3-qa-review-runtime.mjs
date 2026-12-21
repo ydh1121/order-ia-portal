@@ -11,14 +11,25 @@ import {approvedWidths} from './r3-ui/approved-width-list.mjs';
 const enc=new TextEncoder(),identities=new Map();
 const current={qaReviewRuntimeGzip,qaReviewRuntimeDigest,qaReviewRuntimeSources};
 const decoded=new Map();
+// Both historical versions use the same immutable PR55 source and offset format.
+function restoreRuntime(base,edits){
+  return base.map((text,i)=>{
+    let out='',cursor=0;
+    for(const [start,end,replacement] of edits[i]){
+      out+=text.slice(cursor,start)+replacement;
+      cursor=end;
+    }
+    return out+text.slice(cursor);
+  });
+}
 async function readRuntime(runtime){
   if(decoded.has(runtime))return decoded.get(runtime);
-  const bytes=Uint8Array.from(atob(runtime===pr59?pr59.deltaGzip:runtime.qaReviewRuntimeGzip),char=>char.charCodeAt(0));
+  const bytes=Uint8Array.from(atob(runtime.deltaGzip??runtime.qaReviewRuntimeGzip),char=>char.charCodeAt(0));
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const data=await new Response(stream).json();
-  const pair=runtime===pr59?pr59.restorePr59(await readRuntime(pr55),data):data;
-  if(runtime===pr59&&await sha(JSON.stringify([...pair,pr59.qaReviewRuntimeSources]))!==pr59.qaReviewRuntimeDigest){
-    throw Error('PR59 review runtime integrity check failed');
+  const pair=runtime.deltaGzip?restoreRuntime(await readRuntime(pr55),data):data;
+  if(runtime.deltaGzip&&await sha(JSON.stringify([...pair,runtime.qaReviewRuntimeSources]))!==runtime.qaReviewRuntimeDigest){
+    throw Error('Archived review runtime integrity check failed');
   }
   decoded.set(runtime,pair);return pair;
 }

@@ -114,6 +114,15 @@ test('unreadable same-origin CSS and unloaded images fail instead of producing a
 
 test('execution download is an explicit immutable research build link, without application inputs or bootstrap',async t=>{
   const h=client(t),result=await h.tools.link(h.args),saved=new JSDOM(result.html),d=saved.window.document;t.after(()=>saved.window.close());
+  const address=h.tools.address(h.args);
+  assert.equal(typeof address,'string');
+  const preview=new URL(address);
+  assert.equal(preview.searchParams.get('preview'),'single');
+  preview.searchParams.delete('preview');
+  assert.equal(preview.href,d.querySelector('a').href);
+  assert.deepEqual([...new URL(address).searchParams.keys()],['view','build','screen','state','variant','mode','preview']);
+  assert.throws(()=>h.tools.address({...h.args,acknowledged:null}),/IDENTITY_REQUIRED/);
+  assert.throws(()=>h.tools.address({...h.args,application:{build,url:'https://foreign.invalid/ia?view=research-r3'}}),/APPLICATION_URL/);
   const url=new URL(d.querySelector('a').href);assert.equal(url.origin,origin);assert.equal(url.pathname,'/ia');
   assert.equal(url.searchParams.get('view'),'research-r3');assert.equal(url.searchParams.get('build'),build);assert.equal(url.searchParams.get('mode'),'detailed');
   assert.equal(url.searchParams.has('inspect'),false);assert.equal(url.searchParams.has('channel'),false);

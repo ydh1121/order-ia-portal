@@ -309,3 +309,50 @@ test('consultation pass expands from the selected card and shrinks back without 
   opener.click();const opening=flights.at(-1);dialog.dispatchEvent(new v.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));assert.equal(opening.cancelled,true);assert.equal(dialog.dataset.motion,'closing');flights.at(-1).finish();await tick();assert.equal(dialog.open,false);
   opener.click();controller.abort();assert.equal(v.root.querySelector('dialog'),null);assert.equal(card.style.visibility,'');assert.equal(detail.parentNode,card);assert.equal(memo.value,'유지할 상담 메모');assert.equal(v.adapter.fixture.inspect().calls.some(call=>call.method==='POST'),false);
 });
+
+test('account recovery auto-opens one business raster, keeps masking separate from pan and pinch, and reuses its masked thumbnail',async t=>{
+  const {root,w,owned}=await setup(t);
+  const errors=[];
+  const dispose=w.ORDER_EVIDENCE_EDITOR({container:root,kind:'business',recovery:true,caseId:'lookup-preview',
+    onError:message=>errors.push(message),fetcher:async()=>assert.fail('local preview only')});
+  owned.push(dispose);
+  root.querySelector('[data-evidence-submit]').remove();
+  const file=root.querySelector('input[type=file]'),viewer=root.querySelector('dialog'),stage=viewer.querySelector('.research-evidence-viewport');
+  const guide=viewer.querySelector('.document-guide'),preview=()=>root.querySelector('.document-preview');
+  const png=Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,4,0,0,0,4]);
+  const image={size:24,type:'image/png',arrayBuffer:async()=>png.buffer};
+  let files=[];
+  Object.defineProperties(file,{files:{get:()=>files},value:{set:value=>{if(value==='')files=[];}}});
+  const select=list=>{files=list;file.dispatchEvent(new w.Event('change',{bubbles:true}));};
+  Object.defineProperties(stage,{clientWidth:{value:300},clientHeight:{value:300}});
+  assert.equal(root.querySelector('.research-evidence-settings > p').textContent,'제3자의 개인정보는 범위를 지정해서 가려 주세요.');
+  assert.equal(file.multiple,false);
+  select([image,image]);await until(()=>errors.length);
+  assert.match(errors.pop(),/한 장/);assert.equal(viewer.open,false);assert.equal(root.querySelector('canvas'),null);
+  select([image]);await until(()=>viewer.open);
+  const canvas=stage.querySelector('canvas'),ctx=canvas.getContext('2d'),marks=[];
+  // jsdom 26 has no native onpointer* event-handler properties.
+  for(const name of ['pointerdown','pointerup','pointercancel'])canvas.addEventListener(name,canvas['on'+name]);
+  ctx.fillRect=(...bounds)=>marks.push(bounds);
+  canvas.getBoundingClientRect=()=>({left:0,top:0,width:300,height:300});
+  assert.equal(guide.hidden,false);assert.equal(root.querySelector('.research-evidence-pages h3'),null);
+  guide.querySelector('button').click();assert.equal(guide.hidden,true);
+  const pointer=(type,pointerId,x,y)=>canvas.dispatchEvent(Object.assign(new w.MouseEvent('pointer'+type,{clientX:x,clientY:y,bubbles:true}),{pointerId}));
+  stage.dispatchEvent(new w.WheelEvent('wheel',{deltaY:-200,clientX:150,clientY:150,cancelable:true}));
+  const zoomed=canvas.style.transform;assert.doesNotMatch(zoomed,/scale\(1\)$/);
+  pointer('down',1,50,50);pointer('move',1,70,70);pointer('up',1,70,70);
+  assert.notEqual(canvas.style.transform,zoomed);assert.deepEqual(marks,[]);
+  viewer.querySelector('[aria-label="가림 편집"]').click();
+  pointer('down',1,50,50);pointer('move',1,70,70);assert.ok(stage.querySelector('.research-mask-preview'));
+  pointer('down',2,220,220);pointer('move',2,255,255);pointer('up',2,255,255);pointer('up',1,80,80);
+  assert.equal(stage.querySelector('.research-mask-preview'),null);assert.deepEqual(marks,[]);
+  pointer('down',3,35,35);pointer('up',3,144,144);assert.deepEqual(marks,[[0,0,2,2]]);
+  viewer.querySelector('[aria-label="닫기"]').click();assert.equal(viewer.open,false);
+  assert.equal(root.querySelector('.research-evidence-pages canvas'),canvas);assert.equal(w.document.activeElement,preview());
+  preview().click();assert.equal(guide.hidden,true);assert.equal(stage.querySelector('canvas'),canvas);
+  viewer.querySelector('[aria-label="사용법 보기"]').click();assert.equal(guide.hidden,false);
+  viewer.dispatchEvent(new w.Event('cancel',{cancelable:true}));assert.ok(guide.hidden&&viewer.open);
+  viewer.dispatchEvent(new w.Event('cancel',{cancelable:true}));assert.equal(viewer.open,false);
+  assert.deepEqual(errors,[]);
+  dispose();assert.equal(canvas.width,0);assert.equal(viewer.isConnected,false);
+});
