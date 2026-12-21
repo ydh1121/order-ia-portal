@@ -532,6 +532,8 @@ def verify_returns(context, origin):
             tab = context.new_page()
             tab.goto(f'{origin}/ia?view=research-r3&screen=onboarding&state=guest-{step}')
             expect(tab.locator('html')).to_have_attribute('data-product-state', f'guest-{step}')
+            gesture = tab.locator('.ob-main').evaluate('el => getComputedStyle(el).touchAction')
+            assert 'pinch-zoom' in gesture or gesture in ('auto', 'manipulation'), (step, gesture)
             tab.locator('#order-app-header [data-app-auth]' if action == 'signup' else '.ob-login').click()
             expect(tab.locator('.product-auth-sheet')).to_have_attribute('data-auth-screen', action)
             tab.evaluate("target=>ORDER_RESEARCH_APP.inspectRoute(target)", target)
