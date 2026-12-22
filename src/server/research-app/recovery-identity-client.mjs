@@ -42,17 +42,20 @@ export function createRecoveryIdentityClient({window: win = globalThis.window, f
     csrf = result.csrf || '';
     return {...result, passkey:Boolean(result.passkey && win.PublicKeyCredential && win.navigator?.credentials), canRegister:Boolean(result.canRegister && win.PublicKeyCredential && win.navigator?.credentials)};
   }
-  async function ceremony(registration) {
+  async function ceremony(registration,signal) {
+    signal?.throwIfAborted?.();
     if (!win.PublicKeyCredential || !win.navigator?.credentials) throw Error('PASSKEY_UNAVAILABLE');
     if (registration && !csrf) await getStatus();
     const prefix = registration ? 'passkey/register/' : 'passkey/recover/';
     const start = await api(prefix + 'options', {}, registration);
+    signal?.throwIfAborted?.();
     const publicKey = options(start.options, registration);
-    const credential = registration ? await win.navigator.credentials.create({publicKey}) : await win.navigator.credentials.get({publicKey});
+    const credential = registration ? await win.navigator.credentials.create({publicKey,signal}) : await win.navigator.credentials.get({publicKey});
+    signal?.throwIfAborted?.();
     return api(prefix + 'verify', {response:serialize(credential, registration)}, registration);
   }
   return {
-    getStatus, registerPasskey:() => ceremony(true), recoverPasskey:() => ceremony(false),
+    getStatus, registerPasskey:({signal}={}) => ceremony(true,signal), recoverPasskey:() => ceremony(false),
     async recoverWithSocial() {
       const data = await api('social/start', {});
       if (data.redirect !== path + 'social/return') throw Error('RECOVERY_UNAVAILABLE');

@@ -115,7 +115,9 @@ export async function handleRecoveryIdentity(request, env, {fetcher = fetch, now
     const social = socialConfigured(env);
     if (action === 'status') {
       const actor = await registrationActor(request,env,db,fetcher,now);
-      return asJson({passkey:true,canRegister:Boolean(actor),social,...(actor ? {csrf:actor.csrf} : {})});
+      // Only the verified account can read its own enrolment status.
+      const registered=actor&&await db.prepare('SELECT 1 AS present FROM order_recovery_credential WHERE actor_id=? LIMIT 1').bind(actor.id).first();
+      return asJson({passkey:true,canRegister:Boolean(actor),social,...(actor ? {csrf:actor.csrf,registered:Boolean(registered)} : {})});
     }
     if (action === 'social/return') {
       if (!social) fail('SOCIAL_RECOVERY_UNAVAILABLE',503);
@@ -157,6 +159,9 @@ export async function handleRecoveryIdentity(request, env, {fetcher = fetch, now
         const prior = await db.prepare('SELECT credential_id FROM order_recovery_credential WHERE actor_id=?').bind(actor.id).all();
         options = await generateRegistrationOptions({rpName:'Order',rpID,userName:actor.email,userDisplayName:actor.email,userID:await hash('order.recovery.user.v1/'+actor.id),timeout:120000,attestationType:'none',supportedAlgorithmIDs:[-7,-257],authenticatorSelection:{residentKey:'required',userVerification:'required'},excludeCredentials:prior.results.map(r => ({id:r.credential_id}))});
       } else options = await generateAuthenticationOptions({rpID,timeout:120000,userVerification:'required'});
+      // The OS decides which local verification mechanism it can offer.
+      // Hints never replace the signed user verification requirement.
+      if(/Android|iPhone/i.test(request.headers.get('user-agent')||''))options.hints=['client-device'];
       return asJson({options},200,extraCookie(await begin(db,purpose,options.challenge,actor?.id || null,member?.id || null,now)));
     }
     const ceremony = await consume(request,db,purpose,actor?.id || null,now);

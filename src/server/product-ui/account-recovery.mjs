@@ -1,14 +1,33 @@
+// Platform names describe the preferred UI only. The OS supplies the actual
+// verification, and the relying party still verifies the complete credential.
+export function recoveryDevice(win){
+  const ua=win.navigator?.userAgent||'';
+  const android=/Android/i.test(ua)||win.navigator?.userAgentData?.platform==='Android';
+  const iphone=/iPhone/i.test(ua);
+  const label=android?'지문인식':iphone?'Face ID':'패스키';
+  const subject=label+(android?'을':'를');
+  const path=android
+    ?'M4 9C7 1 20 1 24 9M2 15C2 7 11 4 18 7Q26 10 25 19M5 21C8 17 4 11 12 10C20 8 22 15 21 21M8 24Q11 21 10 16C10 11 18 11 18 16Q19 22 16 25M14 16Q15 21 12 25'
+    :iphone?'M3 10V7Q3 3 7 3H10M18 3H21Q25 3 25 7V10M25 18V21Q25 25 21 25H18M10 25H7Q3 25 3 21V18M9 10V12M19 10V12M14 10V15L12 16M9 19Q14 23 19 19'
+    :'M13.2 11.9a6.4 6.4 0 1 1 3 3L13 18h-3v3H7v3H3v-4zM20 8h.01';
+  const icon='<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
+  return {label,subject,by:label+(android?'으로':'로'),icon,mobile:android||iphone};
+}
+
 export function mountAccountRecovery(host,api,signal){
   const doc=host.ownerDocument,win=doc.defaultView,sheet=host.querySelector('.auth-sheet')||host;
   if(api.screen!=='password'||sheet.querySelector('.auth-account-lookup')||!sheet.querySelector('[data-action=send-reset]'))return;
+  const device=win.ORDER_RECOVERY_DEVICE();
   const rehearsal=api.reviewScenario===true||api.adapter?.fixture||api.adapter?.context?.mode==='lab';
   const wrap=doc.createElement('section');wrap.className='auth-account-lookup';
   wrap.innerHTML='<button type="button" class="lookup-link" aria-haspopup="dialog" aria-expanded="false">가입한 이메일을 모르겠어요</button><dialog class="order-recovery" aria-label="가입 이메일 찾기"><header><h2>가입 이메일 찾기</h2><button type="button" data-close aria-label="닫기">×</button></header><section data-step="methods"><button type="button" data-choose="passkey">패스키로 찾기</button><button type="button" data-choose="social">소셜 로그인으로 찾기</button><button type="button" data-choose="document">사업자등록증으로 찾기</button></section><section data-step="passkey" hidden><p>가입한 계정에 등록한 패스키로 확인해 주세요.</p><button type="button" data-check>패스키 확인</button></section><section data-step="social" hidden><p>가입할 때 연결한 소셜 계정으로 확인해 주세요.</p><button type="button" data-social>연결한 계정으로 계속</button></section><section data-step="document" hidden><label>사업자등록증 사진<input type="file" accept="image/png,image/jpeg" data-file></label><canvas data-mask hidden aria-label="가릴 부분을 마우스나 손가락으로 드래그하세요"></canvas><p data-help hidden>주민등록번호·주소 등 불필요한 정보는 미리 가리거나 사진 위에서 드래그해 가려 주세요.</p><label class="recovery-consent"><input type="checkbox" data-consent>가린 이미지를 OpenAI에 보내 상호와 사업자등록번호를 읽고, 담당자가 등록된 연락처로 본인을 확인하는 데 동의합니다.</label><button type="button" data-submit disabled>확인 요청</button></section><p role="status" data-lookup-state></p><button type="button" data-back hidden>다른 방법 선택</button></dialog>';
   sheet.append(wrap);
   const get=q=>wrap.querySelector(q),dialog=get('dialog'),toggle=get('.lookup-link'),file=get('[data-file]'),canvas=get('canvas'),notice=get('[role=status]'),back=get('[data-back]'),submit=get('[data-submit]'),consent=get('[data-consent]');
+  get('[data-choose=passkey]').textContent=device.by+' 찾기';
+  get('[data-step=passkey] p').textContent='가입한 계정에 등록한 '+device.by+' 확인해 주세요.';
+  get('[data-check]').textContent=device.label+' 확인';
   // One method chooser for the ordinary request and the three review deep links.
   const illustrations={
-    passkey:'<circle cx="9" cy="8.5" r="4"/><path d="M2 23v-2c0-3 3.1-5.2 7-5.2 1.8 0 3.5.4 4.8 1.1M20.5 15v4l1.7 1.7-1.7 1.7v2.2l-2 1.4-1.7-1.5v-9.8a5 5 0 1 1 3.7.3Z"/><circle cx="18.8" cy="9.7" r=".65"/>',
     document:'<rect x="4" y="2.5" width="19.5" height="23" rx="3"/><path d="M8 8h11M8 12h8M8 16h4M8 20h3"/><circle cx="18.5" cy="19.5" r="2.7"/>'
   };
   for(const choice of dialog.querySelectorAll('[data-choose]')){
@@ -22,7 +41,8 @@ export function mountAccountRecovery(host,api,signal){
         image.src=row.svg?'data:image/svg+xml;base64,'+row.svg:'data:image/png;base64,'+row.png;
         art.append(image);
       }
-    }else art.innerHTML='<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+illustrations[method]+'</svg>';
+    }else if(method==='passkey')art.innerHTML=device.icon;
+    else art.innerHTML='<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">'+illustrations[method]+'</svg>';
     const action=doc.createElement('span');
     action.textContent='찾기';caption.append(choice.textContent.replace(/찾기$/,'').trimEnd()+' ',action);
     choice.replaceChildren(art,caption);
@@ -48,8 +68,8 @@ export function mountAccountRecovery(host,api,signal){
     case 'DOCUMENT_UNREADABLE':return '상호와 사업자등록번호가 선명한 사진을 다시 선택해 주세요.';
     case 'DOCUMENT_BUDGET_REACHED':return '오늘 문서 확인 접수가 마감됐어요. 다른 방법을 선택해 주세요.';
     case 'REVIEW_REQUEST_PROCESSING':return '확인 요청을 처리하고 있어요. 잠시 후 다시 확인해 주세요.';
-    case 'PASSKEY_UNAVAILABLE':return '이 기기에서 패스키를 사용할 수 없어요.';
-    case 'NotAllowedError':return '패스키 확인을 마치지 않았어요.';
+    case 'PASSKEY_UNAVAILABLE':return '이 기기에서 '+device.subject+' 사용할 수 없어요.';
+    case 'NotAllowedError':return device.label+' 확인을 마치지 않았어요.';
     default:return '지금 이 방법으로 확인할 수 없어요. 다른 방법을 선택해 주세요.';
     }
   }
@@ -127,22 +147,26 @@ export async function mountRecoveryRegistration(container,{adapter,signal}={}){
   const doc=container.ownerDocument,win=doc.defaultView;
   if(signal?.aborted||adapter?.fixture||adapter?.context?.mode==='lab'||container.querySelector('[data-action=register-recovery-passkey]')||typeof win.ORDER_RECOVERY_IDENTITY!=='function')return;
   const alive=()=>container.isConnected&&!signal?.aborted;
-  const identity=win.ORDER_RECOVERY_IDENTITY();
+  const identity=win.ORDER_RECOVERY_IDENTITY(),device=win.ORDER_RECOVERY_DEVICE();
   let available;
   try{available=await identity.getStatus();}catch{return;}
   if(!alive()||available?.canRegister!==true||container.querySelector('[data-action=register-recovery-passkey]'))return;
   const holder=doc.createElement('div');
   holder.innerHTML=win.QAUI?.button('패스키 등록','register-recovery-passkey','secondary')||'<button type="button" data-action="register-recovery-passkey">패스키 등록</button>';
   const register=holder.firstElementChild,notice=doc.createElement('p');
+  register.textContent=available.registered===true?device.label+' 추가 등록':device.label+' 등록';
   register.type='button';notice.setAttribute('role','status');notice.hidden=true;
   container.append(register,notice);
   register.addEventListener('click',async()=>{
     if(register.disabled||!alive())return;
     register.disabled=true;notice.hidden=true;
     try{
-      const result=await identity.registerPasskey();
-      if(alive())notice.textContent=result?.registered===true?'패스키를 등록했어요.':'패스키 등록을 확인하지 못했어요.';
-    }catch{if(alive())notice.textContent='패스키 등록을 마치지 못했어요. 다시 시도해 주세요.';}
+      const result=await identity.registerPasskey({signal});
+      if(alive()){
+        if(result?.registered===true)register.textContent=device.label+' 추가 등록';
+        notice.textContent=result?.registered===true?device.subject+' 등록했어요.':device.label+' 등록을 확인하지 못했어요.';
+      }
+    }catch{if(alive())notice.textContent=device.label+' 등록을 마치지 못했어요. 다시 시도해 주세요.';}
     finally{if(alive()){notice.hidden=false;register.disabled=false;}}
   },signal?{signal}:undefined);
 }

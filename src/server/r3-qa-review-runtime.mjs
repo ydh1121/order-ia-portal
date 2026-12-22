@@ -6,12 +6,13 @@ import {qaReviewRuntimeGzip,qaReviewRuntimeDigest,qaReviewRuntimeSources} from '
 import * as pr54 from './r3-ui/qa-review-runtime-pr54.mjs';
 import * as pr55 from './r3-ui/qa-review-runtime-pr55.mjs';
 import * as pr59 from './r3-ui/qa-review-runtime-pr59.mjs';
+import * as pr66 from './r3-ui/qa-review-runtime-pr66.mjs';
 import {approvedWidths} from './r3-ui/approved-width-list.mjs';
 
 const enc=new TextEncoder(),identities=new Map();
 const current={qaReviewRuntimeGzip,qaReviewRuntimeDigest,qaReviewRuntimeSources};
 const decoded=new Map();
-// Both historical versions use the same immutable PR55 source and offset format.
+// Historical versions use the same immutable PR55 source and offset format.
 function restoreRuntime(base,edits){
   return base.map((text,i)=>{
     let out='',cursor=0;
@@ -46,7 +47,7 @@ export function qaFixtureForRow(row){
 }
 export async function priorReviewRuntime(row,contentHash,pin){
   if(!contentHash||!pin)return false;
-  for(const runtime of [pr59,pr55,pr54])if(await qaReviewHash(row,contentHash,runtime)===pin)return runtime;
+  for(const runtime of [pr66,pr59,pr55,pr54])if(await qaReviewHash(row,contentHash,runtime)===pin)return runtime;
   return false;
 }
 export async function qaReviewHash(row,contentHash,runtime=current){

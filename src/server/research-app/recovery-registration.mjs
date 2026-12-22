@@ -1,0 +1,76 @@
+// QA states are presentation only. Never start a credential ceremony on mount,
+// or treat a preview, a cancelled prompt or an unverified response as success.
+export async function mountResearchRegistration(container,{adapter,signal,reviewState}={}){
+  const doc=container.ownerDocument,win=doc.defaultView;
+  const live=()=>container.isConnected&&!signal?.aborted;
+  if(!live()||container.querySelector('[data-recovery-registration]'))return;
+  const preview=Boolean(adapter?.fixture||adapter?.context?.mode==='lab');
+  const states=['ready','pending','registered','failed','unavailable'];
+  if(preview&&!states.includes(reviewState))return;
+  const method=win.ORDER_RECOVERY_DEVICE();
+  let client,state;
+  if(preview)state=reviewState;
+  else{
+    if(reviewState!=null||typeof win.ORDER_RECOVERY_IDENTITY!=='function')return;
+    client=win.ORDER_RECOVERY_IDENTITY();
+    let info;
+    try{info=await client.getStatus();}catch{return;}
+    if(!live()||container.querySelector('[data-recovery-registration]'))return;
+    if(info?.canRegister!==true){
+      if(typeof info?.registered!=='boolean')return;
+      state='unavailable';
+    }else state=info.registered===true?'registered':'ready';
+  }
+  const block=doc.createElement('section'),note=doc.createElement('p'),heading=doc.createElement('strong');
+  const control=doc.createElement('button'),art=doc.createElement('span');
+  block.className='recovery-enrolment';
+  heading.textContent=method.label;
+  art.innerHTML=method.icon;
+  note.setAttribute('role','status');
+  control.type='button';control.dataset.action='register-recovery-passkey';
+  block.append(art,heading,note,control);
+  if(preview){
+    const badge=doc.createElement('small');
+    badge.textContent='QA 미리보기 · 기기에 저장되지 않아요.';
+    block.append(badge);
+  }
+  function paint(next,message){
+    state=block.dataset.recoveryRegistration=next;
+    control.disabled=next==='pending'||next==='unavailable';
+    control.setAttribute('aria-busy',String(next==='pending'));
+    control.textContent=({ready:method.label+' 등록',pending:'등록 중',registered:'추가 등록',failed:'다시 시도',unavailable:'등록할 수 없음'})[next];
+    note.textContent=message||({
+      ready:'가입한 이메일을 잊었을 때 본인을 확인할 수 있어요.',
+      pending:'기기에서 본인 확인을 완료해 주세요.',
+      registered:'계정에 등록된 인증 수단이 있어요.',
+      failed:'등록을 마치지 못했어요. 다시 시도해 주세요.',
+      unavailable:'이 기기에서는 사용할 수 없어요. 다른 기기에서 시도해 주세요.'
+    })[next];
+  }
+  paint(state);
+  container.append(block);
+  control.addEventListener('click',async()=>{
+    if(control.disabled||!live())return;
+    if(preview){
+      const before=state;
+      paint('pending');
+      // Only a dedicated preview may render a preselected outcome.
+      win.setTimeout(()=>{if(live()&&block.isConnected)paint(before,'미리보기에서는 실제로 등록하지 않아요.');},900);
+      return;
+    }
+    paint('pending');
+    try{
+      const result=await client.registerPasskey({signal});
+      if(!live()||!block.isConnected)return;
+      if(result?.registered===true)paint('registered',method.subject+' 등록했어요.');
+      else paint('failed','등록을 확인하지 못했어요. 다시 시도해 주세요.');
+    }catch(error){
+      if(!live()||!block.isConnected)return;
+      if(error.name==='InvalidStateError')paint('failed','이미 등록된 인증 수단이에요. 다른 인증 수단을 선택해 주세요.');
+      else if(error.name==='NotAllowedError'||error.name==='AbortError')paint('failed','등록을 취소했거나 시간이 지났어요.');
+      else if(error.status===429)paint('failed','시도 횟수를 초과했어요. 잠시 후 다시 시도해 주세요.');
+      else if(error.name==='NotSupportedError')paint('unavailable');
+      else paint('failed');
+    }
+  },signal?{signal}:undefined);
+}

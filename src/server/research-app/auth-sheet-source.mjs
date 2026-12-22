@@ -1,3 +1,5 @@
+import {mountResearchRegistration} from './recovery-registration.mjs';
+import {mountRecoveryRegistration} from '../product-ui/account-recovery.mjs';
 import {linkStrength} from './strength-motion.mjs';
 import {browserFunction} from '../browser-source.mjs';
 import {installResearchAuthPolish} from './auth-polish.mjs';
@@ -43,6 +45,9 @@ export function researchAuthSheetSource(source){
   };
   let result=source.replace(entryGuard,match=>match.replace(/if\s*\(/,'if(!api.reviewScenario&&'))
     .replace(emailValidity,'!w.OrderEmail.parse(input.value).valid');
+  // Preserve the sealed product adapter. Only the research build exposes
+  // these additional view states and device-specific system prompts.
+  result=replaceOne(result,browserFunction(mountRecoveryRegistration),()=>browserFunction(mountResearchRegistration));
   // Reuse the approved request and receipt markup without letting an ordinary
   // entry point open a delivery receipt before a successful provider response.
   result=replaceSyntax(result,/const\s+sample\s*=\s*api\.reviewScenario\s*===\s*true\s*&&/g,
@@ -63,9 +68,11 @@ export function researchAuthSheetSource(source){
   result=replaceSyntax(result,/disposeShared\s*=\s*null\s*,\s*viewEpoch\s*=\s*0/g,'disposeShared=null,disposePolish=null,viewEpoch=0');
   result=replaceSyntax(result,/function\s+clearView\s*\(\s*\)\s*\{\s*viewEpoch\s*\+\+\s*;/g,'function clearView(){viewEpoch++;disposePolish?.();disposePolish=null;');
   result=replaceSyntax(result,/const\s+viewApi\s*=\s*\{\s*\.\.\.api\s*,\s*screen\s*:\s*id\s*,/g,"const viewApi={...api,authState:window.ORDER_RESEARCH_AUTH_POLISH.state(api,id,next),performAction:typeof api.performAction==='function'?(...args)=>window.ORDER_RESEARCH_AUTH_POLISH.performAction(api,holder,...args):undefined,screen:id,");
-  // Do not open a keyboard over the provider choices during login ↔ signup.
-  result=replaceOne(result,'if(pendingFocus&&interactive(api))',`if(pendingFocus==='[name=email]'&&['login','signup'].includes(api.screen)&&w.ORDER_RESEARCH_AUTH_POLISH.touchEntry())return;
+  // Keep the mobile keyboard closed until a field is tapped.
+  result=replaceOne(result,'if(pendingFocus&&interactive(api))',`if(['[name=email]','[name=new-password]','.otp-digit'].includes(pendingFocus)&&w.ORDER_RESEARCH_AUTH_POLISH.touchEntry())return;
     if(pendingFocus&&interactive(api))`);
+  result=replaceOne(result,"sheet.querySelector('input,button')?.focus({preventScroll:true});",
+    "(w.ORDER_RESEARCH_AUTH_POLISH.touchEntry()?sheet:sheet.querySelector('input,button'))?.focus({preventScroll:true});");
   result=replaceSyntax(result,/namespace\s*\(\s*scene\s*,\s*id\s*\)\s*;/g,'namespace(scene,id);disposePolish=window.ORDER_RESEARCH_AUTH_POLISH.mount(holder,viewApi);');
   result=replaceOne(result,"if(!signal?.aborted&&result?.confirmed===true)callback?.();","if(!signal?.aborted&&result?.confirmed===true)return w.ORDER_RESEARCH_AUTH_POLISH.finish(btn,callback,signal);");
   // The signup receipt and OTP sheet share one transient failure notice.
@@ -90,7 +97,7 @@ export function researchAuthSheetSource(source){
           return;
         }
         if(policyId!=='optional'){openTerms(api,session,policyId==='required'?'privacy':'optional');return;}
-        session.draft??={email:'',password:'',confirm:''};
+        session.draft??={email:'',password:''};
         session.draft.privacyAck=Boolean(session.checks.privacy);
         session.draft.required=true;session.draft.marketing=check.checked;session.draft.offer=!check.checked;`);
   result=replaceOne(result,"root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}},{signal:c.signal});",
@@ -106,9 +113,6 @@ export function researchAuthSheetSource(source){
   result=result.replaceAll("meetsPasswordRule(p.value)?'':passwordRule", "meetsPasswordRule(p.value)?'':p.value&&Array.from(p.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':passwordRule");
   result=result.replaceAll('영문·숫자·특수문자를 포함해 10자 이상 입력해 주세요.','영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요.')
     .replaceAll('이메일 양식을 확인해 주세요.','이메일 양식을 확인해 주세요')
-    .replace("s==='mismatch'?'입력한 비밀번호가 달라요.'","s==='mismatch'?'입력한 비밀번호가 달라요'")
-    .replace("p.value!==q.value?'입력한 비밀번호가 달라요.'","p.value!==q.value?'입력한 비밀번호가 달라요'")
-    .replaceAll("s==='mismatch'?'입력한 비밀번호가 달라요.'","s==='mismatch'?'비밀번호를 입력해 주세요'")
     .replaceAll('비밀번호를 한 번 더 입력해 주세요.','비밀번호를 입력해 주세요')
     .replace('[선택] 시세 변동 알림·소식·혜택 받기','<span>[선택] 광고성 웹 푸시 수신 동의</span>')
     .replace('계란 시세가 바뀌면 알려드려요. 시세 변동 알림을 받으실까요?','할인 행사와 이벤트에 관한 광고를 웹 푸시로 수신할 수 있습니다.');

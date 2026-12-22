@@ -55,6 +55,36 @@ async function setup(initial={screen:'onboarding',state:'guest-2'},prepareEnviro
  return {win,doc,app,environment,failures,async close(){app.dispose();await settle();dom.window.close();}};
 }
 
+test('initial HTML and pending navigation never paint the guest action alone',async()=>{
+  for(const state of ['guest-1','member-1']){
+    const initial={screen:'onboarding',state};
+    const pending=doc=>{
+      const action=doc.querySelector('#order-app-header [data-app-auth]');
+      assert.equal(action.hidden,true);
+      assert.equal(action.textContent,'');
+      assert.ok(action.closest('[data-app-pending]'));
+    };
+    let inspected=false;
+    const f=await setup(initial,(env,win)=>{
+      pending(win.document);
+      const load=env.loadScene;
+      env.loadScene=async next=>{
+        const scene=await load(next);
+        if(!inspected){pending(win.document);inspected=true;}
+        return scene;
+      };
+    });
+    try{
+      assert.equal(inspected,true);
+      assert.ok(f.doc.querySelector('#order-app-page .ob'));
+      assert.equal(f.doc.querySelector('[data-app-pending]'),null);
+      const action=f.doc.querySelector('#order-app-header [data-app-auth]');
+      assert.equal(action.hidden,state==='member-1');
+      if(!action.hidden)assert.equal(action.textContent,'회원가입');
+    }finally{await f.close();}
+  }
+});
+
 async function attachTestReview(f,{version='current',standalone=false}={}){
  const w=f.win,messages=[],parent={postMessage(message,targetOrigin){messages.push({message,targetOrigin});}};
  if(!standalone)Object.defineProperty(w,'parent',{value:parent,configurable:true});
@@ -1244,7 +1274,9 @@ test('confirmed signup from a locked guest quote continues to verification and r
   }};
   f.doc.querySelector('.oq-lock-primary').click();
   await waitFor(()=>f.doc.querySelector('.product-auth-sheet [data-action=submit-signup]'));
-  for(const [name,value] of [['email','qa@example.com'],['password','ExampleOnly!2026'],['password-confirm','ExampleOnly!2026']]){
+  assert.equal(f.doc.querySelectorAll('.product-auth-sheet input[autocomplete=new-password]').length,1);
+  assert.equal(f.doc.querySelector('.product-auth-sheet [name=password-confirm]'),null);
+  for(const [name,value] of [['email','qa@example.com'],['password','ExampleOnly!2026']]){
     const input=f.doc.querySelector('.product-auth-sheet [name="'+name+'"]');
     input.value=value;input.dispatchEvent(new f.win.Event('input',{bubbles:true}));
   }

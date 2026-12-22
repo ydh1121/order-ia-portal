@@ -176,7 +176,7 @@ function signupPresentation(win,bell){
   function mount(root,state,api,signal,restore){
     const password=root.querySelector('[name=password]');
     if(!password)return;
-    const confirm=root.querySelector('[name=password-confirm]'),email=root.querySelector('[name=email]');
+    const email=root.querySelector('[name=email]');
     const choice=root.querySelector('[data-opt-choice]'),label=root.querySelector('.meter-label');
     const doc=root.ownerDocument;
     const marketing=root.querySelector('[name=marketing-consent]').closest('label');
@@ -205,21 +205,19 @@ function signupPresentation(win,bell){
 
     // A direct QA link has no previous entry. Show a mask only, never a usable
     // sample credential. A real submission keeps the exact in-memory draft.
-    const sample=api.reviewScenario&&!restore&&['loading','terms','filled','notices','mismatch'].includes(state);
+    const sample=api.reviewScenario&&!restore&&['loading','terms','filled','notices'].includes(state);
     if(sample){
       email.value='my@order.ooo';
       ui.syncField(email);
-      for(const input of [password,confirm]){
-        const field=input.closest('.field'),hint=field.querySelector('.float-hint'),original=input.placeholder;
-        hint.textContent=input.placeholder='•'.repeat(14);
-        const clear=()=>{
-          input.placeholder=hint.textContent=original;
-          input.removeEventListener('focus',clear);
-          input.removeEventListener('input',clear);
-        };
-        input.addEventListener('focus',clear,{signal});
-        input.addEventListener('input',clear,{signal});
-      }
+      const hint=password.closest('.field').querySelector('.float-hint'),original=password.placeholder;
+      hint.textContent=password.placeholder='•'.repeat(14);
+      const clear=()=>{
+        password.placeholder=hint.textContent=original;
+        password.removeEventListener('focus',clear);
+        password.removeEventListener('input',clear);
+      };
+      password.addEventListener('focus',clear,{signal});
+      password.addEventListener('input',clear,{signal});
       if(['loading','notices'].includes(state))root.querySelector('[name=required-consent]').checked=true;
       if(state==='loading'){
         root.querySelector('[name=marketing-consent]').checked=true;
@@ -269,16 +267,25 @@ function signupPresentation(win,bell){
       if(event.isComposing)return;
       if(preview&&meter&&!password.value)showSample(false);
       started=true;preview=false;
-      checking=event.target===confirm;
-      describe(checking&&event.type!=='focus');
+      if(event.type!=='focus')checking=false;
+      describe();
     }
-    for(const input of [password,confirm]){
-      for(const name of ['focus','input','compositionend'])input.addEventListener(name,edit,{signal});
+    function checkRequirements(){
+      if(password.disabled||password.readOnly)return;
+      if(preview&&meter)showSample(false);
+      started=true;preview=false;
+      const first=!checking;
+      checking=true;
+      describe(first);
     }
+    for(const name of ['focus','input','change','compositionend'])password.addEventListener(name,edit,{signal});
+    password.addEventListener('blur',event=>{
+      if(password.value&&event.relatedTarget?.dataset?.action!=='password-visibility')checkRequirements();
+    },{signal});
+    root.querySelector('[data-action=submit-signup]').addEventListener('click',checkRequirements,{signal});
     describe();
 
-    // The shared field control has a short timeout. Extend only signup's format
-    // warning, and leave a mismatch in place until an explicit click or edit.
+    // Signup uses a longer timeout for the shared email format warning.
     function holdMessage(input,expected,delay){
       const field=input.closest('.field'),feedback=field.querySelector('[data-field-message]');
       let held=false,timer;
@@ -302,12 +309,11 @@ function signupPresentation(win,bell){
       signal.addEventListener('abort',()=>{observer.disconnect();win.clearTimeout(timer);},{once:true});
     }
     holdMessage(email,'이메일 양식을 확인해 주세요',2500);
-    holdMessage(confirm,'입력한 비밀번호가 달라요',0);
 
     // Submission also focuses the first invalid input. Only an explicit
     // return to editing should dismiss its message and restore the caret.
     function resumeEditing({target}){
-      if(target!==email&&target!==password&&target!==confirm)return;
+      if(target!==email&&target!==password)return;
       if(!target.disabled&&!target.readOnly&&target.getAttribute('aria-invalid')==='true')
         ui.setFieldError(target,'');
     }
@@ -321,16 +327,6 @@ function signupPresentation(win,bell){
     email.addEventListener('blur',()=>{
       if(email.value.trim()&&!email.disabled&&!email.readOnly)
         ui.setFieldError(email,win.OrderEmail.parse(email.value).valid?'':'이메일 양식을 확인해 주세요');
-    },{signal});
-    function checkConfirmation(event){
-      if(event.relatedTarget===confirm||!confirm.value||confirm.disabled||confirm.readOnly)return;
-      ui.setFieldError(confirm,confirm.value===password.value?'':'입력한 비밀번호가 달라요');
-    }
-    confirm.addEventListener('blur',checkConfirmation,{signal});
-    password.addEventListener('blur',checkConfirmation,{signal});
-    password.addEventListener('input',()=>{
-      if(confirm.value&&confirm.value===password.value&&confirm.getAttribute('aria-invalid')==='true')
-        ui.setFieldError(confirm,'');
     },{signal});
   }
 
@@ -383,7 +379,17 @@ export function signupSource(source,replaceOne,replaceSyntax){
   const requiredGuard="if(!agreed){consent.focus({preventScroll:true});return;}";
   result=replaceOne(result,requiredGuard,requiredGuard+'if(!signupPresentation.acknowledged(root))return;');
   result=replaceOne(result,"choice.dataset.answered='1';","choice.dataset.answered='1';if(choice.dataset.fromTerms){delete choice.dataset.fromTerms;return;}");
-  result=replaceOne(result,"required:true,help:passwordRule,value:filled?EXAMPLE_PASSWORD:''","required:true,value:filled?EXAMPLE_PASSWORD:''");
+  // Retain the previous QA route, showing a length error on the one editable
+  // credential. Reset still owns its separate new-password/confirmation pair.
+  result=replaceOne(result,"['mismatch','비밀번호 불일치']","['mismatch','비밀번호 길이 오류']");
+  result=replaceOne(result,"required:true,help:passwordRule,value:filled?EXAMPLE_PASSWORD:''",
+    "required:true,value:filled?EXAMPLE_PASSWORD:'',error:s==='mismatch'?'비밀번호는 10자 이상 입력해 주세요.':''");
+  result=replaceSyntax(result,/\$\{field\('비밀번호 확인','password-confirm','한 번 더 입력해 주세요',\{[^{}]*error:s==='mismatch'[^{}]*\}\)\}/g,'');
+  result=replaceOne(result,",confirm:root.querySelector('[name=password-confirm]').value",'');
+  result=replaceOne(result,",['password-confirm','confirm']",'');
+  result=replaceOne(result,"p=root.querySelector('[name=password]'),q=root.querySelector('[name=password-confirm]')","p=root.querySelector('[name=password]')");
+  result=replaceSyntax(result,/(validEmail=emailValid\(email\),validPass=fieldError\(p,[^;\n]+?\)),validConfirm=fieldError\(q,[^;\n]+\);/g,'$1;');
+  result=replaceOne(result,'if(!validEmail||!validPass||!validConfirm)','if(!validEmail||!validPass)');
   result=replaceOne(result,'let choosingProvider=false;','signupPresentation.prepareProviders(root,c.signal);let choosingProvider=false;');
   result=replaceOne(result,"if(!signupForm){api.toast?.(name+' 로그인을 선택했어요.');return;}",
     "const purpose=signupForm?'signup':'login',failed=()=>signupPresentation.providerIssue(root,api,provider,name,purpose);");

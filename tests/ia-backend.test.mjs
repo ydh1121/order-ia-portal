@@ -207,7 +207,10 @@ test('public entry remains nonconfidential and private releases are confined to 
   const panelStates=[
    ['profile-menu','프로필'],['account','계정'],['personal','개인정보'],['connections','연결된 계정'],
    ['notification-detail','알림 상세'],['device','이 기기 알림'],['manage','관리'],
-   ['delivery-summary','납품일정'],['payment-summary','결제 및 정산']
+   ['delivery-summary','납품일정'],['payment-summary','결제 및 정산'],
+   ['recovery-register-ready','복구 인증 등록 전'],['recovery-register-pending','복구 인증 등록 중'],
+   ['recovery-register-registered','복구 인증 등록 완료'],['recovery-register-failed','복구 인증 등록 실패·취소'],
+   ['recovery-register-unavailable','복구 인증 지원 불가']
   ];
   const accountRows=panelStates.map(([state,stateLabel])=>({...notifications,id:'profile/'+state+'/email',
    screen:'profile',state,label:'프로필·알림·관리',stateLabel,description:profile.description,routeIds:profile.routeIds}));
@@ -253,6 +256,7 @@ test('public entry remains nonconfidential and private releases are confined to 
   ])expected.items.find(row=>row.id===id).qaModes=[allowed];
   for(const row of expected.items){
    if(row.screen==='login')row.description='이메일과 비밀번호 입력, 간편 로그인, 오류와 시도 제한을 확인합니다.';
+   if(row.screen==='signup'&&row.state==='mismatch')row.stateLabel='비밀번호 길이 오류';
    if(row.screen==='login'&&row.state==='error')row.stateLabel='비밀번호 오류';
    if(row.screen==='login'&&row.state==='email-error')row.stateLabel='이메일 형식 오류';
    if(row.screen==='password'&&row.state==='sent')row.stateLabel='재설정 링크 발송 안내';
@@ -300,6 +304,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve PR66 before changing the shared account UI and adding device registration.
+  ['177c7f6ee45cd6105dfbc0ae20d229ae3d8db020089039bcae004242db3b5623',{
+   pack:'8b63e263abb74b3dd264d41a0c558b92f0e7885fd5fd454f9d03095679785a1b',
+   simple:'66eec4428658da882e74f3ccf8d76c5f4d3b1253945fa32cea2fcc9a5e7ebddd',detailed:'154c3bacd6eca73a952cca110fad5de979fa2a3998ecccea5d30e115ee9f06fc'
+  }],
   // Preserve PR65 before changing validation, sheets and result silhouettes.
   ['683765170ce5927d30c5849ad5e965c1f27c2578e2760b454554e7b2bd939cc3',{
    pack:'5599563c398c2a18a95f1d0e273456a8f8c16f044ed8c1457a77383bb4f05eeb',

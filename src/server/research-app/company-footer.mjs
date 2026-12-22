@@ -22,9 +22,13 @@ export function createCompanySheet({shell,stage,api,signal,pause,resume}){
           for(const animation of paused)animation.pause();
           for(const svg of stage.querySelectorAll('svg'))svg.pauseAnimations?.();
         }
-        shade.hidden=false;shade.setAttribute('popover','manual');
-        if(shade.showPopover&&!shade.matches(':popover-open'))shade.showPopover();
+        // The mobile sheet shares the document canvas with login. A native
+        // top-layer popover has its own viewport and backdrop in WebKit.
+        const inPage=w.matchMedia?.('(any-pointer:coarse)')?.matches;
+        if(inPage)shade.removeAttribute('popover');else shade.setAttribute('popover','manual');
         stage.inert=true;opener.inert=true;shell.classList.add('footer-open');
+        shade.hidden=false;
+        if(!inPage&&shade.showPopover&&!shade.matches(':popover-open'))shade.showPopover();
       }
       shade.dataset.researchOpen=String(open);
       shade.style.opacity=open?'1':'0';modal.style.transform=open?'none':'translateY(100%)';

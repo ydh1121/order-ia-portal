@@ -72,6 +72,28 @@ test('research login uses the official vector set and the sealed canonical recor
   assert.equal(original.google.pngSha256,'707f430da8d0de13091baa30729a49475cd84af6b1d849b2a76aeabe0c093397');
 });
 
+test('email precedes all three providers and every signup entry has one password editor',async t=>{
+  const f=await setup(t);
+  for(const screen of ['login','signup']){
+    const sheet=await f.open(screen,'empty');
+    const selectors=['.sheet-title h1','[name=email]','[name=password]','[data-action=submit-'+screen+']','.auth-separator','.integrated-providers'];
+    const order=[...sheet.querySelectorAll(selectors.join(','))];
+    assert.deepEqual(order.map(el=>selectors.find(selector=>el.matches(selector))),selectors);
+    assert.equal(order[0].textContent,screen==='login'?'로그인':'Order 시작하기');
+    assert.equal(order.at(-1).querySelectorAll('button[type=button][data-action^="social-"]').length,3);
+    assert.equal(order[2].autocomplete,screen==='login'?'current-password':'new-password');
+  }
+  for(const state of ['empty','filled','email-error','mismatch','terms','notices','loading']){
+    const sheet=await f.open('signup',state);
+    assert.equal(sheet.querySelectorAll('input[type=password],input[autocomplete=new-password]').length,1,state);
+    assert.equal(sheet.querySelectorAll('[data-action=password-visibility]').length,state==='loading'?0:1,state);
+    if(state==='loading')assert.equal(sheet.querySelector('[name=password]').disabled,true);
+    assert.equal(sheet.querySelector('[name=password-confirm]'),null,state);
+    assert.doesNotMatch(sheet.textContent,/한 번 더 입력|비밀번호 확인|입력한 비밀번호가 달라요/);
+  }
+  assert.equal(f.calls.length,0);
+});
+
 test('auth fields share the current copy and short passwords receive their specific error',async t=>{
   const f=await setup(t);await f.open('login','empty');
   const login=f.sheet().querySelector('[data-action=submit-login]');
@@ -86,8 +108,8 @@ test('auth fields share the current copy and short passwords receive their speci
   f.controller.open('signup','empty');f.type('[name=email]','qa@example.com');
   f.type('[name=password]','Short!1');
   assert.match(f.sheet().querySelector('.meter-label').textContent,/영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요\.$/);
-  f.type('[name=password-confirm]','Short!1');
   f.sheet().querySelector('[data-action=submit-signup]').click();await flush();
+  assert.equal(f.calls.length,0);
   assert.match(f.sheet().querySelector('[name=password]').closest('.field').querySelector('.inline-field-state').textContent,/비밀번호는 10자 이상/);
 });
 
@@ -96,7 +118,7 @@ test('research source adapter rejects drift at the presentation and provider sea
   assert.throws(()=>researchAuthSheetSource(canonical.script.replace('707f430da8d0de13091baa30729a49475cd84af6b1d849b2a76aeabe0c093397','changed')),/RESEARCH_AUTH_PROVIDER_SOURCE_CHANGED/);
 });
 
-test('password, unknown-email and mismatch errors distinguish the actual invalid field and preserve its value',async t=>{
+test('login and reset errors identify the actual invalid field, and the prior signup mismatch address shows a length error',async t=>{
   const f=await setup(t);await f.open('login','error');
   let password=f.sheet().querySelector('[name=password]');
   assert.match(password.closest('.field').querySelector('.inline-field-state').textContent,/비밀번호가 틀렸어요/);
@@ -104,18 +126,19 @@ test('password, unknown-email and mismatch errors distinguish the actual invalid
   const email=f.sheet().querySelector('[name=email]');password=f.sheet().querySelector('[name=password]');
   assert.equal(password.getAttribute('aria-invalid'),'false');assert.equal(email.getAttribute('aria-invalid'),'true');
   assert.match(email.closest('.field').querySelector('.inline-field-state').textContent,/등록된 이메일 정보가 없어요/);
-  f.controller.open('signup','empty');
-  f.type('[name=password]','One-pass-123!');
-  f.type('[name=password-confirm]','Two-pass-123!');
-  f.sheet().querySelector('[data-action=submit-signup]').click();await flush();
-  assert.match(f.sheet().querySelector('[name=password-confirm]').closest('.field').querySelector('.inline-field-state').textContent,/입력한 비밀번호가 달라요/);
+  f.controller.open('password','strong');
+  f.type('[name=new-password]','One-pass-123!');
+  const confirm=f.type('[name=password-confirm]','Two-pass-123!');
+  f.sheet().querySelector('[data-action=submit-password]').click();await flush();
+  assert.match(confirm.closest('.field').querySelector('.inline-field-state').textContent,/입력한 비밀번호가 달라요/);
+  assert.equal(f.w.document.activeElement,confirm);
   f.controller.open('signup','mismatch');
-  const confirm=f.sheet().querySelector('[name=password-confirm]');
-  assert.equal(confirm.closest('.field').querySelector('.inline-field-state').textContent,'입력한 비밀번호가 달라요');
-  confirm.value='saved-not-valid';confirm.focus();confirm.setSelectionRange(2,5);
-  await f.advance(1800);assert.equal(confirm.value,'saved-not-valid');assert.equal(confirm.selectionStart,2);assert.equal(confirm.selectionEnd,5);assert.equal(confirm.getAttribute('aria-invalid'),'true');
-  await f.advance(4000);assert.equal(confirm.closest('.field').classList.contains('shows-message'),true);
-  confirm.click();await flush();assert.equal(confirm.closest('.field').classList.contains('shows-message'),false);
+  password=f.sheet().querySelector('[name=password]');
+  assert.equal(password.getAttribute('aria-invalid'),'true');
+  assert.match(password.closest('.field').querySelector('.inline-field-state').textContent,/비밀번호는 10자 이상/);
+  password.click();await flush();
+  assert.equal(password.closest('.field').classList.contains('shows-message'),false);
+  assert.equal(f.calls.length,0);
 });
 
 test('the login review distinguishes missing accounts from bad passwords and holds messages for five seconds',async t=>{
@@ -157,12 +180,12 @@ test('new password visibility refreshes a retained AutoFill mask only on the req
   const f=await setup(t),native=Object.getOwnPropertyDescriptor(f.w.HTMLInputElement.prototype,'value');
   for(const [screen,state] of [['signup','empty'],['password','weak']]){
     const sheet=await f.open(screen,state),fields=[...sheet.querySelectorAll('input[autocomplete=new-password]')];
-    assert.equal(fields.length,2);
+    assert.deepEqual(fields.map(input=>input.name),screen==='signup'?['password']:['new-password','password-confirm']);
     const [first,confirm]=fields;
-    f.w.QAUI.setFieldError(confirm,'입력한 비밀번호가 달라요');
+    if(confirm)f.w.QAUI.setFieldError(confirm,'입력한 비밀번호가 달라요');
     const sample='Local-test-only-14!';
     let refreshes=0;
-    // Simulate the platform supplying the pair and retaining its own mask
+    // Simulate the platform filling the native fields and retaining its own mask
     // across a type change until the native editor is refreshed.
     for(const input of fields){
       input.value=sample;
@@ -174,7 +197,7 @@ test('new password visibility refreshes a retained AutoFill mask only on the req
     }
     first.dispatchEvent(new f.w.Event('change',{bubbles:true}));await flush();
     assert.equal(refreshes,0);
-    assert.equal(confirm.getAttribute('aria-invalid'),'false');
+    if(confirm)assert.equal(confirm.getAttribute('aria-invalid'),'false');
     assert.ok(fields.every(input=>input.closest('.field').classList.contains('has-value')));
     for(const input of fields){
       const eye=input.closest('.input-shell').querySelector('[data-action=password-visibility]');
@@ -183,7 +206,7 @@ test('new password visibility refreshes a retained AutoFill mask only on the req
       eye.click();await flush();
       assert.equal(refreshes,previous+1);
       assert.equal(input.type,'text');assert.equal(input.value,sample);
-      assert.equal(other.type,'password');assert.equal(other.value,sample);
+      if(other){assert.equal(other.type,'password');assert.equal(other.value,sample);}
       assert.equal(input.autocomplete,'new-password');
       assert.deepEqual([input.selectionStart,input.selectionEnd],[2,4]);
       assert.equal(eye.getAttribute('aria-pressed'),'true');
@@ -324,7 +347,7 @@ test('required consent highlights its contents without a group border and option
   assert.equal(row.querySelector('[name=required-consent]').getAttribute('aria-invalid'),'true');
   assert.equal(f.w.getComputedStyle(row).outline,'none');assert.equal(f.w.getComputedStyle(row).boxShadow,'none');
   assert.match(f.sheet().querySelector('[name=marketing-consent]').closest('label').textContent,/광고성 웹 푸시 수신 동의/);
-  f.type('[name=email]','case@example.com');f.type('[name=password]','Test-pass-123!');f.type('[name=password-confirm]','Test-pass-123!');
+  f.type('[name=email]','case@example.com');f.type('[name=password]','Test-pass-123!');
   const required=f.sheet().querySelector('[name=required-consent]');required.checked=true;required.dispatchEvent(new f.w.Event('change',{bubbles:true}));
   f.sheet().querySelector('[name=privacy-ack]').click();
   f.sheet().querySelector('[data-action=submit-signup]').click();await flush();
@@ -357,7 +380,7 @@ test('a pending real request masks the displayed password without clearing value
 
 test('optional consent is a focus-contained popup and Escape keeps the signup draft without opting in',async t=>{
   const f=await setup(t);await f.open('signup','empty');
-  f.type('[name=email]','draft@example.com');f.type('[name=password]','Saved-pass-123!');f.type('[name=password-confirm]','Saved-pass-123!');
+  f.type('[name=email]','draft@example.com');f.type('[name=password]','Saved-pass-123!');
   const required=f.sheet().querySelector('[name=required-consent]');required.checked=true;required.dispatchEvent(new f.w.Event('change',{bubbles:true}));
   f.sheet().querySelector('[name=privacy-ack]').click();
   const submit=f.sheet().querySelector('[data-action=submit-signup]');submit.focus();submit.click();await flush();
@@ -474,7 +497,7 @@ test('closing a pending auth view disposes presentation and prevents a late resp
 
 test('terms retain the signup draft and a manual privacy acknowledgment after agreement',async t=>{
   const f=await setup(t);let scrollIndices=0;f.w.ORDER_ADMIN_MOTION={mountScrollIndex(){scrollIndices++;return {destroy(){}};}};
-  await f.open('signup','empty');f.type('[name=email]','draft@example.com');f.type('[name=password]','Saved-pass-123!');f.type('[name=password-confirm]','Saved-pass-123!');
+  await f.open('signup','empty');f.type('[name=email]','draft@example.com');f.type('[name=password]','Saved-pass-123!');
   f.sheet().querySelector('[data-action=open-terms]').click();await flush();
   assert.equal(f.sheet().dataset.authScreen,'terms');assert.equal(f.sheet().querySelectorAll('[data-term]').length,3);
   assert.equal(f.sheet().querySelectorAll('[data-policy-section]').length,5);assert.equal(scrollIndices,1);
@@ -495,6 +518,7 @@ test('terms retain the signup draft and a manual privacy acknowledgment after ag
   assert.equal(f.sheet().querySelector('[name=terms-check]').checked,false);
   f.sheet().querySelector('[data-action=terms-done]').click();await flush();assert.equal(f.sheet().dataset.authScreen,'signup');
   assert.equal(f.sheet().querySelector('[name=email]').value,'draft@example.com');assert.equal(f.sheet().querySelector('[name=password]').value,'Saved-pass-123!');assert.equal(f.sheet().querySelector('[name=required-consent]').checked,true);
+  assert.equal(f.sheet().querySelector('[name=password-confirm]'),null);
   const popup=f.sheet().querySelector('[data-opt-choice]');
   assert.equal(popup.dataset.choiceOpen,'true');
   assert.equal(f.sheet().querySelector('[name=privacy-ack]').checked,true);
@@ -891,17 +915,17 @@ test('the login code review entry cannot verify a signup OTP or manufacture an i
   assert.equal(sheet.querySelector('.otp-action-status').textContent,'');
 });
 
-test('signup password requirements animate missing text only on confirmation edits',async t=>{
+test('signup checks unmet password requirements on leaving the single field and respects reduced motion',async t=>{
   for(const reduced of [false,true]){
     const f=await setup(t,{reduced});await f.open('signup','empty');
     f.type('[name=password]','OnlyLetters');
     const label=f.sheet().querySelector('.meter-label');
     assert.equal(label.querySelectorAll('[data-requirement=pending]').length,2);
     const shakes=()=>f.animations.filter(anim=>anim.target.hasAttribute('data-requirement'));
-    f.sheet().querySelector('[name=password-confirm]').focus();
     assert.equal(shakes().length,0);
-    f.type('[name=password-confirm]','O');f.type('[name=password-confirm]','On');
-    assert.deepEqual(shakes().map(anim=>anim.target.textContent),reduced?[]:['숫자','특수문자','숫자','특수문자']);
+    f.sheet().querySelector('[name=required-consent]').focus();
+    assert.deepEqual([...label.querySelectorAll('[data-requirement=missing]')].map(el=>el.textContent),['숫자','특수문자']);
+    assert.deepEqual(shakes().map(anim=>anim.target.textContent),reduced?[]:['숫자','특수문자']);
     f.type('[name=password]','OnlyLetters9');
     assert.equal(label.querySelector('[data-requirement=missing]'),null);
     assert.equal(label.querySelector('[data-requirement=pending]').textContent,'특수문자');
@@ -946,12 +970,10 @@ test('signup restores the editable field on a tap or Tab without dropping a new 
   password.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true}));
   email.focus();await flush();assert.ok(!shown(email));
   f.type('[name=email]','order@example.com');
-  const confirm=f.type('[name=password-confirm]','Short!2');
-  email.focus();await flush();assert.ok(shown(confirm));
+  password.focus();email.focus();await flush();
   email.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'Tab',bubbles:true}));
-  confirm.focus();await flush();assert.ok(!shown(confirm));
-  assert.equal(confirm.value,'Short!2');
-  f.type('[name=password-confirm]','Short!1');
+  password.focus();await flush();assert.ok(!shown(password));
+  assert.equal(password.value,'Short!1');
   sheet.querySelector('[data-action=submit-signup]').click();await flush();
   assert.equal(f.w.document.activeElement,password);
   assert.ok(shown(password),'automatic focus after validation keeps the warning');
@@ -969,22 +991,20 @@ test('signup validates populated fields on blur without submitting or stealing t
   assert.equal(email.getAttribute('aria-invalid'),'true');
   assert.equal(email.closest('.field').querySelector('.inline-field-state').textContent,'이메일 양식을 확인해 주세요');
   assert.equal(f.w.document.activeElement,password);
-  const confirm=f.type('[name=password-confirm]','TestPass!2');
+  f.type('[name=password]','TestPhrase!');
   f.type('[name=email]','order@example.com');
-  assert.equal(confirm.getAttribute('aria-invalid'),'true');
-  assert.equal(confirm.closest('.field').querySelector('.inline-field-state').textContent,'입력한 비밀번호가 달라요');
+  const missing=()=>[...f.sheet().querySelectorAll('[data-requirement=missing]')].map(el=>el.textContent);
+  assert.deepEqual(missing(),['숫자']);
   assert.equal(f.w.document.activeElement,email);
-  f.type('[name=password]',confirm.value);
+  f.type('[name=password]','TestPhrase!3');
   assert.equal(email.getAttribute('aria-invalid'),'false');
-  assert.equal(confirm.getAttribute('aria-invalid'),'false');
-  f.type('[name=password]','TestPass!3');
   email.focus();
-  assert.equal(confirm.getAttribute('aria-invalid'),'true');
+  assert.deepEqual(missing(),[]);
   assert.equal(f.w.document.activeElement,email);
   assert.equal(f.calls.length,0);
 });
 
-test('signup keeps format feedback briefly and marks unmet requirements only when confirming',async t=>{
+test('signup keeps format feedback briefly and marks unmet requirements after leaving the password field',async t=>{
   const f=await setup(t);await f.open('signup','email-error');
   const email=f.sheet().querySelector('[name=email]').closest('.field');
   await f.advance(2100);assert.ok(email.classList.contains('shows-message'));
@@ -996,7 +1016,7 @@ test('signup keeps format feedback briefly and marks unmet requirements only whe
   assert.equal(label.querySelectorAll('[data-requirement=pending]').length,4);
   f.type('[name=password]','VeryLongPass1');
   assert.equal(label.querySelector('[data-requirement=pending]').textContent,'특수문자');
-  f.sheet().querySelector('[name=password-confirm]').focus();
+  f.sheet().querySelector('[name=required-consent]').focus();
   assert.equal(label.querySelector('[data-requirement=missing]').textContent,'특수문자');
   const requirements=[...label.querySelectorAll('[data-requirement]')];
   const hint='영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요.';
@@ -1043,11 +1063,11 @@ test('the tenth character only colors the remaining hint, and both creation form
 test('signup keeps live inputs through missing consent and masks their exact length only while submitting',async t=>{
   let resolve;const f=await setup(t,{review:false,performAction:()=>new Promise(done=>{resolve=done;})});
   await f.open('signup','empty');
-  const sheet=f.sheet(),email=f.type('[name=email]','saved@example.com'),password=f.type('[name=password]','Valid-phrase-9!'),confirm=f.type('[name=password-confirm]',password.value);
+  const sheet=f.sheet(),email=f.type('[name=email]','saved@example.com'),password=f.type('[name=password]','Valid-phrase-9!');
   const submit=sheet.querySelector('[data-action=submit-signup]'),required=sheet.querySelector('[name=required-consent]'),marketing=sheet.querySelector('[name=marketing-consent]');
   marketing.click();submit.click();await flush();
   assert.equal(f.calls.length,0);assert.equal(email.value,'saved@example.com');
-  assert.equal(password.value,'Valid-phrase-9!');assert.equal(confirm.value,password.value);assert.equal(marketing.checked,true);
+  assert.equal(password.value,'Valid-phrase-9!');assert.equal(sheet.querySelector('[name=password-confirm]'),null);assert.equal(marketing.checked,true);
   required.click();submit.click();await flush();
   const ack=sheet.querySelector('[name=privacy-ack]');
   assert.equal(f.calls.length,0);assert.equal(ack.checked,false);
@@ -1059,7 +1079,8 @@ test('signup keeps live inputs through missing consent and masks their exact len
   assert.ok(ack.disabled&&ack.checked);
   assert.equal(f.calls.length,1);assert.ok(required.disabled&&marketing.disabled&&required.checked&&marketing.checked);
   const masks=[...sheet.querySelectorAll('.auth-pending-placeholder')].map(item=>item.textContent);
-  assert.deepEqual(masks,[email.value,'•'.repeat(password.value.length),'•'.repeat(password.value.length)]);
+  assert.deepEqual(masks,[email.value,'•'.repeat(password.value.length)]);
+  assert.equal(f.calls[0].password,password.value);
   assert.ok(!sheet.outerHTML.includes(password.value));
   resolve({confirmed:false});await flush();assert.equal(password.value,'Valid-phrase-9!');
 });
