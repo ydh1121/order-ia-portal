@@ -370,7 +370,7 @@ def check_auth_overlay_internal_transition(page, origin, width):
     git_head, git_tree = subprocess.check_output(
         ['git', 'rev-parse', 'HEAD', 'HEAD^{tree}'], cwd=ROOT, text=True).splitlines()
     source_hashes = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in (
-        'src/server/product-auth-sheet.mjs', 'scripts/r3/authored/account.js',
+        'src/server/product-auth-sheet.mjs', 'src/server/research-app/auth-sheet-source.mjs', 'scripts/r3/authored/account.js',
         'src/server/r3-common-motion.mjs', 'src/server/product-ui/runtime.gen.mjs',
         'src/server/product-ui/catalog.gen.mjs')}
     for interrupted in (False, True):
@@ -397,7 +397,14 @@ def check_auth_overlay_internal_transition(page, origin, width):
                     const current=root.querySelector('[data-product-auth-sheet]'),shade=current?.querySelector('.sheet-dim');
                     if(!shade)return null;
                     if(!dim){holder=current;dim=shade;scene=current.querySelector('.auth-scene');}
+                    // The scrim is fully applied on the first paint. Interrupt
+                    // the actual panel translation, never a delay on the scrim.
+                    const sheet=current.querySelector('.auth-scene .auth-sheet');
+                    const travel=sheet?.getAnimations().find(a=>a.effect.getKeyframes().some(k=>'transform' in k));
                     return {phase,t:performance.now()-started,screen:current.dataset.authScreen,
+                        moving:travel?.playState==='running',elapsed:travel?.currentTime??null,
+                        offsetY:sheet?new DOMMatrix(getComputedStyle(sheet).transform).m42:null,
+                        blur:getComputedStyle(shade).backdropFilter,
                         sameHolder:current===holder,sameDim:shade===dim,sameScene:current.querySelector('.auth-scene')===scene,
                         count:root.querySelectorAll('[data-product-auth-sheet] .sheet-dim').length,
                         sceneCount:current.querySelectorAll(':scope>.auth-scene').length,
@@ -439,11 +446,11 @@ def check_auth_overlay_internal_transition(page, origin, width):
                 const start=performance.now();
                 while(performance.now()-start<2000){
                     const state=window.__authInternalProbe.read('ready');
-                    if(state&&(interrupted?state.opacity>.05&&state.opacity<.90&&state.animations.some(a=>a.playState==='running'):
-                        state.opacity>=.999&&!state.animations.some(a=>a.playState==='running')))return;
+                    if(state&&state.opacity>=.999&&(interrupted?state.moving&&state.elapsed>0&&state.offsetY>1:
+                        !state.moving&&state.offsetY===0))return;
                     await new Promise(requestAnimationFrame);
                 }
-                throw Error(interrupted?'Missed live backdrop entrance window':'Backdrop entrance did not settle');
+                throw Error(interrupted?'Missed live sheet entrance window':'Sheet entrance did not settle');
             }''', interrupted)
             # Keyboard activation is trusted and does not wait for a moving sheet to become stable.
             frame.locator('[data-product-auth-sheet] [data-action="signup"]').press('Enter')
@@ -471,19 +478,14 @@ def check_auth_overlay_internal_transition(page, origin, width):
             assert before['sameScene'] and not after['sameScene'], transition
             assert all(b['opacity'] >= a['opacity'] - .02 for a, b in zip(samples, samples[1:])), report
             assert samples[-1]['opacity'] >= .999 and samples[-1]['screen'] == 'signup', report
-            animation_ids = {animation['id'] for row in samples for animation in row['animations']}
-            assert len(animation_ids) == 1, ('Backdrop animation was replaced or restarted', report)
+            assert all(row['opacity'] >= .999 and not row['animations'] and 'blur(' in row['blur']
+                       for row in samples), ('Backdrop was missing or animated during entrance or replacement', report)
+            assert any(row['screen']=='login' and row['moving'] and row['offsetY']>1 for row in samples), report
             if interrupted:
-                assert .01 < before['opacity'] < .99, ('Transition did not interrupt entrance', transition)
-                running = {animation['id']: animation for animation in before['animations'] if animation['playState'] == 'running'}
-                continued = {animation['id']: animation for animation in after['animations']}
-                assert running and running.keys() <= continued.keys(), transition
-                for identity, animation in running.items():
-                    current = continued[identity]
-                    assert current['startTime'] == animation['startTime'], transition
-                    assert animation['currentTime'] is not None and current['currentTime'] >= animation['currentTime'], transition
+                assert before['moving'] and before['offsetY'] > 0, ('Transition did not interrupt sheet entrance', transition)
             else:
-                assert abs(after['opacity'] - before['opacity']) <= .02, transition
+                assert not before['moving'] and before['offsetY']==0, transition
+            assert abs(after['opacity']-before['opacity']) < .001, transition
             session=wait_review_session(page,'signup','empty')
             assert parse_qs(urlsplit(page.url).query)['view']==['qa-lab']
             assert session['artifact']!=report['artifactHash'], 'The auth route needs its own inspection identity'
@@ -503,7 +505,7 @@ def check_auth_overlay_internal_transition(page, origin, width):
             page.remove_listener('pageerror', on_error)
             (out / f'auth-overlay-internal-{case}-{width}.json').write_text(
                 json.dumps(report, ensure_ascii=False, indent=2) + '\n')
-    print('PASS auth login→signup RAF: trusted settled/interrupted transitions retain one backdrop and its animation timeline')
+    print('PASS auth login→signup RAF: trusted settled/interrupted transitions retain one immediately blurred backdrop throughout sheet travel')
 
 
 def drag_intro(page, frame, *, forward, expected_step):
