@@ -7,7 +7,7 @@ import {qaReviewRuntimeDigest,qaFixtureForRow} from './r3-qa-review-runtime.mjs'
 import {researchBuild} from './research-app/assets.gen.mjs';
 
 // Issue a fresh candidate ID before publishing a different IA commit, even with an identical product catalog.
-const candidateId = 'MSG0585-R3-20261221-QA44-25';
+const candidateId = 'MSG0585-R3-20261222-QA44-26';
 let digest;
 
 export async function publicationIdentity() {

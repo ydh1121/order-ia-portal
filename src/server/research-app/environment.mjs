@@ -202,7 +202,7 @@ export function createResearchEnvironment(config, installFixture, installAdapter
       // This sample has linked methods and no orders. Keep the user's
       // fixture separate so withdrawal cannot alter other review states.
       const accountReview=reviewExample&&selectedScenario==='normal'&&!fixture?.data&&
-        (route.screen==='profile'&&['default','profile-menu','account','connections'].includes(route.state)||
+        (route.screen==='profile'&&(['default','profile-menu','account','connections'].includes(route.state)||route.state.startsWith('recovery-register-'))||
         route.screen==='account-settings'&&route.state==='withdraw');
       if(accountReview){
         const {account,purchases}=restore||current.fixture.inspect().data;

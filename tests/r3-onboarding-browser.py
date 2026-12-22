@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 from r3_auth_motion_browser import check_auth_motion
+from research_guest_intro_browser import check_guest_intro
 from browser_predicate_support import wait_for_expression
 from r3_feedback_browser_support import ReviewScreens, frame_click, frame_pointer_position, wait_review_session
 from r3_brand_browser_support import ArchivedBrandScreens, check_current_brand_menu
@@ -1010,6 +1011,8 @@ def main():
                         page.emulate_media(reduced_motion="no-preference")
                         check_auth_overlay_motion(page,fixture["url"],width)
                     check_auth_overlay_internal_transition(page,fixture["url"],width)
+                    if not focused_auth:
+                        check_guest_intro(browser, fixture["url"], context.storage_state())
                     context.close()
                     continue
                 if width == 320:

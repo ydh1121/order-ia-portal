@@ -1,6 +1,6 @@
 import {activeCatalogFocusCss} from '../product-ui/selection-controls.mjs';
 import {managementCss} from './management.mjs';
-import {accountPanelStates} from './account-panel-states.mjs';
+import {researchAccountPanelStates as accountPanelStates} from './account-panel-states.mjs';
 import {signatureReceiptMarkup} from './signature-receipt.mjs';
 import {openPassOrder,passOrderCss} from '../product-ui/pass-order.mjs';
 import {catalog,frames,cssGzip} from '../product-ui/catalog.gen.mjs';
@@ -113,7 +113,9 @@ async function researchRuntime(family){
     const mount=family==='product'?(await getProductApplicationDocument('store-purchase','select')).mount:runtimes[family];
     if(typeof mount!=='string')return null;
     const screen=family==='onboarding'?'onboarding':family==='sharedQuoteResult'?'quote-result':family;
-    return researchSceneSource(screen,mount);
+    // Several preserved scene families carry their own copy of the shared
+    // gesture. Keep a route switch from restoring its historical overshoot.
+    return researchSceneSource(screen,mount.includes('window.ORDER_QA_SHEET=')?sheetGesture(mount):mount);
   })();runtimeSources.set(family,promise);return promise;
 }
 export async function listResearchRows(){
@@ -235,6 +237,7 @@ export async function serveResearchAsset(path,env,origin='https://order-ia-porta
 
 export const researchApplicationCss=String.raw`
 /* The bitmap-free 78px brand row uses its existing member or guest layout. */
+#order-single #order-app-header[data-app-pending]{visibility:hidden}
 #order-single #order-app-header{--header-gutter:26px}
 #order-single #order-app-header:has(>[data-app-back]:not([hidden])){height:122px;padding-bottom:44px}
 #order-single #order-app-header>[data-app-back]:not([hidden]){position:absolute;bottom:0;inset-inline-start:calc(var(--header-gutter) - 8px);display:flex;align-items:center;justify-content:flex-start;margin:0;padding:0;width:44px;height:44px;color:#191f28}
@@ -248,9 +251,27 @@ export const researchApplicationCss=String.raw`
 html,body{margin:0;min-height:100%;background:#fff}body{overflow-x:clip}#order-single{min-height:100dvh;width:100%;max-width:none;overflow:visible}#order-app-header{height:78px;box-sizing:border-box;padding:0 26px;display:flex;align-items:center;gap:12px;position:relative;z-index:60;background:white}#order-app-header [data-app-brand]{flex:1;min-width:0}#order-app-header [data-app-auth]{flex:none;min-inline-size:48.40625px;background:transparent;border:0;font-family:inherit;font-size:14px;font-weight:500;line-height:1.5;min-height:44px;padding:0;color:inherit}#order-app-header [data-app-back]{height:44px;width:44px;flex-shrink:0;padding:0;border:0;background:transparent;font-size:24px}#order-app-header:not([data-app-route="notifications"]) [data-app-back]{margin-inline:-8px;padding-inline-start:8px}#order-app-header [hidden],#order-app-page[hidden],#order-app-quote[hidden],#order-app-pricing[hidden]{display:none!important}#order-app-status{margin:12px 26px;padding:12px;border-radius:12px;background:#f2f5fb;color:#415675;font-size:14px;line-height:1.5}#order-app-page{min-height:calc(100dvh - 78px)}#order-app-page>.qa-screen{min-height:calc(100dvh - 78px);max-width:100%;width:100%}#order-app-page .ob-stage{min-height:calc(100dvh - 78px);grid-template-rows:minmax(410px,1fr) auto 74px}#order-app-page .ob-main{padding-top:36px}#order-app-page .mf-wait{min-height:calc(100dvh - 78px)}#order-app-page [data-order-result] .oq-brand{display:none}#order-app-page .page-head:empty{display:none}#order-app-quote,#order-app-pricing{min-height:calc(100dvh - 78px)}.research-drawer{position:fixed;inset:0;z-index:90;pointer-events:none}.research-drawer .drawer-scene{position:static;min-height:0}.research-drawer .drawer-dim{position:fixed;inset:0;pointer-events:auto}.research-drawer .functional-drawer{position:fixed;inset:auto 0 0;max-height:85dvh;overflow:auto;pointer-events:auto}.research-drawer .consult-tickets{max-height:25dvh;overflow:auto}.research-drawer [hidden]{display:none!important}@media(min-width:768px){#order-app-header{padding-inline:max(28px,calc((100vw - 960px)/2))}#order-app-page>.qa-screen>.page:not(.ops-page){max-width:960px;margin-inline:auto}}
 `;
 
+// Limit upward motion at the source so the grip and its hit target never
+// leave the open stop. The same controllers still own taps, peek and close.
+// Keep physical movement separate from translation: an upward swipe ending
+// at zero must consume the synthetic click instead of closing the panel.
+function sheetMotion(source,from,to){
+  if(source.split(from).length!==2)throw Error('RESEARCH_SHEET_MOTION_CHANGED');
+  return source.replace(from,to);
+}
+function sheetGesture(source){
+  return sheetMotion(source,
+    'place(raw<0 ? -Math.sqrt(-raw)*1.7 : Math.min(raw,travel()));',
+    'place(Math.max(0,Math.min(raw,travel())));');
+}
 let foundation;
 function researchFoundation(){return foundation??=(async()=>{
   styles??=inflate(cssGzip).then(activeCatalogFocusCss);const [css,panels,auth,contactCss,regularCss]=await Promise.all([styles,getProductPanelBootstrap(),getProductAuthSheetBootstrap(),regularContactPresentationCss(),inflate(quoteFiles['web/styles.css'])]);
+  const ui=sheetMotion(sheetMotion(getProductUiBootstrap().script,
+    'drag.offset=raw<0?-Math.sqrt(-raw)*1.7:raw;',
+    'drag.moved ||= Math.abs(e.clientY-drag.y)>=4;drag.offset=Math.max(0,raw);'),
+    'if(Math.abs(d.offset-d.initial)<4)return;suppressClick=true;',
+    'if(!d.moved)return;suppressClick=true;if(!d.offset)return;');
   // The retained screen catalogue uses generic .ds .page/button rules. Its
   // styles must stop at the regular calculator, which owns its page geometry
   // and controls. Inheritance still supplies the shared font; the calculator's
@@ -260,7 +281,7 @@ function researchFoundation(){return foundation??=(async()=>{
   const sceneRules=css.replace(/:root(?=\s*\{)/g,':scope').replace(/(^|[{},\s])html(?=[\s,.#[:{>+~])/g,'$1:scope');
   const sceneCss='@scope (html) to ([data-research-quote]){\n'+sceneRules+'\n}\n';
   return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+researchNotificationsCss+savedQuoteCss+managementCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors)+touchCss,
-    script:'('+browserFunction(installTouchViewport)+')();\nwindow.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n' +researchLoginMessageSource(sharedCoreScript)+'\n'+commonMotionScript+'\n'+brandMotionScript+'\n'+brandAccountScript+'\n'+researchGooeySource(researchInputMotionSource(getProductUiBootstrap().script))+'\n'+shipmentHints(panels.script)+'\n'+researchAuthSheetSource(auth.script)+'\nwindow.ORDER_CREATE_RESEARCH_ENV=config=>('+browserFunction(createResearchEnvironment)+')(config,('+researchEvidenceFixtureSource(researchNotificationFixtureSource(researchAccountFixtureSource(browserFunction(installQaFixtureAdapter))))+'),('+productAccountAdapterSource()+'));'};
+    script:'('+browserFunction(installTouchViewport)+')();\nwindow.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n' +researchLoginMessageSource(sharedCoreScript)+'\n'+sheetGesture(commonMotionScript)+'\n'+brandMotionScript+'\n'+brandAccountScript+'\n'+researchGooeySource(researchInputMotionSource(ui))+'\n'+shipmentHints(panels.script)+'\n'+researchAuthSheetSource(auth.script)+'\nwindow.ORDER_CREATE_RESEARCH_ENV=config=>('+browserFunction(createResearchEnvironment)+')(config,('+researchEvidenceFixtureSource(researchNotificationFixtureSource(researchAccountFixtureSource(browserFunction(installQaFixtureAdapter))))+'),('+productAccountAdapterSource()+'));'};
 })();}
 
 export async function renderResearchApplication(nonce,parameters=new URLSearchParams(),env,origin='https://order-ia-portal.pages.dev',labContext=null){
@@ -280,7 +301,7 @@ export async function renderResearchApplication(nonce,parameters=new URLSearchPa
     if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(channel||'')||!RESEARCH_RELEASE_WIDTHS.includes(width)||!row||artifact!==await researchArtifactHash(row,width,initial.mode))throw TypeError('INVALID_RESEARCH_INSPECTION');
   }
   const config={...(accountRun?{accountRun}:{}),build:researchBuild.digest,assetBase:researchAssetBase,initial,inspect,inspection:inspect?{channel,artifact,screen:initial.screen,state:initial.state,variant:initial.variant,viewport:width,version:parameters.get('version')==='recorded'?'recorded':'current',...(initial.mode==='detailed'?{mode:'detailed'}:{})}:null};
-  return '<!doctype html><html lang="ko" data-product-runtime="research-application" data-product-build="'+researchBuild.digest+'"><head><meta charset="utf-8"><meta name="viewport" content="'+touchViewport+'"><meta name="robots" content="noindex,nofollow"><title>Order · 연구본</title><link rel="stylesheet" href="'+researchAssetBase+'research/application.css"><script nonce="'+esc(nonce)+'" src="'+researchAssetBase+'research/bootstrap.js"></script></head><body><main id="order-single" class="ds" data-research-application><header id="order-app-header"><button data-app-back type="button" aria-label="이전 화면" hidden>‹</button><div data-app-brand></div><button data-app-auth type="button">회원가입</button></header><p id="order-app-status" role="status" hidden></p><section id="order-app-page"></section><section id="order-app-quote" hidden></section><section id="order-app-pricing" hidden></section></main><script type="application/json" id="order-app-config">'+js(config)+'</script><script type="module" nonce="'+esc(nonce)+'">import {mountResearchApplication} from "'+researchAssetBase+'research/application.mjs";import {bindQuantityMenu} from "'+researchAssetBase+'web/quantity-menu.mjs";const config=JSON.parse(document.getElementById("order-app-config").textContent);try{const app=await mountResearchApplication(config,{...window.ORDER_CREATE_RESEARCH_ENV(config),bindToolbarMenu:bindQuantityMenu});if(config.inspect){const {attachResearchReview}=await import("'+researchAssetBase+'research/review-bridge.mjs");await attachResearchReview(app,config);}}catch(error){const status=document.getElementById("order-app-status");status.hidden=false;status.textContent="화면을 불러오지 못했어요. 새로고침 후 다시 확인해 주세요.";console.error(error);}</script></body></html>';
+  return '<!doctype html><html lang="ko" data-product-runtime="research-application" data-product-build="'+researchBuild.digest+'"><head><meta charset="utf-8"><meta name="viewport" content="'+touchViewport+'"><meta name="robots" content="noindex,nofollow"><title>Order · 연구본</title><link rel="stylesheet" href="'+researchAssetBase+'research/application.css"><link rel="modulepreload" href="'+researchAssetBase+'research/application.mjs"><script nonce="'+esc(nonce)+'" src="'+researchAssetBase+'research/bootstrap.js"></script></head><body><main id="order-single" class="ds" data-research-application><header id="order-app-header" data-app-pending><button data-app-back type="button" aria-label="이전 화면" hidden>‹</button><div data-app-brand></div><button data-app-auth type="button" hidden></button></header><p id="order-app-status" role="status" hidden></p><section id="order-app-page"></section><section id="order-app-quote" hidden></section><section id="order-app-pricing" hidden></section></main><script type="application/json" id="order-app-config">'+js(config)+'</script><script type="module" nonce="'+esc(nonce)+'">import {mountResearchApplication} from "'+researchAssetBase+'research/application.mjs";import {bindQuantityMenu} from "'+researchAssetBase+'web/quantity-menu.mjs";const config=JSON.parse(document.getElementById("order-app-config").textContent);try{const app=await mountResearchApplication(config,{...window.ORDER_CREATE_RESEARCH_ENV(config),bindToolbarMenu:bindQuantityMenu});if(config.inspect){const {attachResearchReview}=await import("'+researchAssetBase+'research/review-bridge.mjs");await attachResearchReview(app,config);}}catch(error){const status=document.getElementById("order-app-status");status.hidden=false;status.textContent="화면을 불러오지 못했어요. 새로고침 후 다시 확인해 주세요.";console.error(error);}</script></body></html>';
 }
 
 export async function researchArtifactHash(row,width,mode='simple'){return sha(JSON.stringify(researchReviewIdentity(researchBuild.digest,row.id,width,mode)));}

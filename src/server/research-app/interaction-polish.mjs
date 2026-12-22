@@ -89,50 +89,27 @@ export function mountResearchTouchPress(document, signal) {
 // from the footer of a long form. The visual viewport can pan during editing.
 export function mountResearchSheetViewport(root,signal){
   const doc=root.ownerDocument,win=doc.defaultView;
-  // The common controllers own the resistance and snap animation. Extend
-  // the scrollport only by their actual upward travel, including during
-  // the return, so text and controls keep their original size.
-  let drag=null;
-  const owners=new WeakMap();
-  const options={passive:true,signal};
-  doc.addEventListener('pointerdown',event=>{
-    if(!event.isPrimary||event.button!==0||!root.contains(event.target))return;
-    const target=event.target,handle=target.closest('.ob-grip,.sheet-handle,.drawer-handle,.r3-panel-handle');
-    const sheet=handle?.closest('.ob-drawer,.auth-sheet,.r3-bottom-panel')||
-      (target.matches('.ob-shade')&&target.querySelector('.ob-drawer'))||
-      (target.matches('.sheet-dim')&&target.parentElement.querySelector('.auth-sheet'));
-    if(!sheet)return;
-    drag={sheet,id:event.pointerId};
-    owners.set(sheet,drag);
-  },options);
-  doc.addEventListener('pointermove',event=>{
-    if(event.pointerId!==drag?.id)return;
-    const sheet=drag.sheet,transform=sheet.style.transform;
-    const lift=transform&&transform!=='none'?-new win.DOMMatrixReadOnly(transform).m42:0;
-    if(lift>0)sheet.style.setProperty('--sheet-pull',Math.ceil(lift)+'px');
-    else sheet.style.removeProperty('--sheet-pull');
-  },options);
-  function finish(event){
-    if(event.pointerId!==drag?.id)return;
-    const current=drag,{sheet}=drag;drag=null;
-    if(!sheet.style.getPropertyValue('--sheet-pull'))return;
-    const animations=sheet.getAnimations().filter(a=>a.playState==='running'&&a.effect?.getTiming().iterations!==Infinity);
-    Promise.allSettled(animations.map(a=>a.finished)).then(()=>{
-      if(owners.get(sheet)===current)sheet.style.removeProperty('--sheet-pull');
-    });
-  }
-  for(const type of ['pointerup','pointercancel','lostpointercapture'])doc.addEventListener(type,finish,options);
   if(!win.matchMedia?.('(any-pointer:coarse)')?.matches)return;
-  const page=doc.scrollingElement||doc.documentElement;
-  function update(){root.style.setProperty('--sheet-origin',Math.max(0,win.scrollY)+'px');}
+  const page=doc.scrollingElement||doc.documentElement,vp=win.visualViewport;
+  const events=[[win,'scroll'],[win,'resize'],[vp,'scroll'],[vp,'resize']];
+  function update(){
+    // Measure the actual containing block. During rubber-band scrolling
+    // its top can be positive, and the visual viewport can pan separately.
+    root.style.setProperty('--sheet-origin',-root.getBoundingClientRect().top+'px');
+    const pan=vp?.offsetTop||0;
+    root.style.setProperty('--sheet-pan',Math.abs(pan)+'px');
+    root.style.setProperty('--sheet-floor',Math.max(0,pan+(vp?.height||0))+'px');
+  }
   function clear(){
-    win.removeEventListener('scroll',update);
+    for(const [target,name] of events)target?.removeEventListener(name,update);
     root.style.removeProperty('--sheet-origin');
+    root.style.removeProperty('--sheet-pan');
+    root.style.removeProperty('--sheet-floor');
   }
   function sync(){
     if(page.style.overflow!=='hidden'){clear();return;}
     update();
-    win.addEventListener('scroll',update,{passive:true,signal});
+    for(const [target,name] of events)target?.addEventListener(name,update,{passive:true,signal});
   }
   const lock=new win.MutationObserver(sync);
   lock.observe(page,{attributes:true,attributeFilter:['style']});
@@ -151,16 +128,37 @@ export const researchInteractionCss = String.raw`
    into the dynamic viewport. No document tint, overlay strip or shadow fill.
    The browser owns compositing outside its web content area. */
 @media (any-pointer:coarse){
-  #order-single{--sheet-underlap:max(0px,100lvh - 100dvh)}
-  #order-single .product-auth-sheet,#order-single .ob .ob-shade:popover-open,
+  #order-single{
+    --sheet-underlap:max(env(safe-area-inset-bottom,0px),100lvh - 100dvh);
+    --sheet-cap:calc(max(env(safe-area-inset-top,0px),env(safe-area-max-inset-top,0px),
+      100lvh - 100svh,var(--sheet-underlap)) + var(--sheet-pan,0px))
+  }
+  /* Remove only the introduction's intermediate clipping and positioning
+     contexts while open. Keep the same DOM, focus owner and footer events. */
+  #order-app-page>.qa-screen:has(.ob.footer-open),
+  #order-single .ob.footer-open{
+    position:static;overflow:visible;isolation:auto;container-type:normal
+  }
+  #order-single .product-auth-sheet,#order-single .ob .ob-shade,
   #order-single>.research-drawer:not([data-research-consult-entry]){
-    position:absolute;inset:var(--sheet-origin,0px) 0 auto;height:100dvh;min-height:0;overflow:visible;background:transparent
+    position:absolute;inset:var(--sheet-origin,0px) 0 auto;
+    /* On rotation CSS may resize one frame before the viewport event. */
+    height:clamp(100dvh,var(--sheet-floor,100dvh),100lvh + var(--sheet-pan,0px));
+    min-height:0;overflow:visible;background:transparent
   }
   #order-single .product-auth-sheet>.auth-scene{overflow:visible}
-  #order-single .ob .ob-shade{overflow:visible;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
+  #order-single .ob .ob-shade{-webkit-backdrop-filter:none;backdrop-filter:none}
   #order-single .ob .ob-shade::before{
     content:"";position:absolute;inset:0;pointer-events:none;background:rgb(22 29 36 / 35%);
     -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)
+  }
+  /* The existing dim itself spans both exposed chrome margins. Never
+     animate a second tint or paint the page background to match it. */
+  #order-single :is(.product-auth-sheet,[data-withdraw-dialog])>.sheet-dim,
+  #order-single .ob .ob-shade::before,
+  #order-single .r3-panel-dim{
+    top:calc(-1 * var(--sheet-cap))!important;bottom:calc(-1 * var(--sheet-underlap))!important;
+    height:auto!important;max-height:none;overscroll-behavior:none
   }
   #order-single .ob .ob-drawer{position:absolute;inset:auto 0 0;width:100%;box-sizing:border-box}
   /* In the connected consultation route only the sheet and dimmer remain.
@@ -171,10 +169,12 @@ export const researchInteractionCss = String.raw`
   #order-single>.research-drawer:not([data-research-consult-entry]) :is(.drawer-dim,.functional-drawer){position:absolute!important}
 }
 #order-single :is(.ob-drawer,.product-auth-sheet .auth-sheet,.r3-bottom-panel){
-  --sheet-extension:calc(var(--sheet-underlap,0px) + var(--sheet-pull,0px));
-  scroll-padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--sheet-extension))
+  --sheet-extension:var(--sheet-underlap,0px);
+  overscroll-behavior-y:none;scroll-padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--sheet-extension))
 }
 #order-single .ob .ob-drawer{
+  /* Policy disclosure scrolls inside the open sheet without raising its grip. */
+  height:calc(22rem + var(--sheet-extension));box-sizing:border-box;
   bottom:calc(-1 * var(--sheet-extension));max-height:calc(82dvh + var(--sheet-extension));
   padding-bottom:calc(max(20px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension))
 }
@@ -182,7 +182,6 @@ export const researchInteractionCss = String.raw`
   bottom:calc(-1 * var(--sheet-extension));max-height:calc(100% - 20px + var(--sheet-extension));
   padding-bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension))
 }
-#order-single .product-auth-sheet .auth-sheet[data-keyboard-fit]{--sheet-underlap:0px}
 #order-single .r3-bottom-panel{
   bottom:calc(-1 * var(--sheet-extension))!important;
   max-height:calc(min(840px,90dvh) + var(--sheet-extension));
@@ -213,7 +212,7 @@ export const researchInteractionCss = String.raw`
 /* The wide withdrawal dialog floats above the edge. */
 @container (width < 650px){
   #order-single [data-withdraw-dialog] .auth-sheet{
-    --sheet-extension:calc(var(--sheet-underlap,0px) + var(--sheet-pull,0px));
+    --sheet-extension:var(--sheet-underlap,0px);
     bottom:calc(-1 * var(--sheet-extension));max-height:calc(100% - 20px + var(--sheet-extension));
     padding-bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension));
     box-shadow:0 -12px 40px #101a2a12

@@ -314,7 +314,7 @@ def check_login_recovery(page, screens):
             "providerDeliveryVerified": False}
 
 
-def check_sheet_edge(sheet):
+def check_sheet_edge(sheet, grip_start):
     # Inspect the visible edge while a real drag is in progress. A shadow,
     # overlay or matching document tint cannot satisfy the hit test.
     result = sheet.evaluate("""el=>{
@@ -322,10 +322,13 @@ def check_sheet_edge(sheet):
         const y = innerHeight - 1;
         const hits = [.15,.5,.85].map(fraction =>
             el.contains(document.elementFromPoint(rect.left + rect.width*fraction,y)));
-        return {gap:innerHeight-rect.bottom, pull:new DOMMatrix(css.transform).m42,
+        const grip=el.querySelector('.ob-grip,.sheet-handle').getBoundingClientRect();
+        return {gap:innerHeight-rect.bottom, pull:css.transform==='none'?0:new DOMMatrix(css.transform).m42,
+            gripTop:grip.top,
             hits, corners:[css.borderBottomLeftRadius,css.borderBottomRightRadius]};
     }""")
-    assert result['pull'] < 0 and result['gap'] <= .5, result
+    assert abs(result['gripTop']-grip_start) <= .5, (grip_start, result)
+    assert abs(result['pull']) <= .5 and result['gap'] <= .5, result
     assert all(result['hits']) and result['corners'] == ['0px','0px'], result
     return result
 
@@ -412,10 +415,9 @@ def check_auth_motion(page, origin, width):
         page.mouse.down()
         return x, y
     x, y = start_drag()
+    grip_start = grip.evaluate("el=>el.getBoundingClientRect().top")
     page.mouse.move(x, y - 30 * scale, steps=5)
-    resistance = drawer.evaluate("el=>new DOMMatrix(getComputedStyle(el).transform).m42")
-    assert -30 < resistance < 0, resistance
-    company_edge = check_sheet_edge(drawer)
+    company_edge = check_sheet_edge(drawer, grip_start)
     page.mouse.up()
     expect(drawer).to_have_attribute("data-sheet-snap", "open")
     x, y = start_drag()
@@ -450,7 +452,7 @@ def check_auth_motion(page, origin, width):
                 "guestClick": "Figma 2009173058: trusted shared trigger → random original CODE1 idle/play or gather, all three original paths change; no account dropdown",
                 "guestMotion":guest_motion,"guestAllowedKinds":["idle","gather"],
                 "headerNodeSurvived": True, "pagination": "click 2→3, physical drag 3→1",
-                "rubberBandUp30": resistance, "peekAndDragClose": True,
+                "stationaryGripUp30": company_edge["gripTop"], "peekAndDragClose": True,
                 "guestCardsStationary": guest_cards, "emailValidationMessage": email_message,
                 "loginRecovery": recovery,
                 "otpHeightBeforeAndAfter": [before, otp.bounding_box()["height"]]}
@@ -506,11 +508,13 @@ def check_auth_motion(page, origin, width):
     meter = frame.locator(".password-meter")
     expect(password).to_be_visible()
     sheet = frame.locator(".product-auth-sheet .auth-sheet")
-    x, y = frame_pointer_position(page, sheet.locator(".sheet-handle"))
+    handle = sheet.locator(".sheet-handle")
+    x, y = frame_pointer_position(page, handle)
+    grip_start = handle.evaluate("el=>el.getBoundingClientRect().top")
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x, y - 90 * scale, steps=6)
-    evidence["pullUp"] = {"company": company_edge, "login": check_sheet_edge(sheet)}
+    evidence["pullUp"] = {"company": company_edge, "login": check_sheet_edge(sheet, grip_start)}
     page.mouse.up()
     expect(sheet).to_have_attribute("data-sheet-snap", "open")
     expect(meter).to_have_count(0)

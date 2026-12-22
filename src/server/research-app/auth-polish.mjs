@@ -5,7 +5,16 @@ import {researchAuthMotionCss} from './auth-motion.mjs';
 /** Research-owned presentation and response fixtures for the preserved auth
  * renderer. No fixture value is an authentication result or a sent email. */
 export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
-#order-single .product-auth-sheet .auth-sheet[data-keyboard-fit]{bottom:calc(var(--auth-bottom) - var(--sheet-pull,0px));max-height:calc(var(--auth-height) + var(--sheet-pull,0px))}
+/* Keep the actual white scroll surface behind Safari's translucent input
+   toolbar. Only the reachable part shrinks, not the sheet or its backdrop. */
+#order-single .product-auth-sheet .auth-sheet[data-keyboard-fit]{
+  --auth-covered:calc(var(--auth-bottom) + var(--sheet-extension,0px));
+  box-sizing:border-box;overflow-anchor:none;
+  height:calc(max(176px,var(--auth-rest) - var(--auth-bottom)) + var(--auth-covered));
+  max-height:calc(var(--auth-height) + var(--auth-covered));
+  padding-bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + var(--auth-covered));
+  scroll-padding-bottom:calc(8px + var(--auth-covered))
+}
 #order-single .product-auth-sheet .auth-sheet .ui-email-suggestions{max-height:var(--email-room,192px)}
 /* The handle owns the original headroom. Its opaque strip stays above
    floating labels and clips the scrolling content at the rounded corners. */
@@ -15,17 +24,41 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
   border-radius:0;background:white;box-shadow:-24px 0 white,24px 0 white
 }
 #order-single .product-auth-sheet .auth-sheet>.sheet-handle::before{top:16px;left:50%;margin:0;transform:translateX(-50%)}
-#order-single .product-auth-sheet .auth-sheet:has(.integrated-providers) .sheet-title{margin-block:10px 16px;padding-right:0;text-align:center}
-#order-single .product-auth-sheet .auth-sheet .integrated-providers{gap:12px}
-#order-single .product-auth-sheet .integrated-providers+.auth-separator{margin-block:15px;font-size:12px;line-height:18px}
-@media(max-height:760px){
-  #order-single .product-auth-sheet .auth-sheet:has(.integrated-providers) .sheet-title{margin-block:4px 12px}
-  #order-single .product-auth-sheet .integrated-providers+.auth-separator{margin-block:8px}
-  #order-single .product-auth-sheet [data-submit-action=submit-signup] .field.is-floating{margin-bottom:10px}
-  #order-single .product-auth-sheet [data-submit-action=submit-signup] .field.is-floating:not(.shows-message) .input-shell{height:56px;min-height:56px}
-  #order-single .product-auth-sheet [data-submit-action=submit-signup] .password-meter{margin-bottom:10px}
-  #order-single .product-auth-sheet [data-submit-action=submit-signup] .consent-block{margin-block:8px 10px}
+/* Login and signup have the same top edge. A new notice, an invalid input or
+   the privacy acknowledgement changes the scrollable body, never the handle. */
+#order-single .product-auth-sheet .auth-sheet:has(form:is([data-submit-action=submit-login],[data-submit-action=submit-signup])):not([data-keyboard-fit]){
+  box-sizing:border-box;overflow-anchor:none;
+  height:calc(616px + var(--sheet-extension,0px))
 }
+#order-single .product-auth-sheet .auth-sheet:has(form[data-submit-action]) .sheet-title{margin-block:10px 24px;padding-right:0;text-align:center}
+#order-single .product-auth-sheet .auth-sheet .integrated-providers{gap:12px}
+#order-single .product-auth-sheet .auth-sheet .auth-separator{margin-block:16px;font-size:12px;line-height:18px}
+#order-single .product-auth-sheet .auth-layout .auth-options{margin-block:2px 24px}
+#order-single .product-auth-sheet .auth-layout .auth-separator{margin-block:24px}
+#order-single .product-auth-sheet .auth-layout .auth-footer{margin-top:22px}
+#order-single .product-auth-sheet [data-submit-action=submit-signup] .field.is-floating{margin-bottom:10px}
+#order-single .product-auth-sheet [data-submit-action=submit-signup] .password-meter{margin-bottom:10px}
+#order-single .product-auth-sheet [data-submit-action=submit-signup] .consent-block{margin-block:8px 10px}
+@media(max-height:635px){
+  #order-single .product-auth-sheet .auth-sheet:has(form[data-submit-action]) .sheet-title{margin-top:6px}
+  #order-single .product-auth-sheet .auth-sheet .auth-separator{margin-block:12px}
+  #order-single .product-auth-sheet .auth-layout .auth-footer{margin-top:12px}
+  #order-single .product-auth-sheet form[data-submit-action] .field.is-floating:not(.shows-message) .input-shell{height:56px;min-height:56px}
+}
+#order-single .obm-panel .obm-page[data-obm-page="profile.account"]:has(.recovery-enrolment){width:min(290px,var(--obm-page-limit))}
+.ds .recovery-enrolment>p{min-height:3em}
+.ds .mf-actions:has(>.recovery-enrolment){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ds .mf-actions>.recovery-enrolment{grid-column:1/-1;box-sizing:border-box;min-width:0;width:100%;padding:16px 0;margin-top:6px;border-top:1px solid #e5eaf0;display:grid;grid-template-columns:32px minmax(0,1fr);align-items:center;gap:6px 10px;text-align:left}
+.ds .recovery-enrolment>span{grid-column:1;grid-row:1;width:32px;height:32px;display:grid;place-items:center;background:#edf2ff;color:#315de6;border-radius:10px}
+.ds .recovery-enrolment>span svg{width:22px;height:22px}
+.ds .recovery-enrolment>strong{font-size:16px;font-weight:700;color:#191f28}
+.ds .recovery-enrolment>p,.ds .recovery-enrolment>button,.ds .recovery-enrolment>small{grid-column:1/-1;margin:0}
+.ds .recovery-enrolment>p,.ds .recovery-enrolment>small{font-size:14px;line-height:1.5;color:#526475;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+.ds .recovery-enrolment>small{font-size:12px;text-align:center}
+.ds .recovery-enrolment[data-recovery-registration=failed]>p{color:#bf323f}
+.ds .recovery-enrolment[data-recovery-registration=registered]>p{color:#224aca}
+.ds .recovery-enrolment>button{font:inherit;font-size:15px;font-weight:650;min-height:46px;margin-top:6px;border:0;border-radius:14px;color:white;background:#315de6;cursor:pointer}
+.ds .recovery-enrolment>button:disabled{color:#526475;background:#edf1f6;cursor:default}
 .ds .product-auth-sheet .order-recovery{padding-block:16px;border-radius:20px;overscroll-behavior:contain}
 .ds .product-auth-sheet .order-recovery>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0;margin:0 0 16px;border:0;background:transparent}
 .ds .product-auth-sheet .order-recovery>header h2{padding:0;margin:0;line-height:30px;text-align:left}
@@ -236,13 +269,13 @@ export function installResearchAuthPolish(win=window){
     const doc=lookup.ownerDocument;
     // The shared heading already says "가입 이메일 찾기". Keep the full
     // accessible name without squeezing a repeated suffix into each tile.
-    for(const [method,label] of [['passkey','패스키'],['social','소셜 로그인'],['document','사업자등록증']]){
+    const device=win.ORDER_RECOVERY_DEVICE();
+    for(const [method,label] of [['passkey',device.label],['social','소셜 로그인'],['document','사업자등록증']]){
       const tile=get('[data-choose='+method+']');
-      tile.setAttribute('aria-label',tile.textContent.trim());
+      tile.setAttribute('aria-label',method==='passkey'?device.by+' 찾기':tile.textContent.trim());
       tile.lastElementChild.textContent=label;
     }
     const keyArt=get('[data-choose=passkey] .recovery-art');
-    keyArt.innerHTML='<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M13.2 11.9a6.4 6.4 0 1 1 3 3L13 18h-2v3H8v3H3v-5.1Z"/><circle cx="20" cy="8" r="1"/></svg>';
     get('[data-close]').innerHTML=win.QAUI.icon('close');
     // Only an actual method selection can open the OS prompt. Loading a QA
     // destination (including either outcome) must leave that view in place.
@@ -282,27 +315,27 @@ export function installResearchAuthPolish(win=window){
       },'primary'));
       show(found);
     }
-    headline(passkey,'패스키로 본인 확인',null,'key');
-    const confirm=button('이 기기의 패스키 사용',promptForKey,'primary');
+    headline(passkey,device.by+' 본인 확인',null,'key');
+    const confirm=button(device.label+' 사용',promptForKey,'primary');
     confirm.dataset.check='';
     passkey.append(confirm);
-    headline(failed,'패스키 확인을 마치지 못했어요',null,'error');
+    headline(failed,device.label+' 확인을 마치지 못했어요',null,'error');
     failed.append(button('다시 시도하기',event=>{show(passkey);promptForKey(event);},'primary'));
     let pendingKey;
     function cancelPrompt(){
       pendingKey?.abort();pendingKey=null;
-      confirm.disabled=false;confirm.textContent='이 기기의 패스키 사용';
+      confirm.disabled=false;confirm.textContent=device.label+' 사용';
     }
     async function promptForKey(event){
       if(!event.isTrusted||pendingKey||!dialog.open||passkey.hidden||signal.aborted)return;
       const own=pendingKey=new win.AbortController();
-      confirm.disabled=true;confirm.textContent='패스키 확인 중';
+      confirm.disabled=true;confirm.textContent=device.label+' 확인 중';
       // A local prompt only. This disposable challenge belongs to the QA
       // origin. Never read, save or submit credential data, or sign anyone in.
       let completed=false;
       try{
         completed=Boolean(await win.navigator.credentials.get({signal:own.signal,
-          publicKey:{challenge:win.crypto.getRandomValues(new Uint8Array(32)),userVerification:'required',timeout:60000}}));
+          publicKey:{challenge:win.crypto.getRandomValues(new Uint8Array(32)),...(device.mobile?{hints:['client-device']}:{}),userVerification:'required',timeout:60000}}));
       }catch{/* Unavailable or dismissed, allow retry or another method. */}
       if(own!==pendingKey)return;
       cancelPrompt();
@@ -576,33 +609,38 @@ export function installResearchAuthPolish(win=window){
   function touchEntry(){
     return win.matchMedia?.('(pointer:coarse)')?.matches&&!win.matchMedia('(pointer:fine)').matches;
   }
-  function showProvidersFirst(root){
-    const group=root.querySelector('.integrated-providers'),form=group?.closest('form');
-    const separator=form?.querySelector('.auth-separator');
-    if(!separator)return;
-    // Move the actual buttons so Tab and screen-reader order match what is shown.
-    form.prepend(group,separator);
-    const sheet=form.closest('.auth-sheet');
+  function focusAuthEntry(root){
+    // The shared renderer already places email and its submit action first.
+    // Keep that native order for both keyboard and screen-reader navigation.
+    const sheet=root.querySelector('.auth-sheet');
     if(!sheet||sheet.hidden||root.contains(root.ownerDocument.activeElement))return;
-    const target=touchEntry()?sheet:form.querySelector('input[name=email]:enabled');
+    const target=touchEntry()&&sheet.querySelector('input:is([name=email],[autocomplete=new-password],.otp-digit)')
+      ?sheet:sheet.querySelector('form:is([data-submit-action=submit-login],[data-submit-action=submit-signup]) input[name=email]:enabled');
     target?.focus({preventScroll:true});
   }
-  // iOS may shrink and pan the visual viewport while the fixed layout
-  // viewport keeps its old size. Fit the sheet, leaving the backdrop fixed.
+  // Safari may pan the visual viewport without resizing the layout. Let
+  // the body scroll above its keyboard, with the original grip in place
+  // whenever the active field and a menu row still fit.
   function fitAuthEditor(root,signal){
     const sheet=root.querySelector('.auth-sheet'),vp=win.visualViewport;
     if(!sheet||!vp||!win.matchMedia?.('(any-pointer:coarse)')?.matches)return;
     let frame=0;
     function clear(){
       delete sheet.dataset.keyboardFit;
-      for(const key of ['--auth-bottom','--auth-height','--email-room'])sheet.style.removeProperty(key);
+      for(const key of ['--auth-rest','--auth-bottom','--auth-height','--email-room'])sheet.style.removeProperty(key);
     }
     function update(){
       frame=0;
-      if(!sheet.isConnected||signal.aborted||!vp.height||vp.scale>1.01)return;
-      if(win.innerHeight-vp.height>1){
-        sheet.dataset.keyboardFit='';
-        sheet.style.setProperty('--auth-bottom',Math.max(0,win.innerHeight-vp.height-vp.offsetTop)+'px');
+      if(!sheet.isConnected||sheet.hidden||signal.aborted||!vp.height||vp.scale>1.01)return;
+      const floor=sheet.parentElement.clientHeight;
+      if(floor-vp.height>1){
+        if(!sheet.hasAttribute('data-keyboard-fit')){
+          // The original sheet already includes the browser's lower inset.
+          const inset=parseFloat(win.getComputedStyle(sheet).bottom)||0;
+          sheet.style.setProperty('--auth-rest',Math.max(0,sheet.offsetHeight+inset)+'px');
+          sheet.dataset.keyboardFit='';
+        }
+        sheet.style.setProperty('--auth-bottom',Math.max(0,floor-vp.height-vp.offsetTop)+'px');
         sheet.style.setProperty('--auth-height',Math.max(0,vp.height-20)+'px');
       }else clear();
       const input=root.ownerDocument.activeElement;
@@ -618,13 +656,15 @@ export function installResearchAuthPolish(win=window){
     }
     function schedule(){if(!frame)frame=win.requestAnimationFrame(update);}
     for(const type of ['resize','scroll'])vp.addEventListener(type,schedule,{passive:true,signal});
+    win.addEventListener('resize',schedule,{passive:true,signal});
     for(const type of ['focusin','input'])root.addEventListener(type,schedule,{signal});
-    schedule();
+    // Switching sheets can occur before the outgoing keyboard closes.
+    update();schedule();
     signal.addEventListener('abort',()=>{if(frame)win.cancelAnimationFrame(frame);clear();},{once:true});
   }
   function mount(root,api){
     const controller=new win.AbortController(),signal=controller.signal;
-    showProvidersFirst(root);
+    focusAuthEntry(root);
     bindNewPasswordVisibility(root,signal);
     fitAuthEditor(root,signal);
     // A preselected validation state has not yet gone through the submit handler.

@@ -98,7 +98,7 @@ export async function serveR3Artifact(request,env){
         ||screen==='q3'&&['new-site-save','duplicate-site','no-sites'].includes(state)
         ||screen==='q4'&&['mixed','missing-dialog'].includes(state);
       const qaModes=simpleOnly?['simple']:detailedOnly?['detailed']:null;
-      return {hashes,contentHashes,application,id,screen,state,variant,group,label:screen==='admin-analytics'?'매출 현황':screen==='q2'?'Q2 구매량·현재 가격':label,stateLabel:screen==='login'&&state==='error'?'비밀번호 오류':screen==='login'&&state==='email-error'?'이메일 형식 오류':screen==='password'&&state==='sent'?'재설정 링크 발송 안내':screen==='otp'&&state==='sending'?'재전송 대기':stateLabel,defaultWidth,phase,role,...(qaModes?{qaModes}:{}),
+      return {hashes,contentHashes,application,id,screen,state,variant,group,label:screen==='admin-analytics'?'매출 현황':screen==='q2'?'Q2 구매량·현재 가격':label,stateLabel:screen==='signup'&&state==='mismatch'?'비밀번호 길이 오류':screen==='login'&&state==='error'?'비밀번호 오류':screen==='login'&&state==='email-error'?'이메일 형식 오류':screen==='password'&&state==='sent'?'재설정 링크 발송 안내':screen==='otp'&&state==='sending'?'재전송 대기':stateLabel,defaultWidth,phase,role,...(qaModes?{qaModes}:{}),
         description:screen==='login'?'이메일과 비밀번호 입력, 간편 로그인, 오류와 시도 제한을 확인합니다.':row.description||reference?.description||'',
         routeIds:reference?.routeIds||[],variantLabel:reference?.variants?.[variant]||variant,
         authoredChange:Boolean(authoredChange),supplemental:Boolean(supplemental),...(['q1','q2'].includes(screen)?{reviewHold:'hi-fi-simple-and-detailed'}:{})};

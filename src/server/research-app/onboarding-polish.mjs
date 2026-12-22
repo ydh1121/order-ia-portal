@@ -168,6 +168,92 @@ function introductionButtons(source){
         }`);
 }
 
+// A preview has no mounted controls. It comes from the same cached scene
+// as the committed page, so the image, cards and caption survive the handoff.
+function guestSwipe(stage,api,signal){
+  const doc=stage.ownerDocument,win=doc.defaultView,cache=new Map();
+  let main,step,neighbor,content=[],distance=0,frame=0,revision=0;
+  const enabled=()=>api.introPreview&&!api.reduced?.()&&stage.clientWidth>0;
+  function prepare(n){
+    if(n<1||n>4||cache.has(n))return;
+    const item={};cache.set(n,item);
+    item.ready=api.introPreview(n).then(html=>{
+      if(signal.aborted)return;
+      const template=doc.createElement('template');template.innerHTML=html;
+      const scene=template.content.querySelector('.ob.guest .ob-main.step-'+n);
+      if(!scene)throw Error('INTRO_SOURCE_UNAVAILABLE');
+      const pane=doc.createElement('div');
+      pane.className='ob-neighbor step-'+n;
+      pane.dataset.introNeighbor=String(n);
+      pane.inert=true;pane.setAttribute('aria-hidden','true');
+      pane.append(scene.querySelector('.ob-copy'),scene.querySelector('.ob-visual'));
+      item.pane=pane;
+      for(const image of pane.querySelectorAll('img'))image.decode?.().catch(()=>{});
+      return pane;
+    }).catch(()=>{cache.delete(n);});
+  }
+  function clear(){
+    ++revision;
+    if(frame)win.cancelAnimationFrame(frame);
+    frame=0;distance=0;
+    for(const el of content)el.style.removeProperty('transform');
+    neighbor?.remove();neighbor=null;
+    stage.removeAttribute('data-intro-sliding');
+  }
+  function start(node,n){
+    clear();main=node;step=n;
+    content=[main.querySelector('.ob-copy'),main.querySelector('.ob-visual')];
+    if(enabled()){prepare(n-1);prepare(n+1);}
+  }
+  function paint(dx,target){
+    const width=stage.clientWidth,side=Math.sign(target-step),pane=cache.get(target)?.pane;
+    distance=dx;stage.dataset.introSliding='';
+    if(neighbor!==pane){
+      neighbor?.remove();neighbor=pane;
+      if(pane)stage.append(pane);
+    }
+    for(const el of content)el.style.transform='translate3d('+dx+'px,0,0)';
+    if(pane)pane.style.transform='translate3d('+(dx+side*width)+'px,0,0)';
+  }
+  function drag(dx){
+    if(!enabled())return;
+    const n=step-Math.sign(dx),width=stage.clientWidth;
+    if(frame)clear();
+    const stamp=++revision;
+    prepare(n);
+    const item=cache.get(n);
+    // A small, bounded resistance at the ends. No page wraps around.
+    const offset=item?Math.max(-width,Math.min(width,dx)):Math.sign(dx)*Math.min(26,Math.abs(dx)*.16);
+    paint(offset,n);
+    if(item&&!item.pane)item.ready.then(pane=>{if(pane&&stamp===revision)paint(offset,n);});
+  }
+  function settle(n,arrive){
+    const commit=Number.isInteger(n)&&n!==step&&n>=1&&n<=4;
+    if(!enabled()||(!commit&&!distance)){clear();if(commit)arrive();return;}
+    if(frame)win.cancelAnimationFrame(frame);
+    const stamp=++revision,target=commit?n:step-Math.sign(distance);
+    const run=()=>{
+      if(stamp!==revision||signal.aborted)return;
+      if(commit&&!cache.get(target)?.pane){clear();arrive();return;}
+      const width=stage.clientWidth,from=distance,to=commit?Math.sign(step-n)*width:0;
+      const duration=commit?Math.min(300,110+190*Math.abs(to-from)/width):180;
+      const begin=win.performance.now();
+      function tick(now){
+        if(stamp!==revision||signal.aborted)return;
+        const t=api.reduced?.()?1:Math.min(1,Math.max(0,now-begin)/duration);
+        paint(to+(from-to)*(1-t)**3,target);
+        if(t<1){frame=win.requestAnimationFrame(tick);return;}
+        frame=0;
+        if(commit)arrive();else clear();
+      }
+      tick(begin);
+    };
+    if(commit){prepare(n);cache.get(n).ready.then(run);}else run();
+  }
+  signal.addEventListener('abort',clear,{once:true});
+  return {start,drag,settle,clear};
+}
+
 export function researchOnboardingSource(source){
   source=introductionButtons(source);
   // Remove guest captions from the runtime renderer as well as first paint.
@@ -205,6 +291,29 @@ export function researchOnboardingSource(source){
   // must not terminate the new gesture. Vertical scrolling still cancels.
   source=once(source,"on(shell,'lostpointercapture',e=>{if(drag?.id===e.pointerId)endDrag();});",
     "on(shell,'lostpointercapture',e=>{if(drag?.id===e.pointerId&&drag.capture===e.target)endDrag();});");
+  // Use the existing axis arbitration and route owner. The navigation,
+  // login tray and footer never participate in the horizontal translation.
+  source=once(source,'    function endDrag(){',`    const swipe=prefix==='guest'?(${browserFunction(guestSwipe)})(stage,api,ctl.signal):null;
+    swipe?.start(main,step);
+    function endDrag(released=false){
+      if(!released&&drag?.axis==='x'&&!drag.dot)swipe?.settle();`);
+  source=once(source,'      exiting=false;endDrag();','      exiting=false;endDrag();swipe?.start(main,step);');
+  source=once(source,'    const go=n=>{','    const go=(n,slide=false)=>{');
+  source=once(source,'      if(exiting||n===step||n<1||n>4)return;',
+    '      if(exiting||n===step||n<1||n>4){if(slide)swipe?.settle();return;}');
+  source=once(source,"      Promise.resolve(api.select('onboarding',prefix+'-'+n)).then(ok=>{if(ok===false&&request===stepRequest)exiting=false;},()=>{if(request===stepRequest)exiting=false;});",`
+      const restore=()=>{if(request===stepRequest){exiting=false;swipe?.settle();}};
+      const arrive=()=>{
+        if(!ctl.signal.aborted&&request===stepRequest)Promise.resolve(api.select('onboarding',prefix+'-'+n)).then(ok=>{if(ok===false)restore();},restore);
+      };
+      if(slide&&swipe)swipe.settle(n,arrive);else arrive();`);
+  source=once(source,"e.target.closest('button:not([data-mf-intro])')","exiting||e.target.closest('button:not([data-mf-intro])')&&!(swipe&&e.target.closest('.ob-mode.card'))");
+  source=once(source,"      e.preventDefault();\n    });\n    on(w,'pointerup'",
+    "      e.preventDefault();if(!drag.dot)swipe?.drag(e.clientX-drag.x);\n    });\n    on(w,'pointerup'");
+  source=once(source,'const last=endDrag(),dx=','const last=endDrag(true),dx=');
+  source=once(source,'go(Number(closest.dataset.mfIntro));','go(Number(closest.dataset.mfIntro),true);');
+  source=once(source,'        }else go(step+(dx<0?1:-1));\n      }});',
+    '        }else go(step+(dx<0?1:-1),true);\n      }else if(last.axis&&!dot)swipe?.settle();});');
   // Pagination is a requestAnimationFrame spring, outside getAnimations().
   source=once(source,'return {select,destroy(){if(frame!==null)cancelAnimationFrame(frame);',`return {select,
     pause(){if(frame!==null){cancelAnimationFrame(frame);frame=null;last=null;}},
@@ -312,26 +421,50 @@ export const researchOnboardingCss=String.raw`
 /* The member artboards already include the introduction copy's top inset.
    The shared live header occupies its original 78px grid row. */
 #order-app-page .ob .ob-main{padding-top:0}
-#order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3){grid-template-rows:177px minmax(328px,1fr) 91px}
-#order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-copy{padding-top:46px}
-#order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-copy h1{height:71px}
-#order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-copy p{height:45px}
-#order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-visual{padding-top:32px}
+#order-app-page .ob.member .ob-main:is(.step-1,.step-2,.step-3){grid-template-rows:177px minmax(328px,1fr) 91px}
+#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy{padding-top:46px}
+#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy h1{height:71px}
+#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy p{height:45px}
+#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-visual{padding-top:32px}
 #order-app-page .ob .ob-art{width:min(100%,287px);height:226px;object-fit:contain}
 #order-app-page .ob .ob-copy,#order-app-page .ob .ob-art-caption{--ob-muted:#6b7684}
 #order-app-page .ob .ob-art-caption{margin-top:12px}
 #order-app-page .ob .ob-art-caption small{margin-top:0}
 #order-app-page .ob .ob-mode.card:active{transform:none}
-@media(max-height:720px){#order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3){grid-template-rows:151px minmax(268px,1fr) 54px}#order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-copy{padding-top:20px}#order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-visual{padding-top:12px}#order-app-page .ob .ob-art{height:170px}}
+@media(max-height:720px){#order-app-page .ob.member .ob-main:is(.step-1,.step-2,.step-3){grid-template-rows:151px minmax(268px,1fr) 54px}#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy{padding-top:20px}#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-visual{padding-top:12px}#order-app-page .ob .ob-art{height:170px}}
 /* Preserve the 5px dots and 25px spring. The visible dot isn't the hit area. */
 #order-app-page .ob .ob-pages{padding-inline:6px}
 #order-app-page .ob .ob-pages button:not([aria-current]){width:24px}
 /* A compact phone still needs the entire login or mode tray in view. */
 @media(max-height:605px){
-  #order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3){grid-template-rows:145px minmax(217px,1fr) 48px}
-  #order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-copy{padding-top:14px}
-  #order-app-page .ob .ob-main:is(.step-1,.step-2,.step-3) .ob-pages{margin-top:0}
+  #order-app-page .ob.member .ob-main:is(.step-1,.step-2,.step-3){grid-template-rows:145px minmax(217px,1fr) 48px}
+  #order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy{padding-top:14px}
+  #order-app-page .ob .ob-main .ob-pages{margin-top:0}
   #order-app-page .ob .ob-art{height:121px}
+}
+/* The fourth guest page uses the same three rows as the illustrations.
+   Its shorter title leaves room for the cards within the visual row. */
+#order-app-page .ob.guest :is(.ob-main,.ob-neighbor){grid-template-rows:177px minmax(342px,1fr) 91px}
+#order-app-page .ob.guest .step-4 .ob-visual{padding-top:58px}
+#order-app-page .ob.guest .ob-stage[data-intro-sliding]{overflow-x:clip}
+#order-app-page .ob.guest .ob-neighbor{position:absolute;inset:0;grid-area:1/1/2/2;display:grid;pointer-events:none;user-select:none}
+/* Fit the tallest caption and both mode cards in the same row. Below
+   568px the minimum sizes take precedence and the page scrolls vertically. */
+@media(max-height:815px){
+  #order-app-page .ob.guest :is(.ob-main,.ob-neighbor){grid-template-rows:151px minmax(268px,1fr) 54px}
+  #order-app-page .ob.guest :is(.ob-main,.ob-neighbor) .ob-copy{padding-top:20px}
+  #order-app-page .ob.guest :is(.ob-main,.ob-neighbor) .ob-visual{padding-top:12px}
+  #order-app-page .ob.guest .ob-art{height:clamp(170px,calc(100dvh - 509px),226px)}
+  #order-app-page .ob.guest :is(.ob-main,.ob-neighbor).step-4 .ob-visual{padding-top:0}
+  #order-app-page .ob.guest .ob-mode-grid{max-width:380px}
+  #order-app-page .ob.guest .ob-pages{margin-top:0}
+}
+@media(max-height:661px){
+  #order-app-page .ob.guest .ob-stage{grid-template-rows:minmax(382px,1fr) auto 52px}
+  #order-app-page .ob.guest .ob-stage>footer{padding-top:4px}
+  #order-app-page .ob.guest :is(.ob-main,.ob-neighbor){grid-template-rows:145px minmax(189px,1fr) 48px}
+  #order-app-page .ob.guest :is(.ob-main,.ob-neighbor) .ob-copy{padding-top:14px}
+  #order-app-page .ob.guest .ob-art{height:clamp(93px,calc(100dvh - 473px),170px)}
 }
 #order-app-page .ob.member .step-2 .ob-art-caption small{font-size:10px}
 #order-app-page .ob.member .ob-tasks .ob-mode.simple{border-width:2px}

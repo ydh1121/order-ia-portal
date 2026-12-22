@@ -13,7 +13,7 @@ let panelSequence = 0;
 
 /** A product panel, shared by the research app and its QA frame. The adapter
  * selects real or fixture transport; this module never manufactures success. */
-export function mountResearchAccountPanel({id, container, signal, push, adapter, services, onNavigate, onLogout, setUnread, bindToolbarMenu, beforeSwitch} = {}) {
+export function mountResearchAccountPanel({id, container, signal, push, adapter, services, onNavigate, onLogout, setUnread, bindToolbarMenu, beforeSwitch, recoveryReview} = {}) {
   if (!researchAccountPanelIds.includes(id)) throw TypeError('RESEARCH_ACCOUNT_PANEL_UNSUPPORTED');
   if (!container?.ownerDocument || typeof adapter?.request !== 'function' || (!services && id.startsWith('profile.'))) throw TypeError('RESEARCH_ACCOUNT_PANEL_CONTEXT');
   if(id==='notifications.device')return mountNotificationPush({container,adapter,signal,standalone:true});
@@ -161,7 +161,11 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
       actions.append(button('개인정보', 'research-open-personal', () => navigate('profile.personal', '개인정보')),
         button('간편 로그인', 'research-open-connections', () => navigate('profile.connections', '간편 로그인')));
       root.append(actions);
-      container.ownerDocument.defaultView.ORDER_REGISTER_RECOVERY_PASSKEY?.(actions,{adapter,signal:controller.signal});
+      // The isolated preview must never start a real credential ceremony.
+      // A live member always gets the server-owned registration status.
+      const registration={adapter,signal:controller.signal};
+      if(adapter.fixture||adapter.context?.mode==='lab')registration.reviewState=recoveryReview||'ready';
+      window.ORDER_REGISTER_RECOVERY_PASSKEY?.(actions,registration);
       const sessionActions = node('div',undefined,'account-session-actions');
       if (typeof onLogout === 'function') {
         const logout = button('로그아웃','research-logout',async()=>{

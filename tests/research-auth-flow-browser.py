@@ -71,7 +71,7 @@ def verify_provider_maintenance(context, origin):
     sheet = page.locator('.product-auth-sheet')
     expect(sheet.locator('[name=password]')).to_be_visible()
     sheet.locator('[name=password]').fill('NoNumbers-')
-    sheet.locator('[name=password-confirm]').fill('No')
+    sheet.locator('[name=email]').focus()
     expect(sheet.locator('[data-requirement=missing]')).to_have_count(1)
     opener = sheet.locator('[data-action=social-naver]')
     opener.click()
@@ -122,14 +122,17 @@ def verify_signup_and_terms(context, origin):
         for state in ('loading', 'mismatch', 'empty'):
             page.evaluate("s=>ORDER_RESEARCH_APP.inspectRoute({screen:'signup',state:s,variant:'email'})", state)
             expect(sheet).to_have_attribute('data-auth-state', state)
+            expect(sheet.locator('[name=password-confirm]')).to_have_count(0)
+            expect(sheet.locator('input[autocomplete=new-password]')).to_have_count(1)
             if state == 'loading':
                 expect(sheet.locator('.meter-label')).to_be_hidden()
                 expect(sheet.locator('[name=email]')).to_have_value('my@order.ooo')
                 expect(sheet.locator('[type=checkbox]:disabled:checked')).to_have_count(3)
                 assert sheet.locator('[name=password]').input_value() == ''
             if state == 'mismatch':
-                expect(sheet.locator('.field.shows-message')).to_contain_text('입력한 비밀번호가 달라요')
-                sheet.locator('[name=password-confirm]').click()
+                # The old QA URL remains usable as a single-field password error.
+                expect(sheet.locator('.field.shows-message')).to_contain_text('비밀번호는 10자 이상')
+                sheet.locator('[name=password]').click()
                 expect(sheet.locator('.field.shows-message')).to_have_count(0)
         expect(action('social-google')).to_have_css('border-top-width', '0px')
         # The checkbox, copy and details icon share a center line even if an
@@ -178,7 +181,6 @@ def verify_signup_and_terms(context, origin):
             expect(action(name)).to_be_focused()
             expect(sheet.locator('.consent-block :checked')).to_have_count(0)
         password = sheet.locator('[name=password]')
-        confirm = sheet.locator('[name=password-confirm]')
         email = sheet.locator('[name=email]')
         email.fill('order@')
         suggestion = sheet.locator('.ui-email-suggestions button').first
@@ -205,7 +207,7 @@ def verify_signup_and_terms(context, origin):
         assert email.evaluate("e=>!e.closest('.field').classList.contains('shows-message') && getComputedStyle(e).caretColor!=='rgba(0, 0, 0, 0)'")
         email.fill('order@example.com')
         password.focus()
-        confirm.focus()
+        action('open-terms').focus()
         expect(sheet.locator('[data-requirement=missing]')).to_have_text('숫자')
         meter = sheet.locator('.password-meter')
         length = sheet.locator('.meter-label [data-requirement]').last
@@ -223,15 +225,19 @@ def verify_signup_and_terms(context, origin):
         expect(sheet.locator('.meter-label')).to_have_text(sentence)
         password.fill('Test-phrase-100')
         expect(meter).to_have_attribute('data-level', '4')
-        confirm.fill('Test-phrase-101')
+        action('password-visibility').click()
+        expect(password).to_have_attribute('type', 'text')
+        expect(password).to_have_value('Test-phrase-100')
+        action('password-visibility').click()
+        expect(password).to_have_attribute('type', 'password')
         email.fill('long-address-for-mobile-qa-1234567890@example.com')
-        expect(confirm).to_have_attribute('aria-invalid', 'true')
+        expect(password).to_have_value('Test-phrase-100')
         expect(email).to_be_focused()
         assert email.evaluate("""input=>input.scrollWidth>input.clientWidth &&
           getComputedStyle(input).webkitTextFillColor!=='rgba(0, 0, 0, 0)'""")
-        confirm.fill('Test-phrase-100')
+        password.focus()
         expect(email).to_have_attribute('aria-invalid', 'false')
-        expect(confirm).to_have_attribute('aria-invalid', 'false')
+        expect(password).to_have_attribute('aria-invalid', 'false')
         action('open-terms').click()
         body = sheet.locator('.terms-body')
         expect(body).to_have_attribute('aria-busy', 'false')
@@ -564,6 +570,158 @@ def verify(context, origin):
     print('PASS OTP, sheet dismissal, signup entry, terms, pending email, password, reload, recovery code', page.evaluate('ORDER_RESEARCH_APP.build'))
 
 
+def verify_email_first(tab, base):
+    # Measure the same sheet before and after native navigation. Changing
+    # focus or revealing an extra consent must not drag the handle with it.
+    sheet = tab.locator('.product-auth-sheet .auth-sheet')
+    grip = sheet.locator('.sheet-handle')
+    for width, height in ((320, 568), (390, 844)):
+        tab.set_viewport_size({'width': width, 'height': height})
+        tab.goto(base + '&screen=login&state=empty')
+        for screen, title in [('login', '로그인'), ('signup', 'Order 시작하기')]:
+            expect(sheet.locator('.sheet-title h1')).to_have_text(title)
+            tab.evaluate('document.fonts.ready')
+            submit = sheet.locator('[data-action=submit-' + screen + ']')
+            providers = sheet.locator('.integrated-providers')
+            buttons = providers.locator('button')
+            expect(buttons).to_have_count(3)
+            expect(sheet.locator('input[type=password]')).to_have_count(1)
+            expect(sheet.locator('[name=password-confirm]')).to_have_count(0)
+            expect(sheet.locator('[name=email]')).not_to_be_focused()
+            layout = sheet.evaluate("""el=>{
+              const rect=selector=>el.querySelector(selector).getBoundingClientRect();
+              const title=rect('.sheet-title h1'),email=rect('.field .input-shell'),
+                    submit=rect('[data-action^=submit-]'),separator=rect('.auth-separator'),
+                    providers=rect('.integrated-providers');
+              return {gap:email.top-title.bottom,before:separator.top-submit.bottom,
+                      after:providers.top-separator.bottom,grip:rect('.sheet-handle').top};
+            }""")
+            assert layout['gap'] >= 23.5 and min(layout['before'], layout['after']) >= 11.5, layout
+            if screen == 'login':
+                top = layout['grip']
+            else:
+                assert abs(layout['grip'] - top) < 1, layout
+            if height == 844:
+                expect(providers).to_be_in_viewport(ratio=1)
+            submit.press('Tab')
+            expect(buttons.first).to_be_focused()
+            buttons.first.press('Shift+Tab')
+            expect(submit).to_be_focused()
+            if screen == 'login':
+                sheet.locator('[data-action=signup]').tap()
+            else:
+                sheet.locator('[name=required-consent]').click()
+                expect(sheet.locator('[name=privacy-ack]')).to_have_count(1)
+                providers.scroll_into_view_if_needed()
+                expect(providers).to_be_in_viewport(ratio=1)
+                assert abs(grip.bounding_box()['y'] - top) < 1
+    print('PASS email before providers, one signup password and stable login/signup handle')
+
+
+# Model a keyboard opening, panning and closing in a 390 x 844 layout viewport.
+KEYBOARD_FRAMES = ((0, 405), (130, 346), (0, 844))
+
+
+def set_phone_keyboard(tab, top, height):
+    tab.evaluate("""async ([top,height])=>{
+      const vp=window.visualViewport;
+      Object.defineProperties(vp,{offsetTop:{value:top,configurable:true},height:{value:height,configurable:true}});
+      vp.dispatchEvent(new Event('resize'));
+      vp.dispatchEvent(new Event('scroll'));
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    }""", [top, height])
+
+
+def check_menu(tab, field, menu, gap):
+    bounds = tab.evaluate("""([field,menu])=>{
+      const trigger=document.querySelector(field).getBoundingClientRect();
+      const panel=document.querySelector(menu).getBoundingClientRect();
+      return [panel.top-trigger.bottom,panel.bottom,panel.height,visualViewport.offsetTop+visualViewport.height];
+    }""", [field, menu])
+    assert abs(bounds[0]-gap)<1.1 and bounds[1]<=bounds[3]+1 and bounds[2]>20, (field,bounds)
+
+
+def verify_auth_keyboard(tab, base):
+    root = tab.locator('.product-auth-sheet')
+    sheet = root.locator('.auth-sheet')
+    grip = sheet.locator('.sheet-handle')
+
+    def reachable(control):
+        result = control.evaluate("""el=>{
+          const r=el.getBoundingClientRect(),vp=visualViewport;
+          return [r.top-vp.offsetTop,vp.offsetTop+vp.height-r.bottom,
+            el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))];
+        }""")
+        assert min(result[:2])>=-1 and result[2], (control,result)
+
+    def scroll_to_control(control):
+        # On OTP the resend action precedes a long help block. Scroll to
+        # the control itself and verify the keyboard still leaves it tappable.
+        control.evaluate('''el=>{
+          const panel=el.closest('.auth-sheet'),vp=visualViewport;
+          panel.scrollTop+=el.getBoundingClientRect().bottom-(vp.offsetTop+vp.height)+24;
+        }''')
+        reachable(control)
+
+    for screen, state, action, field, last in [
+            ('login', 'empty', None, '[name=email]', '[data-action=signup]'),
+            ('signup', 'empty', None, '[name=email]', '[data-action=social-google]'),
+            ('login', 'empty', 'reset-password', '[name=email]', '.lookup-link'),
+            ('password', 'weak', None, '[name=password-confirm]', '[data-action=submit-password]'),
+            ('signup', 'success', 'open-otp', '.otp-digit', '[data-action=resend]')]:
+        tab.goto(base + f'&screen={screen}&state={state}')
+        expect(sheet).to_be_visible()
+        tab.locator('#order-single').evaluate("el=>el.style.setProperty('--sheet-underlap','86px')")
+        if action:
+            link = sheet.locator(f'[data-action={action}]')
+            if action == 'reset-password':
+                # The next sheet can mount before the old keyboard closes.
+                sheet.locator('[name=email]').tap()
+                set_phone_keyboard(tab, 0, 405)
+                scroll_to_control(link)
+            link.tap()
+        end = sheet.locator(last)
+        expect(end).to_be_visible()
+        expect(root.locator('.sheet-dim')).to_have_count(1)
+        if action == 'reset-password':
+            assert abs(sheet.evaluate('el=>el.getBoundingClientRect().bottom-innerHeight') - 86) < 1
+            set_phone_keyboard(tab, 0, 844)
+        tab.evaluate('document.fonts.ready')
+        expect(sheet.locator('input:focus')).to_have_count(0)
+        start = grip.bounding_box()['y']
+        editor = sheet.locator(field).first
+        editor.tap()
+        email = field == '[name=email]'
+        if email:
+            editor.fill('sample@')
+            expect(sheet.locator('.ui-email-suggestions')).to_be_visible()
+        for top, height in KEYBOARD_FRAMES:
+            set_phone_keyboard(tab, top, height)
+            expect(editor).to_be_focused()
+            reachable(editor)
+            if email:
+                check_menu(tab, '.auth-sheet .ui-email-field', '.ui-email-suggestions', 4)
+                reachable(sheet.locator('.ui-email-suggestions [role=option]').first)
+            # The sheet itself must cover both the toolbar and the keyboard
+            # region. A backdrop or filler strip cannot satisfy the hit test.
+            coverage = sheet.evaluate("""el=>{
+              const r=el.getBoundingClientRect(),dim=el.closest('.product-auth-sheet').querySelector('.sheet-dim').getBoundingClientRect();
+              const y=visualViewport.offsetTop+visualViewport.height;
+              return [r.bottom-innerHeight,dim.top,dim.bottom-innerHeight,
+                [y-1,Math.min(y+32,innerHeight-1),innerHeight-1].every(v=>el.contains(document.elementFromPoint(innerWidth/2,v)))];
+            }""")
+            assert abs(coverage[0]-86)<1 and coverage[1]<=0 and coverage[2]>=85 and coverage[3], (screen,action,top,coverage)
+            # Lift only when the field and one menu row would no longer fit.
+            resting_top = min(start, top + height - 176)
+            assert abs(grip.bounding_box()['y'] - resting_top) < 1, (screen,action,top,start,grip.bounding_box())
+        if email:
+            sheet.locator('.ui-email-suggestions [role=option]').first.tap()
+        editor.tap()
+        set_phone_keyboard(tab, 0, 405)
+        scroll_to_control(end)
+    print('PASS mobile keyboard coverage, touch focus and controls on login, signup, recovery and OTP')
+
+
 def verify_touch_viewport(browser, state, origin):
     # The review host and the standalone application own separate viewports.
     phone = browser.new_context(storage_state=state, is_mobile=True, has_touch=True,
@@ -587,7 +745,7 @@ def verify_touch_viewport(browser, state, origin):
                 providers = tab.locator('.auth-sheet .integrated-providers')
                 expect(providers.locator('button')).to_have_count(3)
                 expect(providers).to_be_in_viewport(ratio=1)
-                assert providers.bounding_box()['y'] < control.bounding_box()['y']
+                assert providers.bounding_box()['y'] > control.bounding_box()['y']
             assert tab.evaluate("getComputedStyle(document.documentElement).webkitTextSizeAdjust") in ('none', '100%')
             if field:
                 assert control.evaluate("el=>parseFloat(getComputedStyle(el).fontSize)") >= 16
@@ -602,28 +760,18 @@ def verify_touch_viewport(browser, state, origin):
                 assert tab.evaluate('visualViewport.scale') == 1, (route, factor)
         print('PASS mobile viewport, input focus, dropdown and tap highlight')
 
-        # Model a keyboard that pans and shrinks only the visual viewport.
         tab.emulate_media(reduced_motion='reduce')
         build = tab.evaluate('ORDER_RESEARCH_APP.build')
+        base = f'{origin}/ia?view=research-r3&variant=email&build={build}&preview=single'
+        verify_email_first(tab, base)
+        verify_auth_keyboard(tab, base)
+
         def check_keyboard(field, menu, gap):
             expect(tab.locator(menu)).to_be_visible()
-            for top, height in ((0, 405), (130, 346), (0, 844)):
-                bounds = tab.evaluate("""async ([field,menu,top,height])=>{
-                  const vp=window.visualViewport;
-                  Object.defineProperties(vp,{offsetTop:{value:top,configurable:true},height:{value:height,configurable:true}});
-                  vp.dispatchEvent(new Event('resize'));
-                  vp.dispatchEvent(new Event('scroll'));
-                  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
-                  const trigger=document.querySelector(field).getBoundingClientRect();
-                  const panel=document.querySelector(menu).getBoundingClientRect();
-                  return [panel.top-trigger.bottom,panel.bottom,panel.height];
-                }""", [field, menu, top, height])
-                assert abs(bounds[0]-gap)<1.1 and bounds[1]<=top+height+1 and bounds[2]>20, (field,top,height,bounds)
+            for top, height in KEYBOARD_FRAMES:
+                set_phone_keyboard(tab, top, height)
+                check_menu(tab, field, menu, gap)
 
-        base = f'{origin}/ia?view=research-r3&variant=email&build={build}&preview=single'
-        tab.goto(base + '&screen=login&state=empty')
-        tab.locator('.auth-sheet input[name=email]').fill('sample@')
-        check_keyboard('.auth-sheet .ui-email-field', '.ui-email-suggestions', 4)
         tab.goto(base + '&screen=q3&state=open&mode=simple')
         region = '#section-q3 input[data-region-query=root]'
         tab.locator(region).tap()

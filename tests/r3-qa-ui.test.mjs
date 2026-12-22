@@ -24,7 +24,8 @@ test('the QA menu covers the complete pinned state inventory without copying rev
   assert.ok(original.filter(row=>['q1','q2'].includes(row.screen)).every(row=>row.reviewHold==='hi-fi-simple-and-detailed'));
   const {getQaSupplemental}=await import('../src/server/r3-qa-assets.mjs');
   const pinnedSupplemental=(await getQaSupplemental()).rows.filter(row=>row.supplemental).map(row=>row.id);
-  const panelIds=['profile-menu','account','personal','connections','notification-detail','device','manage','delivery-summary','payment-summary'].map(state=>'profile/'+state+'/email');
+  const panelIds=['profile-menu','account','personal','connections','notification-detail','device','manage','delivery-summary','payment-summary',
+    ...['ready','pending','registered','failed','unavailable'].map(s=>'recovery-register-'+s)].map(state=>'profile/'+state+'/email');
   const signupIds=['otp/resent/email','signup/notices/email','terms/required/signup-consent','terms/privacy/signup-consent','terms/optional/signup-consent'];
   const documentIds=['document-upload','document-mask','document-sites'].map(state=>'business/'+state+'/email');
   const nativeIds=[...documentIds,...signupIds,...panelIds,'notifications/list/email','payment-settlements/list/email',

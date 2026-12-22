@@ -61,9 +61,10 @@ export async function identityFixture() {
     const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key.privateKey,new TextEncoder().encode(payload));
     return payload+'.'+Buffer.from(sig).toString('base64url');
   }
-  const request=async (suffix,{body,token,csrf,jar,ip=ipA,source=origin,at=seconds}={})=>{
+  const request=async (suffix,{body,token,csrf,jar,ip=ipA,source=origin,at=seconds,userAgent}={})=>{
     const h={'CF-Connecting-IP':ip};
     if(body!==undefined){h.Origin=source;h['Content-Type']='application/json';}
+    if(userAgent)h['User-Agent']=userAgent;
     if(token)h['Cf-Access-Jwt-Assertion']=token;
     if(csrf)h['X-IA-CSRF']=csrf;
     if(jar)h.Cookie=jar;
@@ -75,11 +76,14 @@ export async function identityFixture() {
 
 test('only registered product subjects can recover through the dedicated social callback',async()=>{
   const {env,sql,request,jwt}=await identityFixture();
-  assert.equal((await request('status')).data.canRegister,false);
+  const anonymous=(await request('status')).data;
+  assert.equal(anonymous.canRegister,false);
+  assert.equal(Object.hasOwn(anonymous,'registered'),false);
   assert.equal((await request('passkey/register/options',{body:{}})).status,403);
   const token=await jwt(env.IA_BUSINESS_ACCESS_AUD);
   const status=await request('status',{token});
   assert.equal(status.data.canRegister,true);
+  assert.equal(status.data.registered,false);
   assert.equal(status.data.social,true);
   assert.equal((await request('passkey/register/options',{token,body:{}})).status,403);
   assert.equal((await request('social/start',{body:{},source:'https://example.test'})).status,403);

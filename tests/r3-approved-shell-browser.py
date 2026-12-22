@@ -155,7 +155,8 @@ def compare(name, original, candidate, drawer, mode):
     require(state_counts.get("saved-quote")==4, "the wallet must retain list, empty, expired and denied")
     # PR58 adds explicit passkey success and failure destinations to account recovery.
     require(state_counts.get("password")==15, f"expected 13 previous recovery states plus both passkey outcomes, got {state_counts.get('password')}")
-    require(other_count==548, f"expected 546 previous non-calculator states plus both passkey outcomes, got {other_count}")
+    require(state_counts.get("profile")==19, "profile retains 14 account pages and adds five device registration states")
+    require(other_count==553, f"expected 548 non-calculator states plus five registration states, got {other_count}")
     require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and state_counts.get("login")==9,"unexpected change to quote, icon library or login states")
     require(state_counts.get("business")==11,"business must retain all eight previous states and add upload, mask and site selection")
     require(state_counts.get("signup")==8 and state_counts.get("otp")==8 and state_counts.get("terms")==4,"consent variants reuse existing terms while notices and resend add a state")

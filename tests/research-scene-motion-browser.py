@@ -265,6 +265,29 @@ def check_mobile_sheets(page, origin):
                 expect(surface).to_have_css('background-color', 'rgb(255, 255, 255)')
             assert page.locator(wrapper).evaluate("el=>getComputedStyle(el,'::after').content") == 'none'
         page.locator('#order-single').evaluate("e=>e.style.setProperty('--sheet-underlap','86px')")
+        if selector == '.ob-drawer':
+            # The intro is normally clipped below the header. The live
+            # mobile curtain must be rooted at the full application instead.
+            assert page.locator(wrapper).evaluate("""el=>!el.hasAttribute('popover')
+                && el.offsetParent.id==='order-single'""")
+            policy = panel.locator('[data-action=delivery-policy]')
+            start = grip.bounding_box()['y']
+            for expanded in ['true', 'false']:
+                policy.tap()
+                expect(policy).to_have_attribute('aria-expanded', expanded)
+                assert abs(grip.bounding_box()['y'] - start) <= .5
+        scrim = page.locator('.ob-shade' if selector == '.ob-drawer' else
+                             '.product-auth-sheet>.sheet-dim' if screen == 'login' else '.drawer-dim')
+        coverage = scrim.evaluate("""el=>{
+            const r=el.getBoundingClientRect(), company=el.matches('.ob-shade');
+            const style=getComputedStyle(el,company?'::before':null);
+            return {top:r.top+(company?parseFloat(style.top):0),
+                    bottom:r.bottom-(company?parseFloat(style.bottom):0),
+                    paint:style.backgroundColor,
+                    hits:[.05,.5,.95].map(x=>document.elementFromPoint(innerWidth*x,1)===el)};
+        }""")
+        assert coverage['top'] <= -85 and coverage['bottom'] >= 615, (screen, coverage)
+        assert all(coverage['hits']) and coverage['paint'] != 'rgba(0, 0, 0, 0)', (screen, coverage)
         grown = panel.bounding_box()
         assert abs(grown['y'] - box['y']) <= 1 and abs(grown['height'] - box['height'] - 86) <= 1, (screen, box, grown)
         page.set_viewport_size({'width': 320, 'height': 320})
