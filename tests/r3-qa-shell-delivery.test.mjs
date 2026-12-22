@@ -37,7 +37,22 @@ test('the approved QA shell renders its original HTML without loading the catalo
   const oldStyle=beforeVeil.slice(beforeVeil.indexOf('\n[data-order-result].oq-lock{'),beforeVeil.indexOf('</style>'));
   const oldRenderer=beforeVeil.slice(beforeVeil.indexOf('((__name)=>(function quoteLockMarkup('),beforeVeil.indexOf(','+browserFunction(mountQuoteLock)));
   assert.ok(oldStyle && oldRenderer);
-  assert.equal(html,beforeVeil.replace(oldStyle,()=>quoteLockCss).replace(oldRenderer,()=>browserFunction(quoteLockMarkup)));
+  // R17 is still executable byte-for-byte. The only live changes are the
+  // recorded-pin guard and the build-independent current address.
+  const beforeStableAddress=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
+    '91584a2d0b641a50915464c85effcbefe2d1e5cb7594ed663df75b563a24e7a8')).join(nonce);
+  assert.equal(createHash('sha256').update(beforeStableAddress).digest('hex'),'6afafe627fb91a7d3f21996c02bb514d1215446d094c11fb9e7031c148c3bab5');
+  assert.equal(beforeStableAddress,beforeVeil.replace(oldStyle,()=>quoteLockCss).replace(oldRenderer,()=>browserFunction(quoteLockMarkup)));
+  const current=beforeStableAddress
+    .replace('const address=researchExports.address(context);',`// A recorded pin can still match the current build until the next release.
+        const pinned=sameOriginUrl(location.href).searchParams.get('artifactHash')===item.hash;
+        const address=researchExports.address({...context,pinned});`)
+    .replace('function address(arguments_){\n    const {url}=executionRoute(arguments_);',`function address(arguments_){
+    const {url,data}=executionRoute(arguments_);
+    // Only the current mobile shortcut follows deployments. Recorded previews
+    // and downloaded execution links retain their verified release.
+    if(data.version==='current'&&!arguments_.pinned)url.searchParams.delete('build');`);
+  assert.equal(html,current);
   const pr54=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
     'c3a42b90ad6f2e8381fac752caf09faf9669c1e361d0941133e36c16e4984c9a')).join(nonce);
   assert.equal(createHash('sha256').update(pr54).digest('hex'),'3afd9f37988d08c4e597980e877717125b317527304a032dedce9880bcc6046d');
