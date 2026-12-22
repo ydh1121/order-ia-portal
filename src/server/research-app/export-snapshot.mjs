@@ -144,7 +144,10 @@ export function createResearchExportTools(){
   }
   // Keep this synchronous so the clipboard write retains the user's gesture on iOS.
   function address(arguments_){
-    const {url}=executionRoute(arguments_);
+    const {url,data}=executionRoute(arguments_);
+    // Only the current mobile shortcut follows deployments. Recorded previews
+    // and downloaded execution links retain their verified release.
+    if(data.version==='current'&&!arguments_.pinned)url.searchParams.delete('build');
     url.searchParams.set('preview','single');
     return url.href;
   }

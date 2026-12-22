@@ -1,4 +1,4 @@
-import {mountResearchRegistration} from './recovery-registration.mjs';
+import {mountResearchRegistration,createQaRecoveryClient} from './recovery-registration.mjs';
 import {mountRecoveryRegistration} from '../product-ui/account-recovery.mjs';
 import {linkStrength} from './strength-motion.mjs';
 import {browserFunction} from '../browser-source.mjs';
@@ -74,6 +74,10 @@ export function researchAuthSheetSource(source){
   result=replaceOne(result,"sheet.querySelector('input,button')?.focus({preventScroll:true});",
     "(w.ORDER_RESEARCH_AUTH_POLISH.touchEntry()?sheet:sheet.querySelector('input,button'))?.focus({preventScroll:true});");
   result=replaceSyntax(result,/namespace\s*\(\s*scene\s*,\s*id\s*\)\s*;/g,'namespace(scene,id);disposePolish=window.ORDER_RESEARCH_AUTH_POLISH.mount(holder,viewApi);');
+  // Match the company sheet. Keep the same fully visible dim when switching
+  // from company details to a policy, or between account panels.
+  result=replaceSyntax(result,/shade\?\.set\(\s*true\s*,\s*\{\s*immediate:\s*reduced\(\),\s*duration:\s*300,\s*from:\s*0\s*\}\s*\)/g,
+    "shade?.set(true,{immediate:true})");
   result=replaceOne(result,"if(!signal?.aborted&&result?.confirmed===true)callback?.();","if(!signal?.aborted&&result?.confirmed===true)return w.ORDER_RESEARCH_AUTH_POLISH.finish(btn,callback,signal);");
   // The signup receipt and OTP sheet share one transient failure notice.
   // A missing login challenge has its own instructions and never sends mail.
@@ -90,7 +94,7 @@ export function researchAuthSheetSource(source){
   result=replaceOne(result,"if(session)session.checks[s]=check.checked;","if(session)session.checks[policyId]=check.checked;");
   result=replaceOne(result,"if(!ready)return;","if(!ready)return;if(!session){api.select('login','closed');return;}");
   result=replaceOne(result,"if(session?.draft){if(s==='optional')session.draft.marketing=check.checked;else session.draft.required=true;}",`session.checks[policyId]=check.checked;
-        const missing=session.checks.required?null:'required';
+        const missing=!session.checks.required?'required':policyId!=='required'&&!session.checks.privacy?'privacy':null;
         if(missing){
           if(missing===policyId)signupPresentation.markMissing(root,check,api);
           else {session.missing=missing;openTerms(api,session,missing);}
@@ -103,10 +107,10 @@ export function researchAuthSheetSource(source){
   result=replaceOne(result,"root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}},{signal:c.signal});",
     `root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}
       if(!ready||!session)return;session.checks[policyId]=check.checked;
-      done.disabled=policyId==='required'&&!check.checked;
+      done.disabled=check.required&&!check.checked;
       if(!session.checks.required)session.checks.privacy=false;
       if(session.draft){session.draft.required=Boolean(session.checks.required);session.draft.privacyAck=Boolean(session.checks.privacy);session.draft.marketing=Boolean(session.checks.optional);}
-      if(check.checked&&policyId==='required')openTerms(api,session,'privacy');},{signal:c.signal});`);
+      if(check.checked&&check.required)openTerms(api,session,policyId==='required'?'privacy':'optional');},{signal:c.signal});`);
   result=replaceOne(result,'[필수] 내용을 확인하고 동의해요','[필수] 내용을 확인하고 동의해주세요');
   result=replaceSyntax(result,/function mountMeter\(root,c,api\) \{[\s\S]*?\n  \}\n  function exitSheet\(/g,
     ()=>"function mountMeter(root,c,api){return "+browserFunction(linkStrength)+"(root,c,api,{strength,meterText,uid:key=>U.uid(key)}); }\n  function exitSheet(");
@@ -134,5 +138,5 @@ export function researchAuthSheetSource(source){
     "signupPresentation.reader(content,policy,fixture,c.signal,session);status.hidden=true;check.dataset.policyVersion=policy.version;");
   result=replaceOne(result,"session.draft.required=true;session.draft.marketing=check.checked;",
     "session.draft.required=true;session.draft.adUse=Boolean(session.checks.adUse??session.draft.adUse);session.draft.marketing=check.checked;");
-  return '('+browserFunction(installResearchAuthMotion)+')(window);\n('+browserFunction(installResearchAuthPolish)+')(window);\n'+result;
+  return 'window.ORDER_QA_DEVICE=()=>('+browserFunction(createQaRecoveryClient)+')(window);\n('+browserFunction(installResearchAuthMotion)+')(window);\n('+browserFunction(installResearchAuthPolish)+')(window);\n'+result;
 }

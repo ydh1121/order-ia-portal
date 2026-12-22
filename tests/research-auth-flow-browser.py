@@ -117,6 +117,14 @@ def verify_signup_and_terms(context, origin):
     def action(name):
         return sheet.locator(f'[data-action="{name}"]')
 
+    def terms_geometry():
+        expect(sheet.locator('.terms-body')).to_have_attribute('aria-busy', 'false')
+        return sheet.locator('.auth-sheet').evaluate('''async panel => {
+          await Promise.allSettled(panel.getAnimations().map(animation=>animation.finished));
+          const bounds=panel.getBoundingClientRect();
+          return [bounds.top,bounds.height,panel.querySelector('.bottom-actions').getBoundingClientRect().top];
+        }''')
+
     for width in (320, 390):
         page.set_viewport_size({'width': width, 'height': 844})
         for state in ('loading', 'mismatch', 'empty'):
@@ -254,7 +262,9 @@ def verify_signup_and_terms(context, origin):
         page.mouse.move(box['x']+24, box['y']+box['height']*.7, steps=12)
         page.mouse.up()
         assert body.evaluate('el=>el.scrollTop') > 0
+        required_geometry = terms_geometry()
         sheet.locator('[data-term=optional]').click()
+        marketing_geometry = terms_geometry()
         action('terms-done').click()
         expect(sheet).to_have_attribute('data-auth-state', 'required')
         checkbox = sheet.locator('[name=terms-check]')
@@ -266,6 +276,10 @@ def verify_signup_and_terms(context, origin):
         expect(sheet.locator('[data-term=privacy]')).to_be_focused()
         expect(checkbox).to_be_visible()
         expect(checkbox).not_to_be_checked()
+        expect(action('terms-done')).to_be_disabled()
+        privacy_geometry = terms_geometry()
+        for geometry in (required_geometry, privacy_geometry):
+            assert all(abs(a - b) < 1 for a, b in zip(geometry, marketing_geometry)), (width, geometry, marketing_geometry)
         expect(sheet.locator('.privacy-notice')).to_have_count(0)
         account_terms = sheet.locator('[data-policy-section="privacy.4.2"]')
         expect(account_terms).to_contain_text('회원가입 및 계정 관리')
@@ -284,7 +298,8 @@ def verify_signup_and_terms(context, origin):
         target = sheet.locator('[data-policy-section="privacy.4.8"] h3')
         expect(target).to_be_focused()
         assert abs(target.bounding_box()['y'] - body.bounding_box()['y'] - 6) <= 1
-        action('terms-done').click()
+        expect(action('terms-done')).to_be_disabled()
+        checkbox.click()
         expect(sheet).to_have_attribute('data-auth-state', 'optional')
         expect(sheet.locator('[data-policy-section="optional.5.3"] h4').first).to_have_text('수집 및 이용 목적')
         assert sheet.locator('[data-policy-content] h4').evaluate_all("nodes=>nodes.length>0 && nodes.every(h=>getComputedStyle(h).textDecorationLine==='none')")
@@ -301,11 +316,44 @@ def verify_signup_and_terms(context, origin):
             expect(action('terms-done')).to_be_in_viewport(ratio=1)
             page.set_viewport_size({'width': width, 'height': 844})
         action('terms-done').click()
-        expect(sheet.locator('[data-opt-choice]')).to_be_visible()
-        expect(sheet.locator('.notice-image')).to_be_visible()
-        action('skip-notices').click()
+        offer = sheet.locator('[data-opt-choice]')
+        expect(offer).to_be_visible()
+        expect(offer.locator('h2')).to_have_text('정보를 놓치지 마세요!')
+        expect(offer.locator('.notice-image')).to_be_visible()
+        expect(offer.locator('.notice-benefits li svg')).to_have_count(2)
+        expect(action('allow-notices')).to_have_text('정보를 받을게요')
+        expect(action('allow-notices')).to_be_in_viewport(ratio=1)
+        assert offer.evaluate('el=>el.scrollWidth<=el.clientWidth')
+        offer.locator('.notice-benefits li').first.click()
+        expect(offer).to_be_visible()
+        page.mouse.click(8, 90)
+        expect(offer).to_be_hidden()
+        expect(sheet).to_have_attribute('data-auth-screen', 'signup')
         expect(sheet.locator('[name=required-consent]')).to_be_checked()
         ack = sheet.locator('[name=privacy-ack]')
+        expect(ack).to_be_checked()
+        ad_use = sheet.locator('[name=ad-use]')
+        marketing = sheet.locator('[name=marketing-consent]')
+        expect(ad_use).not_to_be_checked()
+        expect(marketing).not_to_be_checked()
+        assert page.evaluate('actions') == []
+        # Returning from the policy reader only updates the signup draft.
+        action('read-optional').click()
+        action('terms-done').click()
+        action('allow-notices').click()
+        expect(offer).to_be_hidden()
+        expect(ad_use).to_be_checked()
+        expect(marketing).to_be_checked()
+        ad_use.click()
+        expect(marketing).to_be_checked()
+        marketing.click()
+        action('read-optional').click()
+        action('terms-done').click()
+        action('skip-notices').click()
+        expect(ad_use).not_to_be_checked()
+        expect(marketing).not_to_be_checked()
+        expect(ack).to_be_checked()
+        ack.click()
         expect(ack).not_to_be_checked()
         action('read-privacy').click()
         expect(sheet.locator('[data-policy-section="privacy.4.2"] h3')).to_be_in_viewport()
@@ -324,7 +372,7 @@ def verify_signup_and_terms(context, origin):
         assert page.evaluate('()=>document.documentElement.scrollWidth<=innerWidth')
     assert not errors, errors
     page.close()
-    print('PASS signup and consent, policy navigation and optional decline at 320px and 390px')
+    print('PASS signup, equal policy sheets, privacy acknowledgment and accept/decline/dismiss at 320px and 390px')
 
 
 def verify_recovery_history(context, origin):
@@ -735,7 +783,7 @@ def verify_touch_viewport(browser, state, origin):
                 ('research-r3&screen=q3&state=saved-picker&variant=email&mode=detailed',
                  '#saved-business-picker .directory-scope select')]:
             if route.startswith('research-r3&screen=q3'):
-                route += '&preview=single&build=' + tab.evaluate('ORDER_RESEARCH_APP.build')
+                route += '&preview=single'
             tab.goto(f'{origin}/ia?view={route}')
             control = tab.locator(field or '#frame')
             expect(control).to_be_visible()

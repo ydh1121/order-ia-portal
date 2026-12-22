@@ -34,7 +34,7 @@ export async function onRequest({request,env}){
    if(r3View==='product-r3'&&next.get('screen')==='profile'&&next.get('state')==='notification'&&url.searchParams.get('inbox')==='all')next.set('inbox','all');
    if(r3View==='research-r3'){
      const build=url.searchParams.get('build'),variant=url.searchParams.get('variant');
-     if(url.searchParams.get('preview')==='single'&&/^[a-f0-9]{64}$/.test(build||''))next.set('preview','single');
+     if(url.searchParams.get('preview')==='single'&&(build===null||/^[a-f0-9]{64}$/.test(build)))next.set('preview','single');
      if(build&&/^[a-f0-9]{64}$/.test(build))next.set('build',build);
      if(variant&&/^[-\w]{1,100}$/.test(variant))next.set('variant',variant);
    }

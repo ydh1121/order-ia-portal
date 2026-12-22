@@ -1193,7 +1193,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     try{
       const context={frame,expected,acknowledged,origin:location.origin,application:item.application};
       if(kind==='address'){
-        const address=researchExports.address(context);
+        // A recorded pin can still match the current build until the next release.
+        const pinned=sameOriginUrl(location.href).searchParams.get('artifactHash')===item.hash;
+        const address=researchExports.address({...context,pinned});
         try{
           await navigator.clipboard.writeText(address);
           status('단일 화면 주소를 복사했습니다.');

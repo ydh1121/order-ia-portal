@@ -304,6 +304,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve PR67 before the QA enrollment and bottom sheet update.
+  ['454bfce0f347ef669203ee6b244ff9358f89a7b9265fafd80858d500d8f4908a',{
+   pack:'0bd63cd0126b1d3279206383ad810ecaeea72c86d5763e316fd8e2ec113666ee',
+   simple:'b16ce5ebbb0dfeea8dcaecabcef3fc83220580c5f025537040cedfa7d6fdb0cf',detailed:'e1c898f32152994be8019c33c99eab3e4b176679412cc46a8e0be24d27ab0bf1'
+  }],
   // Preserve PR66 before changing the shared account UI and adding device registration.
   ['177c7f6ee45cd6105dfbc0ae20d229ae3d8db020089039bcae004242db3b5623',{
    pack:'8b63e263abb74b3dd264d41a0c558b92f0e7885fd5fd454f9d03095679785a1b',

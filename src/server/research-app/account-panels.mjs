@@ -161,7 +161,7 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
       actions.append(button('개인정보', 'research-open-personal', () => navigate('profile.personal', '개인정보')),
         button('간편 로그인', 'research-open-connections', () => navigate('profile.connections', '간편 로그인')));
       root.append(actions);
-      // The isolated preview must never start a real credential ceremony.
+      // Only a trusted click on the current QA registration control may start enrollment.
       // A live member always gets the server-owned registration status.
       const registration={adapter,signal:controller.signal};
       if(adapter.fixture||adapter.context?.mode==='lab')registration.reviewState=recoveryReview||'ready';

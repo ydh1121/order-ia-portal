@@ -5,6 +5,8 @@ import {createHash,webcrypto} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {createResearchExportTools} from '../src/server/research-app/export-snapshot.mjs';
+import {createResearchEnvironment} from '../src/server/research-app/environment.mjs';
+import {researchRouteUrl} from '../src/server/research-app/routes.mjs';
 import {browserFunction} from '../src/server/browser-source.mjs';
 import {bootQaHost} from '../src/server/r3-ui/host.mjs';
 import {approvedShellBody} from '../src/server/r3-ui/approved-shell.mjs';
@@ -34,7 +36,7 @@ body{margin:0;font-family:system-ui}#order-single{color:rgb(12,24,48)}
 <iframe src="https://unavailable.invalid"></iframe><div id="r3-pins">QA PIN</div>
 </main><aside id="outside">PRIVATE_OUTSIDE_APP</aside></body></html>`;
 
-function client(t,{factory=createResearchExportTools,url=origin+'/ia?view=research-r3&build='+build}={}){
+function client(t,{factory=createResearchExportTools,build='a'.repeat(64),url=origin+'/ia?view=research-r3&build='+build}={}){
   const dom=new JSDOM(markup,{url,runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window,d=w.document;
   t.after(()=>w.close());Object.defineProperty(w,'crypto',{configurable:true,value:webcrypto});w.TextEncoder=TextEncoder;
   Object.defineProperty(w,'innerWidth',{value:390});Object.defineProperty(w,'innerHeight',{value:844});
@@ -112,17 +114,36 @@ test('unreadable same-origin CSS and unloaded images fail instead of producing a
   const image=client(t);image.d.querySelector('img').src='/not-loaded.png';await assert.rejects(image.tools.snapshot(image.args),/IMAGE_UNAVAILABLE/);
 });
 
-test('execution download is an explicit immutable research build link, without application inputs or bootstrap',async t=>{
-  const h=client(t),result=await h.tools.link(h.args),saved=new JSDOM(result.html),d=saved.window.document;t.after(()=>saved.window.close());
+test('current mobile copies follow the latest build, while recorded examples retain a verified build',t=>{
+  const h=client(t),next=client(t,{build:'d'.repeat(64)});
   const address=h.tools.address(h.args);
-  assert.equal(typeof address,'string');
-  const preview=new URL(address);
-  assert.equal(preview.searchParams.get('preview'),'single');
-  preview.searchParams.delete('preview');
-  assert.equal(preview.href,d.querySelector('a').href);
-  assert.deepEqual([...new URL(address).searchParams.keys()],['view','build','screen','state','variant','mode','preview']);
+  assert.equal(address,origin+'/ia?view=research-r3&screen=q2&state=filled&variant=email&mode=detailed&preview=single');
+  assert.equal(next.tools.address(next.args),address);
   assert.throws(()=>h.tools.address({...h.args,acknowledged:null}),/IDENTITY_REQUIRED/);
   assert.throws(()=>h.tools.address({...h.args,application:{build,url:'https://foreign.invalid/ia?view=research-r3'}}),/APPLICATION_URL/);
+  h.args.expected.version=h.args.acknowledged.version=h.session.version='recorded';
+  const recorded=h.tools.address(h.args);
+  assert.equal(new URL(recorded).searchParams.get('build'),build);
+  assert.equal(new URL(recorded).searchParams.get('preview'),'single');
+
+  const environment=h.w.eval('('+browserFunction(createResearchEnvironment)+')');
+  const open=(href,config={})=>{h.w.history.replaceState(null,'',href);return environment({build,...config});};
+  for(const url of [address,recorded]){
+    const preview=open(url);
+    assert.equal(preview.singlePreview,true);
+    assert.equal(preview.namespace,'research:single:'+build.slice(0,16));
+    assert.equal(open(url,{inspect:true}).singlePreview,false);
+    assert.equal(open(url,{accountRun:{runId:'test',persona:'buyer'}}).singlePreview,false);
+    assert.equal(researchRouteUrl(h.route,url).href,url);
+  }
+  assert.equal(open(recorded,{build:'d'.repeat(64)}).singlePreview,false);
+  assert.equal(open(address,{build:'d'.repeat(64)}).singlePreview,true);
+  assert.equal(open(address+'&build=').singlePreview,false);
+  assert.equal(open(address.replace('preview=single','preview=dual')).singlePreview,false);
+});
+
+test('execution download is an explicit immutable research build link, without application inputs or bootstrap',async t=>{
+  const h=client(t),result=await h.tools.link(h.args),saved=new JSDOM(result.html),d=saved.window.document;t.after(()=>saved.window.close());
   const url=new URL(d.querySelector('a').href);assert.equal(url.origin,origin);assert.equal(url.pathname,'/ia');
   assert.equal(url.searchParams.get('view'),'research-r3');assert.equal(url.searchParams.get('build'),build);assert.equal(url.searchParams.get('mode'),'detailed');
   assert.equal(url.searchParams.has('inspect'),false);assert.equal(url.searchParams.has('channel'),false);
@@ -140,9 +161,9 @@ test('export factory survives Worker keepNames serialization without a module-lo
   const h=client(t,{factory:worker.createResearchExportTools}),result=await h.tools.snapshot(h.args);assert.equal(result.sha256,digest(result.html));
 });
 
-async function host(t,{research=true,mode='simple'}={}){
+async function host(t,{research=true,mode='simple',pinned=false}={}){
   const row={id:'q2/filled/email',screen:'q2',state:'filled',variant:'email',label:'Q2',stateLabel:'입력',group:'견적',role:'customer',phase:'current',application:research,defaultWidth:390,hashes:{390:artifact},...(mode==='detailed'?{mode}:{})};
-  const dom=new JSDOM(approvedShellBody(),{url:origin+'/ia?view=qa-lab&screen='+row.id+'&width=390'+(mode==='detailed'?'&mode=detailed':''),runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window;
+  const dom=new JSDOM(approvedShellBody(),{url:origin+'/ia?view=qa-lab&screen='+row.id+'&width=390'+(pinned?'&version=recorded&artifactHash='+artifact:'')+(mode==='detailed'?'&mode=detailed':''),runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window;
   t.after(()=>w.close());Object.defineProperty(w,'crypto',{value:webcrypto});w.TextEncoder=TextEncoder;w.Blob=Blob;
   w.matchMedia=()=>({matches:true,addEventListener(){},removeEventListener(){}});Object.defineProperty(w.document,'scrollingElement',{value:w.document.documentElement});
   w.HTMLElement.prototype.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};w.HTMLAnchorElement.prototype.click=()=>{};
@@ -171,6 +192,24 @@ async function host(t,{research=true,mode='simple'}={}){
   w.document.getElementById('body-text').value='PRIVATE_HOST_COMMENT';w.document.getElementById('snapshot').textContent='PRIVATE_BUYER_QUOTE';
   return {w,child,frame,downloads,writes};
 }
+
+test('copy button and manual fallback share a stable route, including a pin matching the active release',async t=>{
+  for(const pinned of [false,true]){
+    const h=await host(t,{pinned}),copy=h.w.document.getElementById('copy-address');
+    let clipboard,prompt;
+    Object.defineProperty(h.w.navigator,'clipboard',{value:{writeText(value){clipboard=value;}}});
+    await copy.onclick();
+    const url=new URL(clipboard);
+    assert.equal(url.searchParams.get('build'),pinned?build:null);
+    assert.equal(url.searchParams.get('preview'),'single');
+    assert.equal(url.searchParams.get('mode'),'simple');
+    h.w.navigator.clipboard.writeText=()=>{throw Error('denied');};
+    h.w.prompt=(_,value)=>{prompt=value;};
+    await copy.onclick();
+    assert.equal(prompt,clipboard);
+    assert.equal(h.downloads.length,0);assert.equal(h.writes.length,0);
+  }
+});
 
 test('host downloads confirmed current DOM and audits only the exact file hash; link never uses the old bootstrap',async t=>{
   const h=await host(t),d=h.w.document;assert.equal(h.downloads.length,0);assert.equal(h.writes.length,0);

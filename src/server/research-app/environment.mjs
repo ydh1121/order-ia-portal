@@ -9,7 +9,7 @@ export function createResearchEnvironment(config, installFixture, installAdapter
   // It carries no QA bridge, customer session or server-issued lab persona.
   const address=new URLSearchParams(globalThis.location?.search);
   const singlePreview=!run&&!config.inspect&&address.get('preview')==='single'&&
-    address.get('view')==='research-r3'&&address.get('build')===config.build;
+    address.get('view')==='research-r3'&&(!address.has('build')||address.get('build')===config.build);
   const reviewExample=config.inspect||singlePreview;
   const namespace=run?'research:lab:'+run.runId+':'+run.persona:singlePreview?'research:single:'+config.build.slice(0,16):config.inspection?.version==='recorded'?'research:recorded:'+config.build.slice(0,16):'research:v1', storageKey='order-research-session-v1:'+namespace;
   let adapter=null, session=null, saved=null,ownerSession=null,scenarioBackup=null;

@@ -349,7 +349,7 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
         notify();return result;
       },
       back(){if(!environment.inspect().modalHistory)return false;environment.history.back();return true;},
-      async flush(){const saved=await app.researchBridge.save();return saved.ok&&sync?sync.flush():saved;},
+      async flush(){const saved=await app.researchBridge.flushDraft();return saved.ok&&sync?sync.flush():saved;},
       dispose(){if(disposed)return;disposed=true;signal?.removeEventListener('abort',abort);content.removeEventListener('order-quote-committed',notify);content.removeEventListener('change',notify);releaseCompany?.();releaseModePresentation?.();app.researchBridge.dispose();regular?.releaseWithin?.(content);releaseGlobals?.();if(ownsRepository)repository.dispose();for(const link of links)link.remove();content.remove();ownedRoots.delete(root);},
     };
     ownedRoots.set(root,controller);content.addEventListener('order-quote-committed',notify);content.addEventListener('change',notify);signal?.addEventListener('abort',abort,{once:true});

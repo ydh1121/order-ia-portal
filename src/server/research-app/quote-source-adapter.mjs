@@ -124,6 +124,17 @@ const researchModalShell=window.OrderModalShell;
 function prepareResearchNavigation(){
   return !researchDisposed&&!storagePending&&!document.querySelector('dialog[open]');
 }
+// A user checkpoint must pass the same checks as a new comparison. Draft
+// synchronization and mode changes still retain partial, recoverable input.
+function allowResearchCheckpoint(){
+  if(!simpleMode||complete())return true;
+  if(guardPendingEdits('save-checkpoint'))requestValidationFeedback('save-checkpoint');
+  return false;
+}
+async function flushResearchDraft(){
+  if(researchDisposed||!storageReady||!guardPendingEdits('research-save'))return {ok:false,status:'EDIT_PENDING'};
+  return save(bodyCheckpoint(),{errorId:'form-error',canCommit:()=>!researchDisposed});
+}
 const researchBridge=Object.freeze({
   snapshot:()=>projectStoredPayload(bodyCheckpoint()),
   inspect:()=>researchDisposed?{mode:quoteMode,disposed:true}:({mode:quoteMode,page:current,step:S.open,ready:storageReady,pending:storagePending,
@@ -131,9 +142,11 @@ const researchBridge=Object.freeze({
   canLeave:()=>!researchDisposed&&guardPendingEdits('research-route'),
   prepareNavigation:prepareResearchNavigation,
   async save(){
-    if(researchDisposed||!storageReady||!guardPendingEdits('research-save'))return {ok:false,status:'EDIT_PENDING'};
-    return save(bodyCheckpoint(),{errorId:'form-error',canCommit:()=>!researchDisposed});
+    if(researchDisposed||!storageReady)return {ok:false,status:'EDIT_PENDING'};
+    if(!allowResearchCheckpoint())return {ok:false,status:'INCOMPLETE_QUOTE'};
+    return flushResearchDraft();
   },
+  flushDraft:flushResearchDraft,
   async applyScenario({screen='q1',state='before',payload=null}={}){
     if(!researchEnvironment?.fixtureScope)throw Error('QUOTE_SCENARIO_SCOPE_REQUIRED');
     if(researchDisposed)return {ok:false,status:'DISPOSED'};
@@ -624,7 +637,34 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
     // Share its projection across the badge and CTA. Keep every commit and
     // validation in order, but measure the column layout at most once a frame.
     source=once(source,'function updateResultCTA(){','function updateResultCTA(projection){');
-    source=once(source,'const p=orderValidationProjection();button.disabled=', 'const p=projection??orderValidationProjection();button.disabled=');
+    source=once(source,'const p=orderValidationProjection();button.disabled=',`const p=projection??orderValidationProjection();
+ if(simpleMode){
+  const checkpoint=$('save-checkpoint');
+  checkpoint.disabled=!storageReady||!!checkpointAttempt?.pending||!p.valid;
+  if(!p.valid&&checkpoint.dataset.state==='saved')clearCheckpointStatus();
+ }
+ button.disabled=`);
+    source=once(source,"if(simpleUI?.inspect().q3InputValid===false||simpleUI?.hasDraft())return;",
+      "if(!allowResearchCheckpoint())return;");
+    source=once(source,"if(checkpointSignature(bodyCheckpoint())===signature)showCheckpointReceipt(",
+      "if((!simpleMode||complete())&&checkpointSignature(bodyCheckpoint())===signature)showCheckpointReceipt(");
+    // A local edit can invalidate a previously complete stored value. Keep it
+    // visible in the shared review count until its field controller accepts it.
+    source=once(source,'const visibleErrors=actionableErrors.filter(i=>!orderIssueUnderEdit(i,editingScopes)),exposedErrors=',
+      `const visibleErrors=simpleMode?[...actionableErrors]:actionableErrors.filter(i=>!orderIssueUnderEdit(i,editingScopes));
+ if(simpleMode)for(const scope of editingScopes){
+  if(!['numeric','simple-count','simple-order'].includes(scope.owner))continue;
+  const stage=scope.stage,fieldKey=scope.owner==='simple-order'?'preferredDate':stage;
+  if(visibleErrors.some(i=>i.stage===stage&&(stage!=='q4'||i.fieldKey===fieldKey)))continue;
+  visibleErrors.push({stage,fieldKey,issueId:'simple:editing:'+stage,blocker:true});
+ }
+ const exposedErrors=`);
+    source=once(source,"$('to-result').onclick=()=>{if(!guardPendingEdits('result'))return;",
+      `$('to-result').onclick=()=>{
+ if(!guardPendingEdits('result')){
+  if(simpleMode){orderErrorExposure=true;refreshCompletionBadges();}
+  return;
+ }`);
     source=once(source,'function refreshCompletionBadges(){paintStageCompletion();updateResultCTA();}',
       'function refreshCompletionBadges(){const projection=orderValidationProjection();paintStageCompletion(projection);updateResultCTA(projection);}');
     source=once(source,'function syncQ2Tracks(){',`let q2TrackFrame=0;
@@ -658,7 +698,7 @@ function syncQ2Tracks(){`);
     // A local error exposes only its own stage. Save/repaint must not clear
     // the field or header until corrected, or expose the remaining sections.
     source=once(source,"exposedErrors=orderErrorExposure?visibleErrors:[];",
-      "exposedErrors=orderErrorExposure?visibleErrors:visibleErrors.filter(i=>i.stage==='q4'?researchQ4Missing:i.stage==='q2'&&!!$('err-q2')&&!$('err-q2').hidden);");
+      "exposedErrors=orderErrorExposure?visibleErrors:visibleErrors.filter(i=>i.stage==='q4'?researchQ4Missing:i.stage==='q2'&&!!$('err-q2')&&!$('err-q2').hidden&&(!simpleMode||i.message===$('err-q2').textContent));");
     source=once(source,"node.hidden=!message;legacyErrorState(id,message)};",
       "node.hidden=!message;legacyErrorState(id,message);if(id==='err-q2')refreshCompletionBadges();};");
     // The original draft permits a missing price. Comparing a known SKU
@@ -670,7 +710,7 @@ import {evaluateDate} from './order-date.mjs';
 import {dateModeOptions} from './q4-date.mjs';`);
     source=once(source,"function simpleVerdict(){",`function inspectSimpleQuote(state){
  const verdict=inspectSimpleDraft(state),{q2,q4}=verdict.stages,simple=state.simpleQuote;
- if(q2.ready&&!simple.specUnknown&&verdict.proofBlockers.includes('CURRENT_PRICE_OR_PACKAGE_REQUIRED')){
+ if(!simple.specUnknown&&(q2.ready||state.lines[0]&&!valid(state.lines[0].price))&&verdict.proofBlockers.includes('CURRENT_PRICE_OR_PACKAGE_REQUIRED')){
   q2.issues.push('CURRENT_PRICE_REQUIRED');q2.ready=false;
  }
  // Empty is optional. An existing date can expire between save and restore.

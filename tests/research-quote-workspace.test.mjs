@@ -101,7 +101,7 @@ test('regular Q1→Q2 input and atomic mode copy survive remount without regular
     await idle(workspace);assert.equal(workspace.snapshot().lines.length,1,JSON.stringify({inspect:workspace.inspect(),errors:f.failures.map(e=>e.message),feedback:f.root.querySelector('#form-error').textContent}));assert.equal(workspace.snapshot().lines[0].pack,'30');
     assert.equal(workspace.navigate({step:'q2'}),true);const field=f.root.querySelector('[data-line-qty]');assert.ok(field);
     field.value='10';field.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:'10'}));await idle(workspace);
-    assert.equal(workspace.snapshot().lines[0].qty,'10');assert.equal((await workspace.save()).ok,true);
+    assert.equal(workspace.snapshot().lines[0].qty,'10');assert.equal((await workspace.flush()).ok,true);
     f.root.querySelector('#quote-mode-switch').click();await settle();const dialog=f.root.querySelector('#quote-mode-dialog');assert.equal(dialog.open,true);
     const copy=dialog.querySelector('[data-mode-option]');assert.equal(copy.closest('label').hidden,false);assert.equal(copy.checked,false,'copying simple data is opt-in on every opening');assert.match(dialog.querySelector('#quote-mode-description').textContent,/간편 견적과 상세 견적은 각각 마지막으로 작성한 내용만 저장돼요/);copy.checked=true;dialog.querySelector('[data-mode-confirm]').click();await until(()=>f.navigate.some(value=>value.type==='mode'));
     assert.equal(f.navigate.at(-1)?.type,'mode');assert.equal(f.navigate.at(-1)?.mode,'detailed');assert.equal(f.win.location.href,initialURL);
@@ -388,6 +388,45 @@ test('research saved-row actions follow actual Q1/Q3/Q4 data without changing va
   }finally{f.close();}
 });
 
+test('simple checkpoints require the same completed fields as comparison while partial drafts remain recoverable',async()=>{
+  const f=setup(),workspace=await f.mount('simple',{fixtureScope:true});
+  try{
+    const by=selector=>f.root.querySelector(selector),save=by('#save-checkpoint'),review=by('#to-result');
+    const expectMissing=count=>{
+      assert.equal(save.disabled,true);assert.equal(save.dataset.state,'idle');
+      assert.equal(review.disabled,false);assert.equal(review.textContent,'미완료 항목 '+count+'개 확인');
+    };
+    await idle(workspace);expectMissing(4);
+    const before=await workspace.repository.read('simple');
+    save.click();await save.onclick();await idle(workspace);
+    assert.equal((await workspace.save()).status,'INCOMPLETE_QUOTE');
+    assert.deepEqual(await workspace.repository.read('simple'),before);
+    assert.equal(by('#checkpoint-status').hidden,true);
+    assert.equal(workspace.inspect().page,'form');
+    assert.equal(by('[data-incomplete-count=q1]').hidden,false);
+    assert.ok((await workspace.applyScenario({screen:'q4',state:'open'})).ok);
+    const draft=workspace.snapshot();draft.lines[0].qty='';draft.lines[0].price='';
+    assert.ok((await workspace.applyScenario({screen:'q4',state:'open',payload:draft})).ok);
+    await idle(workspace);expectMissing(2);
+    assert.ok((await workspace.flush()).ok);
+    review.click();await settle();
+    assert.equal(workspace.inspect().step,'q2');
+    assert.equal(by('[data-incomplete-count=q2]').textContent,'2');
+    assert.equal(f.win.document.activeElement,by('[data-line-qty]'));
+    for(const [selector,value] of [['[data-line-qty]','10'],['[data-line-price]','5200']]){
+      const field=by(selector);field.focus();field.value=value;
+      field.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));
+      field.blur();await idle(workspace);await settle();
+      if(value==='10')expectMissing(1);
+    }
+    assert.equal(save.disabled,false);assert.equal(review.dataset.actionState,'result');
+    save.click();await idle(workspace);await settle();
+    assert.equal(save.dataset.state,'saved');assert.equal(by('#checkpoint-status').textContent,'저장됨');
+    assert.equal((await workspace.save()).ok,true);
+    assert.deepEqual(f.failures,[]);
+  }finally{workspace.dispose();f.close();}
+});
+
 test('simple comparison rejects an empty or zero current price after restoring an otherwise complete draft',async()=>{
   const f=setup();let workspace;
   try{
@@ -445,11 +484,15 @@ test('simple comparison preserves an empty count draft through blur and a submis
     assert.equal(f.win.document.activeElement,field);
     assert.equal(field.getAttribute('aria-invalid'),'true');
     assert.equal(submit.dataset.actionState,'review');
+    assert.equal(submit.textContent,'미완료 항목 1개 확인');
+    assert.equal(by('[data-incomplete-count=q3]').hidden,false);
+    assert.equal(by('#save-checkpoint').disabled,true);
     by('#simple-regions-differ').click();
     assert.equal(by('#simple-regions-differ').checked,false);
     assert.equal(field.value,'');assert.equal(workspace.snapshot().simpleQuote.siteCount,'1');
     enter('2');await idle(workspace);await settle();
     assert.equal(field.getAttribute('aria-invalid'),'false');assert.equal(submit.dataset.actionState,'result');
+    assert.equal(by('#save-checkpoint').disabled,false);
     assert.deepEqual(f.failures,[]);
   }finally{workspace.dispose();f.close();}
 });
@@ -462,6 +505,7 @@ test('simple comparison validates a restored date without requiring a preferred 
     const load=async()=>{assert.ok((await workspace.applyScenario({screen:'q4',state:'open',payload:input})).ok);await idle(workspace);};
     const action=()=>f.root.querySelector('#to-result').dataset.actionState;
     simple.preferredDate='2001-01-01';await load();assert.equal(action(),'review');
+    assert.equal(f.root.querySelector('#save-checkpoint').disabled,true);
     assert.equal(workspace.navigate({page:'result'}),false);
     assert.equal(f.win.document.activeElement.dataset.orderDatePart,'day');
     simple.preferredDate='';await load();assert.equal(action(),'result');
@@ -469,6 +513,7 @@ test('simple comparison validates a restored date without requiring a preferred 
     await load();assert.equal(action(),'review');
     input.lines[0].price='';simple.unknownMonthly.qty='90';await load();
     assert.equal(action(),'result');
+    assert.equal(f.root.querySelector('#save-checkpoint').disabled,false);
     assert.deepEqual(f.failures,[]);
   }finally{workspace.dispose();f.close();}
 });
@@ -1308,7 +1353,7 @@ test('New from an issued receipt asks before resetting a saved draft and Cancel 
     }};
     const workspace=await f.mount();
     for(const [field,value] of [['housing','1'],['size','대란'],['pack','30']])f.root.querySelector('[data-pick="'+field+'"][data-value="'+value+'"]').click();
-    await idle(workspace);assert.equal((await workspace.save()).ok,true);
+    await idle(workspace);assert.equal((await workspace.flush()).ok,true);
     const draft=JSON.stringify(workspace.snapshot().lines);
     assert.equal(workspace.snapshot().lines.length,1);
     for(const action of ['cancel','confirm']){

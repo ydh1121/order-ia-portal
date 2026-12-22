@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {identityFixture} from './recovery-identity.test.mjs';
+import {identityFixture,qaDeviceFixture} from './recovery-identity.test.mjs';
 
 async function virtualPasskey(browser, t) {
   const dir=await mkdtemp(join(tmpdir(),'order-passkey-'));
@@ -72,6 +72,7 @@ test('Chrome discoverable credential registers and recovers its account after cl
   const start=await request('passkey/register/options',{token,csrf,body:{},userAgent:'Mozilla/5.0 (iPhone)'});
   assert.equal(start.status,200);
   assert.deepEqual(start.data.options.hints,['client-device']);
+  assert.equal(start.data.options.authenticatorSelection.authenticatorAttachment,'platform');
   assert.equal(start.data.options.authenticatorSelection.userVerification,'required');
   const reg=await ceremony('create',start.data.options);
   assert.equal((await request('passkey/register/verify',{token,csrf,jar:start.jar,body:{response:reg}})).data.registered,true);
@@ -91,4 +92,41 @@ test('Chrome discoverable credential registers and recovers its account after cl
   sql.prepare("INSERT INTO order_account(actor_id,state) VALUES('fixture-member','WITHDRAWN')").run();
   assert.equal((await request('passkey/recover/verify',{jar:second.jar,body:{response:later}})).status,403);
   assert.equal(sql.prepare('SELECT count(*) AS n FROM order_recovery_credential').get().n,1);
+});
+
+test('QA device verifies a real platform credential only for its lab subject and never creates a member session',{skip:!process.env.ORDER_RECOVERY_CHROME,timeout:60000},async t=>{
+  const ceremony=await virtualPasskey(process.env.ORDER_RECOVERY_CHROME,t);
+  const {request,env,members,lab}=await qaDeviceFixture(t);
+  const start=await request('passkey/register/options');
+  assert.equal(start.status,200);
+  assert.equal(start.data.options.authenticatorSelection.authenticatorAttachment,'platform');
+  assert.equal(start.data.options.authenticatorSelection.residentKey,'required');
+  assert.equal(start.data.options.authenticatorSelection.userVerification,'required');
+  const reg=await ceremony('create',start.data.options);
+  const signup={jar:start.jar,body:{response:reg}};
+  assert.deepEqual((await request('passkey/register/verify',signup)).data,{registered:true});
+  assert.equal((await request('passkey/register/verify',signup)).status,403);
+  assert.equal((await request('status')).data.registered,true);
+  const original=env.IA_OWNER_EMAIL;
+  env.IA_OWNER_EMAIL='other@example.invalid';
+  assert.equal((await request('status')).data.registered,false);
+  assert.equal((await request('passkey/recover/options')).status,409);
+  env.IA_OWNER_EMAIL=original;
+  const read=await request('passkey/recover/options',{agent:'Android'});
+  assert.deepEqual(read.data.options.allowCredentials,[{id:reg.id,type:'public-key',transports:['internal']}]);
+  assert.deepEqual(read.data.options.hints,['client-device']);
+  assert.equal(read.data.options.userVerification,'required');
+  const proof=await ceremony('get',read.data.options);
+  const recovery={jar:read.jar,body:{response:proof}};
+  const checked=await request('passkey/recover/verify',recovery);
+  assert.deepEqual(checked.data,{maskedEmail:'or***@example.com'});
+  assert.match(checked.jar,/^__Host-order_qa_device=$/);
+  assert.equal((await request('passkey/recover/verify',recovery)).status,403);
+  const pc=await request('passkey/recover/options',{agent:'Desktop'});
+  assert.deepEqual(pc.data.options.allowCredentials,[{id:reg.id,type:'public-key'}]);
+  assert.equal((await request('passkey/recover/verify',{...recovery,jar:pc.jar})).status,403);
+  assert.equal(lab.prepare('SELECT count(*) AS n FROM qa_device_credential').get().n,1);
+  for(const table of ['order_recovery_credential','order_recovery_challenge','order_recovery_attempt','order_account','r3_membership']){
+    assert.equal(members.prepare('SELECT count(*) AS n FROM '+table).get().n,0);
+  }
 });

@@ -16,8 +16,8 @@ const bytes = value => Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g
 const hash = async text => new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(text)));
 const validSubject = id => typeof id === 'string' && id.length > 0 && id.length <= 255 && id !== 'owner';
 const masked = email => {const at = email.lastIndexOf('@');return Array.from(email.slice(0,at))[0] + '***' + email.slice(at);};
-const cookieText = value => cookie + '=' + value + '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + (value ? ttl/1000 : 0);
-const extraCookie = value => ({'Set-Cookie':cookieText(value)});
+const cookieText = (value,name=cookie) => name + '=' + value + '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + (value ? ttl/1000 : 0);
+const extraCookie = (value,name) => ({'Set-Cookie':cookieText(value,name)});
 
 async function readJson(request) {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type') || '')) fail('INVALID_REQUEST', 415);
@@ -72,10 +72,10 @@ async function begin(db,purpose,challenge,actorId,rateActorId,now) {
   ]);
   return nonce;
 }
-async function consume(request,db,purpose,actorId,now) {
-  const segments = (request.headers.get('Cookie') || '').split(';').map(s => s.trim()).filter(s => s.startsWith(cookie+'='));
+async function consume(request,db,purpose,actorId,now,name=cookie) {
+  const segments = (request.headers.get('Cookie') || '').split(';').map(s => s.trim()).filter(s => s.startsWith(name+'='));
   if (segments.length !== 1) fail();
-  const nonce = segments[0].slice(cookie.length+1);
+  const nonce = segments[0].slice(name.length+1);
   if (!/^[a-zA-Z0-9_-]{43}$/.test(nonce)) fail();
   const saved = await db.prepare('DELETE FROM order_recovery_challenge WHERE handle=? AND purpose=? AND actor_id IS ? AND expires_ms>? RETURNING challenge,rate_actor_id').bind(b64(await hash(nonce)),purpose,actorId,now).first();
   if (!saved) fail();
@@ -84,6 +84,18 @@ async function consume(request,db,purpose,actorId,now) {
 async function verifyProof(check) {
   try {const result=await check(); if (result.verified) return result;} catch {}
   fail();
+}
+const mobileDevice = request => /Android|iPhone/i.test(request.headers.get('user-agent')||'');
+async function registrationOptions(request,rpID,rpName,userName,userID,prior) {
+  const mobile=mobileDevice(request);
+  const options=await generateRegistrationOptions({
+    rpName,rpID,userName,userDisplayName:userName,userID,timeout:120000,attestationType:'none',supportedAlgorithmIDs:[-7,-257],
+    authenticatorSelection:{residentKey:'required',userVerification:'required',...(mobile?{authenticatorAttachment:'platform'}:{})},
+    excludeCredentials:prior.map(r=>({id:r.credential_id}))
+  });
+  // The OS chooses the available local verification method, e.g. Face ID or a passcode.
+  if(mobile) options.hints=['client-device'];
+  return options;
 }
 function activeAccountCondition() {
   return "coalesce((SELECT state FROM order_account WHERE actor_id=?),'ACTIVE')='ACTIVE'";
@@ -157,11 +169,11 @@ export async function handleRecoveryIdentity(request, env, {fetcher = fetch, now
       let options;
       if (actor) {
         const prior = await db.prepare('SELECT credential_id FROM order_recovery_credential WHERE actor_id=?').bind(actor.id).all();
-        options = await generateRegistrationOptions({rpName:'Order',rpID,userName:actor.email,userDisplayName:actor.email,userID:await hash('order.recovery.user.v1/'+actor.id),timeout:120000,attestationType:'none',supportedAlgorithmIDs:[-7,-257],authenticatorSelection:{residentKey:'required',userVerification:'required'},excludeCredentials:prior.results.map(r => ({id:r.credential_id}))});
-      } else options = await generateAuthenticationOptions({rpID,timeout:120000,userVerification:'required'});
-      // The OS decides which local verification mechanism it can offer.
-      // Hints never replace the signed user verification requirement.
-      if(/Android|iPhone/i.test(request.headers.get('user-agent')||''))options.hints=['client-device'];
+        options = await registrationOptions(request,rpID,'Order',actor.email,await hash('order.recovery.user.v1/'+actor.id),prior.results);
+      } else {
+        options = await generateAuthenticationOptions({rpID,timeout:120000,userVerification:'required'});
+        if (mobileDevice(request)) options.hints=['client-device'];
+      }
       return asJson({options},200,extraCookie(await begin(db,purpose,options.challenge,actor?.id || null,member?.id || null,now)));
     }
     const ceremony = await consume(request,db,purpose,actor?.id || null,now);
@@ -189,5 +201,68 @@ export async function handleRecoveryIdentity(request, env, {fetcher = fetch, now
     if (action === 'social/return') return resultPage(null,status);
     const extra = status===429 ? {'Retry-After':String(error.retryAfter || 900)} : {};
     return asJson({error:error.status ? error.message : 'RECOVERY_UNAVAILABLE'},status,extra);
+  }
+}
+
+// The IA router requires the owner's signed session and CSRF on every write.
+// The lab identity survives run resets. Its proofs never grant a member session.
+export async function handleQaDevice({request,env,actor,csrf,path},seconds) {
+  const url=new URL(request.url),rpID=url.hostname;
+  const now=seconds===undefined?Date.now():seconds*1000;
+  const read=path==='/status',action=path.match(/^\/passkey\/(register|recover)\/(options|verify)$/);
+  if(!read&&!action)return asJson({error:'NOT_FOUND'},404);
+  if(request.method!==(read?'GET':'POST'))return asJson({error:'METHOD_NOT_ALLOWED'},405);
+  if(read&&!sameOrigin(new Request(url,{headers:{Origin:request.headers.get('Origin')??url.origin,'Sec-Fetch-Site':request.headers.get('Sec-Fetch-Site')||''}}),env))return asJson({error:'ORIGIN_DENIED'},403);
+  try {
+    const {requireLabDb}=await import('./product-lab.mjs');
+    const db=await requireLabDb(env);
+    if(db===env.ORDER_PRODUCT_DB)fail('ISOLATED_LAB_DB_REQUIRED',503);
+    const userID=await hash('order.qa.device.v1/'+url.origin+'/'+actor.id+'/'+actor.email);
+    const subject=b64(userID);
+    if(read){
+      const known=await db.prepare('SELECT 1 FROM qa_device_credential WHERE actor_id=? LIMIT 1').bind(subject).first();
+      return asJson({passkey:true,canRegister:true,registered:Boolean(known),csrf});
+    }
+
+    const body=await readJson(request);
+    const registering=action[1]==='register',purpose='qa-'+action[1];
+    const session=b64(await hash(subject+'/'+csrf));
+    const name='__Host-order_qa_device';
+    if(action[2]==='options'){
+      const prior=await db.prepare('SELECT credential_id FROM qa_device_credential WHERE actor_id=?').bind(subject).all();
+      if(!registering&&!prior.results.length)fail('NO_DEVICE',409);
+      await reserveRecoveryAttempt({ORDER_QA_DB:db,IA_OWNER_SESSION_KEY:env.IA_OWNER_SESSION_KEY},request,{accountId:subject,now});
+      let options;
+      if(registering){
+        options=await registrationOptions(request,rpID,'Order QA','Order QA',userID,prior.results);
+      }else{
+        const mobile=mobileDevice(request);
+        const allowCredentials=prior.results.map(r=>({id:r.credential_id,...(mobile?{transports:['internal']}:{})}));
+        options=await generateAuthenticationOptions({rpID,timeout:120000,userVerification:'required',allowCredentials});
+        if(mobile)options.hints=['client-device'];
+      }
+      return asJson({options},200,extraCookie(await begin(db,purpose,options.challenge,session,subject,now),name));
+    }
+
+    const {challenge}=await consume(request,db,purpose,session,now,name);
+    const {response}=body;
+    if(!response||typeof response.id!=='string'||!/^[A-Za-z0-9_-]{1,2048}$/.test(response.id))fail();
+    const expected={response,expectedChallenge:challenge,expectedOrigin:url.origin,expectedRPID:rpID,requireUserVerification:true};
+    if(registering){
+      const {registrationInfo:{credential}}=await verifyProof(()=>verifyRegistrationResponse({...expected,supportedAlgorithmIDs:[-7,-257]}));
+      const saved=await db.prepare('INSERT INTO qa_device_credential(credential_id,actor_id,public_key,counter) VALUES(?,?,?,?) ON CONFLICT(credential_id) DO NOTHING').bind(credential.id,subject,b64(credential.publicKey),credential.counter).run();
+      if(saved.meta?.changes!==1)fail();
+      return asJson({registered:true},200,extraCookie('',name));
+    }
+    const row=await db.prepare('SELECT public_key,counter FROM qa_device_credential WHERE credential_id=? AND actor_id=?').bind(response.id,subject).first();
+    // A credential selected from an explicit allow list can omit its user handle.
+    if(!row||(response.response?.userHandle!=null&&response.response.userHandle!==subject))fail();
+    const {authenticationInfo}=await verifyProof(()=>verifyAuthenticationResponse({...expected,credential:{id:response.id,publicKey:bytes(row.public_key),counter:row.counter}}));
+    const saved=await db.prepare('UPDATE qa_device_credential SET counter=? WHERE credential_id=? AND actor_id=? AND counter=?').bind(authenticationInfo.newCounter,response.id,subject,row.counter).run();
+    if(saved.meta?.changes!==1)fail();
+    return asJson({maskedEmail:'or***@example.com'},200,extraCookie('',name));
+  } catch(error) {
+    const status=error.status||503;
+    return asJson({error:error.status?error.message:'QA_DEVICE_UNAVAILABLE'},status,status===429?{'Retry-After':'900'}:{});
   }
 }
