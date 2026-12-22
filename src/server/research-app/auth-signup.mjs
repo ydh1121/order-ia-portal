@@ -42,7 +42,10 @@ function signupPresentation(win,bell){
       // The reader stays available before accepting the service agreement.
       const row=check.closest('label');
       if(session.checks.required)row.lastChild.textContent=privacyCaption;
-      else {check.required=false;row.remove();}
+      else {
+        check.required=false;row.remove();
+        root.querySelector('[data-action=terms-done]').textContent='이용약관 보기';
+      }
     }
     if(id==='optional'){
       adUse(check.closest('label'),session.checks.adUse??session.draft?.adUse,signal,value=>{
@@ -378,7 +381,9 @@ export function signupSource(source,replaceOne,replaceSyntax){
     "required:root.querySelector('[name=required-consent]').checked,privacyAck:Boolean(root.querySelector('[name=privacy-ack]')?.checked)");
   const requiredGuard="if(!agreed){consent.focus({preventScroll:true});return;}";
   result=replaceOne(result,requiredGuard,requiredGuard+'if(!signupPresentation.acknowledged(root))return;');
-  result=replaceOne(result,"choice.dataset.answered='1';","choice.dataset.answered='1';if(choice.dataset.fromTerms){delete choice.dataset.fromTerms;return;}");
+  result=replaceOne(result,"choice.dataset.answered='1';",`choice.dataset.answered='1';
+        if(a==='allow-notices')root.querySelector('[name=ad-use]').checked=true;
+        if(choice.dataset.fromTerms){delete choice.dataset.fromTerms;return;}`);
   // Retain the previous QA route, showing a length error on the one editable
   // credential. Reset still owns its separate new-password/confirmation pair.
   result=replaceOne(result,"['mismatch','비밀번호 불일치']","['mismatch','비밀번호 길이 오류']");
@@ -405,7 +410,7 @@ export function signupSource(source,replaceOne,replaceSyntax){
   result=replaceOne(result,'let ready=false,index=null,request=0;', 'signupPresentation.rail(root,api,policyId);let ready=false,index=null,request=0;');
   result=replaceOne(result,'ready=false;check.disabled=done.disabled=true;',`ready=false;check.disabled=done.disabled=true;
       const use=root.querySelector('[name=ad-use]');if(use)use.disabled=true;`);
-  result=replaceOne(result,'ready=true;check.disabled=done.disabled=false;',`ready=true;check.disabled=false;if(use)use.disabled=false;done.disabled=policyId==='required'&&!check.checked;
+  result=replaceOne(result,'ready=true;check.disabled=done.disabled=false;',`ready=true;check.disabled=false;if(use)use.disabled=false;done.disabled=check.required&&!check.checked;
         if(session&&(s==='missing'||session.missing===policyId)){delete session.missing;signupPresentation.markMissing(root,check,api);}`);
   result=replaceOne(result,`if(!check.checked&&s!=='optional'){root.querySelector('[data-terms-feedback]').hidden=false;check.setAttribute('aria-invalid','true');const chip=root.querySelector('[data-term="'+(s==='privacy'?'privacy':'required')+'"]');chip?.classList.add('terms-invalid');check.closest('label').classList.add('terms-invalid');U.shake(chip);chip?.focus();return;}`, '');
   result=replaceSyntax(result,/\(id\s*===\s*['"]terms['"]\s*\|\|\s*oldScreen\s*===\s*['"]terms['"]\)\s*&&\s*slideTerms\(/g,"((id==='terms')!==(oldScreen==='terms'))&&slideTerms(");
@@ -456,6 +461,17 @@ export const signupCss=String.raw`
 .ds .product-auth-sheet .auth-sheet .notice-disc .quick-unread{position:absolute;top:0;right:-1px;transform:rotate(12deg)}
 .ds .product-auth-sheet .auth-sheet .notice-disc .t-badge-dot{display:grid;place-items:center;box-sizing:border-box;width:24px;height:24px;border-radius:50%;border:2px solid white;background:var(--danger,#e23e57);color:white;font-size:13px;font-weight:700;line-height:1}
 .ds .product-auth-sheet .auth-sheet .consent-choice[data-choice-open=true] p{font-size:14px;color:#4e5968;line-height:1.55;max-width:240px;justify-self:center;text-align:center;text-wrap:balance}
+.ds .product-auth-sheet .auth-sheet .consent-choice[data-opt-choice][data-choice-open=true]{padding:clamp(14px,5vw,20px);gap:12px 8px}
+.ds .product-auth-sheet .auth-sheet .consent-choice[data-opt-choice][data-choice-open=true] p{max-width:100%;font-size:13px;letter-spacing:-.025em}
+.ds .product-auth-sheet .auth-sheet .consent-choice[data-opt-choice] p span{white-space:nowrap}
+.ds .product-auth-sheet .auth-sheet .notice-benefits{grid-column:1/-1;display:grid;justify-content:center;gap:10px;margin:0;padding:14px 6px;list-style:none;background:#f5f8ff;border-radius:14px}
+.ds .product-auth-sheet .auth-sheet .notice-benefits li{display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.45;font-weight:600;color:#333d4b}
+.ds .product-auth-sheet .auth-sheet .notice-benefits svg{box-sizing:border-box;flex:none;width:28px;height:28px;padding:5px;border-radius:9px;background:#e2ebff;color:#315de6;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+.ds .product-auth-sheet .auth-sheet .notice-benefits li+li svg{background:#ffeadc;color:#c75218}
+/* Reserve both marketing rows even when a policy only needs one check. */
+.ds .product-auth-sheet[data-terms-context=consent] .auth-sheet .terms-page{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto repeat(2,minmax(44px,auto)) auto}
+.ds .product-auth-sheet[data-terms-context=consent] .auth-sheet .terms-page>.bottom-actions{grid-row:5}
+.ds .product-auth-sheet[data-terms-context=consent] .auth-sheet .terms-page>.check-row:only-of-type{grid-row:3/5}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented{position:relative;isolation:isolate;gap:0}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>.policy-thumb{position:absolute;inset:4px auto 4px 4px;width:calc((100% - 8px)/3);background:#20272b;border-radius:20px;pointer-events:none;z-index:-1}
 .ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.active{background:transparent}

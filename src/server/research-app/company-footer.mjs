@@ -10,8 +10,8 @@ export function createCompanySheet({shell,stage,api,signal,pause,resume}){
     const controller=w.ORDER_QA_SHEET?.(modal,[grip],{signal,reduced:api.reduced,open:false,surface:shade,close:()=>show(false)});
     function show(open,{immediate=false,restoreFocus=true}={}){
       const wasHidden=shade.hidden||companyEpoch===0,version=++companyEpoch;
-      const fromOpacity=wasHidden?'0':w.getComputedStyle(shade).opacity;
-      const fromTransform=wasHidden?'translateY(100%)':w.getComputedStyle(modal).transform;
+      const closed='translate3d(0,100%,0)',opened='translate3d(0,0,0)';
+      const fromTransform=wasHidden?closed:w.getComputedStyle(modal).transform;
       companyMotion?.cancel();companyMotion=null;
       const header=api.applicationHeader?.element;
       if(open){
@@ -31,27 +31,27 @@ export function createCompanySheet({shell,stage,api,signal,pause,resume}){
         if(!inPage&&shade.showPopover&&!shade.matches(':popover-open'))shade.showPopover();
       }
       shade.dataset.researchOpen=String(open);
-      shade.style.opacity=open?'1':'0';modal.style.transform=open?'none':'translateY(100%)';
+      // The curtain is already painted on the first frame. Fading a parent
+      // of the blur isolates the filter from the page until the fade ends.
+      modal.style.transform=open?'none':closed;
       const finish=()=>{
         if(version!==companyEpoch||signal.aborted)return;
         companyMotion=null;
         if(open){controller?.reset();grip.focus({preventScroll:true});return;}
-        if(shade.hidePopover&&shade.matches(':popover-open'))shade.hidePopover();shade.hidden=true;shade.style.removeProperty('opacity');modal.style.removeProperty('transform');
+        if(shade.hidePopover&&shade.matches(':popover-open'))shade.hidePopover();shade.hidden=true;modal.style.removeProperty('transform');
         controller?.deactivate();controller?.reset();restoreCompanyHeader();stage.inert=false;opener.inert=false;shell.classList.remove('footer-open');
         resume?.();
         for(const animation of paused)animation.play();paused=[];
         for(const svg of stage.querySelectorAll('svg'))svg.unpauseAnimations?.();
         if(restoreFocus&&opener.isConnected)opener.focus({preventScroll:true});
       };
-      if(immediate||api.reduced?.()||!shade.animate){finish();return;}
+      if(immediate||api.reduced?.()||!modal.animate){finish();return;}
       const timing={duration:open?300:240,easing:'cubic-bezier(0.22, 1, 0.36, 1)',fill:'both'};
-      const motions=[shade.animate([{opacity:fromOpacity},{opacity:open?1:0}],timing),
-        modal.animate([{transform:fromTransform},{transform:open?'translateY(0)':'translateY(100%)'}],timing)];
-      companyMotion={cancel(){for(const animation of motions)animation.cancel();}};
-      Promise.allSettled(motions.map(animation=>animation.finished)).then(()=>{
+      const motion=companyMotion=modal.animate([{transform:fromTransform},{transform:open?opened:closed}],timing);
+      motion.finished.then(()=>{
         if(version!==companyEpoch||signal.aborted)return;
-        for(const animation of motions)animation.cancel();finish();
-      });
+        motion.cancel();finish();
+      },()=>{});
     }
     signal.addEventListener('abort',()=>{
       companyEpoch++;companyMotion?.cancel();

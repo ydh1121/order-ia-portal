@@ -1,3 +1,52 @@
+// A QA enrollment belongs to the signed-in reviewer, never the displayed
+// example account or the customer recovery service. Keep offline and saved
+// snapshots inert. Nothing starts a system prompt from a status read.
+export function createQaRecoveryClient(win){
+  const url=new URL(win.location.href),params=url.searchParams;
+  const config=JSON.parse(win.document.getElementById('order-app-config')?.textContent||'null');
+  if(!config||config.accountRun||config.inspection?.version==='recorded'||!/^\/ia\/?$/.test(url.pathname)||
+     params.get('view')!=='research-r3'||(params.has('version')&&params.get('version')!=='current')||
+     (params.has('build')&&params.get('build')!==config.build)||params.has('labRun')||
+     typeof win.ORDER_RECOVERY_IDENTITY!=='function')return null;
+  const mobile=win.ORDER_RECOVERY_DEVICE().mobile;
+  async function open(signal){
+    const ctor=win.PublicKeyCredential,credentials=win.navigator.credentials;
+    const unsupported=()=>new win.DOMException('PLATFORM_UNAVAILABLE','NotSupportedError');
+    if(!ctor||!credentials||!win.isSecureContext)throw unsupported();
+    if(mobile&&!await ctor.isUserVerifyingPlatformAuthenticatorAvailable?.())throw unsupported();
+    signal?.throwIfAborted();
+    let csrf;
+    // Bind one abort signal to both operations and every HTTP request. Reuse
+    // the canonical browser codec, while restricting the QA transport.
+    const client=win.ORDER_RECOVERY_IDENTITY({
+      window:{atob:win.atob.bind(win),btoa:win.btoa.bind(win),PublicKeyCredential:ctor,navigator:{credentials:{
+        create:options=>credentials.create({...options,signal}),
+        get:options=>credentials.get({...options,signal})
+      }}},
+      fetcher:(path,options)=>{
+        const suffix=/^\/api\/ia\/account-recovery\/identity\/(status|passkey\/(?:register|recover)\/(?:options|verify))$/.exec(path)?.[1];
+        if(!suffix||(!csrf&&suffix!=='status'))throw Error('QA_DEVICE_UNAVAILABLE');
+        const headers={...options.headers};
+        if(csrf)headers['X-IA-CSRF']=csrf;
+        return win.fetch('/api/ia/qa-device/'+suffix,{...options,headers,signal,redirect:'error'});
+      }
+    });
+    const status=await client.getStatus();
+    csrf=status.csrf;
+    if(!csrf||status.passkey!==true||status.canRegister!==true||typeof status.registered!=='boolean')throw Error('QA_DEVICE_UNAVAILABLE');
+    return {client,registered:status.registered};
+  }
+  return {
+    async getStatus({signal}={}){return {registered:(await open(signal)).registered};},
+    async registerPasskey({signal}={}){return (await open(signal)).client.registerPasskey({signal});},
+    async recoverPasskey({signal}={}){
+      const {client,registered}=await open(signal);
+      if(!registered)throw Error('NO_DEVICE');
+      return client.recoverPasskey();
+    }
+  };
+}
+
 // QA states are presentation only. Never start a credential ceremony on mount,
 // or treat a preview, a cancelled prompt or an unverified response as success.
 export async function mountResearchRegistration(container,{adapter,signal,reviewState}={}){
@@ -9,7 +58,10 @@ export async function mountResearchRegistration(container,{adapter,signal,review
   if(preview&&!states.includes(reviewState))return;
   const method=win.ORDER_RECOVERY_DEVICE();
   let client,state;
-  if(preview)state=reviewState;
+  if(preview){
+    state=reviewState;
+    if(reviewState==='ready'&&adapter?.context?.mode!=='lab')client=win.ORDER_QA_DEVICE?.();
+  }
   else{
     if(reviewState!=null||typeof win.ORDER_RECOVERY_IDENTITY!=='function')return;
     client=win.ORDER_RECOVERY_IDENTITY();
@@ -31,7 +83,7 @@ export async function mountResearchRegistration(container,{adapter,signal,review
   block.append(art,heading,note,control);
   if(preview){
     const badge=doc.createElement('small');
-    badge.textContent='QA 미리보기 · 기기에 저장되지 않아요.';
+    badge.textContent=client?'QA 계정에만 등록됩니다.':'QA 미리보기 · 기기에 저장되지 않아요.';
     block.append(badge);
   }
   function paint(next,message){
@@ -49,9 +101,17 @@ export async function mountResearchRegistration(container,{adapter,signal,review
   }
   paint(state);
   container.append(block);
-  control.addEventListener('click',async()=>{
+  if(preview&&client){
+    client.getStatus({signal}).then(value=>{
+      if(live()&&block.isConnected&&state==='ready'&&value.registered)paint('registered');
+    }).catch(error=>{
+      if(live()&&block.isConnected&&state==='ready'&&error.name==='NotSupportedError')paint('unavailable');
+    });
+  }
+  control.addEventListener('click',async event=>{
     if(control.disabled||!live())return;
-    if(preview){
+    if(preview&&client&&!event.isTrusted)return;
+    if(preview&&!client){
       const before=state;
       paint('pending');
       // Only a dedicated preview may render a preselected outcome.

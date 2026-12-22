@@ -220,45 +220,59 @@ def check_guest_cards(page, screens):
 
 
 def check_lookup_prompt(dialog):
-    # Exercise trusted user gestures with the OS boundary replaced. No device
-    # credential, identity service or live account participates in this test.
+    # Replace only the isolated QA client boundary. No real device or owner
+    # enrollment in CI. Back/close must cancel pending credential requests.
     dialog.evaluate("""el=>{
-        el.attempts=[];
-        Object.defineProperty(navigator, 'credentials', {configurable:true, value:{
-            get:({publicKey,signal})=>new Promise((resolve,reject)=>{
-                el.attempts.push({publicKey,signal,resolve,reject});
-            })
-        }});
+        el.attempts=[];el.savedClient=window.ORDER_QA_DEVICE;el.registered=false;
+        const run=(action,{signal})=>new Promise((resolve,reject)=>{
+            el.attempts.push({action,signal,resolve,reject});
+        });
+        window.ORDER_QA_DEVICE=()=>({
+            getStatus:async()=>({registered:el.registered}),
+            registerPasskey:async opts=>{const result=await run('register',opts);el.registered=result.registered;return result},
+            recoverPasskey:opts=>run('recover',opts)
+        });
     }""")
     try:
         choose = dialog.locator("[data-choose=passkey]")
         choose.press("Enter")
+        enroll = dialog.locator("[data-qa-register]")
         pending = dialog.locator("[data-check]")
-        expect(pending).to_be_disabled()
+        expect(enroll).to_be_enabled()
+        expect(pending).to_be_hidden()
         assert dialog.evaluate("""el=>{
             const box=sel=>el.querySelector(sel).getBoundingClientRect();
             const header=box('header'),close=box('[data-close]'),title=box('header h2');
             const icon=box('[data-step=passkey] .lookup-symbol'),text=box('[data-step=passkey] .lookup-title');
-            const top=icon.top-header.bottom,bottom=box('[data-check]').top-text.bottom;
-            const request=el.attempts[0]?.publicKey;
-            return el.attempts.length===1 && request.userVerification==='required' &&
-                Math.abs(top-bottom)<1 && top>=16 && close.width>=40 &&
+            const info=box('[data-step=passkey] .lookup-note');
+            return !el.attempts.length && icon.top-header.bottom>=16 && info.top>=text.bottom
+                && box('[data-qa-register]').top-info.bottom>=8 && close.width>=40 &&
                 Math.abs(title.top+title.height/2-close.top-close.height/2)<1;
         }""")
-        dialog.evaluate("el=>el.attempts[0].reject(new DOMException('Canceled','NotAllowedError'))")
-        dialog.locator("[data-step=failed] button").press("Enter")
+        enroll.press("Enter")
+        expect(enroll).to_be_disabled()
+        assert dialog.evaluate("el=>el.attempts.length===1 && el.attempts[0].action==='register'")
+        dialog.evaluate("el=>el.attempts[0].resolve({registered:true})")
+        expect(pending).to_be_visible()
+        pending.press("Enter")
         expect(pending).to_be_disabled()
-        dialog.evaluate("el=>el.attempts[1].resolve({})")
+        assert dialog.evaluate("el=>el.attempts[1].action==='recover'")
+        dialog.evaluate("el=>el.attempts[1].reject(new DOMException('Canceled','NotAllowedError'))")
+        dialog.locator("[data-step=failed] button").press("Enter")
+        pending.press("Enter")
+        expect(pending).to_be_disabled()
+        dialog.evaluate("el=>el.attempts[2].resolve({maskedEmail:'qa***@example.com'})")
         address = dialog.locator(".lookup-address")
-        expect(address).to_have_text("or***@example.com")
+        expect(address).to_have_text("qa***@example.com")
         assert address.evaluate("""el=>parseFloat(getComputedStyle(el).fontSize)>=20 &&
             el.nextElementSibling.getBoundingClientRect().top-el.getBoundingClientRect().bottom>=20""")
         back = dialog.locator("[data-back]")
         back.press("Enter")
         choose.press("Enter")
+        pending.press("Enter")
         back.press("Enter")
-        assert dialog.evaluate("el=>el.attempts.length===3 && el.attempts[2].signal.aborted")
-        dialog.evaluate("el=>el.attempts[2].resolve({})")
+        assert dialog.evaluate("el=>el.attempts.length===4 && el.attempts[3].signal.aborted")
+        dialog.evaluate("el=>el.attempts[3].resolve({maskedEmail:'qa***@example.com'})")
         dialog.locator("[data-choose=social]").press("Enter")
         assert dialog.locator("[data-step=social]").evaluate("""el=>{
             const buttons=[...el.querySelectorAll('[data-provider]')].map(b=>b.getBoundingClientRect());
@@ -268,7 +282,7 @@ def check_lookup_prompt(dialog):
         }""")
         back.press("Enter")
     finally:
-        dialog.evaluate("el=>{delete navigator.credentials;delete el.attempts;}")
+        dialog.evaluate("el=>{window.ORDER_QA_DEVICE=el.savedClient;delete el.savedClient;delete el.registered;delete el.attempts;}")
 
 
 def check_login_recovery(page, screens):

@@ -43,7 +43,7 @@ async function setup(t,{review=true,state='guest-2',authState,performAction=asyn
   const adapter={fixture:true};
   const api={mode:'product',interactive:true,reviewScenario:review,reduced:()=>reduced,authState,adapter,
     select(...args){navigation.push(args);},
-    performAction(action,detail){calls.push({action,email:detail.root.querySelector('[name=email]')?.value,emailReadOnly:detail.root.querySelector('[name=email]')?.readOnly,password:detail.root.querySelector('[name=password]')?.value,marketing:detail.root.querySelector('[name=marketing-consent]')?.checked});return performAction(action,detail);},
+    performAction(action,detail){calls.push({action,email:detail.root.querySelector('[name=email]')?.value,emailReadOnly:detail.root.querySelector('[name=email]')?.readOnly,password:detail.root.querySelector('[name=password]')?.value,adUse:detail.root.querySelector('[name=ad-use]')?.checked,marketing:detail.root.querySelector('[name=marketing-consent]')?.checked});return performAction(action,detail);},
     async loadPolicy(id){return {id,status:'fixture',fixture:{kind:'dummy',commercial:false},version:'review-v1',title:'검토용 약관',sections:Array.from({length:5},(_,i)=>({id:'section-'+i,title:'본문 '+(i+1),paragraphs:['검토용 본문입니다.']}))};}
   };
   const controller=w.ORDER_AUTH_SHEET.attach(root,api,{getState:()=>state});
@@ -355,7 +355,7 @@ test('required consent highlights its contents without a group border and option
   assert.equal(f.sheet().querySelector('.consent-block').classList.contains('consent-error'),false);
   assert.equal(required.getAttribute('aria-invalid'),'false');
   prompt.querySelector('[data-action=skip-notices]').click();await flush();
-  assert.equal(f.calls.length,1);assert.equal(f.calls[0].marketing,false);assert.equal(f.sheet().querySelector('[name=marketing-consent]').checked,false);
+  assert.equal(f.calls.length,1);assert.equal(f.calls[0].adUse,false);assert.equal(f.calls[0].marketing,false);assert.equal(f.sheet().querySelector('[name=marketing-consent]').checked,false);
   resolve({confirmed:false,error:'AUTH_PROVIDER_UNAVAILABLE'});await flush();assert.equal(f.sheet().dataset.authState,'terms');assert.equal(f.sheet().querySelector('.auth-complete'),null);
 });
 
@@ -391,6 +391,44 @@ test('optional consent is a focus-contained popup and Escape keeps the signup dr
   buttons.at(-1).dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await flush();
   assert.equal(popup.hidden,true);assert.equal(submit.inert,false);assert.equal(f.w.document.activeElement,submit);
   assert.equal(f.sheet().querySelector('[name=marketing-consent]').checked,false);assert.equal(f.sheet().querySelector('[name=password]').value,'Saved-pass-123!');assert.equal(f.calls.length,0);
+});
+
+test('the optional offer dismisses without accepting or submitting and explicit acceptance submits both choices once',async t=>{
+  const f=await setup(t);await f.open('signup','empty');
+  const q=selector=>f.sheet().querySelector(selector);
+  f.type('[name=email]','draft@example.com');f.type('[name=password]','Saved-pass-123!');
+  q('[name=required-consent]').click();q('[name=privacy-ack]').click();
+  const submit=q('[data-action=submit-signup]'),popup=q('[data-opt-choice]');
+  const optional=()=>[q('[name=ad-use]').checked,q('[name=marketing-consent]').checked];
+  submit.focus();submit.click();await flush();
+  popup.querySelector('.notice-benefits li').click();
+  assert.equal(popup.hidden,false);
+  q('.sheet-dim').click();await flush();
+  assert.equal(popup.hidden,true);assert.equal(f.w.document.activeElement,submit);
+  assert.equal(f.sheet().dataset.authScreen,'signup');assert.equal(q('[name=privacy-ack]').checked,true);
+  assert.equal(q('[name=password]').value,'Saved-pass-123!');
+  assert.deepEqual(optional(),[false,false]);assert.deepEqual(f.calls,[]);
+  submit.click();await flush();
+  assert.equal(popup.hidden,false);
+  q('[data-action=allow-notices]').click();await flush();
+  assert.deepEqual(optional(),[true,true]);
+  assert.deepEqual(f.calls.map(call=>[call.action,call.adUse,call.marketing]),[['submit-signup',true,true]]);
+});
+
+test('accepting the offer from the terms reader updates both choices without submitting; each remains editable',async t=>{
+  const f=await setup(t);await f.open('signup','empty');
+  const q=selector=>f.sheet().querySelector(selector);
+  const tap=async selector=>{q(selector).click();await flush();};
+  await tap('[data-action=open-terms]');await tap('[name=terms-check]');await tap('[name=terms-check]');
+  await tap('[data-action=terms-done]');
+  assert.equal(q('[data-opt-choice]').hidden,false);
+  await tap('[data-action=allow-notices]');
+  assert.equal(q('[data-opt-choice]').hidden,true);
+  const choices=()=>[...q('.consent-block').querySelectorAll('input')].map(x=>x.checked);
+  assert.deepEqual(choices(),[true,true,true,true]);
+  await tap('[name=ad-use]');assert.deepEqual(choices(),[true,true,false,true]);
+  await tap('[name=marketing-consent]');assert.deepEqual(choices(),[true,true,false,false]);
+  assert.deepEqual(f.calls,[]);
 });
 
 test('footer terms stay read-only while signup terms keep their consent and return path',async t=>{
@@ -510,11 +548,14 @@ test('terms retain the signup draft and a manual privacy acknowledgment after ag
   const ack=f.sheet().querySelector('[name=terms-check]');
   assert.equal(ack.checked,false);
   assert.match(ack.closest('label').textContent,/개인정보 수집 및 이용 안내를 확인했습니다/);
-  ack.click();
+  const privacyDone=f.sheet().querySelector('[data-action=terms-done]');
+  assert.equal(privacyDone.disabled,true);privacyDone.click();await flush();
+  assert.equal(f.sheet().dataset.authState,'privacy');
   assert.equal(f.sheet().querySelector('.privacy-notice'),null);
   assert.doesNotMatch(f.sheet().textContent,/회원가입에 필요한 개인정보는 계약 체결 및 이행을 위해 처리합니다/);
   assert.equal(f.sheet().querySelector('[data-action=terms-done]').textContent,'확인');
-  f.sheet().querySelector('[data-action=terms-done]').click();await flush();assert.equal(f.sheet().dataset.authState,'optional');
+  ack.click();await flush();assert.equal(f.sheet().dataset.authState,'optional');
+  assert.equal(f.sheet().querySelector('[data-action=terms-done]').disabled,false);
   assert.equal(f.sheet().querySelector('[name=terms-check]').checked,false);
   f.sheet().querySelector('[data-action=terms-done]').click();await flush();assert.equal(f.sheet().dataset.authScreen,'signup');
   assert.equal(f.sheet().querySelector('[name=email]').value,'draft@example.com');assert.equal(f.sheet().querySelector('[name=password]').value,'Saved-pass-123!');assert.equal(f.sheet().querySelector('[name=required-consent]').checked,true);
@@ -661,8 +702,14 @@ test('QA previews distinguish confirmed resend and signup consent from ordinary 
   f.controller.close({immediate:true});f.controller.select('terms','required',{variant:'signup-consent'});await flush();
   assert.ok(f.sheet().querySelector('[name=terms-check]'));
   await f.open('signup','notices');const choice=f.sheet().querySelector('[data-opt-choice]');
-  assert.equal(choice.hidden,false);assert.equal(choice.querySelector('h2').textContent,'광고 알림을 받을까요?');assert.equal(choice.querySelector('p').textContent,'광고 목적의 개인정보 이용과 웹 푸시 수신에 각각 동의한 경우에만 광고를 전송합니다.');
-  assert.equal(choice.querySelector('h2').nextElementSibling,choice.querySelector('.notice-image'));assert.equal(choice.querySelector('p').previousElementSibling,choice.querySelector('.notice-image'));
+  assert.equal(choice.hidden,false);assert.equal(choice.querySelector('h2').textContent,'정보를 놓치지 마세요!');
+  assert.equal(choice.querySelector('[data-action=allow-notices]').textContent,'정보를 받을게요');
+  assert.equal(choice.querySelector('p').textContent,'[선택] 마케팅 목적 개인정보 수집·이용과 광고성 웹 푸시 수신에 모두 동의합니다.');
+  assert.equal(choice.querySelector('h2').nextElementSibling,choice.querySelector('.notice-image'));
+  const benefits=choice.querySelector('.notice-benefits');
+  assert.equal(choice.querySelector('p').previousElementSibling,benefits);
+  assert.deepEqual([...benefits.children].map(el=>el.textContent),['할인 소식을 빠르게 받아요','한정 이벤트를 미리 챙겨요']);
+  assert.equal(benefits.querySelectorAll('li > svg[aria-hidden=true]').length,2);
   assert.equal(f.calls.length,0);
 });
 
@@ -1204,7 +1251,9 @@ test('required terms button locks again on deselection and reopening privacy gra
   const done=f.sheet().querySelector('[data-action=terms-done]');
   assert.equal(done.disabled,false);
   await tap('[name=terms-check]');assert.equal(done.disabled,true);
-  await tap('[data-term=privacy]');await tap('[data-action=terms-done]');
+  await tap('[data-term=privacy]');
+  assert.equal(f.sheet().querySelector('[data-action=terms-done]').textContent,'이용약관 보기');
+  await tap('[data-action=terms-done]');
   assert.equal(f.sheet().dataset.authState,'required');
   assert.equal(f.sheet().querySelector('[name=terms-check]').checked,false);
   assert.equal(f.sheet().querySelector('[data-action=terms-done]').disabled,true);
@@ -1237,12 +1286,21 @@ test('browsing past the privacy notice never checks it and advertising choices r
   await tap('open-terms');field('terms-check').click();await flush();
   assert.equal(f.sheet().dataset.authState,'privacy');
   assert.equal(field('terms-check').checked,false);
-  await tap('terms-done');
+  const done=()=>f.sheet().querySelector('[data-action=terms-done]');
+  assert.equal(done().disabled,true);
+  f.sheet().querySelector('[data-term=optional]').click();await flush();
   assert.equal(f.sheet().dataset.authState,'optional');
   assert.ok(!field('ad-use').checked&&!field('terms-check').checked);
   field('ad-use').click();
+  await tap('terms-done');
+  assert.equal(f.sheet().dataset.authState,'privacy');
+  assert.equal(field('terms-check').checked,false);assert.equal(done().disabled,true);
+  assert.equal(field('terms-check').getAttribute('aria-invalid'),'true');
+  field('terms-check').click();await flush();
+  assert.equal(f.sheet().dataset.authState,'optional');
+  assert.ok(field('ad-use').checked&&!field('terms-check').checked);
   await tap('terms-done');await tap('skip-notices');
   assert.ok(field('ad-use').checked&&!field('marketing-consent').checked);
-  assert.ok(field('required-consent').checked);
-  assert.equal(field('privacy-ack').checked,false);
+  assert.ok(field('required-consent').checked&&field('privacy-ack').checked);
+  assert.deepEqual(f.calls,[]);
 });

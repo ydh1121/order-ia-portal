@@ -235,6 +235,33 @@ def check_mobile_sheets(page, origin):
     # while its handle, resting position and last reachable control stay put.
     build = page.evaluate('ORDER_RESEARCH_APP.build')
     page.set_viewport_size({'width': 320, 'height': 530})
+    page.emulate_media(reduced_motion='no-preference')
+    page.goto(f'{origin}/ia?view=research-r3&preview=single&build={build}'
+              '&screen=onboarding&state=guest-1&variant=email&mode=simple')
+    # Sample the opening itself. Checking only the final frame missed the
+    # parent opacity animation that temporarily isolated the company's blur.
+    opener = page.locator('[data-company-open]')
+    expect(opener).to_be_visible()
+    opening = opener.evaluate("""button=>{
+        button.click();
+        const dim=document.querySelector('.ob-shade'),panel=dim.querySelector('.ob-drawer');
+        const [slide]=panel.getAnimations();
+        return {opacity:getComputedStyle(dim).opacity,frames:[0,.35,.7,1].map(progress=>{
+            slide.currentTime=progress*slide.effect.getTiming().duration;
+            const r=panel.getBoundingClientRect();
+            return [r.left,r.width,r.top];
+        })};
+    }""")
+    assert opening['opacity'] == '1', opening
+    frames = opening['frames']
+    assert all(abs(x) < 1 and abs(width - 320) < 1 for x, width, _ in frames), opening
+    assert frames[0][2] >= 529 and frames[0][2] > frames[1][2] > frames[2][2] >= frames[3][2], opening
+    tint = page.locator('meta[name=theme-color][content="#adb0b2"]')
+    expect(tint).to_have_count(1)
+    page.locator('.ob-shade').click(position={'x': 30, 'y': 10})
+    expect(page.locator('.ob-shade')).to_be_hidden()
+    expect(tint).to_have_count(0)
+    expect(page.locator('html')).to_have_css('background-color', 'rgb(255, 255, 255)')
     page.emulate_media(reduced_motion='reduce')
     for screen, state, selector, wrapper, last in (
             ('login', 'empty', '.product-auth-sheet .auth-sheet', '.auth-scene', '.auth-layout'),
@@ -248,6 +275,7 @@ def check_mobile_sheets(page, origin):
             assert page.evaluate('scrollY > 0')
         panel = page.locator(selector)
         expect(panel).to_be_visible()
+        expect(tint).to_have_count(1)
         expect(panel).to_have_css('overflow-y', 'auto')
         expect(panel).to_have_css('position', 'absolute')
         expect(page.locator(wrapper)).to_have_css('overflow', 'visible')
@@ -261,8 +289,9 @@ def check_mobile_sheets(page, origin):
         expect(grip).to_have_css('position', 'sticky')
         if selector == '.ob-drawer':
             expect(panel).to_have_css('background-color', 'rgb(41, 47, 49)')
-            for surface in (page.locator('html'), page.locator('body')):
-                expect(surface).to_have_css('background-color', 'rgb(255, 255, 255)')
+            webkit = page.evaluate("CSS.supports('-webkit-touch-callout','none')")
+            expect(page.locator('html')).to_have_css('background-color', 'rgb(173, 176, 178)' if webkit else 'rgb(255, 255, 255)')
+            expect(page.locator('body')).to_have_css('background-color', 'rgb(255, 255, 255)')
             assert page.locator(wrapper).evaluate("el=>getComputedStyle(el,'::after').content") == 'none'
         page.locator('#order-single').evaluate("e=>e.style.setProperty('--sheet-underlap','86px')")
         if selector == '.ob-drawer':
@@ -283,11 +312,14 @@ def check_mobile_sheets(page, origin):
             const style=getComputedStyle(el,company?'::before':null);
             return {top:r.top+(company?parseFloat(style.top):0),
                     bottom:r.bottom-(company?parseFloat(style.bottom):0),
-                    paint:style.backgroundColor,
+                    paint:style.backgroundColor,blur:style.backdropFilter||style.webkitBackdropFilter,
                     hits:[.05,.5,.95].map(x=>document.elementFromPoint(innerWidth*x,1)===el)};
         }""")
         assert coverage['top'] <= -85 and coverage['bottom'] >= 615, (screen, coverage)
         assert all(coverage['hits']) and coverage['paint'] != 'rgba(0, 0, 0, 0)', (screen, coverage)
+        assert 'blur(' in coverage['blur'], (screen, coverage)
+        if selector == '.ob-drawer':
+            assert scrim.bounding_box()['height'] >= 615, (screen, coverage)
         grown = panel.bounding_box()
         assert abs(grown['y'] - box['y']) <= 1 and abs(grown['height'] - box['height'] - 86) <= 1, (screen, box, grown)
         page.set_viewport_size({'width': 320, 'height': 320})

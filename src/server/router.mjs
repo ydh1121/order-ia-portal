@@ -65,14 +65,16 @@ export async function handleIaRequest(request,env,dependencies={}) {
     try{const {recoveryReview}=await import('./account-recovery-review.mjs');return await recoveryReview(request,env,actor,review[1]);}
     catch{return json({error:'DOCUMENT_REVIEW_UNAVAILABLE'},503);}
   }
-  const productRoute=url.pathname.match(/^\/api\/ia\/(lab|product)(\/.*)?$/);
+  const productRoute=url.pathname.match(/^\/api\/ia\/(lab|product|qa-device)(\/.*)?$/);
   if(productRoute){
+    if(productRoute[1]==='qa-device'&&(actor.role!=='OWNER'||!hasSessionCookie(request)))return json({error:'IA_PERMISSION_DENIED'},403);
     if(productRoute[1]==='lab'&&actor.role!=='OWNER')return json({error:'IA_PERMISSION_DENIED'},403);
     if(!['GET','POST'].includes(request.method))return json({error:'METHOD_NOT_ALLOWED'},405);
     let session;
     try{session=actor.role==='BUSINESS'?actor:await readSession(request,env,dependencies.now);}catch{return json({error:'SESSION_DENIED'},403);}
     if(request.method==='POST'&&(!sameOrigin(request,env)||session.id!==actor.id||request.headers.get('X-IA-CSRF')!==session.csrf))return json({error:'CSRF_DENIED'},403);
     const ctx={request,env,actor:{...actor,csrf:session.csrf,expiresAt:session.expiresAt},path:productRoute[2]||'/',csrf:session.csrf};
+    if(productRoute[1]==='qa-device'){const {handleQaDevice}=await import('./recovery-identity.mjs');return handleQaDevice(ctx,dependencies.now);}
     if(productRoute[1]==='lab'){const {handleProductLab}=await import('./product-lab.mjs');return handleProductLab(ctx);}
     if(ctx.path==='/session'&&request.method==='GET')return json({csrf:session.csrf,expiresAt:session.expiresAt});
     const {handleProductOperations}=await import('./product-operations.mjs');

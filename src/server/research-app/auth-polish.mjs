@@ -77,6 +77,7 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .order-recovery [data-step] .lookup-action{font-size:15px;border-radius:14px;text-align:center;min-height:48px;line-height:1.45}
 .ds .product-auth-sheet .order-recovery [data-step] .lookup-action.primary{background:#315de6;color:white}
 .ds .product-auth-sheet .order-recovery :is([data-step=passkey],[data-step=failed]) .lookup-action{margin-top:8px}
+.ds .product-auth-sheet .order-recovery [data-step=passkey] .lookup-action[hidden]{display:none!important}
 .ds .product-auth-sheet .order-recovery [data-step=found] .lookup-address[role=status]{font-size:22px;line-height:1.4;letter-spacing:-.02em;overflow-wrap:anywhere;color:#315de6;margin:0 0 14px}
 .ds .product-auth-sheet .order-recovery [data-step=social]{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;container-type:inline-size}
 .ds .product-auth-sheet .order-recovery [data-step=social] [data-provider]{display:grid;justify-items:center;align-content:center;gap:8px;box-sizing:border-box;aspect-ratio:1;min-width:0;padding:0;font-size:clamp(12px,4.2cqi,14px);line-height:1.3;border-radius:16px;background:#f2f4f6!important;color:#191f28!important}
@@ -116,6 +117,9 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .consent-choice[hidden]{display:none}
 .ds .product-auth-sheet .auth-sheet .consent-choice[data-choice-open=true]{position:fixed;inset:50% auto auto 50%;translate:-50% -50%;width:min(342px,calc(100vw - 48px));max-height:calc(100dvh - 48px);overflow:auto;margin:0;z-index:1000;display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .ds .product-auth-sheet .auth-sheet .consent-choice::backdrop{background:#191f2866;backdrop-filter:blur(4px)}
+/* WebKit can paint the native backdrop tint without its blur. The open
+   popover is in the top layer and stays sharp above the filtered sheet. */
+.ds .product-auth-sheet .auth-sheet:has([data-opt-choice]:popover-open){filter:blur(4px)}
 .ds .product-auth-sheet .auth-sheet .consent-choice p{grid-column:1/-1;margin:0 0 8px;font-size:15px;line-height:1.6;word-break:keep-all}
 .ds .product-auth-sheet .auth-sheet .consent-choice .btn{width:100%;min-height:44px;padding:10px 8px;font-size:13px}
 .ds .product-auth-sheet .auth-sheet .consent-choice [data-action=allow-notices]{background:var(--blue);color:white}
@@ -235,8 +239,31 @@ export function installResearchAuthPolish(win=window){
       choice.showPopover?.();choice.querySelector('button')?.focus({preventScroll:true});
     }
     const observer=new win.MutationObserver(sync);observer.observe(choice,{attributes:true,attributeFilter:['hidden']});sync();
+    function dismiss(){delete choice.dataset.fromTerms;choice.hidden=true;sync();}
+    if(choice.hasAttribute('data-opt-choice')){
+      // A manual popover can receive a backdrop tap itself, or the browser
+      // can target the sheet behind it. Consume the tap in both cases.
+      const outside=event=>{
+        if(!choice.contains(event.target))return true;
+        if(event.target!==choice)return false;
+        const bounds=choice.getBoundingClientRect();
+        return event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom;
+      };
+      let startedInside=false;
+      win.document.addEventListener('pointerdown',event=>{
+        if(!open||choice.hidden)return;
+        startedInside=!outside(event);
+        if(!startedInside)event.stopImmediatePropagation();
+      },{signal,capture:true});
+      win.document.addEventListener('click',event=>{
+        if(!open||choice.hidden||!outside(event))return;
+        event.preventDefault();event.stopImmediatePropagation();
+        if(!startedInside)dismiss();
+        startedInside=false;
+      },{signal,capture:true});
+    }
     choice.addEventListener('keydown',event=>{
-      if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();delete choice.dataset.fromTerms;choice.hidden=true;sync();}
+      if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();dismiss();}
       if(event.key==='Tab'){
         const buttons=[...choice.querySelectorAll('button:not(:disabled)')],index=buttons.indexOf(win.document.activeElement);
         event.preventDefault();event.stopImmediatePropagation();buttons[(index+(event.shiftKey?-1:1)+buttons.length)%buttons.length]?.focus();
@@ -306,9 +333,9 @@ export function installResearchAuthPolish(win=window){
       heading.tabIndex=-1;section.replaceChildren(art,heading);
       if(detail)section.append(note(detail));
     }
-    function result(){
+    function result(email){
       headline(found,'가입한 이메일을 찾았어요');
-      const address=el('strong','lookup-address','or***@example.com');
+      const address=el('strong','lookup-address',typeof email==='string'?email:'or***@example.com');
       address.setAttribute('role','status');
       found.append(address,button('이메일 입력으로 돌아가기',()=>{
         dismiss.click();lookup.closest('.auth-sheet')?.querySelector('input[name=email]')?.focus();
@@ -316,39 +343,74 @@ export function installResearchAuthPolish(win=window){
       show(found);
     }
     headline(passkey,device.by+' 본인 확인',null,'key');
-    const confirm=button(device.label+' 사용',promptForKey,'primary');
-    confirm.dataset.check='';
-    passkey.append(confirm);
+    const info=note('QA 계정에서 사용할 인증 수단을 등록해 주세요.');
+    info.setAttribute('role','status');
+    const enroll=button(device.label+' 등록',e=>run(e,'register'),'primary');
+    const confirm=button(device.label+' 사용',e=>run(e,'recover'),'primary');
+    enroll.dataset.qaRegister='';confirm.dataset.check='';
+    passkey.append(info,enroll,confirm);
     headline(failed,device.label+' 확인을 마치지 못했어요',null,'error');
-    failed.append(button('다시 시도하기',event=>{show(passkey);promptForKey(event);},'primary'));
-    let pendingKey;
+    failed.append(button('다시 시도하기',()=>{show(passkey);refresh();},'primary'));
+    let pendingKey,registered=false;
+    function paint(message,busy=false){
+      info.textContent=message;
+      confirm.hidden=!registered;
+      enroll.disabled=confirm.disabled=busy;
+      enroll.textContent=device.label+(registered?' 추가 등록':' 등록');
+      enroll.classList.toggle('primary',!registered);
+      passkey.setAttribute('aria-busy',String(busy));
+    }
     function cancelPrompt(){
       pendingKey?.abort();pendingKey=null;
-      confirm.disabled=false;confirm.textContent=device.label+' 사용';
+      enroll.disabled=confirm.disabled=false;
     }
-    async function promptForKey(event){
-      if(!event.isTrusted||pendingKey||!dialog.open||passkey.hidden||signal.aborted)return;
-      const own=pendingKey=new win.AbortController();
-      confirm.disabled=true;confirm.textContent=device.label+' 확인 중';
-      // A local prompt only. This disposable challenge belongs to the QA
-      // origin. Never read, save or submit credential data, or sign anyone in.
-      let completed=false;
+    async function refresh(){
+      cancelPrompt();registered=false;
+      passkey.querySelector('.lookup-title').focus({preventScroll:true});
+      await run(null,'status');
+    }
+    async function run(event,action){
+      if((action!=='status'&&!event?.isTrusted)||pendingKey||!dialog.open||passkey.hidden||signal.aborted)return;
+      const client=win.ORDER_QA_DEVICE?.();
+      if(!client){paint('최신 QA랩에서 등록할 수 있어요.',true);passkey.setAttribute('aria-busy','false');return;}
+      const own=pendingKey=new win.AbortController(),opts={signal:own.signal};
+      paint(action==='status'?'등록 여부를 확인하고 있어요.':'기기에서 본인 확인을 완료해 주세요.',true);
       try{
-        completed=Boolean(await win.navigator.credentials.get({signal:own.signal,
-          publicKey:{challenge:win.crypto.getRandomValues(new Uint8Array(32)),...(device.mobile?{hints:['client-device']}:{}),userVerification:'required',timeout:60000}}));
-      }catch{/* Unavailable or dismissed, allow retry or another method. */}
-      if(own!==pendingKey)return;
-      cancelPrompt();
-      if(completed)result();else show(failed);
+        if(action==='recover'){
+          const reply=await client.recoverPasskey(opts);
+          if(own!==pendingKey)return;
+          if(typeof reply?.maskedEmail!=='string'||!/^[^@\s]{0,4}\*+@[^@\s]+$/.test(reply.maskedEmail))throw Error('QA_DEVICE_UNAVAILABLE');
+          result(reply.maskedEmail);
+        }else{
+          const status=action==='register'?await client.registerPasskey(opts):await client.getStatus(opts);
+          if(own!==pendingKey)return;
+          if(action==='register'&&status.registered!==true)throw Error('QA_DEVICE_UNAVAILABLE');
+          registered=status.registered===true;
+          paint(registered?(action==='register'?'QA 계정에 등록했어요. 이제 본인 확인을 할 수 있어요.':'QA 계정에 등록한 인증 수단으로 확인해 주세요.'):'이 기기에 QA 계정용 인증 수단을 먼저 등록해 주세요.');
+          if(action==='register')confirm.focus({preventScroll:true});
+        }
+      }catch(error){
+        if(own!==pendingKey)return;
+        if(error.message==='NO_DEVICE')registered=false;
+        if(error.name==='NotSupportedError'){
+          paint('이 기기에서 사용할 수 없어요. 화면 잠금과 기기 인증 설정을 확인해 주세요.');
+          enroll.disabled=confirm.disabled=true;
+        }else if(error.status===429)paint('시도 횟수를 초과했어요. 잠시 후 다시 시도해 주세요.');
+        else if(error.name==='InvalidStateError')paint('이미 등록된 인증 수단이에요.');
+        else if(action==='recover')show(failed);
+        else paint(error.name==='NotAllowedError'?'등록을 취소했거나 시간이 지났어요.':'등록 정보를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      }finally{
+        if(own===pendingKey){pendingKey=null;passkey.setAttribute('aria-busy','false');}
+      }
     }
-    listen(chooseKey,'click',promptForKey);
+    listen(chooseKey,'click',refresh);
     listen(back,'click',cancelPrompt);listen(dismiss,'click',cancelPrompt);
     listen(dialog,'cancel',cancelPrompt);
     listen(dialog,'keydown',e=>{if(e.key==='Escape')cancelPrompt();});
     signal.addEventListener('abort',cancelPrompt,{once:true});
     social.replaceChildren();
     for(const [i,[provider,label]] of [['kakao','카카오'],['naver','네이버'],['google','구글']].entries()){
-      const choice=button('',result),image=get('[data-choose=social] img:nth-child('+(i+1)+')');
+      const choice=button('',()=>result()),image=get('[data-choose=social] img:nth-child('+(i+1)+')');
       choice.dataset.provider=provider;choice.dataset.social='';
       if(image)choice.append(image.cloneNode(true));
       choice.setAttribute('aria-label',label+'로 확인');
@@ -406,7 +468,7 @@ export function installResearchAuthPolish(win=window){
     if(api.reviewScenario===true&&state.startsWith('lookup')){
       lookup.querySelector('.lookup-link').click();
       const method=state.split('-')[1];
-      if(['passkey','social','document'].includes(method))get('[data-choose="'+method+'"]').click();
+      if(!['lookup-passkey-success','lookup-passkey-failed'].includes(state)&&['passkey','social','document'].includes(method))get('[data-choose="'+method+'"]').click();
       if(state==='lookup-passkey-success')result();
       if(state==='lookup-passkey-failed')show(failed);
     }
@@ -676,9 +738,16 @@ export function installResearchAuthPolish(win=window){
     const offer=root.querySelector('[data-opt-choice]');
     if(offer){
       if(!offer.querySelector('h2'))offer.prepend(root.ownerDocument.createElement('h2'));
-      offer.querySelector('h2').textContent='광고 알림을 받을까요?';
-      offer.setAttribute('aria-label','광고성 웹 푸시 수신 선택');
-      offer.querySelector('p').textContent='광고 목적의 개인정보 이용과 웹 푸시 수신에 각각 동의한 경우에만 광고를 전송합니다.';
+      const heading=offer.querySelector('h2'),copy=offer.querySelector('p');
+      heading.textContent='정보를 놓치지 마세요!';
+      offer.setAttribute('aria-label',heading.textContent);
+      offer.querySelector('[data-action=allow-notices]').textContent='정보를 받을게요';
+      copy.innerHTML='[선택] 마케팅 목적 개인정보 <span>수집·이용과</span> 광고성 <span>웹 푸시 수신에</span> 모두 동의합니다.';
+      const benefits=root.ownerDocument.createElement('ul');
+      benefits.className='notice-benefits';
+      benefits.innerHTML='<li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.5"/></svg>할인 소식을 빠르게 받아요</li>'+
+        '<li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8c-10 0-7-9-2-4l2 4 2-4c5-5 8 4-2 4Z"/></svg>한정 이벤트를 미리 챙겨요</li>';
+      copy.before(benefits);
     }
     mountRecovery(root,api,signal);observeLoginFailures(root,api,signal);mountOptionalChoice(root,signal);polishTerms(root,api);
     const motion=win.ORDER_RESEARCH_AUTH_MOTION.mount(root,api);

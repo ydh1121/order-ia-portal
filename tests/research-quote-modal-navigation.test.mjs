@@ -204,7 +204,7 @@ test('confirmed mode switches close their own dialog after success, while pendin
 test('a member QA mode copy retains its fixture repository and copied lines without resetting or touching ordinary drafts',async()=>{
   const f=await setup();try{
     const ordinary=await seedQuote(f,'simple');
-    assert.equal((await ordinary.workspace.save()).ok,true);
+    assert.equal((await ordinary.workspace.flush()).ok,true);
     const ordinaryBefore={simple:plain(await f.app.repository.read('simple')),detailed:plain(await f.app.repository.read('detailed'))};
     assert.equal(await f.app.inspectRoute({screen:'q2',state:'filled',mode:'simple'}),true);
     const root=f.doc.getElementById('order-app-quote');

@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
+import {randomBytes} from 'node:crypto';
+import {handleIaRequest} from '../src/server/router.mjs';
+import {issueSession} from '../src/server/owner-session.mjs';
 import {handleRecoveryIdentity} from '../src/server/recovery-identity.mjs';
 import {reserveRecoveryAttempt, reserveVerifiedRecoveryAccount} from '../src/server/recovery-rate.mjs';
 import {createRecoveryIdentityClient} from '../src/server/research-app/recovery-identity-client.mjs';
 
-export function fixture() {
-  const sql = new DatabaseSync(':memory:');
-  sql.exec('CREATE TABLE order_account(actor_id TEXT PRIMARY KEY,state TEXT,profile_json TEXT); CREATE TABLE r3_membership(actor_id TEXT,active INTEGER)');
-  for (const name of ['0023_recovery_rate','0024_recovery_credentials']) sql.exec(readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8'));
+function d1(sql) {
   function statement(q, values = []) {
     return {bind:(...params) => statement(q,params), first:async() => sql.prepare(q).get(...values), all:async() => ({results:sql.prepare(q).all(...values)}), run:async() => ({meta:{changes:sql.prepare(q).run(...values).changes}}), execute:() => ({meta:{changes:sql.prepare(q).run(...values).changes}})};
   }
@@ -18,6 +18,14 @@ export function fixture() {
     try {const result=list.map(stmt=>stmt.execute());sql.exec('COMMIT');return result;}
     catch(error){sql.exec('ROLLBACK');throw error;}
   }};
+  return db;
+}
+
+export function fixture() {
+  const sql = new DatabaseSync(':memory:');
+  sql.exec('CREATE TABLE order_account(actor_id TEXT PRIMARY KEY,state TEXT,profile_json TEXT); CREATE TABLE r3_membership(actor_id TEXT,active INTEGER)');
+  for (const name of ['0023_recovery_rate','0024_recovery_credentials']) sql.exec(readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8'));
+  const db=d1(sql);
   const env = {ORDER_QA_DB:db,RECOVERY_RATE_KEY:'a'.repeat(32),IA_ACCESS_TEAM_DOMAIN:'https://order-fixture.cloudflareaccess.com',IA_BUSINESS_ACCESS_AUD:'member_access_tests',IA_ACCESS_AUD:'owner_access_tests',RECOVERY_SOCIAL_ACCESS_AUD:'oauth_callback_tests'};
   return {sql,env};
 }
@@ -163,4 +171,75 @@ test('a logged-in member cannot multiply attempts across devices or methods and 
   assert.equal((await request('social/start',{body:{},token:memberToken,ip:'192.0.2.43'})).status,200);
   const final=await request('social/start',{body:{},token:memberToken,ip:'192.0.2.44'});
   assert.equal(final.status,429);assert.equal(final.response.headers.get('Retry-After'),'900');
+});
+
+export async function qaDeviceFixture(t){
+  const {env,sql:members}=fixture(),lab=new DatabaseSync(':memory:');
+  t.after(()=>{members.close();lab.close();});
+  members.exec(readFileSync(new URL('../migrations/0013_owner_session_revocations.sql',import.meta.url),'utf8'));
+  for(const name of ['0001_lab_registry','0002_qa_device'])lab.exec(readFileSync(new URL('../migrations/lab/'+name+'.sql',import.meta.url),'utf8'));
+  const key=()=>randomBytes(32).toString('base64url');
+  Object.assign(env,{
+    IA_OWNER_LOGIN_ENABLED:'true',IA_OWNER_EMAIL:'owner@example.invalid',IA_OWNER_SESSION_KEY:key(),
+    IA_OWNER_PASSWORD_VERIFIER:['pbkdf2-sha256','310000',key(),key()].join('$'),ORDER_LAB_DB:d1(lab)
+  });
+  const owner=await issueSession(env,seconds);
+  async function request(action,{session=owner,csrf=session?.csrf,jar,body={},source=origin,at=seconds,agent='iPhone',url=origin}={}){
+    const h={'CF-Connecting-IP':ipA,'User-Agent':agent};
+    if(session)h.Cookie=[session.cookie.split(';')[0],jar].filter(Boolean).join('; ');
+    const post=action!=='status';
+    if(post)Object.assign(h,{Origin:source,'Content-Type':'application/json','X-IA-CSRF':csrf||''});
+    const response=await handleIaRequest(new Request(url+'/api/ia/qa-device/'+action,{method:post?'POST':'GET',headers:h,body:post?JSON.stringify(body):undefined}),env,{now:at});
+    return {response,status:response.status,jar:response.headers.get('set-cookie')?.split(';')[0],data:await response.json()};
+  }
+  return {request,owner,env,members,lab};
+}
+
+test('QA device requires signed owner, origin, CSRF and isolated lab, with no empty device prompt',async t=>{
+  const {request,owner,env,members,lab}=await qaDeviceFixture(t);
+  const register='passkey/register/options';
+  assert.equal((await request('status',{session:null})).status,403);
+  assert.equal((await request('status',{session:{cookie:'__Host-ia_session=forged'}})).status,403);
+  assert.equal((await request('status',{url:'https://other.example'})).status,403);
+  assert.equal((await request(register,{source:'https://other.example'})).status,403);
+  assert.equal((await request(register,{csrf:''})).status,403);
+  assert.equal((await request('passkey/recover/options',{csrf:'invalid'})).status,403);
+  const status=await request('status');
+  assert.deepEqual(status.data,{passkey:true,canRegister:true,registered:false,csrf:owner.csrf});
+  assert.match(status.response.headers.get('Cache-Control'),/no-store/);
+  const missing=await request('passkey/recover/options');
+  assert.equal(missing.status,409);
+  assert.deepEqual(missing.data,{error:'NO_DEVICE'});
+  assert.equal(lab.prepare('SELECT count(*) AS n FROM order_recovery_challenge').get().n,0);
+  for(const db of [undefined,env.ORDER_QA_DB,d1(members)]){
+    env.ORDER_LAB_DB=db;
+    assert.equal((await request(register)).status,503);
+  }
+  assert.equal(members.prepare('SELECT count(*) AS n FROM order_recovery_attempt').get().n,0);
+});
+
+test('QA device limits challenges and scopes them to the session, origin and purpose',async t=>{
+  const {request,env,lab}=await qaDeviceFixture(t);
+  const register='passkey/register/options',verify='passkey/register/verify';
+  const pc=await request(register,{agent:'Desktop',body:{actorId:'not-owner',userName:'Injected'}});
+  assert.equal(pc.status,200);
+  assert.equal(pc.data.options.user.name,'Order QA');
+  assert.equal(pc.data.options.authenticatorSelection.authenticatorAttachment,undefined);
+  assert.ok(!pc.data.options.hints?.length);
+  const mobile=await request(register,{agent:'Android'});
+  assert.equal(mobile.data.options.authenticatorSelection.authenticatorAttachment,'platform');
+  assert.deepEqual(mobile.data.options.hints,['client-device']);
+  assert.equal(pc.data.options.user.id,mobile.data.options.user.id);
+  assert.match(mobile.jar,/^__Host-order_qa_device=/);
+  assert.equal((await request(verify,{jar:mobile.jar,session:await issueSession(env,seconds)})).status,403);
+  assert.equal((await request('passkey/recover/verify',{jar:mobile.jar})).status,403);
+  assert.equal((await request(verify,{jar:mobile.jar,at:seconds+300})).status,403);
+  assert.equal(lab.prepare('SELECT count(*) AS n FROM order_recovery_challenge').get().n,2);
+  assert.equal((await request(verify,{jar:mobile.jar})).status,403);
+  assert.equal(lab.prepare('SELECT count(*) AS n FROM order_recovery_challenge').get().n,1);
+  assert.equal((await request(register)).status,200);
+  const limited=await request(register);
+  assert.equal(limited.status,429);
+  assert.equal(limited.response.headers.get('Retry-After'),'900');
+  assert.equal((await request(register,{at:seconds+901})).status,200);
 });

@@ -154,6 +154,7 @@ async function loginDestination(t,search){
 test('expired login and preview return preserve archive hashes and live selection without accepting arbitrary redirect fields',async t=>{
  const hash=oldBrand.archivedRows['profile/menu/email'].hashes[390];
  const cases=[{view:'research-r3',screen:'password',state:'lookup-passkey',variant:'email',mode:'simple',build:'c'.repeat(64),preview:'single'},
+  {view:'research-r3',screen:'q2',state:'filled',variant:'email',mode:'detailed',preview:'single'},
   {view:'qa-lab'},{view:'qa-lab',screen:'account-settings/normal/email',width:'390'},
   {view:'qa-lab',screen:'account-settings/normal/email',run:'1'.repeat(32),persona:'buyer',width:'390'},
   {view:'qa-lab',screen:'account-settings/normal/email',labRun:'1'.repeat(32),persona:'buyer',width:'390'},
@@ -166,6 +167,8 @@ test('expired login and preview return preserve archive hashes and live selectio
   const previewOrigin='https://qa-route.order-ia-portal.pages.dev';const preview=await handlePreview({request:new Request(previewOrigin+'/login'+login.search),env:{IA_PREVIEW_OWNER_ORIGIN:previewOrigin},next(){assert.fail('login restoration must not fall through');}});
   assert.equal(preview.status,303);assert.deepEqual(Object.fromEntries(new URL(preview.headers.get('Location'),previewOrigin).searchParams),expected);
  }
+ const invalid=await loginDestination(t,'?returnView=research-r3&preview=single&build=invalid');
+ assert.deepEqual(Object.fromEntries(invalid.searchParams),{view:'research-r3'});
  const rejected=await loginDestination(t,'?returnView=qa-lab&archive=yes&version=https://other.invalid&artifactHash=invalid&state=../../admin&componentVariant=%3Cscript%3E&returnTo=https://other.invalid');assert.deepEqual(Object.fromEntries(rejected.searchParams),{view:'qa-lab'});
  const historical=await serveR3Artifact(new Request(origin+'/api/ia/r3-qa/artifact?'+query({id:'profile/menu/email',width:'390',version:'recorded',artifactHash:hash})));
  assert.equal(historical.status,200);const artifact=await historical.json();assert.equal(artifact.hash,hash);assert.equal(artifact.version,'prior-r3','the retained comment hash still resolves to its original authored frame');

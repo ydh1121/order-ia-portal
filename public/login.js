@@ -50,7 +50,7 @@ form.addEventListener('submit',async event=>{
       if(view==='product-r3'&&target.get('screen')==='profile'&&target.get('state')==='notification'&&incoming.get('inbox')==='all')target.set('inbox','all');
       if(view==='research-r3'){
         const build=incoming.get('build'),variant=incoming.get('variant');
-        if(incoming.get('preview')==='single'&&/^[a-f0-9]{64}$/.test(build||''))target.set('preview','single');
+        if(incoming.get('preview')==='single'&&(build===null||/^[a-f0-9]{64}$/.test(build)))target.set('preview','single');
         if(build&&/^[a-f0-9]{64}$/.test(build))target.set('build',build);
         if(variant&&/^[-\w]{1,100}$/.test(variant))target.set('variant',variant);
       }
