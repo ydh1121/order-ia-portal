@@ -6,6 +6,7 @@ import {signatureReceiptSvg} from '../src/server/research-app/signature-receipt.
 import {installProductWorkflowMotion,productWorkflowMotionCss} from '../src/server/product-workflow-motion.mjs';
 import {mountSelectionControls} from '../src/server/product-ui/selection-controls.mjs';
 import {createEvidenceEditor} from '../src/server/r3-evidence-client.mjs';
+import {researchEvidencePageSource} from '../src/server/research-app/evidence-fixture-source.mjs';
 import {installResearchWorkflowPolish} from '../src/server/research-app/workflow-polish.mjs';
 import {installQaFixtureAdapter} from '../src/server/r3-ui/qa-fixture-adapter.mjs';
 import {installProductAdapter} from '../src/server/product-app-adapter.mjs';
@@ -281,6 +282,34 @@ for(const [screen,states]of [['proof',['empty','selected','oversize','format','c
 });
 test('a done route cannot create a receipt without an explicit dummy review scenario',async t=>{
   const v=await setup(t),c=v.workflow.mountEvidence(v.root,{api:{screen:'signature',reviewScenario:false,adapter:v.adapter,motion:v.motion},state:'done',kind:'reprice'});v.owned.push(c.destroy);await until(()=>v.root.querySelector('.research-evidence-settings'));assert.equal(v.root.querySelector('.research-workflow-receipt'),null);assert.equal(v.root.querySelector('.wf-panel').dataset.reviewOnly,undefined);assert.equal(v.root.querySelector('.wf-panel').dataset.success,undefined);
+});
+test('research PDF preflight blocks covering annotations on page two before rendering page one and permits plain links',async t=>{
+  const {w,root,owned}=await setup(t),errors=[],renders=[];
+  let annotation,disposed=0;
+  w.testPdf={GlobalWorkerOptions:{},getDocument:()=>({promise:Promise.resolve({
+    numPages:2,async destroy(){disposed++;},
+    async getPage(n){return {
+      async getAnnotations({intent}){assert.equal(intent,'any');return n===2&&annotation?[annotation]:[];},
+      getViewport(){return {width:12,height:16};},cleanup(){},
+      render(){renders.push(n);return {promise:Promise.resolve()};}
+    };}
+  })})};
+  const source=researchEvidencePageSource(createEvidenceEditor.toString())
+    .replace("import(new URL('/vendor/r3-pdf/pdf.min.mjs',document.baseURI).href)",'window.testPdf');
+  const editor=w.eval('('+source+')');
+  owned.push(editor({container:root,caseId:'pdf-check',kind:'business',onError:message=>errors.push(message),fetcher:()=>assert.fail('no upload')}));
+  const file=root.querySelector('input[type=file]'),bytes=new TextEncoder().encode('%PDF-1.7');
+  Object.defineProperty(file,'files',{value:[{type:'application/pdf',size:bytes.length,arrayBuffer:async()=>bytes.buffer}]});
+  for(annotation of [{subtype:'Square'},{subtype:'Redact'},{subtype:'Ink'},{subtype:'Link',hasAppearance:true}]){
+    await file.onchange();
+    assert.match(errors.pop(),/PDF 주석.*JPG.*PNG/);
+    assert.deepEqual(renders,[]);assert.equal(root.querySelector('canvas'),null);
+  }
+  for(annotation of [null,{subtype:'Link',hasAppearance:false}]){
+    await file.onchange();
+    assert.deepEqual(renders.splice(0),[1,2]);assert.equal(root.querySelectorAll('canvas').length,2);
+  }
+  assert.equal(disposed,6);assert.deepEqual(errors,[]);
 });
 test('real evidence canvases become editable gallery pages and are zeroed on disposal without copying originals',async t=>{
   const v=await setup(t),errors=[];let uploads=0;const dispose=v.w.ORDER_EVIDENCE_EDITOR({container:v.root,caseId:'qa-reprice-case',kind:'reprice',csrf:'qa',onError:message=>errors.push(message),onReceipt:()=>true,fetcher:()=>{uploads++;assert.fail('preview does not upload');}});v.owned.push(dispose);
