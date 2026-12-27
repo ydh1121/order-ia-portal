@@ -194,7 +194,7 @@ def check_guest_cards(page, screens):
         receipt = card.evaluate("""el=>new Promise(resolve=>{
             function read(){if(window.__guestCard.done)resolve(window.__guestCard);else requestAnimationFrame(read);}read();
         })""")
-        check_mode_paint(card, simple=receipt["icon"] == "search", hovered=True)
+        check_mode_paint(card, simple=receipt["icon"] == "bolt", hovered=True)
         assert not receipt["reduced"] and not receipt["magneticOwner"] and receipt["magneticChildren"] == 0, receipt
         assert receipt["sameNodes"] and len(receipt["moves"]) >= 3, receipt
         assert all(event["trusted"] and event["pointer"] == "mouse" for event in receipt["moves"]), receipt
@@ -202,7 +202,7 @@ def check_guest_cards(page, screens):
         assert all(delta <= .5 for delta in receipt["maxDelta"].values()), receipt
         assert receipt["activeIconFrames"] >= 3 and len(receipt["iconMatrices"]) >= 3, receipt
         receipts.append(receipt)
-    assert {receipt["icon"] for receipt in receipts} == {"search", "file-search"}, receipts
+    assert {receipt["icon"] for receipt in receipts} == {"bolt", "file-search"}, receipts
     frame = screens.screen("onboarding", "member-4")
     member = frame.locator(".ob-mode.card")
     expect(member).to_have_count(2)
@@ -320,8 +320,32 @@ def check_login_recovery(page, screens):
        return [box.height/parseFloat(getComputedStyle(n).lineHeight), box.width-parent.width,box.top];
     })""")
     assert all(abs(lines-1)<.08 and extra<=-10 and abs(y-sizes[0][2])<1 for lines,extra,y in sizes), sizes
+    # Desktop uses an account PIN. Keep the platform credential ceremony on
+    # mobile and exercise its cancellation path in a fresh auth sheet.
+    pin = dialog.get_by_role("button", name="간편 비밀번호로 찾기")
+    pin.press("Enter")
+    box = dialog.locator(".quick-pin")
+    expect(box).to_be_visible()
+    box.get_by_role("button",name="간편 비밀번호 등록").click()
+    box.locator("input").fill("804216")
+    box.get_by_role("button",name="다음").click()
+    expect(box).to_have_attribute("data-pin-state","confirm")
+    box.locator("input").fill("804217")
+    box.get_by_role("button",name="확인").click()
+    expect(box.get_by_role("alert")).to_contain_text("일치하지 않아요")
+    dialog.locator("[data-back]").click()
+    pin.press("Escape")
+    expect(dialog).to_be_hidden()
+    expect(lookup).to_be_focused()
+    frame = screens.screen("login","limited")
+    sheet = frame.locator(".product-auth-sheet")
+    sheet.evaluate("()=>{const orig=window.ORDER_RECOVERY_DEVICE;window.ORDER_RECOVERY_DEVICE=()=>({...orig(),mobile:true,label:'Face ID',by:'Face ID로'})}")
+    frame_click(page,sheet.locator("[data-action=reset-password]"))
+    lookup = sheet.get_by_role("button", name="가입한 이메일을 모르겠어요")
+    lookup.press("Enter")
+    dialog = sheet.get_by_role("dialog", name="가입 이메일 찾기")
     check_lookup_prompt(dialog)
-    dialog.get_by_role("button", name="패스키로 찾기").press("Escape")
+    dialog.get_by_role("button", name="Face ID로 찾기").press("Escape")
     expect(dialog).to_be_hidden()
     expect(lookup).to_be_focused()
     return {"methods": list(methods), "emptyAddressRejected": True,

@@ -25,11 +25,12 @@ test('the QA menu covers the complete pinned state inventory without copying rev
   const {getQaSupplemental}=await import('../src/server/r3-qa-assets.mjs');
   const pinnedSupplemental=(await getQaSupplemental()).rows.filter(row=>row.supplemental).map(row=>row.id);
   const panelIds=['profile-menu','account','personal','connections','notification-detail','device','manage','delivery-summary','payment-summary',
-    ...['ready','pending','registered','failed','unavailable'].map(s=>'recovery-register-'+s)].map(state=>'profile/'+state+'/email');
+    ...['entry','confirm','mismatch','change','delete','ready','pending','registered','failed','unavailable'].map(s=>'recovery-register-'+s)].map(state=>'profile/'+state+'/email');
   const signupIds=['otp/resent/email','signup/notices/email','terms/required/signup-consent','terms/privacy/signup-consent','terms/optional/signup-consent'];
   const documentIds=['document-upload','document-mask','document-sites'].map(state=>'business/'+state+'/email');
-  const nativeIds=[...documentIds,...signupIds,...panelIds,'notifications/list/email','payment-settlements/list/email',
-    'quote-result/locked-guest/email','admin-icon-library/list/email','otp/empty/login-code',
+  const nativeIds=[...documentIds,'proof/blocked-single/email','proof/blocked-multiple/email',...signupIds,...panelIds,
+    'notifications/list/email','payment-settlements/list/email','store-settings/modify/email','admin-evidence/list/email',
+    'quote-result/locked-guest/email','admin-icon-library/list/email','otp/empty/login-code','q1/guest/email',
     ...['guest','member-empty','member-saved','saved-picker','new-site','address-search','new-site-save','duplicate-site','no-sites'].map(state=>'q3/'+state+'/email'),
     'q4/missing-dialog/email','password/lookup/email','password/sent-code/email','password/sent-temporary/email',
     'password/lookup-passkey/email','password/lookup-passkey-success/email','password/lookup-passkey-failed/email','password/lookup-social/email','password/lookup-document/email','otp/motion/email','login/unregistered/email'];
@@ -40,14 +41,18 @@ test('the QA menu covers the complete pinned state inventory without copying rev
     assert.ok(original.some(row=>row.id===id),'retain the authored catalog entry for '+id);
   }
   for(const entry of list.items){assert.equal('approved' in entry,false);assert.equal(typeof entry.hashes['390'],'string');}
-  for(const [id,allowed] of [['q2/unknown/email','simple'],['q2/single/email','detailed'],['q2/mixed/email','detailed'],
+  for(const [id,allowed] of [['q1/guest/email','simple'],['q2/unknown/email','simple'],['q2/single/email','detailed'],['q2/mixed/email','detailed'],
       ['q3/guest/email','simple'],['q3/new-site-save/email','detailed'],['q3/duplicate-site/email','detailed'],['q3/no-sites/email','detailed'],
       ['q4/mixed/email','detailed'],['q4/missing-dialog/email','detailed']]){
     assert.deepEqual(list.items.find(entry=>entry.id===id).qaModes,[allowed]);
   }
   for(const [mode,counts] of [['simple',[4,10,3]],['detailed',[5,12,5]]]){
     const menu=mode==='simple'?list:await read('?mode=detailed');
+    assert.equal(menu.items.length,mode==='simple'?597:484);
     const visible=menu.items.filter(r=>!r.qaModes||r.qaModes.includes(mode));
+    assert.equal(visible.find(r=>r.screen==='profile').id,'profile/menu/email');
+    assert.deepEqual(visible.filter(r=>r.screen==='account-settings').map(r=>r.state),['sessions','withdraw','closed']);
+    assert.deepEqual(visible.filter(r=>r.screen==='session-access').map(r=>r.state),['expired','signed-out','oauth-cancel']);
     assert.deepEqual(['q2','q3','q4'].map(key=>visible.filter(r=>r.screen===key).length),counts);
   }
   for(const id of nativeIds.filter(id=>id.startsWith('q3/')||id.startsWith('q4/'))){
@@ -205,4 +210,13 @@ test('a PR54 pin retains its exact shared renderer while the unpinned screen mov
     '88d93a817befbe526a56f5111a23268fa2918cb4e7757b6fb1f6d48a8b6a9f34');
   assert.notEqual((await row(id,320)).hash,target.artifactHash);
   assert.equal(await isR3ReviewTarget({...target,viewport:390},'MSG0585-R3'),false);
+});
+
+test('the four historical component epochs replay byte-identical archived styles', async()=>{
+  const legacy=await import('../src/server/r3-ui/motion-history.gen.mjs');
+  for(const epoch of ['interaction','brand','logo-correction']){
+    const source=await import('../src/server/r3-ui/'+epoch+'-history.gen.mjs');
+    assert.equal(source.cssHash,legacy.cssHash);
+    assert.equal(source.cssGzip,legacy.cssGzip);
+  }
 });

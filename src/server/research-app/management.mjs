@@ -33,7 +33,7 @@ function ui(doc) {
   };
   return {el,button,status,facts,record};
 }
-function mount({container,screen,adapter,navigate,signal},compact) {
+function mount({container,screen,adapter,navigate,signal,preview},compact) {
   if(!screenTitles[screen] || !container?.ownerDocument || typeof adapter?.request!=='function')throw Error('MANAGEMENT_CONTEXT_REQUIRED');
   const doc=container.ownerDocument,life=new doc.defaultView.AbortController();
   const {el,button,status,facts,record}=ui(doc);
@@ -65,6 +65,8 @@ function mount({container,screen,adapter,navigate,signal},compact) {
         if(compact){
           const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
           const upcoming=dated.filter(d=>d.day>=today && d.order.status!=='RECEIVED');
+          if(preview)return preview({el,button,target:payments,navigate,kind:'delivery',count:upcoming.length,
+            rows:upcoming.slice(0,2).map(d=>[dateLabel(d.day),d.product||'주문 상품'])});
           if(upcoming.length){const next=upcoming[0];payments.append(el('strong',dateLabel(next.day)),el('p',next.product||'주문 상품'));}
           else payments.append(status('예정된 납품이 없어요.'));
           return;
@@ -79,6 +81,8 @@ function mount({container,screen,adapter,navigate,signal},compact) {
         if(!dated.length)payments.append(status('등록된 납품 일정이 없어요.'));
       }else if(compact){
         const waiting=orders.filter(o=>['AWAITING_CASH','AWAITING_CARD'].includes(o.status));
+        if(preview)return preview({el,button,target:payments,navigate,kind:'payments',count:waiting.length,
+          rows:waiting.slice(0,2).map(o=>[o.product||'주문 상품',money(o.total)])});
         payments.append(facts([['결제 대기',waiting.length+'건']]));
       }else{
         for(const [index,order] of orders.entries()){
@@ -98,6 +102,25 @@ function mount({container,screen,adapter,navigate,signal},compact) {
         const data=await adapter.roleRequest('?settlements=summary',null,life.signal);
         if(!alive())return;loading.remove();
         const count=Number.isSafeInteger(data.pending)?data.pending:(data.cases || []).filter(item=>item.kind==='delivery' && item.state==='SETTLEMENT_REVIEW').length;
+        if(preview){
+          const rows=[],seen=new Set();let page=data;
+          // The summary endpoint owns the count. Pull only enough member-scoped
+          // pages to show two pending items, never re-counting completed reviews.
+          while(rows.length<Math.min(count,2)){
+            if(!page.cases)page=await adapter.roleRequest('?settlements=1&context=1',null,life.signal);
+            if(!alive())return;
+            for(const entry of page.cases||[]){
+              if(entry.kind!=='delivery'||entry.state!=='SETTLEMENT_REVIEW'||seen.has(entry.id))continue;
+              seen.add(entry.id);rows.push([entry.businessName||entry.site_id||'정산 내역',dayOf(entry.updated_at)||entry.settlement_id||entry.id]);
+              if(rows.length>=2)break;
+            }
+            if(!page.next||seen.has('after:'+page.next)||rows.length>=Math.min(count,2))break;
+            seen.add('after:'+page.next);
+            page=await adapter.roleRequest('?settlements=1&context=1&after='+encodeURIComponent(page.next),null,life.signal);
+          }
+          if(alive())return preview({el,button,target:cases,navigate,kind:'settlements',count,rows});
+          return;
+        }
         cases.append(facts([['정산 검토 대기',count+'건'+(!Number.isSafeInteger(data.pending)&&data.next?' 이상':'')]]));return;
       }
       const data=await adapter.roleRequest('?settlements=1&context=1'+(cursor?'&after='+encodeURIComponent(cursor):''),null,life.signal);
@@ -164,4 +187,49 @@ export const managementCss = `
 .mgmt-business .directory-move .directory-field:has(select[hidden]){margin-top:14px}
 @media(forced-colors:none){.mgmt-business :is(.directory-move-action,.directory-filter,.directory-field select,.directory-move select):focus-visible{outline:none}}
 .mgmt-business .field{max-width:100%}.mgmt-business form .business-tools:last-of-type{justify-content:flex-end}
+.ds .avatar-field{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:18px 0}
+.ds .avatar-field button{background:none;border:0;display:inline-flex;align-items:center;gap:12px;color:#345ce3;font:inherit;font-weight:650;font-size:14px;padding:0}
+.ds .avatar-field button+button{color:#657188}.ds .avatar-field button[hidden],.ds .avatar-field small:empty{display:none}
+.ds .avatar-field button span,.ds .mgmt-business .site-sign{width:58px;height:58px;background:#eef3ff;color:#345de1;display:grid;place-items:center;border-radius:18px;overflow:hidden}
+.ds .avatar-field button img,.ds .mgmt-business .site-sign img{width:100%;height:100%;object-fit:cover}
+.ds .mgmt-business .directory-item{padding:4px 10px 4px 2px;margin:12px 0;border:1px solid #e6eaf1;border-radius:20px;background:white;box-shadow:0 3px 14px #1e355307}
+.ds .mgmt-business .directory-item .business-card.btn{display:grid;grid-template-columns:50px minmax(0,1fr);gap:3px 14px;padding:14px 10px;justify-items:start;text-align:left;line-height:1.35;border:0}
+.ds .mgmt-business .business-card .site-sign{grid-area:1/1/4;align-self:center;width:50px;height:50px;font-size:21px;border-radius:15px}
+.ds .mgmt-business .business-card>strong{font-size:17px;color:#1c263a;white-space:normal}
+.ds .mgmt-business .business-card>span:last-child{color:#697389;font-size:13px;line-height:1.5}
+.ds .mgmt-business .directory-move-action{font-size:13px;border-radius:10px;background:#f4f7fc;min-height:36px;padding:0 10px}
+.ds .mgmt-business .order-toolbar-field{min-width:0;flex:1;width:100%}.ds .mgmt-business .order-toolbar-trigger{width:100%;background:#f6f8fb;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;border:0;padding:0 14px;border-radius:12px;font-size:15px}
+.ds .mgmt-business .order-toolbar-trigger span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds .mgmt-business .order-toolbar-trigger svg{flex:none}
+.ds .mgmt-business form .field{margin:10px 0;width:100%;display:block}.ds .mgmt-business .business-tools{gap:8px}.ds .mgmt-business .business-tools .btn{border-radius:12px;font-weight:600}
+.ds .store-empty{padding:52px 20px;text-align:center;background:#f6f8fc;border-radius:22px;margin-top:24px;word-break:keep-all}.ds .store-empty p{font-size:14px;line-height:1.6;color:#68758a}
+.ds .business-page .business-fields{gap:12px}.ds .business-page .business-fields :is(.field,.business-combobox,.opening-date){margin:0;min-height:0}
+.ds .business-page .business-fields .field-message:empty,.ds .business-page .business-fields .field-help:empty{display:none}
+.ds .business-page.business-outcome :is(.verification-mark,.business-message.info){display:flex;align-items:center;justify-content:center;flex-direction:column;width:100%;height:auto;box-sizing:border-box;padding:36px 18px;gap:16px;background:#f2f6ff;color:#243963;font-size:17px;font-weight:650;word-break:keep-all;line-height:1.55;text-align:center;border-radius:22px;white-space:pre-line}
+.ds .business-page.business-outcome :is(.verification-mark,.business-message.info) svg{display:block;width:48px;height:48px;color:#335fe9}
+.ds .business-page.retry-outcome .business-message.info{background:#f6f8fc}
+#order-app-page .quote-company{width:100%;height:auto;min-height:0;padding:12px 0 max(18px,env(safe-area-inset-bottom));display:block;overflow:visible}
+#order-app-page .quote-company footer{text-align:center;display:block}
+#order-app-page .quote-company footer button{border:0;background:transparent;color:#62708a;font-size:13px;display:inline-flex;align-items:center;gap:4px;height:40px}
+#order-app-page .quote-company .ob-shade{position:fixed;inset:0;z-index:450}
+
+.ds .mgmt-business form .ui-phone-shell{display:flex;align-items:center;gap:6px;max-width:100%;width:100%;padding:0 15px;box-sizing:border-box;border-radius:14px;background:#f2f4f7;min-height:56px}
+.ds .mgmt-business form .ui-phone-shell input.ui-phone-part{flex:1;min-width:0;width:25%;padding:0;border:0;border-radius:0;background:transparent;text-align:center;box-shadow:none}
+.ds .mgmt-business .ui-phone-shell :is([hidden],input[hidden]){display:none!important}
+.ds .mgmt-business form .ui-phone-shell:focus-within{outline:2px solid #345ce4;background:white}
+.ds .mgmt-business form .field>span:first-child{display:block;margin:0 0 6px;font-weight:600;font-size:14px;color:#354155}
+.ds .mgmt-business form .field{margin:16px 0}
+.ds .mgmt-business form :is(h2,[data-business-ref=business-title]){font-size:24px;margin:0 0 20px}
+.review-workspace,.review-permission{padding:22px;margin:auto;max-width:780px;color:#1c2a41;word-break:keep-all;line-height:1.62;background:white;box-sizing:border-box}
+.review-permission{width:min(92vw,420px);border:0;border-radius:20px;max-height:92dvh}
+.review-permission::backdrop{background:#0e192776;backdrop-filter:blur(8px)}
+.review-permission.image-view{width:min(94vw,980px)}.review-permission img{display:block;width:100%;margin-top:14px}
+.review-permission form>div{display:flex;gap:10px}.review-permission form .btn{flex:1}
+.review-workspace h1{font-size:25px}.review-workspace h2,.review-permission h2{font-size:19px}
+.review-workspace p,.review-permission p{font-size:14px;margin:8px 0 14px;color:#5d6a7e;overflow-wrap:anywhere}
+.review-workspace :is(button,select,textarea){background:#eef3ff;color:#254dd3;border:0;border-radius:12px;padding:11px 14px;font:inherit;font-size:14px;margin:4px 6px 4px 0}
+.review-workspace textarea{width:100%;box-sizing:border-box;min-height:96px;resize:vertical;background:#f3f5f9;color:inherit}
+.review-workspace .meter-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:24px}
+.review-workspace .meter-tiles section,.review-workspace article>div{background:#f5f7fa;padding:16px;border-radius:16px;margin:8px 0}
+.review-workspace strong{display:block;font-size:17px;overflow-wrap:anywhere}.review-workspace article{padding:16px 0;border-top:1px solid #e3e7ed}
+
 `;

@@ -731,11 +731,11 @@ def main():
         assert preview.locator('time').evaluate_all('nodes => nodes.every(time => time.dateTime && time.title.startsWith("발송 "))')
         back=frame.locator('.obm-panel [data-obm-page="notifications"] .obm-back')
         appearance['backHeading']=back.evaluate('''button => {
-            const b=button.getBoundingClientRect(),h=button.parentElement.querySelector('.obm-heading').getBoundingClientRect(),s=getComputedStyle(button);
-            return {centerOffset:b.y+b.height/2-h.y-h.height/2,background:s.backgroundColor,border:s.borderWidth,shadow:s.boxShadow,radius:s.borderRadius};
+            const b=button.getBoundingClientRect(),h=button.closest('[data-obm-page]').querySelector('.research-notifications-heading h2').getBoundingClientRect(),s=getComputedStyle(button);
+            return {headingGap:h.y-b.bottom,background:s.backgroundColor,border:s.borderWidth,shadow:s.boxShadow,radius:s.borderRadius};
         }''')
         alignment=appearance['backHeading']
-        assert abs(alignment['centerOffset'])<=0.5, alignment
+        assert 0 <= alignment['headingGap'] <= 12, alignment
         assert alignment['background']=='rgba(0, 0, 0, 0)' and alignment['border']=='0px' and alignment['shadow']=='none' and alignment['radius']=='0px', alignment
         page.emulate_media(reduced_motion='no-preference')
         appearance['leftHover']=measured_arrow_hover(page, back, 'left')
@@ -752,7 +752,8 @@ def main():
         before_preferences = frame.locator('#order-single').evaluate('() => ORDER_RESEARCH_APP.adapter.request("/notification-preferences")')
         price_preference = preferences.locator('[data-notification-preference="price"]')
         frame_click(page, price_preference)
-        expect(preferences.locator(':scope > [role="status"]')).to_have_text('수신 설정을 저장했어요.')
+        expect(preferences.locator('fieldset')).to_be_enabled()
+        expect(preferences.locator(':scope > [role="status"]')).to_be_empty()
         after_preferences = frame.locator('#order-single').evaluate('() => ORDER_RESEARCH_APP.adapter.request("/notification-preferences")')
         assert after_preferences['revision'] == before_preferences['revision'] + 1
         assert after_preferences['preferences'] == {**before_preferences['preferences'], 'price': not before_preferences['preferences']['price']}
@@ -762,7 +763,8 @@ def main():
         frame_click(page, news_preference)
         expected_news = {**after_preferences['preferences'], 'news': not after_preferences['preferences']['news']}
         expect(news_preference).to_have_js_property('checked', expected_news['news'])
-        expect(preferences.locator(':scope > [role="status"]')).to_have_text('수신 설정을 저장했어요.')
+        expect(preferences.locator('fieldset')).to_be_enabled()
+        expect(preferences.locator(':scope > [role="status"]')).to_be_empty()
         saved_news = frame.locator('#order-single').evaluate('() => ORDER_RESEARCH_APP.adapter.request("/notification-preferences")')
         assert saved_news['revision'] == after_preferences['revision'] + 1
         assert saved_news['preferences'] == expected_news
@@ -781,16 +783,8 @@ def main():
         same_review_application(page, frame)
         assert_no_hidden_modal(frame)
         page.screenshot(path=str(OUT / 'notification-preferences-1440.png'), full_page=True)
-        preview_filter = preview.get_by_role('combobox',name='알림 종류: 전체')
-        preview_filter.press('ArrowDown')
-        preview_kinds = frame.get_by_role('listbox',name='알림 종류')
-        expect(preview_kinds.get_by_role('option')).to_have_text(['전체','주문','견적','배송','시세','소식','혜택','기타'])
-        frame_click(page,preview_kinds.get_by_role('option',name='견적',exact=True))
+        expect(preview.locator('select,[role=combobox]')).to_have_count(0)
         quote_ids=[item['id'] for item in messages if item['category']=='quote']
-        assert preview.locator('[data-notification-id]').evaluate_all('rows=>rows.map(row=>row.dataset.notificationId)')==quote_ids[:3]
-        preview.get_by_role('combobox',name='알림 종류: 견적').press('Home')
-        preview.get_by_role('combobox',name='알림 종류: 견적').press('Enter')
-        expect(preview_filter).to_be_visible()
         frame_click(page, preview.locator('[data-action="research-all-notifications"]'))
         ready_review_route(page, frame, 'notifications', 'list')
         full = frame.locator('#order-app-page .research-notifications[data-notifications-mode="full"]')
@@ -843,7 +837,8 @@ def main():
         message = next(item for item in messages if item['id'] == notification_id)
         frame_click(page, unread)
         ready_review_route(page,frame,'profile','notification-detail')
-        detail_panel = frame.locator('.obm-panel [data-obm-page="notifications.detail"]')
+        expect(frame.locator('.obm-panel')).to_be_hidden()
+        detail_panel = frame.locator('#order-app-page .research-notifications')
         detail = detail_panel.locator('[data-notification-detail]')
         expect(detail).to_have_attribute('data-notification-detail', notification_id)
         expect(detail.locator('.research-notification-body')).to_have_text(message['body'])
@@ -857,10 +852,7 @@ def main():
         assert readback and readback['id'] == notification_id, notification_id
         assert readback['readAt'] and readback['createdAt'] == message['createdAt'], readback
         page.screenshot(path=str(OUT / 'notification-detail-1440.png'), full_page=True)
-        frame_click(page,detail_panel.locator('.obm-back'))
-        ready_review_route(page,frame,'profile','notification')
-        expect(preview.locator('[data-notification-id="'+notification_id+'"]')).to_have_attribute('data-read','true')
-        frame.locator('.obm-panel [data-obm-page="notifications"] .obm-back').press('Escape')
+        frame_click(page,detail_panel.locator('[data-action="research-notification-back"]'))
         ready_review_route(page,frame,'notifications','list')
         expect(frame.locator('.obm-panel')).to_be_hidden()
         expect(full.locator('[data-notification-id="' + notification_id + '"]')).to_have_attribute('data-read', 'true')
@@ -880,7 +872,7 @@ def main():
         expect(detail).to_have_attribute('data-notification-detail',quote_message['id'])
         expect(detail.locator('.research-notification-body')).to_have_text(quote_message['body'])
         page.screenshot(path=str(OUT / 'notification-quote-1440.png'), full_page=True)
-        detail_panel.locator('.obm-back').press('Escape')
+        frame_click(page,detail_panel.locator('[data-action="research-notification-back"]'))
         ready_review_route(page,frame,'notifications','list')
         expect(frame.locator('.obm-panel')).to_be_hidden()
         expect(full.locator('h1,select,[role=combobox]')).to_have_count(0)

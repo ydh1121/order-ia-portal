@@ -1,7 +1,7 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import {browserFunction} from '../../src/server/browser-source.mjs';
 import {installProductWorkflowMotion,productWorkflowMotionCss} from '../../src/server/product-workflow-motion.mjs';
-import {createDocumentSignaturePad,researchWorkflowPolishCss} from '../../src/server/research-app/workflow-polish.mjs';
+import {createDocumentSignaturePad,researchWorkflowPolishCss} from './authored/signature-library-v1.mjs';
 
 const signatureLibraryCss=productWorkflowMotionCss+researchWorkflowPolishCss+
   '.signature-page .research-evidence-settings[data-library-signature-slot]{max-width:342px;padding:0;margin:12px 0}.qa-library-chrome .qa-signature-demo{grid-column:1/-1}.qa-signature-demo>.qa-asset-uses{max-width:520px}';

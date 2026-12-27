@@ -1,4 +1,7 @@
 import {activeCatalogFocusCss} from '../product-ui/selection-controls.mjs';
+import {accountWorkspaceCss} from './account-workspace-style.mjs';
+import {authProviderVectors} from './auth-provider-assets.mjs';
+import {purchaseCss} from './store-purchase.mjs';
 import {managementCss} from './management.mjs';
 import {researchAccountPanelStates as accountPanelStates} from './account-panel-states.mjs';
 import {signatureReceiptMarkup} from './signature-receipt.mjs';
@@ -69,7 +72,8 @@ const staticCache=new Map(),scenes=new Map();let styles;
 const response=(body,type='text/javascript; charset=utf-8',status=200)=>new Response(body,{status,headers:{'Content-Type':type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Order-Research-Build':researchBuild.digest}});
 const fallbackFamily=screen=>['login','signup','otp','password','terms'].includes(screen)?'accountFeedback':['business','proof','signature'].includes(screen)?'business':screen.startsWith('admin-')||screen==='receipt'?'adminCommon':'member';
 const notificationRow=Object.freeze({id:'notifications/list/email',screen:'notifications',state:'list',variant:'email',group:'내 견적·메뉴',label:'알림',stateLabel:'전체 알림',defaultWidth:390,role:'customer',phase:'current',runtimeFamily:'researchNotifications',supplemental:true});
-const managementRows=[['delivery-schedule','detail','납품 일정','주문별 납품일'],['payment-settlements','list','결제 및 정산','결제 내역'],['store-settings','list','사업장 정보','사업장 목록']].map(([screen,state,label,stateLabel])=>Object.freeze({...notificationRow,id:[screen,state,'email'].join('/'),screen,state,label,stateLabel,runtimeFamily:'researchManagement'}));
+const managementRows=[['delivery-schedule','detail','납품 일정','주문별 납품일'],['payment-settlements','list','결제 및 정산','결제 내역'],['store-settings','list','사업장 정보','사업장 목록'],['store-settings','modify','사업장 정보','매장 정보 수정']].map(([screen,state,label,stateLabel])=>Object.freeze({...notificationRow,id:[screen,state,'email'].join('/'),screen,state,label,stateLabel,runtimeFamily:'researchManagement'}));
+managementRows.push(Object.freeze({...adminIconRow,id:'admin-evidence/list/email',screen:'admin-evidence',group:'관리자 · 사업장',label:'사업장 서류 검토',stateLabel:'검토 및 사용량',runtimeFamily:'researchManagement'}));
 const memberLockRow=catalog.find(row=>row.id==='quote-result/locked/email');
 const guestLockRow=Object.freeze({id:'quote-result/locked-guest/email',screen:'quote-result',state:'locked-guest',variant:'email',group:memberLockRow.group,label:memberLockRow.label,stateLabel:'비회원 잠금',defaultWidth:390,role:memberLockRow.role,phase:'current',runtimeFamily:'researchQuoteLock',supplemental:true});
 const unregisteredLogin=Object.freeze({...catalog.find(row=>row.id==='login/error/email'),
@@ -78,7 +82,7 @@ const codeLoginRow=Object.freeze({...catalog.find(row=>row.screen==='otp'&&row.s
 const accountRows=Object.entries(accountPanelStates).filter(([state])=>!catalog.some(row=>row.screen==='profile'&&row.state===state&&row.variant==='email')).map(([state,[,title]])=>({...notificationRow,id:'profile/'+state+'/email',screen:'profile',state,label:'프로필·알림·관리',stateLabel:title,runtimeFamily:'researchAccount'}));
 const consentTermsRows=['required','privacy','optional'].map(state=>({...catalog.find(r=>r.screen==='terms'&&r.state===state&&r.variant==='email'),id:'terms/'+state+'/signup-consent',variant:'signup-consent',stateLabel:({required:'가입 · 이용약관',privacy:'가입 · 개인정보',optional:'가입 · 선택 동의'})[state],supplemental:true}));
 const recoveryRows=[['lookup','가입 이메일 찾기 팝업'],['sent-code','로그인 코드 발송 안내'],['sent-temporary','임시 비밀번호 발송 안내'],
-  ['lookup-passkey','패스키로 찾기'],['lookup-passkey-success','패스키 확인 성공'],['lookup-passkey-failed','패스키 확인 실패'],['lookup-social','소셜 로그인으로 찾기'],['lookup-document','사업자등록증으로 찾기']].map(([state,stateLabel])=>({
+  ['lookup-passkey','간편 비밀번호 및 기기 인증'],['lookup-passkey-success','본인 확인 성공'],['lookup-passkey-failed','본인 확인 실패'],['lookup-social','소셜 로그인으로 찾기'],['lookup-document','사업자등록증으로 찾기']].map(([state,stateLabel])=>({
   ...catalog.find(r=>r.id===(state.startsWith('lookup')?'password/request/email':'password/sent/email')),
   id:'password/'+state+'/email',state,stateLabel,supplemental:true
 }));
@@ -87,11 +91,18 @@ const resentRow={...catalog.find(r=>r.id==='otp/empty/email'),id:'otp/resent/ema
 const otpMotionRow={...resentRow,id:'otp/motion/email',state:'motion',stateLabel:'인증 완료 애니메이션'};
 // The same business document editor is reachable with and without an
 // attachment. Only explicit QA inspection supplies a synthetic document.
+const blockedProofRows=[['blocked-single','파일 1개 차단'],['blocked-multiple','파일 2개 차단']].map(([state,stateLabel])=>({
+  ...catalog.find(row=>row.id==='proof/blocked/email'),id:'proof/'+state+'/email',state,stateLabel,supplemental:true
+}));
 const documentRows=[['document-upload','등록증 첨부'],['document-mask','등록증 가림 편집'],['document-sites','사업장별 등록증']].map(([state,stateLabel])=>({
   ...catalog.find(row=>row.id==='business/document/email'),id:'business/'+state+'/email',state,stateLabel,supplemental:true
 }));
 // Each inspection owns a stable route and pin identity. The form and dialogs
 // still belong to the same quote workspace used through product navigation.
+const guestSpecRow=Object.freeze({
+  ...catalog.find(row=>row.id==='q1/before/email'),id:'q1/guest/email',
+  state:'guest',stateLabel:'비회원 · 선택 전',supplemental:true,fixture:{authenticated:false,persona:'guest'}
+});
 const siteReviewRows=[
   ['guest','비회원'],['member-empty','회원 · 저장된 사업장 없음'],['member-saved','회원 · 저장된 사업장 있음'],
   ['saved-picker','저장된 사업장 추가'],['new-site','신규 사업장 추가'],['address-search','소재지 검색'],
@@ -103,7 +114,7 @@ const orderMissingDialog=Object.freeze({
   ...catalog.find(row=>row.id==='q4/missing/email'),id:'q4/missing-dialog/email',
   state:'missing-dialog',stateLabel:'미설정 팝업',supplemental:true
 });
-export const researchNativeRows=Object.freeze([...documentRows,resentRow,noticesRow,...consentTermsRows,...accountRows,notificationRow,...managementRows,guestLockRow,adminIconRow,codeLoginRow,...siteReviewRows,orderMissingDialog,...recoveryRows,otpMotionRow,unregisteredLogin]);
+export const researchNativeRows=Object.freeze([...documentRows,...blockedProofRows,resentRow,noticesRow,...consentTermsRows,...accountRows,notificationRow,...managementRows,guestLockRow,adminIconRow,codeLoginRow,guestSpecRow,...siteReviewRows,orderMissingDialog,...recoveryRows,otpMotionRow,unregisteredLogin]);
 let runtimeSources;
 async function researchRuntime(family){
   if(family==='researchAdminIcons')return '('+browserFunction(installAdminIconUsage)+')();';
@@ -120,6 +131,14 @@ async function researchRuntime(family){
 }
 export async function listResearchRows(){
   const {rows}=await getProductDocuments(),pricing=await getPriceWorkspaceQaDocuments(),byId=new Map([...catalog,...rows,...pricing.map(document=>document.row)].map(row=>[row.id,row]));
+  for(const [state,stateLabel] of [['checking','업로드 중'],['ready','업로드 완료 · 서명']]){
+    const id='proof/'+state+'/email';
+    if(byId.has(id))byId.set(id,{...byId.get(id),stateLabel});
+  }
+  for(const [state,stateLabel] of [['edit','사업장 정보 입력됨'],['detail','사업장 목록'],['add','사업장 추가']]){
+    const id='store-settings/'+state+'/email';
+    if(byId.has(id))byId.set(id,{...byId.get(id),stateLabel});
+  }
   const purchase=byId.get('store-purchase/select/email');
   for(const row of researchNativeRows)if(!byId.has(row.id))byId.set(row.id,row);
   for(const [state,fixture]of [['qa-loading',{scenario:'loading'}],['qa-error',{scenario:'error'}],['qa-empty',{scenario:'empty'}],['qa-guest',{authenticated:false}]])byId.set('store-purchase/'+state+'/email',{...purchase,id:'store-purchase/'+state+'/email',state,fixture});
@@ -136,9 +155,14 @@ const shipmentHints=source=>source.replaceAll('직접 배송은 비워 둘 수 �
 export async function researchScene(screen,state='default',variant='email'){
   if(screen==='login'&&variant==='email'&&state==='unregistered')return {...await researchScene(screen,'error',variant),row:unregisteredLogin};
   if(screen==='q4'&&variant==='email'&&state===orderMissingDialog.state)return {...await researchScene('q4','missing',variant),row:orderMissingDialog};
+  if(screen==='q1'&&variant==='email'&&state==='guest')return {...await researchScene('q1','before',variant),row:guestSpecRow};
   if(screen==='q3'&&variant==='email'){
     const row=siteReviewRows.find(item=>item.state===state);
     if(row)return {...await researchScene('q3','open',variant),row};
+  }
+  if(screen==='proof'&&variant==='email'){
+    const row=blockedProofRows.find(item=>item.state===state);
+    if(row)return {...await researchScene('proof','blocked',variant),row};
   }
   if(screen==='business'&&variant==='email'){
     const row=documentRows.find(item=>item.state===state);
@@ -192,7 +216,7 @@ export async function researchScene(screen,state='default',variant='email'){
       // Keep the issued review scene and its hydrated receipt on the same asset.
       document={...document,body:document.body.replace(/<div class="success-mark"><svg\b[^>]*>[\s\S]*?<\/svg><\/div>/,signatureReceiptMarkup)};
     }
-    return {row:document.row,html:screen==='business'?researchBusinessFieldCopy(document.body):screen==='onboarding'?researchOnboardingMarkup(document.body):document.row.role==='admin'&&!['denied','restricted','loading','error'].includes(state)?adminIconMenu(document.body):document.body,family,mount:await researchRuntime(family),css:document.css||''};
+    return {row:document.row,html:screen==='business'?researchBusinessFieldCopy(document.body)+quoteCompanyTemplate((await researchScene('onboarding','member-4')).html):screen==='onboarding'?researchOnboardingMarkup(document.body):document.row.role==='admin'&&!['denied','restricted','loading','error'].includes(state)?adminIconMenu(document.body):document.body,family,mount:await researchRuntime(family),css:document.css||''};
   })();scenes.set(key,source);return source;
 }
 export async function serveResearchAsset(path,env,origin='https://order-ia-portal.pages.dev'){
@@ -280,7 +304,7 @@ function researchFoundation(){return foundation??=(async()=>{
   // shared color/motion tokens still inherit into every application screen.
   const sceneRules=css.replace(/:root(?=\s*\{)/g,':scope').replace(/(^|[{},\s])html(?=[\s,.#[:{>+~])/g,'$1:scope');
   const sceneCss='@scope (html) to ([data-research-quote]){\n'+sceneRules+'\n}\n';
-  return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+researchNotificationsCss+savedQuoteCss+managementCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors)+touchCss,
+  return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+researchNotificationsCss+accountWorkspaceCss(authProviderVectors)+savedQuoteCss+managementCss+purchaseCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors)+touchCss,
     script:'('+browserFunction(installTouchViewport)+')();\nwindow.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n' +researchLoginMessageSource(sharedCoreScript)+'\n'+sheetGesture(commonMotionScript)+'\n'+brandMotionScript+'\n'+brandAccountScript+'\n'+researchGooeySource(researchInputMotionSource(ui))+'\n'+shipmentHints(panels.script)+'\n'+researchAuthSheetSource(auth.script)+'\nwindow.ORDER_CREATE_RESEARCH_ENV=config=>('+browserFunction(createResearchEnvironment)+')(config,('+researchEvidenceFixtureSource(researchNotificationFixtureSource(researchAccountFixtureSource(browserFunction(installQaFixtureAdapter))))+'),('+productAccountAdapterSource()+'));'};
 })();}
 

@@ -46,7 +46,7 @@ export function researchRoute(input={}, previous={},accountRun) {
   // passes route still owns a full page; its prior route never implies a panel.
   const scenePanel=screen==='passes'&&input.panel==='manage.research.passes.'+state?input.panel:null;
   const consultationSheet=screen==='drawer'||screen==='consultation'&&state==='choose';
-  const managementPage=screen==='account-settings'&&['withdraw','closed'].includes(state) || screen==='delivery-schedule'&&state==='detail' || screen==='payment-settlements'&&state==='list' || screen==='store-settings'&&['list','add','edit','detail'].includes(state);
+  const managementPage=screen==='profile'&&state==='notification-detail'||screen==='account-settings'&&['withdraw','closed'].includes(state) || screen==='delivery-schedule'&&state==='detail' || screen==='payment-settlements'&&state==='list' || screen==='store-settings'&&state!=='members';
   const kind=managementPage?'page':AUTH_ROUTES.has(screen)?'auth':QUOTE_ROUTES.has(screen)?'quote':screen==='price-workspace'?'pricing':ACCOUNT_PANELS[screen]||scenePanel?'account':consultationSheet?'sheet':'page';
   const parent=kind==='auth'||kind==='account'||kind==='sheet'?(input.parent||previous.parent||(!['auth','account','sheet'].includes(previous.kind)&&previous.screen?{screen:previous.screen,state:previous.state,variant:previous.variant,mode:previous.mode}:kind==='sheet'?{screen:'passes',state:'grid',variant:'email',mode}:{screen:'onboarding',state:kind==='account'?'member-4':'guest-4',variant:'email',mode})):null;
   let panel=managementPage?null:scenePanel||ACCOUNT_PANELS[screen]||null;
@@ -59,6 +59,10 @@ export function researchRoute(input={}, previous={},accountRun) {
     if(state==='restricted')panel='profile.account';
   }
   if(screen==='profile'&&Object.hasOwn(accountPanelStates,state))panel=accountPanelStates[state][0];
+  if(screen==='profile'&&state==='connections')panel='profile.account';
+  if(screen==='profile'&&state==='device')panel='notifications';
+  if(screen==='account-settings'&&state==='sessions')panel='profile.sessions';
+  if(managementPage)panel=null;
   return {screen,state,variant,mode,kind,parent,panel};
 }
 export function researchRouteUrl(route, base, {replace=false}={}) {

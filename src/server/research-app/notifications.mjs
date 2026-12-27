@@ -46,11 +46,11 @@ function notificationItems(response) {
  * Opening a list never marks anything read; opening one message uses the
  * adapter's revision/idempotency contract before updating unread counts. */
 const readersByAdapter=new WeakMap();
-export function mountResearchNotifications({container, adapter, signal, bindToolbarMenu, mode = 'preview', showPreferences = false, detailOnly=false, selectedId=null, sampleDetail=false, onRequestDetail, onOpenAll, setUnread, now = () => Date.now(), timeZone = 'Asia/Seoul'} = {}) {
+export function mountResearchNotifications({container, adapter, signal, bindToolbarMenu, mode = 'preview', showPreferences = false, streamlined = false, onReturn, initialCategory = 'all', onCategory, detailOnly=false, selectedId=null, sampleDetail=false, onRequestDetail, onOpenAll, setUnread, now = () => Date.now(), timeZone = 'Asia/Seoul'} = {}) {
   if (!container?.ownerDocument || typeof adapter?.request !== 'function' || !['preview', 'full'].includes(mode)) throw TypeError('RESEARCH_NOTIFICATIONS_CONTEXT');
   const document = container.ownerDocument, window = document.defaultView, controller = new AbortController();
   const operations = new Map(), listeners = [], timestamps = new Map();
-  let disposed = false, items = [], selected = null, category = 'all', visible = PAGE_SIZE, loading = false, loadSequence = 0, clock = null;
+  let disposed = false, items = [], selected = null, category = Object.hasOwn(CATEGORIES,initialCategory)?initialCategory:'all', visible = PAGE_SIZE, loading = false, loadSequence = 0, clock = null;
   const node = (tag, text, className) => {const result = document.createElement(tag); if (text !== undefined) result.textContent = text; if (className) result.className = className; return result;};
   const root = node('section', undefined, 'research-notifications'); root.dataset.notificationsMode = mode; root.setAttribute('aria-label', '알림');
   const content = node('div', undefined, 'research-notifications-content');
@@ -58,7 +58,7 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
   const heading = node('header', undefined, 'research-notifications-heading'), title = node('h1', '알림', 'research-notifications-title');
   if (mode === 'full') root.append(navigation);
   root.append(heading, content); container.replaceChildren(root);
-  const preferences = mode === 'preview' && showPreferences ? mountNotificationPreferences({container: root, adapter, signal: controller.signal}) : null;
+  const preferences = mode === 'preview' && showPreferences ? mountNotificationPreferences({container: root, adapter, signal: controller.signal, quiet:streamlined}) : null;
   const alive = () => !disposed && !controller.signal.aborted && root.parentNode === container;
   const listen = (element, type, callback) => {element.addEventListener(type, callback); listeners.push(() => element.removeEventListener(type, callback));};
   const status = node('p', '', 'research-notifications-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
@@ -147,7 +147,7 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
         if (!alive()) return;
         reveal(chip);
         if (category === value) return;
-        category = value; visible = PAGE_SIZE; renderList();
+        category = value; onCategory?.(value); visible = PAGE_SIZE; renderList();
         heading.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
       });
       chip.dataset.notificationFilter = value;
@@ -165,6 +165,8 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
     heading.hidden = false;
     if (mode === 'full') {
       mountFilters();
+    } else if (streamlined) {
+      heading.append(node('h2','알림'));
     } else {
       const field = node('div', undefined, 'research-notification-filter'), select = node('select');
       select.setAttribute('aria-label', '알림 종류'); select.dataset.notificationFilter = '';
@@ -197,7 +199,7 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
   }
   function returnToList(focusId, label = '알림') {
     const toolbar = node('div', undefined, 'research-notification-toolbar');
-    const back = button(undefined, 'research-notification-back', 'research-notification-back t-learn', () => renderList(focusId));
+    const back = button(undefined, 'research-notification-back', 'research-notification-back t-learn', () => onReturn?onReturn():renderList(focusId));
     back.setAttribute('aria-label', '알림 목록으로 돌아가기');
     const direction = node('span', undefined, 'research-notification-back-direction'), motion = node('span', undefined, 't-learn-chevron');
     direction.setAttribute('aria-hidden', 'true');
@@ -263,11 +265,14 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
       const response = await adapter.request('/notifications', null, controller.signal);
       if (!alive() || sequence !== loadSequence) return false;
       items = notificationItems(response); announce();
-      if(detailOnly){
+      if(detailOnly||selectedId||sampleDetail){
         const item=items.find(row=>row.id===selectedId)||(sampleDetail&&!selectedId?items[0]:null);
         clearView();
         if(item){selected=item.id;renderDetail(item);if(item.id===selectedId)void markRead(item);}
-        else content.append(node('p','선택한 알림을 확인할 수 없어요.','research-notifications-empty'));
+        else {
+          content.append(node('p','선택한 알림을 확인할 수 없어요.','research-notifications-empty'));
+          if(!detailOnly)returnToList();
+        }
       }else renderList();
       return true;
     } catch (error) {

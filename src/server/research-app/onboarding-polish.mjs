@@ -1,4 +1,5 @@
 import {browserFunction} from '../browser-source.mjs';
+import {simpleBoltPath} from './order-menu.mjs';
 import {introArt} from '#order/intro-art';
 import {createCompanySheet} from './company-footer.mjs';
 import {actionPressScale} from './interaction-polish.mjs';
@@ -19,7 +20,7 @@ export function researchGooeySource(source){
   // Space the 44px discs at equal angles on a single radius. The first
   // disc clears the pager, and both role variants center on the 60° ray.
   source=once(source,'const destinations=[[-82,-20],[-22,-82],[-82,-82]];',`
-    const radius=available.length===3?112:94;
+    const radius=available.length===3?96:76;
     const destinations=(available.length===3?[30,60,90]:[40,80]).map(deg=>{
       const angle=deg*Math.PI/180;
       return [deg===90?0:-radius*Math.cos(angle),-radius*Math.sin(angle)];
@@ -92,7 +93,9 @@ export function researchOnboardingMarkup(html){
     html=once(html,'<div class="ob-visual"></div>',
       '<div class="ob-visual"><div class="ob-illustration">'+introImage('multiple-stores')+'</div></div>');
   }
-  return html.replace('<h2>사업자 정보</h2>','').replaceAll('<dd>등록 필요</dd>','<dd>미등록</dd>')
+  html=html.replace(/data-intro-icon="search"><g data-icon-lens>.*?<\/g>/g,
+    'data-intro-icon="bolt"><g data-icon-lens data-icon-bolt><path d="'+simpleBoltPath+'"/></g>');
+  return html.replaceAll('.ob.member:has(.step-4)', '.ob.member[data-intro-step="4"]').replace('<h2>사업자 정보</h2>','').replaceAll('<dd>등록 필요</dd>','<dd>미등록</dd>')
     .replace('<small>비회원도 가능해요</small>','').replace('<small>회원만 가능해요</small>','');
 }
 
@@ -170,7 +173,7 @@ function introductionButtons(source){
 
 // A preview has no mounted controls. It comes from the same cached scene
 // as the committed page, so the image, cards and caption survive the handoff.
-function guestSwipe(stage,api,signal){
+function introSwipe(stage,api,signal){
   const doc=stage.ownerDocument,win=doc.defaultView,cache=new Map();
   let main,step,neighbor,content=[],distance=0,frame=0,revision=0;
   const enabled=()=>api.introPreview&&!api.reduced?.()&&stage.clientWidth>0;
@@ -180,7 +183,7 @@ function guestSwipe(stage,api,signal){
     item.ready=api.introPreview(n).then(html=>{
       if(signal.aborted)return;
       const template=doc.createElement('template');template.innerHTML=html;
-      const scene=template.content.querySelector('.ob.guest .ob-main.step-'+n);
+      const scene=template.content.querySelector('.ob .ob-main.step-'+n);
       if(!scene)throw Error('INTRO_SOURCE_UNAVAILABLE');
       const pane=doc.createElement('div');
       pane.className='ob-neighbor step-'+n;
@@ -256,6 +259,12 @@ function guestSwipe(stage,api,signal){
 
 export function researchOnboardingSource(source){
   source=introductionButtons(source);
+  // The same outlined lightning silhouette appears on both controls. An
+  // upward charge precedes a quick downstroke and a soft return to rest.
+  source=once(source,'  const lens = simple',`  if(simple)return '<svg aria-hidden="true" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" data-intro-icon="bolt"><g data-icon-lens data-icon-bolt><path d="${simpleBoltPath}"/></g></svg>';
+  const lens = simple`);
+  source=once(source,'[[0,0,0],[2,-1,6],[-2,2,-6],[1,-1,4],[0,0,0]]','[[0,0,0],[.8,-1.6,6],[1.2,-2,8],[-1,1.6,-5],[.3,-.5,2],[0,0,0]]');
+  source=once(source,'duration:page?800:1000','duration:page?800:640');
   // Remove guest captions from the runtime renderer as well as first paint.
   // Keep needs-login and the original login destination for feedback pins.
   source=once(source,"+(!member?'<small>'+(simple?'비회원도 가능해요':'회원만 가능해요')+'</small>':'')",'');
@@ -293,7 +302,7 @@ export function researchOnboardingSource(source){
     "on(shell,'lostpointercapture',e=>{if(drag?.id===e.pointerId&&drag.capture===e.target)endDrag();});");
   // Use the existing axis arbitration and route owner. The navigation,
   // login tray and footer never participate in the horizontal translation.
-  source=once(source,'    function endDrag(){',`    const swipe=prefix==='guest'?(${browserFunction(guestSwipe)})(stage,api,ctl.signal):null;
+  source=once(source,'    function endDrag(){',`    const swipe=(${browserFunction(introSwipe)})(stage,api,ctl.signal);
     swipe?.start(main,step);
     function endDrag(released=false){
       if(!released&&drag?.axis==='x'&&!drag.dot)swipe?.settle();`);
@@ -372,6 +381,33 @@ export function researchOnboardingSource(source){
   source=once(source,'    if(quick){\n      noticeState(brandMenu?.inspect());',`    const unsubscribeNotice=api.applicationHeader?.subscribe?.(noticeState);
     if(quick){
       noticeState(brandMenu?.inspect());`);
+  // Lift the original notification controller into a single callable
+  // owner. Other member pages use the very same permissions, destinations,
+  // badge motion, pass order and chart handlers as the intro.
+  const notices=source.slice(source.indexOf('    let quickMenu=null;'),source.indexOf('    const brandMenu=api.applicationHeader?.menu'));
+  const dial=source.slice(source.indexOf('    const unsubscribeNotice='),source.indexOf("    on(window,'message'",source.indexOf('    const unsubscribeNotice=')));
+  if(!notices.includes('function noticeState(')||!dial.includes('function syncQuick('))throw Error('RESEARCH_DIAL_OWNER_CHANGED');
+  source=once(source,notices,'');
+  source=once(source,'onStateChange(snapshot){noticeState(snapshot);context.onStateChange?.(snapshot);}', 'onStateChange(snapshot){context.onStateChange?.(snapshot);}');
+  source=once(source,dial,`    const {quickMenu,unsubscribeNotice}=mountQuick(root,api,ctl,quick,brandMenu,on);
+`);
+  source=once(source,'  function mount(root,state,api) {',`  function mountQuick(root,api,ctl,quick,brandMenu,on){
+    const w=root.ownerDocument.defaultView;
+${notices}
+${dial}
+    return {quickMenu:{close:()=>quickMenu?.close(),destroy:()=>quickMenu?.destroy()},unsubscribeNotice};
+  }
+  window.ORDER_MOUNT_RESEARCH_DIAL=(root,nav,api,ctl)=>{
+    const quick=root.ownerDocument.createElement('button');
+    quick.type='button';quick.dataset.action='quick';
+    quick.setAttribute('aria-haspopup','menu');quick.setAttribute('aria-expanded','false');
+    quick.innerHTML=noticeIcon+'<span class="quick-unread" hidden></span>';
+    nav.append(quick);
+    const on=(el,key,fn)=>el.addEventListener(key,fn,{signal:ctl.signal});
+    const {quickMenu,unsubscribeNotice}=mountQuick(root,api,ctl,quick,api.applicationHeader.menu,on);
+    on(ctl.signal,'abort',()=>{unsubscribeNotice?.();quickMenu.destroy();});
+  };
+  function mount(root,state,api) {`);
   source=once(source,'    let paused=[];','');
   source=section(source,'    const controller=w.ORDER_QA_SHEET?.(modal,[grip]',"    on(shell,'click',e=>{",`    const show=${browserFunction(createCompanySheet)}({
       shell,stage,api,signal:ctl.signal,
@@ -421,7 +457,7 @@ export const researchOnboardingCss=String.raw`
 /* The member artboards already include the introduction copy's top inset.
    The shared live header occupies its original 78px grid row. */
 #order-app-page .ob .ob-main{padding-top:0}
-#order-app-page .ob.member .ob-main:is(.step-1,.step-2,.step-3){grid-template-rows:177px minmax(328px,1fr) 91px}
+#order-app-page .ob.member :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3){grid-template-rows:177px minmax(328px,1fr) 91px}
 #order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy{padding-top:46px}
 #order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy h1{height:71px}
 #order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy p{height:45px}
@@ -431,23 +467,24 @@ export const researchOnboardingCss=String.raw`
 #order-app-page .ob .ob-art-caption{margin-top:12px}
 #order-app-page .ob .ob-art-caption small{margin-top:0}
 #order-app-page .ob .ob-mode.card:active{transform:none}
-@media(max-height:720px){#order-app-page .ob.member .ob-main:is(.step-1,.step-2,.step-3){grid-template-rows:151px minmax(268px,1fr) 54px}#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy{padding-top:20px}#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-visual{padding-top:12px}#order-app-page .ob .ob-art{height:170px}}
+@media(max-height:720px){#order-app-page .ob.member :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3){grid-template-rows:151px minmax(268px,1fr) 54px}#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy{padding-top:20px}#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-visual{padding-top:12px}#order-app-page .ob .ob-art{height:170px}}
 /* Preserve the 5px dots and 25px spring. The visible dot isn't the hit area. */
 #order-app-page .ob .ob-pages{padding-inline:6px}
 #order-app-page .ob .ob-pages button:not([aria-current]){width:24px}
 /* A compact phone still needs the entire login or mode tray in view. */
 @media(max-height:605px){
-  #order-app-page .ob.member .ob-main:is(.step-1,.step-2,.step-3){grid-template-rows:145px minmax(217px,1fr) 48px}
+  #order-app-page .ob.member :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3){grid-template-rows:145px minmax(217px,1fr) 48px}
   #order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy{padding-top:14px}
   #order-app-page .ob .ob-main .ob-pages{margin-top:0}
   #order-app-page .ob .ob-art{height:121px}
 }
+#order-app-page .ob.member .ob-neighbor.step-4{grid-template-rows:auto minmax(270px,1fr) 90px}
 /* The fourth guest page uses the same three rows as the illustrations.
    Its shorter title leaves room for the cards within the visual row. */
 #order-app-page .ob.guest :is(.ob-main,.ob-neighbor){grid-template-rows:177px minmax(342px,1fr) 91px}
 #order-app-page .ob.guest .step-4 .ob-visual{padding-top:58px}
-#order-app-page .ob.guest .ob-stage[data-intro-sliding]{overflow-x:clip}
-#order-app-page .ob.guest .ob-neighbor{position:absolute;inset:0;grid-area:1/1/2/2;display:grid;pointer-events:none;user-select:none}
+#order-app-page .ob .ob-stage[data-intro-sliding]{overflow-x:clip}
+#order-app-page .ob .ob-neighbor{position:absolute;inset:0;grid-area:1/1/2/2;display:grid;pointer-events:none;user-select:none}
 /* Fit the tallest caption and both mode cards in the same row. Below
    568px the minimum sizes take precedence and the page scrolls vertically. */
 @media(max-height:815px){
@@ -471,7 +508,7 @@ export const researchOnboardingCss=String.raw`
 #order-app-page .ob .ob-mode.card.simple{background:#fff;border-width:3px;color:var(--ob-blue)}
 #order-app-page .ob .ob-mode.card.detail{background:var(--ob-blue);border-color:var(--ob-blue);color:#fff}
 /* Both titles share a baseline below a 60px illustration row. */
-#order-app-page .ob .ob-mode.card [data-intro-icon=search]{width:52px;height:60px;stroke-width:2.5}
+#order-app-page .ob .ob-mode.card [data-intro-icon=bolt]{width:60px;height:60px;stroke-width:2}
 #order-app-page .ob .ob-mode.card span:not(:has(svg,span)){position:relative;top:2px}
 #order-app-page .ob .ob-mode.card [data-intro-icon=file-search]{width:60px;height:60px}
 #order-app-page .ob .ob-mode.card:not(:disabled,[aria-disabled=true]){cursor:pointer}
@@ -489,7 +526,7 @@ ${dialDiscs(dialPress)}{fill:#204399}
   #order-app-page .pm-gooey-menu :is(.pm-gooey-trigger,.pm-gooey-action)${dialPress}>:is(.ob-notice-icon,.pm-gooey-icon){scale:var(--action-press-scale)}
 }
 #order-app-page .ob.member .pm-gooey-menu[inert] .pm-gooey-action{visibility:hidden!important}
-#order-app-page .ob.member:has(.step-4) .pm-gooey-menu{bottom:max(25px,env(safe-area-inset-bottom,0px))}
+#order-app-page .ob.member[data-intro-step="4"] .pm-gooey-menu{bottom:max(25px,env(safe-area-inset-bottom,0px))}
 /* The last slide's default 525px stage extends past a 568px phone below
    the 78px header. Keep 195px below the cards for the fan and safe area. */
 @media(max-height:620px){
@@ -504,6 +541,14 @@ ${dialDiscs(dialPress)}{fill:#204399}
   #order-app-page .ob.member .ob-art{min-height:0}
   #order-app-page .ob.member .ob-art-caption{flex:none}
 }
+#order-single[data-member-tools]::after{content:"";display:block;height:calc(80px + env(safe-area-inset-bottom,0px))}
+#order-single .research-quick{position:fixed;right:max(24px,env(safe-area-inset-right,0px));bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + var(--bar-lift,0px));z-index:12;--pm-gooey-ink:white}
+#order-single .research-quick .pm-gooey-surface{fill:#315de6}
+#order-single .research-quick .pm-gooey-surface>g{filter:none}
+#order-single .research-quick>.pm-gooey-trigger{display:grid;place-items:center;position:relative;width:46px;height:46px;padding:0;border:0;border-radius:50%;color:white;background:none}
+#order-single .research-quick .pm-gooey-action{color:white}
+#order-single .research-quick .t-badge-dot{color:white;background:#bf2e43}
+#order-single .research-quick[inert] .pm-gooey-action{visibility:hidden!important}
 /* Transitions.dev 03-notification-badge. The badge owns its pop; the bell stays still. */
 #order-single{--badge-slide-dur:260ms;--badge-pop-dur:500ms;--badge-pop-close-dur:180ms;--badge-fade-dur:400ms;--badge-fade-close-dur:180ms;--badge-blur:2px;--badge-offset-x:-8.2px;--badge-offset-y:12.4px;--badge-slide-ease:cubic-bezier(0.22,1,0.36,1);--badge-pop-ease:cubic-bezier(0.34,1.36,0.64,1);--badge-close-ease:cubic-bezier(0.4,0,0.2,1)}
 @keyframes t-badge-slide-in {
@@ -544,10 +589,10 @@ ${dialDiscs(dialPress)}{fill:#204399}
 @media (prefers-reduced-motion: reduce) {
   .t-badge, .t-badge-dot { animation: none !important; transition: none !important; }
 }
-#order-app-page .ob .quick-unread.t-badge{top:-4px;right:-4px;min-width:0;padding:0;border:0;background:transparent;line-height:1}
+:is(#order-app-page .ob,#order-single .research-quick) .quick-unread.t-badge{top:-4px;right:-4px;min-width:0;padding:0;border:0;background:transparent;line-height:1}
 #order-app-page .ob .quick-unread[data-badge-reset],#order-app-page .ob .quick-unread[data-badge-reset] .t-badge-dot{animation:none;transition:none}
-#order-app-page .ob .quick-unread .t-badge-dot{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;padding:0;border:0;border-radius:999px;font:600 11px/1 system-ui;font-variant-numeric:tabular-nums}
-#order-app-page .ob .quick-unread .t-badge-dot[data-capped=true]{font-size:9px}
+:is(#order-app-page .ob,#order-single .research-quick) .quick-unread .t-badge-dot{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;padding:0;border:0;border-radius:999px;font:600 11px/1 var(--font,Pretendard);font-variant-numeric:tabular-nums}
+:is(#order-app-page .ob,#order-single .research-quick) .quick-unread .t-badge-dot[data-capped=true]{font-size:9px}
 `;
 
 // Reuse the approved footer, its policy links, and only the drawer's own

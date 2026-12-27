@@ -54,9 +54,13 @@ export async function mountResearchRegistration(container,{adapter,signal,review
   const live=()=>container.isConnected&&!signal?.aborted;
   if(!live()||container.querySelector('[data-recovery-registration]'))return;
   const preview=Boolean(adapter?.fixture||adapter?.context?.mode==='lab');
+  const method=win.ORDER_RECOVERY_DEVICE();
+  if(preview&&win.ORDER_QUICK_PIN){
+    win.ORDER_QUICK_PIN(container,{signal,reviewState,offline:adapter.context?.mode==='lab'});
+    if(!method.mobile||reviewState!=='ready')return;
+  }
   const states=['ready','pending','registered','failed','unavailable'];
   if(preview&&!states.includes(reviewState))return;
-  const method=win.ORDER_RECOVERY_DEVICE();
   let client,state;
   if(preview){
     state=reviewState;
@@ -81,16 +85,11 @@ export async function mountResearchRegistration(container,{adapter,signal,review
   note.setAttribute('role','status');
   control.type='button';control.dataset.action='register-recovery-passkey';
   block.append(art,heading,note,control);
-  if(preview){
-    const badge=doc.createElement('small');
-    badge.textContent=client?'QA 계정에만 등록됩니다.':'QA 미리보기 · 기기에 저장되지 않아요.';
-    block.append(badge);
-  }
   function paint(next,message){
     state=block.dataset.recoveryRegistration=next;
     control.disabled=next==='pending'||next==='unavailable';
     control.setAttribute('aria-busy',String(next==='pending'));
-    control.textContent=({ready:method.label+' 등록',pending:'등록 중',registered:'추가 등록',failed:'다시 시도',unavailable:'등록할 수 없음'})[next];
+    control.textContent=({ready:method.label+' 등록',pending:'확인 중',registered:'추가 등록',failed:'다시 시도',unavailable:'등록할 수 없음'})[next];
     note.textContent=message||({
       ready:'가입한 이메일을 잊었을 때 본인을 확인할 수 있어요.',
       pending:'기기에서 본인 확인을 완료해 주세요.',
@@ -115,7 +114,7 @@ export async function mountResearchRegistration(container,{adapter,signal,review
       const before=state;
       paint('pending');
       // Only a dedicated preview may render a preselected outcome.
-      win.setTimeout(()=>{if(live()&&block.isConnected)paint(before,'미리보기에서는 실제로 등록하지 않아요.');},900);
+      win.setTimeout(()=>{if(live()&&block.isConnected)paint(before,'지금은 등록할 수 없어요.');},900);
       return;
     }
     paint('pending');

@@ -16,6 +16,14 @@ export function researchBusinessFieldCopy(source){
 export function researchSceneSource(screen,source){
   if(screen==='product'){
     source=researchDeliveryPassSource(source);
+    // Project the committed product responses into the research sale surface.
+    // The canonical owner keeps validation, quote revisions and retry keys.
+    source=once(source,'observePurchases(result=>{offers=result.offers||[];', 'observePurchases(result=>{offers=result.offers||[];api.purchaseView?.offers(offers,result.capabilities);');
+    source=once(source,"loaded=false;form.inert=true;recalc();", "loaded=false;form.inert=true;api.purchaseView?.loading();recalc();");
+    source=once(source,"quote=result;unit.value=String(result.unitPrice);","quote=result;api.purchaseView?.confirm(result);unit.value=String(result.unitPrice);");
+    source=once(source,"requestEpoch++;quote=null;const offer=selected();","requestEpoch++;quote=null;const offer=selected();api.purchaseView?.select(offer);");
+    source=once(source,"order=result.items.find(item=>item.id===adapter.selectedPurchaseId);if(!order){setStatus(status,'주문을 먼저 선택해 주세요.');", "order=result.items.find(item=>item.id===adapter.selectedPurchaseId);api.purchaseView?.order(order);if(!order){setStatus(status,'주문을 먼저 선택해 주세요.');");
+    source=once(source,"order=result.item;render();setStatus(status,'결제 결과를 확인했어요.');","order=result.item;render();api.purchaseView?.order(order);setStatus(status,'결제 결과를 확인했어요.');");
     // For every product scene (including newly inserted controls) use the
     // shared centered press. Keep field sync and the form controllers intact.
     const binding=source.match(/    const magnetic=new WeakMap\(\);\n    const mountButtons=scope=>[^\n]+\n    const applyShared=scope=>\{mountButtons\(scope\);/g);

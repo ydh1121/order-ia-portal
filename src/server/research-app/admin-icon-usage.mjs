@@ -11,7 +11,8 @@ export function adminIconMenu(body){
   if(!match)return body;
   const legacy=match[0].includes('qa-admin-nav-item');
   const button='<button type="button" class="'+(legacy?'qa-admin-nav-item':'ops-nav')+'" data-op-route="admin-icon-library" data-qa-action="admin-route" data-target="admin-icon-library" title="아이콘 사용처"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><circle cx="17.5" cy="6.5" r="3.5"/><path d="M3 21l3.5-7 3.5 7z"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>아이콘 사용처</span></button>';
-  return body.replace(match[0],match[0].replace('</nav>',button+'</nav>'));
+  const review=button.replaceAll('admin-icon-library','admin-evidence').replaceAll('아이콘 사용처','사업장 서류 검토').replaceAll('아이콘 라이브러리','서류 검토');
+  return body.replace(match[0],match[0].replace('</nav>',review+button+'</nav>'));
 }
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

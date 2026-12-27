@@ -4,7 +4,7 @@ import {mountNotificationPush} from './notification-push-ui.mjs';
 
 /** Optional notification consent is fetched with the settings and written only in
  * response to an explicit control change or retry. Browser push is separate. */
-export function mountNotificationPreferences({container, adapter, signal} = {}) {
+export function mountNotificationPreferences({container, adapter, signal, quiet=false} = {}) {
   if (!container?.ownerDocument || typeof adapter?.request !== 'function') throw TypeError('NOTIFICATION_PREFERENCES_CONTEXT');
   const document = container.ownerDocument, window = document.defaultView, controller = new AbortController(), cleanups = [], inputs = new Map();
   const controlPaint = createCommonControlPaint(document);
@@ -62,7 +62,7 @@ export function mountNotificationPreferences({container, adapter, signal} = {}) 
     try {
       const response = await adapter.request('/notification-preferences', request, controller.signal); if (!alive()) return false;
       if (!validResponse(response) || typeof response.updatedAt !== 'string' || response.revision !== expectedRevision + 1 || [...inputs.keys()].some(key => response.preferences[key] !== submitted[key])) throw Error('NOTIFICATION_PREFERENCES_RESPONSE_INVALID');
-      revision = response.revision; confirmed = {...response.preferences}; retry = null; status.textContent = '수신 설정을 저장했어요.'; return true;
+      revision = response.revision; confirmed = {...response.preferences}; retry = null; status.textContent = quiet?'':'수신 설정을 저장했어요.'; return true;
     } catch (error) {
       if (alive()) {
         status.textContent = message(error); retryMode = 'save'; retryButton.textContent = '다시 시도';

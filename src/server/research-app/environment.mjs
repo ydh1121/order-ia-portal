@@ -11,6 +11,8 @@ export function createResearchEnvironment(config, installFixture, installAdapter
   const singlePreview=!run&&!config.inspect&&address.get('preview')==='single'&&
     address.get('view')==='research-r3'&&(!address.has('build')||address.get('build')===config.build);
   const reviewExample=config.inspect||singlePreview;
+  const guestPreview=route=>route.screen==='q1'&&route.state==='guest'||
+    route.screen==='session-access'&&['expired','signed-out','oauth-cancel','unverified','draft'].includes(route.state);
   const namespace=run?'research:lab:'+run.runId+':'+run.persona:singlePreview?'research:single:'+config.build.slice(0,16):config.inspection?.version==='recorded'?'research:recorded:'+config.build.slice(0,16):'research:v1', storageKey='order-research-session-v1:'+namespace;
   let adapter=null, session=null, saved=null,ownerSession=null,scenarioBackup=null;
   try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch{}
@@ -127,6 +129,7 @@ export function createResearchEnvironment(config, installFixture, installAdapter
           !reviewExample&&initial.kind==='quote'&&initial.mode==='detailed')){
         session.fixture={authenticated:false,persona:'guest',...session.fixture};
       }
+      if(guestPreview(initial))session.fixture={...session.fixture,authenticated:false,persona:'guest'};
       adapter=installFixture(session,(context,options)=>installAdapter(context,{...options,navigate:(screen,state)=>navigate(typeof screen==='object'?screen:{screen,state}),onOperation(operation){options.onOperation?.(operation);persist();}}));
       adapter.fixture.useConsultationPass=(pass,owner)=>{
         const scope={org_id:'qa-store',site_id:'qa-site'};
@@ -178,6 +181,7 @@ export function createResearchEnvironment(config, installFixture, installAdapter
       if(run)return;
       Object.assign(session,route);
       const authenticated=['login','signup','otp','password','terms'].includes(route.screen)?['success','verified'].includes(route.state)||route.screen==='login'&&route.state==='closed':route.screen==='onboarding'?route.state.startsWith('member-'):!(route.screen==='account-settings'&&route.state==='closed')&&route.state!=='qa-guest'&&!(route.screen==='quote-result'&&route.state==='locked-guest')&&!(route.screen==='price-workspace'&&route.state==='guest');
+      if(guestPreview(route))fixture={...fixture,authenticated:false,persona:'guest'};
       const scenario=({'qa-loading':'loading','qa-error':'error','qa-empty':'empty'})[route.state]||'normal';
       // Campaign is a delivery channel of the supplier in this in-memory
       // fixture. Do not introduce a new account grant or a server persona.
@@ -187,7 +191,8 @@ export function createResearchEnvironment(config, installFixture, installAdapter
       }
       // Review-only role examples must never replace a saved directory. Leave
       // other fixture data live and restore this slice on the next selection.
-      const siteReview=reviewExample&&route.screen==='q3'&&['guest','member-empty','member-saved','saved-picker','new-site','new-site-save','duplicate-site','no-sites','address-search','long-name','incomplete'].includes(route.state);
+      const storeExample=reviewExample&&route.screen==='store-settings'&&['list','edit','modify','long','unverified','detail','empty'].includes(route.state);
+      const siteReview=storeExample||reviewExample&&route.screen==='q3'&&['guest','member-empty','member-saved','saved-picker','new-site','new-site-save','duplicate-site','no-sites','address-search','long-name','incomplete'].includes(route.state);
       if(directoryBackup&&!siteReview){
         current.fixture.configure({data:{businesses:directoryBackup.businesses}});
         directoryBackup=null;
@@ -202,22 +207,40 @@ export function createResearchEnvironment(config, installFixture, installAdapter
       // This sample has linked methods and no orders. Keep the user's
       // fixture separate so withdrawal cannot alter other review states.
       const accountReview=reviewExample&&selectedScenario==='normal'&&!fixture?.data&&
-        (route.screen==='profile'&&(['default','profile-menu','account','connections'].includes(route.state)||route.state.startsWith('recovery-register-'))||
+        (route.screen==='profile'&&(['menu','default','personal','profile-menu','account','connections'].includes(route.state)||route.state.startsWith('recovery-register-'))||
         route.screen==='account-settings'&&route.state==='withdraw');
       if(accountReview){
         const {account,purchases}=restore||current.fixture.inspect().data;
         accountBackup={account,purchases};
-        const profile={name:'오더 회원',phone:'010-0000-0000',email:'member@example.invalid',emailLogin:true,connections:['kakao','naver','google']};
+        const profile={name:'오더 회원',phone:'010-0000-0000',email:'member@example.invalid',emailLogin:true,connections:['kakao','naver','google'],
+          connectedAt:{kakao:'2026-09-18',naver:'2026-10-22',google:'2026-11-12'}};
         fixture={...fixture,data:{...restore,account:{revision:1,state:'ACTIVE',profile},purchases:[]}};
+      }
+      // Keep review examples isolated from live orders and directory records.
+      if(reviewExample&&selectedScenario==='normal'&&!fixture?.data&&route.screen==='profile'&&['delivery-summary','payment-summary'].includes(route.state)){
+        const {purchases,cases}=restore||current.fixture.inspect().data;
+        accountBackup={purchases,cases};
+        const day=offset=>new Date(Date.now()+9*3600000+offset*86400000).toISOString().slice(0,10);
+        const scheduled=purchases.map((order,index)=>({...order,product:index%2?'무항생제 특란 30구':'신선 대란 30구',serviceDate:day(index+1)}));
+        const pending=['서초점','강남점','삼성점'].map((businessName,index)=>({kind:'delivery',state:'SETTLEMENT_REVIEW',businessName,
+          id:'settlement-'+index,updated_at:day(-index),order_id:scheduled[index]?.id}));
+        fixture={...fixture,data:{...restore,purchases:scheduled,cases:[...cases,...pending]}};
       }
       if(siteReview){
         const before=current.fixture.inspect();
         directoryBackup??={businesses:(restore||before.data).businesses,controls:before.controls};
         const member=route.state!=='guest';
         fixture={...fixture,authenticated:member,persona:member?'buyer':'guest',
-          data:{...restore,...fixture?.data,businesses:directoryExample(route)}};
+          data:{...restore,...fixture?.data,businesses:storeExample?directoryExample({state:route.state==='empty'?'member-empty':route.state==='long'?'long-name':'saved-picker'}).map((r,i)=>({...r,profile:{...r.profile,detail:(i+1)+'층'}})):directoryExample(route)}};
       }
       current.fixture.releasePending({authenticated,persona:authenticated?(route.screen.startsWith('admin-')||route.screen==='member-email-templates'||route.screen==='receipt'||route.screen==='price-workspace'?'operator':route.screen.startsWith('supplier-')?'supplier':'buyer'):'guest',scenario,...(restore?{data:restore}:{}),...(fixture||{})});
+      // An explicit QA selection represents one payment method. A live
+      // checkout instead keeps the order ID returned by the create operation.
+      if(route.screen==='store-purchase'&&['card','cash'].includes(route.state)&&!fixture?.selectedPurchaseId){
+        const target=route.state==='card'?'AWAITING_CARD':'AWAITING_CASH';
+        const item=current.fixture.inspect().data.purchases.find(row=>row.status===target);
+        current.selectedPurchaseId=item?.id??null;
+      }
       if(restore)scenarioBackup=null;
       if(route.screen==='passes'&&route.state==='loading')current.fixture.holdNextRead('product','/purchases');
       await current.refreshSession?.();

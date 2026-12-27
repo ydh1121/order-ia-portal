@@ -285,7 +285,7 @@ test('company sheet restores its retained header and lets signup open over the s
  }finally{await f.close();}
 });
 
-test('member account keeps settings in its panel and opens the selected full-board notification in its right panel',async()=>{
+test('member account keeps settings in its panel and opens the selected full-board notification in the body',async()=>{
  const f=await setup();try{
   await f.app.inspectRoute({screen:'onboarding',state:'member-1'});await settle();
   const header=f.doc.getElementById('order-app-header');assert.equal(header.querySelector('[data-app-auth]').hidden,true);
@@ -305,11 +305,14 @@ test('member account keeps settings in its panel and opens the selected full-boa
   const selected=messages.items.find(value=>value.id===item.dataset.notificationId);
   const firstRead=entries[0].dataset.read;
   item.click();
-  const detail=()=>f.doc.querySelector('[data-obm-page="notifications.detail"] [data-notification-detail]');
-  await waitFor(()=>detail()?.dataset.notificationDetail===selected.id && item.dataset.read==='true');
+  const detail=()=>f.doc.querySelector('#order-app-page [data-notification-detail]');
+  await waitFor(()=>detail()?.dataset.notificationDetail===selected.id&&!detail().hasAttribute('aria-busy'));
   assert.equal(detail().querySelector('.research-notification-body').textContent,selected.body);
-  assert.equal(full.dataset.notificationView,'list');assert.equal(full.querySelector('[data-notification-detail]'),null);
-  assert.equal(entries[0].dataset.read,firstRead);
+  assert.equal(f.doc.querySelector('.obm-panel [data-notification-detail]'),null);
+  assert.equal(full.isConnected,false);
+  f.doc.querySelector('[data-action=research-notification-back]').click();await settle();
+  const readState=f.doc.querySelectorAll('#order-app-page [data-notification-id]');
+  assert.equal(readState[0].dataset.read,firstRead);assert.equal(readState[1].dataset.read,'true');
   assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
@@ -801,7 +804,8 @@ function startWithdrawal(f){
  const start=f.doc.querySelector('#order-app-page [data-withdraw-start]');
  assert.ok(start);assert.equal(f.doc.querySelector('.obm-panel [data-withdraw-form]'),null);
  assert.equal(start.disabled,true);fill('reason','privacy');fill('phrase','회원탈퇴 ');assert.equal(start.disabled,true);
- fill('phrase','회원탈퇴');assert.equal(start.disabled,false);start.click();
+ fill('phrase','회원탈퇴');assert.equal(start.disabled,true);
+ fill('note','  ');assert.equal(start.disabled,true);fill('note','서비스 개선 요청');assert.equal(start.disabled,false);start.click();
  assert.equal(f.doc.querySelector('[data-withdraw-dialog]').hidden,false);
 }
 test('email withdrawal runs on the main page, can be cancelled and waits for a confirmed operation',async()=>{
@@ -845,11 +849,12 @@ test('an active order blocks withdrawal and preserves the current account',async
   assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
-test('logout in either profile or account returns to the guest home and keeps account data',async()=>{
- for(const state of ['account','profile-menu']){
-  const f=await reviewAccount(state);try{
+test('logout is offered once on profile and returns to the guest home with the account intact',async()=>{
+ const f=await reviewAccount('profile-menu');try{
    const before=f.app.adapter.fixture.inspect().data.account;
-   f.doc.querySelector(state==='account'?'[data-action=research-logout]':'[data-obm-item="profile.logout"]').click();
+   assert.equal(f.doc.querySelector('[data-obm-item="profile.connections"]'),null);
+   assert.ok(f.doc.querySelector('[data-obm-item="profile.logout"] .account-symbol'));
+   f.doc.querySelector('[data-obm-item="profile.logout"]').click();
    await waitFor(()=>f.app.snapshot().route.state==='guest-1');await settle();
    assert.equal(f.app.adapter.context.actor.authenticated,false);
    assert.deepEqual(f.app.adapter.fixture.inspect().data.account,before);
@@ -857,30 +862,92 @@ test('logout in either profile or account returns to the guest home and keeps ac
    await f.app.navigate({screen:'account-settings',state:'withdraw'});await settle();
    assert.equal(f.app.snapshot().route.screen,'login');assert.equal(f.doc.querySelector('[data-withdraw-form]'),null);
    assert.deepEqual(f.failures,[]);
-  }finally{await f.close();}
- }
+ }finally{await f.close();}
 });
 test('simple sign-in removes only the confirmed method and protects the last login',async()=>{
  const f=await reviewAccount();try{
   const account=()=>f.app.adapter.fixture.inspect().data.account;
-  f.doc.querySelector('[data-action=research-open-connections]').click();
+  assert.equal(f.doc.querySelector('[data-action=research-open-connections],[data-action=research-open-personal],[data-action=research-logout]'),null);
+  assert.equal(f.doc.querySelectorAll('.account-provider time').length,3);
   await waitFor(()=>f.doc.querySelector('[data-action=research-disconnect]'));
   const click=selector=>f.doc.querySelector(selector).click();
   click('[data-action=research-disconnect]');click('[data-action=research-disconnect-cancel]');
   assert.equal(account().profile.connections.length,3);
   click('[data-action=research-disconnect]');click('[data-action=research-disconnect-confirm]');
-  await waitFor(()=>f.doc.querySelector('[data-research-account-panel="profile.connections"] [role=status]')?.textContent.includes('해제했어요'));
+  await waitFor(()=>f.doc.querySelector('.account-connections [role=status]')?.textContent.includes('해제했어요'));
   assert.equal(account().profile.connections.join(','),'naver,google');
   const last={...account(),profile:{...account().profile,emailLogin:false,connections:['google']}};
   await f.app.inspectRoute({screen:'profile',state:'connections',fixture:{data:{account:last}}});await settle();
   assert.equal(f.doc.querySelector('[data-action=research-disconnect]'),null);
-  assert.match(f.doc.querySelector('[data-research-account-panel="profile.connections"]').textContent,/유일한 로그인 방법/);
+  assert.match(f.doc.querySelector('.account-connections').textContent,/유일한 로그인 방법/);
   await assert.rejects(f.app.adapter.request('/account',{action:'disconnect',provider:'google',expectedRevision:last.revision,requestKey:webcrypto.randomUUID()}),/LAST_LOGIN_METHOD/);
   await f.app.navigate({screen:'profile',state:'account'});await settle();
   assert.equal(f.doc.querySelector('[data-action=research-withdraw]'),null);assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
 
+test('the notification preview has no category picker and opens the exact post in the body',async()=>{
+ const f=await reviewAccount('notification');try{
+  const preview=f.doc.querySelector('.research-notifications');
+  assert.equal(preview.querySelector('select,[role=combobox]'),null);
+  const first=preview.querySelector('[data-notification-id]');first.click();
+  await waitFor(()=>f.doc.querySelector('#order-app-page article[data-notification-detail]'));
+  assert.equal(f.doc.querySelector('#order-app-page article').dataset.notificationDetail,first.dataset.notificationId);
+  assert.equal(f.doc.querySelector('.obm-panel').hidden,true);
+  assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+test('current device is reached through the account with an authenticated session',async()=>{
+ const f=await reviewAccount();try{
+  f.doc.querySelector('[data-action=research-devices]').click();await settle();
+  assert.equal(f.app.snapshot().route.state,'sessions');
+  assert.match(f.doc.querySelector('.account-device').textContent,/사용 중/);
+  assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+test('management hides unavailable actions after a role switch, and opens business management in the body',async()=>{
+ const f=await reviewAccount('manage');try{
+  for(const persona of ['operator','supplier','buyer']){
+   await f.app.inspectRoute({screen:'profile',state:'manage',fixture:{persona,authenticated:true}});await settle();
+   const item=id=>f.doc.querySelector('[data-obm-item="manage.'+id+'"]');
+   assert.equal(item('dashboard').hidden,persona!=='operator');
+   assert.equal(item('quotes').hidden,persona!=='buyer');
+   assert.equal(item('business').querySelector('.obm-chevron'),null);
+   for(const key of ['delivery','payments','quotes','business'])assert.ok(item(key).querySelector('.account-symbol'));
+  }
+  f.doc.querySelector('[data-obm-item="manage.business"]').click();
+  await waitFor(()=>f.doc.querySelector('#order-app-page .mgmt-business'));
+  assert.equal(f.app.snapshot().route.kind,'page');assert.equal(f.app.snapshot().route.state,'list');
+  assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+test('management summaries distinguish scheduled and empty deliveries, limit previews and open the relevant body',async()=>{
+ const f=await reviewAccount('payment-summary');try{
+  const cards=f.doc.querySelectorAll('.account-preview');
+  assert.equal(cards.length,2);
+  for(const card of cards)assert.equal(card.querySelectorAll('article').length,2);
+  assert.equal(cards[1].querySelector('button').textContent,'3건');
+  cards[1].querySelector('button').click();await settle();
+  assert.equal(f.app.snapshot().route.screen,'payment-settlements');
+  assert.equal(f.doc.activeElement,f.doc.querySelectorAll('.mgmt-page>section')[1]);
+  await f.app.inspectRoute({screen:'profile',state:'delivery-summary'});await settle();
+  assert.equal(f.doc.querySelectorAll('.account-preview article').length,2);
+  await f.app.inspectRoute({screen:'profile',state:'delivery-summary',fixture:{data:{purchases:[]}}});await settle();
+  assert.match(f.doc.querySelector('.account-preview').textContent,/예정된 납품이 없어요/);
+  assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+test('guest access messages have one clear path back to login',async()=>{
+ const f=await reviewAccount('menu');try{
+  for(const state of ['expired','signed-out','oauth-cancel']){
+   await f.app.inspectRoute({screen:'session-access',state});await settle();
+   assert.equal(f.doc.querySelector('[data-app-auth]').hidden,false);
+   assert.ok(f.doc.querySelector('#order-app-page .account-message [data-mf-go="login/empty"]'));
+  }
+  f.doc.querySelector('.account-message [data-mf-go="login/empty"]').click();await settle();
+  assert.equal(f.app.snapshot().route.screen,'login');assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
 test('the actual Gooey pass action opens real passes over its parent and direct passes remains a page',async()=>{
  const f=await setup();try{
   await f.app.inspectRoute({screen:'onboarding',state:'member-1'});await settle();

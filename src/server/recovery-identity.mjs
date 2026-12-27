@@ -210,7 +210,7 @@ export async function handleQaDevice({request,env,actor,csrf,path},seconds) {
   const url=new URL(request.url),rpID=url.hostname;
   const now=seconds===undefined?Date.now():seconds*1000;
   const read=path==='/status',action=path.match(/^\/passkey\/(register|recover)\/(options|verify)$/);
-  if(!read&&!action)return asJson({error:'NOT_FOUND'},404);
+  if(!read&&!action&&!['/pin','/review'].includes(path))return asJson({error:'NOT_FOUND'},404);
   if(request.method!==(read?'GET':'POST'))return asJson({error:'METHOD_NOT_ALLOWED'},405);
   if(read&&!sameOrigin(new Request(url,{headers:{Origin:request.headers.get('Origin')??url.origin,'Sec-Fetch-Site':request.headers.get('Sec-Fetch-Site')||''}}),env))return asJson({error:'ORIGIN_DENIED'},403);
   try {
@@ -219,6 +219,14 @@ export async function handleQaDevice({request,env,actor,csrf,path},seconds) {
     if(db===env.ORDER_PRODUCT_DB)fail('ISOLATED_LAB_DB_REQUIRED',503);
     const userID=await hash('order.qa.device.v1/'+url.origin+'/'+actor.id+'/'+actor.email);
     const subject=b64(userID);
+    if(path==='/pin'){
+      const {handlePin}=await import('./qa-pin.mjs');
+      return await handlePin({db,env,subject,now,body:await readJson(request),asJson});
+    }
+    if(path==='/review'){
+      const {handleReview}=await import('./qa-review.mjs');
+      return await handleReview({request,db,env,subject,now,asJson});
+    }
     if(read){
       const known=await db.prepare('SELECT 1 FROM qa_device_credential WHERE actor_id=? LIMIT 1').bind(subject).first();
       return asJson({passkey:true,canRegister:true,registered:Boolean(known),csrf});

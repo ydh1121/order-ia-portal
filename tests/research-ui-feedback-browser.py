@@ -816,8 +816,9 @@ def pass_tear_probe(page, capture):
 
 
 def evidence_presentation_probe(page, capture):
+    page.mouse.move(1,1)  # Measure the default CTA color outside its hover state.
     result = {'reportedBadBuild': '9f7f83753ad7245b1e6a0f7dc55f905093c2a2dfa8d0aa8f057d9f18e125f092', 'current': []}
-    scenarios = {'proof': ['empty', 'selected', 'oversize', 'format', 'checking', 'blocked', 'error', 'ready'],
+    scenarios = {'proof': ['empty', 'selected', 'oversize', 'format', 'checking', 'blocked', 'blocked-single', 'blocked-multiple', 'error', 'ready'],
                  'signature': ['empty', 'drawn', 'missing', 'processing', 'done']}
     for screen, states in scenarios.items():
         for state in states:
@@ -834,7 +835,7 @@ def evidence_presentation_probe(page, capture):
                 result['current'].append({'screen': screen, 'state': state, 'center': center})
             else:
                 expect(panel.locator('.research-evidence-settings')).to_be_visible()
-                if screen == 'proof':
+                if screen == 'proof' and state != 'ready':
                     expect(panel.locator('.research-file-drop')).to_be_visible()
                     expect(panel.locator('input[type=file]')).to_be_enabled() if state != 'checking' else None
                     expect(panel.locator('.proof-purpose')).to_be_visible()
@@ -849,7 +850,7 @@ def evidence_presentation_probe(page, capture):
                     expect(panel.locator('.research-evidence-pages canvas')).to_have_count(1)
                     expect(panel.locator('.wf-signature canvas')).to_be_visible()
                     expect(panel.locator('[name=document-memo]')).to_be_hidden()
-                    pad = panel.locator('.wf-signature').evaluate("""node=>{const rect=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};},canvas=node.querySelector('canvas'),label=node.querySelector('.signature-label h3'),clear=node.querySelector('.signature-label button'),placeholder=node.querySelector('.wf-sign-placeholder');return {canvas:rect(canvas),bitmap:{width:canvas.width,height:canvas.height},background:[...canvas.getContext('2d').getImageData(2,2,1,1).data],label:rect(label),clear:rect(clear),labelMargin:getComputedStyle(label.parentElement).margin,placeholder:rect(placeholder),alternativeExpanded:node.querySelector('details').open,errorOutline:getComputedStyle(node).outlineStyle};}""")
+                    pad = panel.locator('.wf-signature').evaluate("""node=>{const rect=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};},canvas=node.querySelector('canvas'),label=node.querySelector('.signature-label h3'),clear=node.querySelector('.signature-label button'),placeholder=node.querySelector('.wf-sign-placeholder');return {canvas:rect(canvas),bitmap:{width:canvas.width,height:canvas.height},background:[...canvas.getContext('2d').getImageData(2,2,1,1).data],label:rect(label),clear:rect(clear),labelMargin:getComputedStyle(label.parentElement).margin,placeholder:rect(placeholder),alternativeExpanded:!!node.querySelector('details, input'),errorOutline:getComputedStyle(node).outlineStyle};}""")
                     assert pad['bitmap'] == {'width': 342, 'height': 190} and pad['canvas']['height'] == 190, pad
                     assert pad['background'] == [242, 244, 246, 255] and not pad['alternativeExpanded'], pad
                     assert pad['labelMargin'] == '0px', pad
@@ -882,7 +883,7 @@ def evidence_presentation_probe(page, capture):
                     expect(spinner).to_have_css('animation-name', 'r3-async-spin')
                     expect(spinner).to_have_css('animation-iteration-count', 'infinite')
                     expect(spinner).to_have_css('animation-play-state', 'running')
-                if screen == 'proof':
+                if screen == 'proof' and state != 'ready':
                     memo = measurement['memo']
                     assert memo and memo['shell'] and memo['background'] == 'rgb(242, 244, 246)' and memo['labelMargin'] == '0px', measurement
                     assert memo['shell']['height'] == 120 and abs(memo['shell']['width'] - measurement['box']['width'] + 48) <= .1, measurement
@@ -909,7 +910,9 @@ def evidence_presentation_probe(page, capture):
     page.get_by_role('button', name='가림 저장', exact=True).click()
     page.get_by_role('button', name='닫기', exact=True).click()
     expect(page.get_by_role('dialog', name='첨부 자료 크게 보기')).to_be_hidden()
-    page.get_by_role('button', name='자료 수정', exact=True).click()
+    expect(page.get_by_role('button', name='자료 수정', exact=True)).to_have_count(0)
+    page.locator('.research-evidence-pages canvas').click()
+    page.get_by_role('button', name='파일 변경', exact=True).click()
     expect(page.locator('.research-evidence-page')).to_have_attribute('data-evidence-step', 'proof')
     assert page.evaluate("document.querySelector('.research-evidence-pages canvas')===__evidenceStepNodes.canvas&&document.querySelector('.wf-signature canvas')===__evidenceStepNodes.signature&&document.querySelector('[name=document-memo]')===__evidenceStepNodes.memo&&__evidenceStepNodes.memo.value==='보관된 요청 🥚'")
     assert page.evaluate('ORDER_RESEARCH_APP.adapter.fixture.inspect().calls.filter(call=>call.method==="POST").length') == before_steps

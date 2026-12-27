@@ -5,7 +5,9 @@ import {createRequire} from 'node:module';
 import {gunzipSync} from 'node:zlib';
 import {catalog,frames} from '../src/server/product-ui/catalog.gen.mjs';
 import {mountResearchArrowMotion,mountResearchTouchPress} from '../src/server/research-app/interaction-polish.mjs';
-import {researchOnboardingSource,researchOnboardingMarkup} from '../src/server/research-app/onboarding-polish.mjs';
+import {researchSceneSource} from '../src/server/research-app/scene-source-adapter.mjs';
+import {simpleBoltPath} from '../src/server/research-app/order-menu.mjs';
+import {researchOnboardingMarkup} from '../src/server/research-app/onboarding-polish.mjs';
 import {runtimes} from '../src/server/product-ui/runtime.gen.mjs';
 const {JSDOM}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
@@ -60,7 +62,7 @@ test('live intro controls resize and keep their clickable contents through scrol
 });
 
 test('research onboarding adapts current behavior without mutating the frozen renderer',()=>{
-  const original=runtimes.onboarding,adapted=researchOnboardingSource(original);
+  const original=runtimes.onboarding,adapted=researchSceneSource('onboarding',original);
   assert.ok(original.includes("'<h2>사업자 정보</h2><dl>'"));
   assert.equal(researchOnboardingMarkup('<section class="ob-drawer"><h2>사업자 정보</h2><dl></dl></section>'),'<section class="ob-drawer"><dl></dl></section>');
   assert.ok(adapted.includes('restoreCompanyHeader'));assert.ok(adapted.includes('unsubscribeNotice?.()'));
@@ -82,7 +84,10 @@ test('guest mode cards keep the member artwork and text with the original login 
   assert.deepEqual(guest.map(b=>b.dataset.mfGo),['simple-r3/','login/empty']);
   assert.deepEqual(member.map(b=>b.dataset.mfGo),['simple-r3/','detailed-r3/']);
   assert.deepEqual(guest.map(b=>b.innerHTML),member.map(b=>b.innerHTML));
-  assert.doesNotMatch(researchOnboardingSource(runtimes.onboarding),/비회원도 가능해요|회원만 가능해요/);
+  assert.deepEqual(guest.map(b=>b.querySelector('[data-intro-icon]').dataset.introIcon),['bolt','file-search']);
+  assert.equal(guest[0].querySelector('[data-icon-bolt] path').getAttribute('d'),simpleBoltPath);
+  assert.equal(guest[1].querySelector('[data-icon-page] [data-icon-lens] circle').getAttribute('cx'),'11.5');
+  assert.doesNotMatch(researchSceneSource('onboarding',runtimes.onboarding),/비회원도 가능해요|회원만 가능해요/);
 });
 
 test('touch presses belong to a single dial hit target and clear on cancellation, blur or disposal',t=>{

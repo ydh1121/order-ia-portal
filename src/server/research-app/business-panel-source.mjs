@@ -21,7 +21,7 @@ export function getResearchBusinessPanelSource() {
     // spelling; fail closed if the original controller's behavior changes.
     let source = once(original,
       /for\s*\(\s*const\s+key\s+of\s+fields\s*\)\s*\$\(\s*["']business-["']\s*\+\s*key\s*\)\.value\s*=\s*record\?\.profile\[key\]\s*\|\|\s*["']["']\s*;/g,
-      "options.fieldBridge.restore(record?.profile||{});");
+      "options.fieldBridge.restore(record?.profile||{},draftId);");
     source = once(source,
       /button\.className\s*=\s*["']business-card btn secondary["']\s*;/g,
       matched => matched + 'button.dataset.businessId=record.id;');

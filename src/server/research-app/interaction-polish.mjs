@@ -112,6 +112,11 @@ export function mountResearchSheetViewport(root,signal){
     const pan=vp?.offsetTop||0;
     root.style.setProperty('--sheet-pan',Math.abs(pan)+'px');
     root.style.setProperty('--sheet-floor',Math.max(0,pan+(vp?.height||0))+'px');
+    // Floating Safari controls can report identical svh/lvh, including a
+    // zero safe-area inset. Extend the actual dark scroll surface by the
+    // remaining screen space without moving the grip or adding a strip.
+    const travel=Math.max(0,(win.screen?.height||0)-win.innerHeight);
+    root.style.setProperty('--sheet-chrome-travel',Math.min(160,travel)+'px');
   }
   function clear(){
     tint(false);
@@ -119,6 +124,7 @@ export function mountResearchSheetViewport(root,signal){
     root.style.removeProperty('--sheet-origin');
     root.style.removeProperty('--sheet-pan');
     root.style.removeProperty('--sheet-floor');
+    root.style.removeProperty('--sheet-chrome-travel');
   }
   function sync(){
     if(page.style.overflow!=='hidden'){clear();return;}
@@ -161,6 +167,7 @@ export const researchInteractionCss = String.raw`
      scrolling panel surfaces independent of this browser hint. */
   @supports (-webkit-touch-callout:none){
     html[data-research-sheet]{background-color:${sheetChrome}}
+    #order-single .ob .ob-shade{--company-travel:var(--sheet-chrome-travel,0px)}
   }
   #order-single{
     /* Dynamic and large heights can coincide with floating Safari chrome.
@@ -188,7 +195,8 @@ export const researchInteractionCss = String.raw`
   /* Include the underlap inside the company surface itself. The dark
      drawer is never painted outside its composited parent in WebKit. */
   #order-single .ob .ob-shade{
-    height:calc(var(--sheet-viewport) + var(--sheet-underlap));
+    --company-extension:max(var(--sheet-underlap),var(--company-travel,0px));
+    height:calc(var(--sheet-viewport) + var(--company-extension));
     -webkit-backdrop-filter:none;backdrop-filter:none
   }
   #order-single .ob .ob-shade::before{
@@ -216,6 +224,7 @@ export const researchInteractionCss = String.raw`
   overscroll-behavior-y:none;scroll-padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--sheet-extension))
 }
 #order-single .ob .ob-drawer{
+  --sheet-extension:var(--company-extension,var(--sheet-underlap,0px));
   /* Policy disclosure scrolls inside the open sheet without raising its grip. */
   height:calc(22rem + var(--sheet-extension));box-sizing:border-box;
   bottom:0;max-height:calc(82dvh + var(--sheet-extension));

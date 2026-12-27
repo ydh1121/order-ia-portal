@@ -1,4 +1,4 @@
-"""Verify the selected full-board notification in native and QA panels on SQLite."""
+"""Verify selection and read receipts in the QA page and native account panel."""
 import json
 import os
 import subprocess
@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+from r3_feedback_browser_support import prepare_review_ready, wait_review_session
 
 
 def check_mobile_back_rows(page, context):
@@ -21,7 +22,7 @@ def check_mobile_back_rows(page, context):
         page.goto(context['url'] + '/ia?' + query)
         frame = page.frame_locator('#frame')
         header = frame.locator('#order-app-header')
-        expect(header).to_have_attribute('data-app-route', route)
+        expect(header).to_have_attribute('data-app-route', route, timeout=20000)
         back = header.locator('[data-app-back]')
         expect(back).to_be_visible()
         # A QA route change can leave the pointer over the next screen's back
@@ -59,13 +60,17 @@ def check_mobile_back_rows(page, context):
 
 
 def inspect_board(page, context, qa):
+    if qa:
+        prepare_review_ready(page)
     query = 'view=qa-lab&screen=notifications%2Flist%2Femail&width=390' if qa else 'view=product-r3&screen=profile&state=notification&inbox=all'
     response = page.goto(context['url'] + '/ia?' + query)
     assert response.status == 200
     view = page.frame_locator('#frame') if qa else page
+    if qa:
+        wait_review_session(page, 'notifications', 'list')
     board = view.locator('[data-notifications-mode=full]')
     entries = board.locator('[data-notification-id]')
-    expect(entries).to_have_count(2)
+    expect(entries).to_have_count(2, timeout=20000)
     chosen = entries.nth(1)
     wanted = chosen.get_attribute('data-notification-id')
     label = chosen.locator('.research-notification-title').inner_text()
@@ -80,20 +85,49 @@ def inspect_board(page, context, qa):
     page.on('request', collect)
     try:
         chosen.click()
-        detail_page = view.locator('[data-obm-page="notifications.detail"]')
+        # The QA reader navigates to a full article. The native product
+        # still opens a nested account panel over its retained list.
+        if qa:
+            wait_review_session(page, 'profile', 'notification-detail')
+            expect(view.locator('.obm-panel')).to_be_hidden()
+            detail_page = view.locator('#order-app-page [data-notifications-mode=full]')
+        else:
+            detail_page = view.locator('[data-obm-page="notifications.detail"]')
         detail = detail_page.locator('[data-notification-detail]')
         expect(detail).to_be_visible()
         expect(detail).to_have_attribute('data-notification-detail', wanted)
         expect(detail.locator('h2')).to_have_text(label)
+        expect(detail).not_to_have_attribute('aria-busy', 'true')
+        if qa:
+            expect(entries).to_have_count(0)
+            detail_page.get_by_role('button', name='알림 목록으로 돌아가기').click()
+            wait_review_session(page, 'notifications', 'list')
         expect(board).to_have_attribute('data-notification-view', 'list')
+        expect(entries).to_have_count(2)
+        expect(chosen).to_have_attribute('data-notification-id', wanted)
+        expect(entries.first).to_have_attribute('data-notification-id', first)
         expect(board.locator('[data-notification-detail]')).to_have_count(0)
         expect(chosen).to_have_attribute('data-read', 'true')
         assert entries.first.get_attribute('data-read') == first_read
-        detail_page.get_by_role('button', name='이전 메뉴').click()
-        expect(view.locator('[data-obm-page="notifications"]')).to_be_visible()
-        if not qa:
+        if qa:
+            # The second QA message was already read. Exercise an actual
+            # unread-to-read transition too, without mutating fixture state.
+            assert first_read == 'false'
+            entries.first.click()
+            wait_review_session(page, 'profile', 'notification-detail')
+            expect(detail).to_have_attribute('data-notification-detail', first)
+            expect(detail).not_to_have_attribute('aria-busy', 'true')
+            detail_page.get_by_role('button', name='알림 목록으로 돌아가기').click()
+            wait_review_session(page, 'notifications', 'list')
+            expect(entries.first).to_have_attribute('data-notification-id', first)
+            expect(entries.first).to_have_attribute('data-read', 'true')
+            expect(chosen).to_have_attribute('data-read', 'true')
+            assert not posted, posted
+        else:
+            detail_page.get_by_role('button', name='이전 메뉴').click()
+            expect(view.locator('[data-obm-page="notifications"]')).to_be_visible()
             assert [item['id'] for item in posted] == [wanted], posted
-        print('QA' if qa else 'PRODUCT', 'selected',wanted,label,'kept full list and acknowledged chosen ID only',flush=True)
+        print('QA' if qa else 'PRODUCT', 'selected',wanted,label,'verified list and acknowledged chosen ID only',flush=True)
     finally:
         page.remove_listener('request', collect)
 
