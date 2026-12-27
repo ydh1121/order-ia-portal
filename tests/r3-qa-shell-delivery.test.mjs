@@ -52,7 +52,18 @@ test('the approved QA shell renders its original HTML without loading the catalo
     // Only the current mobile shortcut follows deployments. Recorded previews
     // and downloaded execution links retain their verified release.
     if(data.version==='current'&&!arguments_.pinned)url.searchParams.delete('build');`);
-  assert.equal(html,current);
+  // Keep R21 byte-exact for recorded reviews. Only bootQaHost can differ
+  // in R22. Its source and every byte outside the function are pinned.
+  const issued=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
+    '5166bcfdae7bd41bb8ff562dc3a7dd5a40de68a3455602018f97841e23fa3aa2')).join(nonce);
+  assert.equal(issued,current);
+  const begin=issued.indexOf('((__name)=>(function bootQaHost(');
+  const end=issued.indexOf(')('+JSON.stringify(nonce),begin);
+  assert.ok(begin>0&&end>begin);
+  const oldHost=issued.slice(begin,end);
+  assert.equal(createHash('sha256').update(oldHost).digest('hex'),'6b3fb40748496b54bb5a46faefa4fcc76c1b6ff6e5652e7444f9914c66421c91');
+  const {bootQaHost}=await import('../src/server/r3-ui/host.mjs');
+  assert.equal(html,issued.replace(oldHost,()=>browserFunction(bootQaHost)));
   const pr54=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
     'c3a42b90ad6f2e8381fac752caf09faf9669c1e361d0941133e36c16e4984c9a')).join(nonce);
   assert.equal(createHash('sha256').update(pr54).digest('hex'),'3afd9f37988d08c4e597980e877717125b317527304a032dedce9880bcc6046d');

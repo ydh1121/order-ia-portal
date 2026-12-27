@@ -118,7 +118,10 @@ async function hostHarness({initialRecords=[],legacyItems=[],recordPage=null,leg
       const items=page.items.filter(r=>!view||r.sourceKey===view).map(r=>projection==='summary'?{...r,data:{...r.data,comments:(r.data.comments||[]).map(({id,status,deleted})=>({id,status,deleted}))}}:r);
       return response({...page,until:page.until??Number(url.searchParams.get('until')??records.length),items});
     }
-    if(url.pathname.endsWith('/cursor'))return response({release:'MSG0585-R3',cursor:cursorPage?await cursorPage():records.length});
+    if(url.pathname.endsWith('/cursor')){
+      const head=cursorPage?await cursorPage(url.searchParams,records):records.length;
+      return response({release:'MSG0585-R3',...(typeof head==='number'?{cursor:head}:head)});
+    }
     if(url.pathname.endsWith('/events'))return response({items:records.filter(r=>r.kind===url.searchParams.get('kind')&&r.id===url.searchParams.get('id'))});
     if(url.pathname.endsWith('/records')){
       if(options.method==='POST'){
@@ -728,6 +731,182 @@ test('focus bursts probe only the cursor until another tab changes feedback',asy
   }finally{w.close();}
 });
 
+
+const summaryView={screen:'login',state:'empty',variant:'email',viewport:390,mode:'simple'};
+const summaryKey='login/empty/email/390';
+function traceReviewReads(w){
+  const previous=w.fetch,reads=[];
+  w.fetch=async(raw,options={})=>{
+    const url=new URL(raw,w.location.href);
+    if(!options.method&&/\/(records|legacy|cursor)$/.test(url.pathname)){
+      reads.push({route:url.pathname.split('/').at(-1),...Object.fromEntries(url.searchParams)});
+    }
+    return previous(raw,options);
+  };
+  return reads;
+}
+test('resolution and a remote reopen replace only that view, including empty results and pins',async()=>{
+  const original=seedComment('changed');
+  const other=seedComment('untouched',{...feedbackTarget(),state:'closed',artifactHash:row('closed').hashes[390]});
+  other.cursor=2;
+  const h=await hostHarness({canonicalHost:true,initialRecords:[original,other],
+    cursorPage:(_,records)=>({cursor:records.length,changedViews:[summaryView]}),
+    recordPage:({records,scope})=>({items:records.length===3&&scope==='active'?[other]:records,until:records.length,hasMore:false})
+  });
+  const {w,records,messages,hostContext}=h,$=id=>w.document.getElementById(id);
+  const pins=()=>messages.filter(m=>m.type==='pins').at(-1)?.payload||[];
+  try{
+    w.prompt=()=>'이번 판에서 확인';
+    await $('points').onclick();
+    const reads=traceReviewReads(w);
+    const untouched=hostContext.snapshot().records.get('comment/'+other.id);
+    await feedbackCard(w,original.id).querySelector('[data-feedback-state=resolved]').onclick();
+    await until(()=>!pins().length&&!feedbackCard(w,original.id));
+    assert.equal(hostContext.snapshot().records.has('comment/'+original.id),false);
+    assert.equal(hostContext.snapshot().records.get('comment/'+other.id),untouched);
+    assert.equal(records.length,3);
+    assert.deepEqual(reads.filter(r=>r.route==='cursor').map(r=>r.since),['2']);
+    assert.ok(reads.filter(r=>r.route!=='cursor').every(r=>r.view===summaryKey&&r.until==='3'));
+    assert.deepEqual(reads.filter(r=>r.projection==='summary').map(r=>r.route),['records','legacy']);
+    reads.length=0;
+    records.push({...records.at(-1),cursor:4,revision:2,data:{...records.at(-1).data,status:'recheck'}});
+    w.dispatchEvent(new w.Event('focus'));
+    await until(()=>pins().some(p=>p.id===original.id)&&feedbackCard(w,original.id)?.dataset.feedbackStatus==='recheck');
+    assert.deepEqual(reads.filter(r=>r.route==='cursor').map(r=>r.since),['3']);
+    assert.ok(reads.filter(r=>r.route!=='cursor').every(r=>r.view===summaryKey&&r.until==='4'));
+    assert.equal(hostContext.snapshot().records.get('comment/'+other.id),untouched);
+    assert.equal(h.writes.length,1);
+  }finally{w.close();}
+});
+
+test('an acknowledged new pin reads its new cursor directly without a stale snapshot retry',async()=>{
+  const h=await hostHarness({canonicalHost:true}),{w,emit,params}=h,$=id=>w.document.getElementById(id);
+  try{
+    const reads=traceReviewReads(w);
+    $('new').click();
+    emit('point',{id:'screen',instance:'login',x:.25,y:.5,viewport:{width:390,height:844},scale:1,scroll:[],layers:[],artifactHash:params.artifact});
+    $('body-text').value='위치 확인';$('body-text').dispatchEvent(new w.Event('input'));
+    await $('save').onclick();
+    await until(()=>reads.some(r=>r.projection==='pins'));
+    assert.ok(reads.every(r=>r.until==='1'&&r.view===summaryKey&&r.projection!=='summary'));
+    assert.equal(h.writes.length,1);
+  }finally{w.close();}
+});
+
+test('a remote detailed view refresh leaves the simple summary and its private drawer separate',async()=>{
+  const simple=seedComment('simple');
+  const detailed=seedComment('detailed',{...feedbackTarget(),mode:'detailed'});detailed.cursor=2;
+  let head=2;
+  const h=await hostHarness({canonicalHost:true,initialRecords:[simple,detailed],
+    cursorPage:()=>({cursor:head,changedViews:[{...summaryView,mode:'detailed'}]}),
+    recordPage:({projection,view})=>({items:!view?[simple,detailed]:projection==='summary'?[]:[simple],until:head,hasMore:false})
+  });
+  const {w,hostContext}=h,$=id=>w.document.getElementById(id);
+  try{
+    await $('points').onclick();assert.ok(feedbackCard(w,simple.id));
+    const reads=traceReviewReads(w);head=3;
+    w.dispatchEvent(new w.Event('focus'));
+    await until(()=>!hostContext.snapshot().records.has('comment/detailed')&&feedbackCard(w,'simple'));
+    $('close-drawer').click();
+    const current=hostContext.snapshot().records.get('comment/simple');
+    assert.equal('body' in current.data,false);assert.equal('anchor' in current.data,false);
+    assert.equal(current.data.hasAnchor,true);
+    assert.deepEqual(reads.filter(r=>r.projection==='summary').map(r=>[r.route,r.mode,r.view]),[['records','detailed',summaryKey]]);
+  }finally{w.close();}
+});
+
+test('a changing cursor during a scoped read discards the partial page and falls back once',async()=>{
+  const source=seedComment('moved'),reads=[];let head=1;
+  const h=await hostHarness({canonicalHost:true,initialRecords:[source],
+    cursorPage:()=>({cursor:head,changedViews:[summaryView]}),
+    recordPage:({projection,view})=>{
+      if(projection==='summary')reads.push(view);
+      if(view&&projection==='summary'){
+        head=3;return Response.json({error:'REVIEW_SNAPSHOT_CHANGED'},{status:409});
+      }
+      return {items:head===1?[source]:[],until:head,hasMore:false};
+    }
+  });
+  try{
+    head=2;h.w.dispatchEvent(new h.w.Event('focus'));
+    await until(()=>!h.hostContext.snapshot().records.size);
+    assert.deepEqual(reads,[null,summaryKey,null]);
+    await h.w.document.getElementById('sync').onclick();
+    assert.deepEqual(reads,[null,summaryKey,null,null]);
+  }finally{h.w.close();}
+});
+
+test('a focus refresh deduplicates up to three views and replaces them atomically at the same cursor',async()=>{
+  const views=[summaryView,{...summaryView,state:'closed'},{...summaryView,viewport:430}];
+  const initialRecords=[...views,{...summaryView,viewport:375}].map((v,i)=>({
+    ...seedComment('pin'+i,{...feedbackTarget(),...v}),cursor:i+1
+  }));
+  let head=4,resume;
+  const h=await hostHarness({canonicalHost:true,initialRecords,
+    cursorPage:()=>({cursor:head,changedViews:[views[0],...views]}),
+    recordPage:async({records,projection,view})=>{
+      if(view&&projection==='summary'&&view.endsWith('/430'))await new Promise(resolve=>{resume=resolve;});
+      return {items:head===4?[...records]:records.slice(3),until:head,hasMore:false};
+    }
+  });
+  try{
+    const reads=traceReviewReads(h.w),rows=()=>h.hostContext.snapshot().records;
+    const untouched=rows().get('comment/pin3');
+    head=8;h.w.dispatchEvent(new h.w.Event('focus'));
+    await until(()=>resume);
+    assert.equal(rows().size,4);
+    resume();
+    await until(()=>rows().size===1);
+    assert.equal(rows().get('comment/pin3'),untouched);
+    const pages=reads.filter(r=>r.projection==='summary');
+    assert.equal(pages.length,6);
+    assert.ok(pages.every(r=>r.until==='8'));
+    for(const route of ['records','legacy'])assert.deepEqual(pages.filter(r=>r.route===route).map(r=>r.view),[
+      summaryKey,'login/closed/email/390','login/empty/email/430'
+    ]);
+  }finally{h.w.close();}
+});
+
+test('a larger change set uses one full snapshot without opening scoped reads',async()=>{
+  let head=1;
+  const h=await hostHarness({canonicalHost:true,initialRecords:[seedComment()],
+    cursorPage:()=>({cursor:head,changedViews:[375,390,430,768].map(viewport=>({...summaryView,viewport}))}),
+    recordPage:({records})=>({items:head===1?records:[],until:head,hasMore:false})
+  });
+  try{
+    const reads=traceReviewReads(h.w);
+    head=5;h.w.dispatchEvent(new h.w.Event('focus'));
+    await until(()=>!h.hostContext.snapshot().records.size);
+    assert.deepEqual(reads.filter(r=>r.projection==='summary').map(r=>[r.route,r.view]),[['records',undefined],['legacy',undefined]]);
+  }finally{h.w.close();}
+});
+
+test('a quota failure pauses automatic recovery without repeating a write or losing the prior snapshot',async()=>{
+  const original=seedComment('quota');
+  let head=1,limited=true;
+  const h=await hostHarness({canonicalHost:true,initialRecords:[original],
+    cursorPage:()=>({cursor:head,changedViews:[summaryView]}),
+    recordPage:({view,projection})=>view&&projection==='summary'&&limited
+      ?Response.json({error:'QA_DAILY_READ_LIMIT'},{status:503,headers:{'Retry-After':'3600'}})
+      :{items:limited?[original]:[],until:head,hasMore:false}
+  });
+  const {w}=h,$=id=>w.document.getElementById(id);
+  try{
+    await $('points').onclick();
+    const reads=traceReviewReads(w);
+    head=2;w.dispatchEvent(new w.Event('focus'));
+    await until(()=>$('live').textContent.includes('일일 읽기 한도'));
+    w.dispatchEvent(new w.Event('focus'));await tick();
+    assert.deepEqual(reads.map(r=>r.route),['cursor','records']);
+    assert.equal(h.hostContext.snapshot().records.has('comment/'+original.id),true);
+    h.setFailure({error:'QA_DAILY_READ_LIMIT',status:503});
+    await feedbackCard(w,original.id).querySelector('[data-feedback-state=recheck]').onclick();
+    assert.equal(h.writes.length,1);
+    assert.equal(reads.length,2);
+    limited=false;await $('sync').onclick();
+    assert.equal(h.hostContext.snapshot().records.size,0);
+  }finally{w.close();}
+});
 
 test('a deployment observed by a warm tab reloads active feedback even when the event cursor is unchanged',async()=>{
   let reads=0;

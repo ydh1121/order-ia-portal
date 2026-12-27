@@ -178,6 +178,84 @@ test('cursor revalidation is a release-scoped indexed lookup without loading fee
   assert.equal((await h.read('/cursor')).status,400);
 });
 
+test('cursor deltas use the release range and disclose only distinct logical views',async t=>{
+  const h=fixture(t);
+  const get=async since=>(await h.read('/cursor?release='+release+'&since='+since)).json();
+  const view={screen:'login',state:'empty',variant:'email',viewport:390,mode:'simple'};
+  const prior={...target,artifactHash:oldHash};
+  h.seed('comment','root',{target:prior,body:'private',anchor:{x:.4}});
+  h.calls.length=0;
+  assert.deepEqual(await get(1),{release,cursor:1,changedViews:[]});
+  assert.equal(h.calls.length,1);
+  h.seed('comment','root',{target,body:'private',anchor:{x:.8}},{revision:2,action:'relocate'});
+  h.seed('reply','private-reply',{target,parent:{origin:'current',id:'root'},body:'note'});
+  h.seed('feedback','private-status',{target:prior,parent:{origin:'current',id:'root'},status:'resolved'});
+  h.seed('comment','detailed',{target:{...target,mode:'detailed'},body:'detail'});
+  h.seed('review','wide',{target:{...target,viewport:1440},decision:'approved'});
+  h.calls.length=0;
+  assert.deepEqual(await get(1),{release,cursor:6,changedViews:[view,{...view,mode:'detailed'},{...view,viewport:1440}]});
+  assert.equal(h.calls.length,2);
+  const {sql,args}=h.calls[1];
+  assert.doesNotMatch(sql,/\$\.(body|parent|anchor)|SELECT \*/i);
+  assert.match(h.db.prepare('EXPLAIN QUERY PLAN '+sql).all(...args)[0].detail,/qa_changes_for_release .*cursor>\? AND cursor<\?/);
+  assert.equal((await get('6&since=1')).changedViews,null);
+  for(const since of [7,'-1','invalid',''])assert.equal((await get(since)).changedViews,null);
+});
+
+test('cursor deltas fall back for oversized or ambiguous changes and preserve daily read limits',async t=>{
+  const h=fixture(t);
+  const get=since=>h.read('/cursor?release='+release+'&since='+since);
+  for(let i=0;i<32;i++)h.seed('comment','c'+i,{target,body:'note'});
+  assert.equal((await (await get(0)).json()).changedViews.length,1);
+  h.seed('comment','more',{target,body:'note'});
+  assert.deepEqual(await (await get(0)).json(),{release,cursor:33,changedViews:null});
+  h.seed('comment','bad',{target:{...target,mode:'unknown'}});
+  assert.equal((await (await get(33)).json()).changedViews,null);
+  const prepare=h.db.prepare.bind(h.db);
+  let error=new Error('temporary');
+  h.db.prepare=sql=>{
+    if(sql.includes('LIMIT 33'))throw error;
+    return prepare(sql);
+  };
+  assert.equal((await (await get(33)).json()).changedViews,null);
+  error=new Error('D1 daily row read limit');
+  const limited=await get(33);
+  assert.equal(limited.status,503);
+  assert.equal((await limited.json()).error,'QA_DAILY_READ_LIMIT');
+});
+
+test('replacing changed summaries restores current and legacy threads at a single cursor',async t=>{
+  const h=fixture(t,[{id:'import',status:'open',body:'old private'}]);
+  h.db.exec(readFileSync(new URL('../migrations/0022_qa_feedback_view_index.sql',import.meta.url),'utf8'));
+  const parent={origin:'current',id:'root'},legacy={origin:'legacy',id:'import'};
+  h.seed('comment','root',{target:{...target,artifactHash:oldHash},body:'private',anchor:{x:.5}});
+  h.seed('reply','reply',{target,parent,body:'follow-up'});
+  h.seed('feedback','close',{target,parent,status:'resolved'});
+  h.seed('feedback','legacy-close',{target,parent:legacy,status:'resolved'});
+  h.seed('comment','other',{target:{...target,state:'other'},body:'untouched'});
+  const summary=async(path,extra='')=>(await h.read('/'+path+'?release='+release+'&projection=summary'+extra)).json();
+  const before=await summary('records');
+  assert.deepEqual(before.items.map(r=>r.id),['other']);
+  assert.equal((await summary('legacy')).items[0].data.comments.length,0);
+  h.seed('feedback','close',{target,parent,status:'recheck'},{revision:2});
+  h.seed('feedback','legacy-close',{target,parent:legacy,status:'unresolved'},{revision:2});
+  const delta=await (await h.read('/cursor?release='+release+'&since='+before.until)).json();
+  assert.equal(delta.changedViews.length,1);
+  const {screen,state,variant,viewport,mode}=delta.changedViews[0];
+  const extra='&view='+encodeURIComponent([screen,state,variant,viewport].join('/'))+'&mode='+mode+'&until='+delta.cursor;
+  const next=await summary('records',extra);
+  assert.deepEqual(next.items.map(r=>r.id),['root','reply','close','legacy-close']);
+  assert.equal(next.items[0].data.hasAnchor,1);
+  assert.deepEqual([...before.items,...next.items].sort((a,b)=>a.cursor-b.cursor),(await summary('records')).items);
+  const imported=await summary('legacy',extra);
+  assert.equal(imported.items[0].data.comments[0].id,'import');
+  assert.deepEqual(imported.items,(await summary('legacy')).items);
+  assert.doesNotMatch(JSON.stringify([next,imported]),/private|follow-up/);
+  h.seed('comment','root',{target:{...target,artifactHash:oldHash},body:'private'},{revision:2,action:'delete'});
+  assert.equal((await summary('records',extra)).error,'REVIEW_SNAPSHOT_CHANGED');
+  assert.equal((await summary('legacy',extra)).error,'REVIEW_SNAPSHOT_CHANGED');
+});
+
 test('active pages project only their referenced parents and hydrate only open originals',async t=>{
   const h=fixture(t,[
     {id:'old-closed',body:'closed',status:'resolved'},
@@ -189,8 +267,9 @@ test('active pages project only their referenced parents and hydrate only open o
   const records=await h.records('&kind=comment&id=live');
   assert.deepEqual(records.items.map(row=>row.id),['live']);
   const plan=call=>h.db.prepare('EXPLAIN QUERY PLAN '+call.sql).all(...call.args).map(row=>row.detail).join('\n');
-  const metadata=h.calls.find(call=>call.sql.includes('max(e.revision)'));
+  const metadata=h.calls.find(call=>call.sql.includes('SELECT e.kind,e.id,e.action,e.cursor,e.revision'));
   assert.doesNotMatch(JSON.stringify(metadata.args),/closed/);
+  assert.doesNotMatch(metadata.sql,/e.kind='comment'/,'the current page already contains the latest source metadata');
   assert.match(plan(metadata),/qa_feedback_parent .*<expr>=\?/);
   const page=h.calls.find(call=>call.sql.includes(' AS sourceCommentId'));
   assert.match(plan(page),/sqlite_autoindex_qa_review_events_1 .*id=\?/);
@@ -206,7 +285,7 @@ test('active pages project only their referenced parents and hydrate only open o
   assert.match(plan(hydrate),/source_sha=\? AND source_key=\?/);
   h.calls.length=0;
   assert.deepEqual((await h.records('&since=3')).items,[]);
-  assert.equal(h.calls.some(call=>call.sql.includes('max(e.revision)')||call.sql.includes('qa_legacy_records')),false);
+  assert.equal(h.calls.some(call=>call.sql.includes('SELECT e.kind,e.id,e.action,e.cursor,e.revision')||call.sql.includes('qa_legacy_records')),false);
   h.db.exec('DROP INDEX qa_feedback_parent');
   assert.deepEqual(await h.records('&kind=comment&id=live'),records,'correct during rollout before the optional index is applied');
 });

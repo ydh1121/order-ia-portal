@@ -8,8 +8,14 @@ import {deriveVerifier,issueSession} from '../src/server/owner-session.mjs';
 import {createPrivateResearchAssets} from './helpers/private-research-assets.mjs';
 
 const db=new DatabaseSync(':memory:');
-for(const name of ['0001_r3_qa.sql','0013_owner_session_revocations.sql'])db.exec(readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8'));
-const binding={prepare(sql){return {bind(...args){const s=db.prepare(sql);return {
+for(const name of ['0001_r3_qa.sql','0013_owner_session_revocations.sql','0021_qa_feedback_parent_index.sql'])db.exec(readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8'));
+const reworkPlans=new Map();
+const binding={prepare(sql){return {bind(...args){const s=db.prepare(sql);
+  if(sql.includes('INSERT OR IGNORE INTO qa_review_events')&&args[1]==='reply'){
+    const data=JSON.parse(args[6]);
+    if(data.purpose==='rework')reworkPlans.set(data.parent.origin,db.prepare('EXPLAIN QUERY PLAN '+sql).all(...args).map(x=>x.detail).join('\n'));
+  }
+  return {
   first:async()=>s.get(...args),all:async()=>({results:s.all(...args)}),run:async()=>({meta:s.run(...args)})};}};}};
 const env={IA_OWNER_LOGIN_ENABLED:'true',IA_OWNER_EMAIL:'owner@example.invalid',
   IA_OWNER_PASSWORD_VERIFIER:await deriveVerifier(randomBytes(18).toString('hex')),
@@ -33,6 +39,7 @@ test('rework instructions persist, retry, edit and draft independently of the or
   assert.equal((await send(source)).status,200);
   const original=latest('comment',parent.id),request=instruction('rework-instruction',parent);
   const saved=await (await send(request)).json();assert.equal(saved.revision,1);assert.equal(saved.data.purpose,'rework');
+  assert.match(reworkPlans.get('current'),/qa_feedback_parent .*<expr>=\?/);
   assert.equal((await (await send(request)).json()).replayed,true);
   const revised={...request,expectedRevision:1,idempotencyKey:'rework-edit',data:{...request.data,body:'두 번째 지시 원문'}};
   assert.equal((await send(revised)).status,200);
@@ -88,6 +95,7 @@ test('legacy rework preserves imported originals and obeys the current feedback 
   const feedback=entry('feedback','rework-legacy-status',{target,parent,status:'recheck'});
   assert.equal((await send(feedback)).status,200);
   assert.equal((await send(request)).status,200);
+  assert.match(reworkPlans.get('legacy'),/qa_feedback_parent .*<expr>=\?/);
   assert.equal((await send({...request,id:'legacy-fake-hash',idempotencyKey:'legacy-fake-hash',
     data:{...request.data,sourceArtifactHash:target.artifactHash}})).status,400);
   assert.equal((await send({...feedback,expectedRevision:1,idempotencyKey:'close-legacy-rework',data:{...feedback.data,status:'resolved'}})).status,200);
