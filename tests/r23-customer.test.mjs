@@ -66,6 +66,44 @@ test('a partial preview calculates the remaining balance without changing any ac
   assert.match(f.page.querySelector('h1').textContent,/찾을 수 없어요/);
 });
 
+test('a missing payment reply cannot create a second request on return or mark money as received',async t=>{
+  const f=setup(t),open=()=>f.view('order-detail','payment',{inspect:false});
+  f.items[0].paid=62000;
+  const original=structuredClone(f.items),send=f.adapter.consultation.request;
+  f.adapter.consultation.request=async input=>{f.requests.push(input);return {status:'OPEN'};};
+  await open();const submit=find(f.page,'입금 확인 요청');
+  submit.click();submit.click();await flush();
+  assert.match(f.page.querySelector('[role=alert]').textContent,/접수 여부/);
+  assert.doesNotMatch(f.page.textContent,/입력한 내용|입금 확인을 요청했어요/);
+  find(f.page,'문의 내역 확인').click();
+  assert.deepEqual(f.routes,[{screen:'help-center',state:'history'}]);
+  await open();assert.ok(!find(f.page,'입금 확인 요청'));assert.equal(f.requests.length,1);
+  f.adapter.context.actor.id='second-buyer';f.adapter.consultation.request=send;
+  await open();find(f.page,'입금 확인 요청').click();await flush();
+  assert.deepEqual([...f.page.querySelectorAll('.cu-result dd')].map(el=>el.textContent),['sample-cash','62,000원','118,000원']);
+  await open();assert.ok(!find(f.page,'입금 확인 요청'));assert.equal(f.requests.length,2);
+  assert.match(f.page.querySelector('[role=status]').textContent,/입금 확인을 요청했어요/);
+  assert.deepEqual(f.items,original);assert.ok(!f.calls.some(c=>c.body));
+  f.items[0].paid=72000;await open();assert.ok(find(f.page,'입금 확인 요청'));
+});
+
+test('a rejected payment check is retryable but leaving a pending request cannot resend it',async t=>{
+  const f=setup(t),open=()=>f.view('order-detail','payment');
+  let finish;
+  f.adapter.consultation.request=async input=>{
+    f.requests.push(input);
+    if(f.requests.length===1)throw Object.assign(Error('BUSINESS_SELECTION_REQUIRED'),{userMessage:'사업장을 선택해 주세요.'});
+    return new Promise(resolve=>{finish=resolve;});
+  };
+  const release=await open(),submit=find(f.page,'입금 확인 요청');submit.click();await flush();
+  assert.equal(f.page.querySelector('[role=alert]').textContent,'사업장을 선택해 주세요.');
+  assert.equal(f.win.document.activeElement,submit);assert.ok(!submit.disabled);
+  submit.click();release();await open();assert.ok(!find(f.page,'입금 확인 요청'));
+  finish({id:'request',status:'OPEN'});await flush();await open();
+  assert.match(f.page.querySelector('[role=status]').textContent,/입금 확인을 요청했어요/);
+  assert.equal(f.requests.length,2);assert.ok(!f.calls.some(c=>c.body));
+});
+
 test('calendar arrow selection, cutoff and schedule changes respect eligibility and confirmed requests',async t=>{
   const f=setup(t);f.adapter.selectedPurchaseId='sample-shipping';
   await f.view('delivery-schedule','calendar');
@@ -76,8 +114,13 @@ test('calendar arrow selection, cutoff and schedule changes respect eligibility 
   assert.ok(!find(f.page,'납품일 변경 요청'));
   await f.view('delivery-schedule','change');
   const submit=f.page.querySelector('.cu-request button');assert.ok(submit.disabled);
-  f.page.querySelector('.cu-picks button').click();assert.ok(!submit.disabled);
+  const currentDay=f.page.querySelector('.cu-hero strong').textContent,pick=f.page.querySelector('.cu-picks button');
+  const identity=[f.items[1].target,f.items[1].id];
+  assert.deepEqual([...f.page.querySelectorAll('.cu-hero dd')].map(el=>el.textContent),identity);
+  pick.click();assert.ok(!submit.disabled);
   submit.click();submit.click();await flush();
+  assert.deepEqual([...f.page.querySelectorAll('.cu-result dd')].map(el=>el.textContent),[...identity,currentDay,pick.getAttribute('aria-label')]);
+  assert.match(f.requests[0].memo,/sample-paid/);
   assert.equal(f.requests.length,1);assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(f.requests[0].desiredDate));
   assert.equal(f.items[1].serviceDate,'2026-11-21');
 });
@@ -90,9 +133,14 @@ test('reissue retains text on failure, no read on denial, no fabricated tax in a
   assert.ok(submit.disabled);
   field.value='   ';field.dispatchEvent(new f.win.Event('input'));assert.ok(submit.disabled);
   field.value='수량 검토';field.dispatchEvent(new f.win.Event('input'));assert.ok(!submit.disabled);
+  const send=f.adapter.consultation.request,original=structuredClone(f.items);
   f.adapter.consultation.request=async()=>({status:'DRAFT'});
   submit.click();await flush();assert.equal(field.value,'수량 검토');
   assert.ok(!submit.disabled);assert.equal(f.page.querySelector('[role=alert]').hidden,false);
+  f.adapter.consultation.request=send;submit.click();await flush();
+  assert.deepEqual([...f.page.querySelectorAll('.cu-result dd')].map(el=>el.textContent),['거래명세서','sample-cash','열람용 예시']);
+  assert.match(f.page.textContent,/기존 발급 상태는 그대로/);assert.match(f.requests[0].memo,/sample-cash · 수량 검토/);
+  assert.deepEqual(f.items,original);assert.ok(!f.calls.some(c=>c.body));
 });
 
 test('unavailable consultation requires a new time and valid contact before submit',async t=>{
@@ -130,11 +178,38 @@ test('recurring pause and resume produce scoped support requests and no automati
   const f=setup(t);await f.view('customer-orders','recurring');
   find(f.page,'일시 중단 신청').click();f.page.querySelector('.cu-picks button').click();
   find(f.page,'중단 요청하기').click();await flush();
-  find(f.page,'정기발주 관리').click();find(f.page,'재개 요청하기').click();await flush();
+  assert.match(f.page.textContent,/다음 납품일.*재개 희망일/);
+  find(f.page,'정기발주 관리').click();
+  assert.match(f.page.textContent,/중단 요청 확인 중/);assert.ok(!find(f.page,'재개 요청하기'));
+  await f.view('customer-orders','recurring',{inspect:false});
+  assert.ok(!find(f.page,'재개 요청하기'));assert.ok(!find(f.page,'일시 중단 신청'));
+  // The paused fixture represents a separately confirmed pause.
+  await f.view('customer-orders','paused');
+  assert.match(f.page.textContent,/일시 중단 중/);
+  find(f.page,'재개 요청하기').click();await flush();
   assert.deepEqual(f.requests.map(input=>input.subject),['정기발주 일시 중단 요청','정기발주 재개 요청']);
   assert.equal(f.requests[0].desiredDate,f.requests[1].desiredDate);
   assert.ok(!f.calls.some(call=>call.body));
   await f.view('customer-orders','recurring',{inspect:false});assert.ok(!find(f.page,'재개 요청하기'));
+  assert.match(f.page.textContent,/재개 요청 확인 중/);assert.ok(!find(f.page,'일시 중단 신청'));
+  f.items[1].recurring=true;delete f.items[1].serviceDate;
+  await f.view('customer-orders','recurring',{review:false});
+  assert.match(f.page.textContent,/담당자에게/);assert.ok(!find(f.page,'재개 요청하기'));
+});
+
+test('refund details distinguish a confirmed zero balance from missing or inconsistent amounts',async t=>{
+  const f=setup(t);
+  for(const [paid,refunded,expected] of [[62000,62000,'0원'],[62000,42000,'20,000원'],[null,42000,'금액 확인 중'],[62000,65000,'금액 확인 중']]){
+    Object.assign(f.items[0],{status:'CANCELLED',paid,refunded});
+    await f.view('order-detail','refunded',{review:false});
+    const value=[...f.page.querySelectorAll('dt')].find(el=>el.textContent==='환불 후 결제액').nextElementSibling;
+    assert.equal(value.textContent,expected);
+    assert.equal(f.page.textContent.includes('환불 완료'),paid===refunded);
+  }
+  delete f.items[0].refunded;
+  await f.view('order-detail','refunded',{review:false});
+  assert.doesNotMatch(f.page.textContent,/환불 완료|환불 후 결제액/);
+  assert.ok(!f.calls.some(c=>c.body));
 });
 
 test('canonical purchase owner backs searchable rows, documents and confirmed permission-checked changes',async t=>{

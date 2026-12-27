@@ -63,6 +63,21 @@ test('closing a workflow aborts its pending fixture request and restores the exa
   const v=await setup(t),c=v.mount();await until(()=>!byText(v.root,'영수증 발급').disabled,'receipt ready');v.adapter.fixture.configure({requests:{'product POST /receipts':{scenario:'loading'}}});byText(v.root,'영수증 발급').click();await until(()=>v.adapter.fixture.inspect().pending===1,'request waiting');const pending=v.requests.find(r=>r.path==='/receipts'&&r.body);c.destroy();assert.equal(pending.signal.aborted,true);await until(()=>v.adapter.fixture.inspect().pending===0,'pending transport cancelled');v.adapter.fixture.releasePending({requests:{}});await tick();assert.equal(v.adapter.fixture.inspect().data.receipts.length,0);assert.equal(v.root.firstChild,v.original);assert.equal(v.root.querySelector('.wf-paper'),null);
 });
 
+test('billing explains zero and blank values beside the input without changing accounts or submitting',async t=>{
+  const v=await setup(t,{screen:'admin-billing'});v.mount();
+  const account=byLabel(v.root,'청구 계정'),amount=byLabel(v.root,'금액 직접 입력'),subject=byLabel(v.root,'청구 내용');
+  await until(()=>account.options.length,'accounts');
+  account.selectedIndex=-1;v.set(subject,'  ');v.set(amount,'0');
+  byText(v.root,'청구서 발급').click();
+  assert.equal(v.root.querySelectorAll('.wf-correction').length,3);
+  assert.match(v.root.querySelector('#'+amount.getAttribute('aria-describedby')).textContent,/1원 이상/);
+  v.set(account,'0');v.set(subject,'별도 배송비');v.set(amount,'24000');
+  assert.equal(v.root.querySelector('.wf-correction'),null);
+  assert.equal(amount.hasAttribute('aria-invalid'),false);
+  assert.equal(v.root.querySelector('.wf-status').textContent,'');
+  assert.equal(v.requests.filter(q=>q.body).length,0);
+});
+
 test('billing numeric keypad, real account selection, draft and issued reload use one document',async t=>{
   const v=await setup(t,{screen:'admin-billing'});const c=v.mount();await until(()=>byLabel(v.root,'청구 계정').options.length,'billing accounts');
   v.set(byLabel(v.root,'청구 내용'),'검수 청구');for(const digit of ['1','2','3','4','5'])byText(v.root,digit).click();byText(v.root,'삭제').click();byText(v.root,'0').click();

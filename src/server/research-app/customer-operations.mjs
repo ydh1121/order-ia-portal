@@ -90,6 +90,9 @@ export function mountDocumentList(shell,{bindToolbarMenu,signal,review,navigate}
   };
 }
 
+// Scope support replies to the buyer and balance. Never write a payment marker into an order.
+const paymentChecks=new WeakMap();
+
 export function mountCustomerOperations(page,route,{adapter,navigate,signal,review=false,inspect=review}){
   const doc=page.ownerDocument,win=doc.defaultView,life=new win.AbortController();
   const {el,btn,box,facts,icon,style}=ui(doc);
@@ -143,7 +146,7 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
   };
   // A consultation writes a support request only. Never feed a payment,
   // delivery, cancellation or document result back into the account.
-  function request(label,read,title,detail,after,onSaved){
+  function request(label,read,title,detail,after,onSaved,payment){
     const status=note('');status.setAttribute('role','alert');status.hidden=true;
     const form=el('form','cu-request');
     let busy=false;
@@ -155,17 +158,31 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
       const input=read();if(!input)return;
       busy=true;sync();submit.textContent='보내는 중…';status.hidden=true;
       const scope=form.closest('.cu-edit')||form;scope.inert=true;
+      // Leaving the screen mid-request does not prove the request failed.
+      payment?.checks.set(payment.key,'unknown');
+      let saved;
       try{
-        const saved=await adapter.consultation.request(input,{signal:life.signal});
-        if(!alive())return;
+        saved=await adapter.consultation.request(input,{signal:life.signal});
         if(!saved?.id||saved.status!=='OPEN')throw Error('UNCONFIRMED');
-        onSaved?.(saved,input);
-        result('check',title,detail,action(after[0],after[1]));
-      }catch{
+      }catch(error){
+        const invalidScope=['BUSINESS_SELECTION_REQUIRED','CONSULTATION_TARGET_CHANGED'].includes(error?.message);
+        const rejected=invalidScope||error?.status>=400&&error.status<500&&error.status!==408;
+        if(payment&&rejected)payment.checks.delete(payment.key);
         if(!alive())return;
-        status.hidden=false;status.textContent='요청을 보내지 못했어요. 입력한 내용을 확인하고 다시 시도해 주세요.';
+        if(payment&&!rejected)return orderView(payment.item);
+        status.hidden=false;status.textContent=payment&&invalidScope&&error.userMessage?error.userMessage:
+          payment?'입금 확인 요청을 보내지 못했어요. 주문 내역을 확인해 주세요.':
+          screen==='delivery-schedule'?'변경 요청을 보내지 못했어요. 희망일을 유지했으니 다시 시도해 주세요.':
+          screen==='trade-documents'?'접수 여부를 확인하지 못했어요. 재발급 사유는 유지했어요.':
+          '요청을 보내지 못했어요. 입력한 내용을 확인하고 다시 시도해 주세요.';
         scope.inert=false;busy=false;submit.textContent=label;sync();
+        if(payment||screen==='delivery-schedule'||screen==='trade-documents')submit.focus();
+        return;
       }
+      payment?.checks.set(payment.key,saved.status);
+      if(!alive())return;
+      const summary=onSaved?.(saved,input);
+      result('check',title,detail,summary,action(after[0],after[1]));
     });
     form.append(status,submit);sync();return {form,sync};
   }
@@ -173,20 +190,26 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
     const item=items.find(row=>row.recurring&&row.status!=='CANCELLED')||
       (sample&&items.find(row=>row.status==='PAID'&&row.channel!=='campaign'));
     if(!item)return result('calendar','정기발주가 없어요','정기 납품을 원하시면 상담으로 일정을 조율해 주세요.',action('상담 예약',booking),btn('주문 내역',orders));
-    const next=sample?shiftDay(today(),7):item.serviceDate;
+    if(!sample)return result('calendar','정기발주 관리','담당자에게 납품 일정 변경을 요청해 주세요.',action('상담 예약',booking),btn('주문 내역',orders));
+    const next=shiftDay(today(),7);
     const saved=readRecurringRequest(adapter,item);
     let desired=saved?.day||shiftDay(next,14);
     const name=item.product+' · '+item.quantity+'판';
     const schedule=()=>{adapter.selectedPurchaseId=item.id;navigate({screen:'delivery-schedule',state:'calendar'},{scenario:sample});};
     const store=(status,day)=>{desired=day;rememberRecurringRequest(adapter,item,{status,day});};
     function show(mode){
-      const paused=mode==='paused',resumePending=mode==='resuming';
-      const main=hero('calendar',paused?'중단 요청':resumePending?'재개 요청':'다음 납품일',dayLabel(paused||resumePending?desired:next),paused?'다시 받고 싶은 날짜예요.':resumePending?'판매자가 재개 요청을 확인하고 있어요.':name);
+      const paused=mode==='paused',pausePending=mode==='pausing',resumePending=mode==='resuming';
+      const main=pausePending?hero('clock','중단 요청 확인 중','다음 납품 '+dayLabel(next),'판매자가 확인하기 전까지 기존 일정이 유지돼요.'):
+        paused?hero('calendar','일시 중단 중',dayLabel(desired),'다시 받고 싶은 날짜예요.'):
+        resumePending?hero('clock','재개 요청 확인 중',dayLabel(desired),'재개 희망일이에요. 판매자 확인 후 일정이 확정돼요.'):
+        hero('calendar','다음 납품일',dayLabel(next),name);
       const info=group(heading('정기발주 정보'),facts([['상품',name],['납품처',item.target],['출고처',item.shipmentOrigin],['배송 주기',sample?'매주 '+dayLabel(next,true).slice(-1)+'요일':null]]));
+      if(pausePending)main.append(facts([['재개 희망일',dayLabel(desired)]]));
       let primary;
       if(paused)primary=request('재개 요청하기',()=>({subject:'정기발주 재개 요청',desiredDate:desired,memo:'주문 번호 '+item.id}),
-        '재개를 요청했어요','판매자가 일정을 확정하면 다시 납품받을 수 있어요.',['정기발주 관리',()=>show('resuming')],()=>store('resuming',desired)).form;
-      else if(!resumePending)primary=action('일시 중단 신청',pause);
+        '재개를 요청했어요','판매자가 일정을 확정하면 다시 납품받을 수 있어요.',['정기발주 관리',()=>show('resuming')],
+        ()=>{store('resuming',desired);return facts([['재개 희망일',dayLabel(desired)]]);}).form;
+      else if(!pausePending&&!resumePending)primary=action('일시 중단 신청',pause);
       render('정기발주 관리',main,info,group(primary,row(btn('납품 일정',schedule),btn('전체 주문',orders))));
     }
     function pause(){
@@ -194,7 +217,8 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
       const picks=box('cu-picks'),hint=note('희망일을 선택해 주세요.');
       let day=null;
       const reply=request('중단 요청하기',()=>day&&{subject:'정기발주 일시 중단 요청',desiredDate:day,memo:item.id+' · 재개 희망일 '+day},
-        '중단을 요청했어요','판매자가 확인하기 전까지 기존 납품 일정은 유지돼요.',['정기발주 관리',()=>show('paused')],()=>store('paused',day));
+        '중단을 요청했어요','판매자가 확인하기 전까지 기존 납품 일정은 유지돼요.',['정기발주 관리',()=>show('pausing')],
+        ()=>{store('pausing',day);return facts([['다음 납품일',dayLabel(next)],['재개 희망일',dayLabel(day)]]);});
       for(const offset of [7,14,21]){
         const value=shiftDay(next,offset);
         const button=btn(dayLabel(value,true),()=>{
@@ -207,9 +231,9 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
       }
       render('정기발주를 잠시 멈출까요?',overview,box('cu-stack cu-edit',heading('다시 받을 날짜'),picks,hint,reply.form,btn('기존 일정 유지',()=>show('active'))));
     }
-    if(!sample)return result('calendar','정기발주 관리','담당자에게 납품 일정 변경을 요청해 주세요.',action('상담 예약',booking),btn('주문 내역',orders));
+    if(!inspect&&saved)return show(saved.status);
     if(state==='pause')pause();
-    else show(state==='paused'?'paused':!inspect&&saved?saved.status:'active');
+    else show(state==='paused'?'paused':'active');
   }
 
   const dateChoice=(day,choose)=>{
@@ -220,9 +244,11 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
 
   function orderView(item){
     const key=sample&&inspect&&Object.hasOwn(labels,state)?state:
-      item.status==='AWAITING_CASH'&&item.paid>0?'partial':item.status==='CANCELLED'&&item.refunded>0?'refunded':orderStates[item.status];
+      item.status==='AWAITING_CASH'&&item.paid>0?'partial':item.status==='CANCELLED'&&Number.isSafeInteger(item.refunded)&&item.refunded>0?'refunded':orderStates[item.status];
     const due=Number.isSafeInteger(item.total)&&Number.isSafeInteger(item.paid)?Math.max(0,item.total-item.paid):null;
-    const label=key==='confirmed'&&item.paymentMethod==='card'?'결제 확인 완료':labels[key]||'상태 확인 중';
+    // The order owner records paid before refunds. An unknown amount is not zero.
+    const net=key==='refunded'&&Number.isSafeInteger(item.paid)&&Number.isSafeInteger(item.refunded)&&item.refunded>0&&item.paid>=item.refunded?item.paid-item.refunded:null;
+    const label=key==='refunded'&&net!==0?'환불 금액':key==='confirmed'&&item.paymentMethod==='card'?'결제 확인 완료':labels[key]||'상태 확인 중';
     const progress=['payment','confirmed','shipping','delivered'];
     const pending=key==='partial'||key==='checking';
     const stage=pending?1:Math.max(progress.indexOf(key),0),ended=['cancel','refunded','cancelled'].includes(key);
@@ -250,7 +276,8 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
       label+(['payment','partial'].includes(key)?' · 남은 금액':''),value,body,key==='delivered'?'cu-done':'');
     if(!ended)info.append(steps);
     const select=run=>()=>{adapter.selectedPurchaseId=item.id;run();};
-    const amount=facts([['주문 금액',money(item.total)],['확인된 결제',money(item.paid)],['환불 금액',item.refunded?money(item.refunded):null]]);
+    const amount=facts([['주문 금액',money(item.total)],[key==='refunded'?'환불 전 결제액':'확인된 결제',money(item.paid)],
+      ['환불 금액',item.refunded?money(item.refunded):null],['환불 후 결제액',key==='refunded'?money(net):null]]);
     const copy=btn('복사',async()=>{
       try{await win.navigator.clipboard.writeText(item.id);copy.textContent='복사됨';}
       catch{copy.textContent='번호를 길게 눌러 복사해 주세요';}
@@ -262,8 +289,20 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
     const buttons=row(btn('주문 내역',select(orders)),btn('거래 문서',select(documents)));
     let primary;
     if(['payment','partial'].includes(key)){
-      const reply=request('입금 확인 요청',()=>({subject:'입금 확인 요청',memo:'주문 번호 '+item.id}),'입금 확인을 요청했어요','판매자가 확인하기 전까지 결제 상태는 바뀌지 않아요.',['주문 내역',select(orders)]);
-      primary=group(reply.form,note('입금액이 반영되지 않았다면 판매자에게 확인을 요청해 주세요.'));
+      const scope=JSON.stringify([adapter.context?.actor?.id,adapter.context?.persona,item.id,item.revision,item.total,item.paid]);
+      if(!paymentChecks.has(adapter))paymentChecks.set(adapter,new Map());
+      const checks=paymentChecks.get(adapter),prior=checks.get(scope);
+      if(prior){
+        const message=note(prior==='OPEN'?'입금 확인을 요청했어요. 판매자가 확인하기 전까지 결제 상태는 바뀌지 않아요.':
+          '입금 확인 요청의 접수 여부를 확인하지 못했어요. 이미 입금한 금액은 다시 보내지 마세요.');
+        message.setAttribute('role',prior==='OPEN'?'status':'alert');
+        primary=group(message,action('문의 내역 확인',go('help-center','history')));
+      }else{
+        const reply=request('입금 확인 요청',()=>({subject:'입금 확인 요청',memo:'주문 번호 '+item.id}),
+          '입금 확인을 요청했어요','판매자가 확인하기 전까지 결제 상태는 바뀌지 않아요.',['주문 내역',select(orders)],
+          ()=>facts([['주문 번호',item.id],['확인된 결제',money(item.paid)],['남은 금액',money(due)]]),{checks,key:scope,item});
+        primary=group(reply.form,note('입금액이 반영되지 않았다면 판매자에게 확인을 요청해 주세요.'));
+      }
     }else if(key==='delivered')primary=action('납품 문제 상담',booking);
     else if(['shipping','confirmed'].includes(key))primary=action('납품 일정 보기',select(go('delivery-schedule','calendar')));
     render('주문 상세',id,box('cu-columns',box('cu-stack',info,primary),box('cu-stack',product,shipping,buttons)));
@@ -287,7 +326,8 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
       reason.placeholder='재발급이 필요한 이유를 적어 주세요.';
       const field=el('label','cu-label','재발급 사유 (필수)');field.append(reason);
       const reply=request('문의 보내기',()=>reason.value.trim()&&{subject:kind+' 재발급 요청',memo:item.id+' · '+reason.value.trim()},
-        '재발급 문의를 접수했어요','담당자가 재발급 가능 여부를 확인한 뒤 연락드려요.',['문서 목록',documents]);
+        '재발급 문의를 접수했어요','기존 발급 상태는 그대로예요. 담당자가 재발급 가능 여부를 확인한 뒤 연락드려요.',['문서 목록',documents],
+        ()=>facts([['문서 종류',kind],['주문 번호',item.id],['문서 구분','열람용 예시']]));
       reason.oninput=reply.sync;
       render('재발급 문의',box('cu-columns',receipt,box('cu-stack cu-edit',field,reply.form,btn('문서 목록',documents))));
     };
@@ -317,11 +357,14 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
         navigate({screen:'order-detail',state:key==='card'?'payment':key||'payment'});
       };
       if(mode==='change'&&permitted){
+        const identity=[['납품처',order.target],['주문 번호',order.id]];
+        overview.append(facts(identity));
         const picks=box('cu-picks'),summary=note('변경을 원하는 날짜를 선택해 주세요.');
         summary.setAttribute('role','status');
         let chosen;
         const reply=request('변경 요청하기',()=>chosen&&{subject:'납품일 변경 요청',memo:order.id+' · '+entry.day+' → '+chosen,desiredDate:chosen},
-          '납품일 변경을 요청했어요','판매자가 확정하기 전까지 기존 납품일이 유지돼요.',['기존 일정 보기',list]);
+          '납품일 변경을 요청했어요','판매자가 확정하기 전까지 기존 납품일이 유지돼요.',['기존 일정 보기',list],
+          (saved,input)=>facts([...identity,['현재 납품일',dayLabel(entry.day)],['변경 희망일',dayLabel(input.desiredDate)]]));
         for(let n=1;picks.childElementCount<3;n++){
           const day=shiftDay(entry.day,n);
           if(new Date(day+'T00:00:00Z').getUTCDay()%6===0)continue;
@@ -376,7 +419,9 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
         for(const entry of found){
           const card=btn('',()=>detail(entry),'plain');card.classList.add('cu-shipment');
           card.append(box('cu-bar',el('strong','',entry.product||'주문 상품'),el('span','cu-count',entry.quantity+'판')),
-            note([entry.order.target,labels[orderStates[entry.order.status]]].filter(Boolean).join(' · ')),el('span','cu-link','납품 상세 보기 ›'));
+            note([entry.order.target,labels[orderStates[entry.order.status]]].filter(Boolean).join(' · ')));
+          if(found.length>1)card.append(note('주문 번호 '+entry.order.id));
+          card.append(el('span','cu-link','납품 상세 보기 ›'));
           side.append(card);
         }
         if(focus){

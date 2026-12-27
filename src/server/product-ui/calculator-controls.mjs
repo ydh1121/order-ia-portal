@@ -107,6 +107,8 @@ ${surface} :is(${choices},${actions}):is(:disabled,[aria-disabled=true]){border:
   scroll-snap-type:y mandatory;scrollbar-width:none;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;
   mask-image:linear-gradient(transparent,#000 20%,#000 80%,transparent);font-variant-numeric:tabular-nums;cursor:grab;
 }
+/* Native mouse scrolling would otherwise commit an unintentional selection on scrollend. */
+#page-form .period-wheel[data-mouse]{overflow-y:hidden;overscroll-behavior-y:auto}
 #page-form .period-wheel::-webkit-scrollbar{display:none}
 #page-form .period-wheel::before,#page-form .period-wheel::after{content:'';display:block;height:var(--period-row)}
 #page-form .period-wheel[data-dragging]{cursor:grabbing;scroll-snap-type:none}

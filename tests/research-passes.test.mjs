@@ -109,6 +109,19 @@ test('a direct deck sorts immediately, binds delivery to the selected purchase a
   assert.equal(front().dataset.passId,first.dataset.passId);
   assert.equal(v.writes.length,0);
 });
+test('same-day pass results distinguish orders by site, quantity and status before opening details',async t=>{
+  for(const screen of ['passes','search']){
+    const v=await setup(t,screen,screen==='passes'?'grid':'results');await v.mount().ready;
+    const rows=['cash','paid','shipped','card'].map(key=>v.root.querySelector('[data-detail="qa-order-'+key+'"]'));
+    assert.deepEqual(rows.map(row=>row.querySelector('.pass-state').textContent),['입금 대기','결제 완료','배송 중','결제 대기']);
+    assert.equal(new Set(rows.map(row=>row.querySelector('time').textContent)).size,1);
+    for(const row of rows){
+      assert.ok(row.querySelector('.pass-branch'));assert.match(row.querySelector('small').textContent,/\d+판/);
+      assert.ok(!row.textContent.includes(row.dataset.detail));
+    }
+    assert.deepEqual(v.writes,[]);
+  }
+});
 test('an unmatched typed term clears stale search results and can be removed',async t=>{
   const v=await setup(t);await v.mount().ready;
   const input=v.root.querySelector('.tag-field input');
@@ -187,6 +200,7 @@ test('empty, expired and compound QA examples use the requested states without c
       assert.ok(view.root.querySelector('.empty-ticket [data-action="new-quote"]'));assert.equal(view.root.querySelectorAll('.pass-stage [data-pass-id]').length,0);
     }else{
       const reminder=view.root.querySelector('.expired-reminder');
+      assert.equal(reminder.nextElementSibling,view.root.querySelector('.pass-stage'));
       assert.equal(reminder.hidden,false);reminder.querySelector('button').click();assert.equal(reminder.hidden,true);
       view.root.querySelector('.order-pass.tone-expired').click();
       assert.equal(view.root.querySelector('.expanded-pass [data-action="tear-ticket"]'),null);

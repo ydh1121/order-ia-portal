@@ -243,9 +243,17 @@ button[role=switch][data-on=true]>.r3-switch-track .r3-switch-thumb,input[role=s
   function set(next,{animate=false,silent=true}={}){cancel();items=options();const index=items.findIndex(el=>String(optionValue(el))===String(next));if(index<0)return;if(silent)committed=String(next);if(animate)settle(index);else{position=target=index;velocity=0;paint();if(!silent)emit();}}
   function refresh(){const current=value===undefined?committed:value;items=options();if(!items.length){column.removeAttribute('aria-activedescendant');paint();return;}const selected=items.find(el=>String(optionValue(el))===String(current))||items.find(el=>el.getAttribute('aria-selected')==='true')||items[Math.round(clamp(position))];set(optionValue(selected));value=undefined;}
   const on=(type,fn,extra={})=>column.addEventListener(type,fn,{...extra,signal:controller.signal});
-  on('pointerdown',e=>{if(e.button!==0||e.isPrimary===false)return;cancel();drag={id:e.pointerId,y:e.clientY,start:position,moved:false,samples:[[e.timeStamp,position]]};column.setPointerCapture?.(e.pointerId);column.focus({preventScroll:true});});
+  on('pointerdown',e=>{
+   if(e.button!==0||e.isPrimary===false)return;
+   cancel();suppress=false;
+   // Chrome targets a mouse click at the capture owner. Keep it on the row
+   // so a stationary click selects it and captured drags still bubble here.
+   const capture=e.target.closest('[role=option]')||column;
+   drag={id:e.pointerId,y:e.clientY,start:position,moved:false,samples:[[e.timeStamp,position]],capture};
+   capture.setPointerCapture?.(e.pointerId);column.focus({preventScroll:true});
+  });
   on('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dy=drag.y-e.clientY;if(Math.abs(dy)>4)drag.moved=true;if(!drag.moved)return;e.preventDefault();position=resistance(drag.start+dy/rowHeight);drag.samples.push([e.timeStamp,position]);drag.samples=drag.samples.filter(s=>e.timeStamp-s[0]<=80);paint();});
-  const end=e=>{if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;try{column.releasePointerCapture?.(e.pointerId);}catch{}if(!d.moved)return;suppress=true;const first=d.samples[0],final=d.samples.at(-1),dt=(final[0]-first[0])/1000;const speed=e.type==='pointerup'&&e.timeStamp-final[0]<80&&dt>0?(final[1]-first[1])/dt:0;const bounded=position<0||position>items.length-1;settle(position+(bounded?0:speed*.32),bounded?0:speed);};
+  const end=e=>{if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;try{d.capture.releasePointerCapture?.(e.pointerId);}catch{}if(!d.moved)return;suppress=true;const first=d.samples[0],final=d.samples.at(-1),dt=(final[0]-first[0])/1000;const speed=e.type==='pointerup'&&e.timeStamp-final[0]<80&&dt>0?(final[1]-first[1])/dt:0;const bounded=position<0||position>items.length-1;settle(position+(bounded?0:speed*.32),bounded?0:speed);};
   on('pointerup',end);on('pointercancel',end);on('lostpointercapture',e=>{if(drag)end(e);});
   on('click',e=>{if(suppress){suppress=false;e.preventDefault();e.stopImmediatePropagation();return;}const item=e.target.closest('[role=option]'),i=items.indexOf(item);if(i>=0){e.preventDefault();settle(i);}}, {capture:true});
   on('wheel',e=>{e.preventDefault();cancel();const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?column.clientHeight:1)/rowHeight;position=resistance(position+delta*.6);paint();scrollTimer=win.setTimeout(()=>settle(position),90);},{passive:false});

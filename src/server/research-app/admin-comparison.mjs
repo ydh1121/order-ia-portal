@@ -9,7 +9,7 @@ const reasons={
 };
 const money=value=>String(value).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'').replace(/^\d+/,n=>n.replace(/\B(?=(\d{3})+(?!\d))/g,','))+'원';
 
-export function mountAdminComparison({one,element,button,on,go,adapter,signal}){
+export function mountAdminComparison({one,element,button,on,go,adapter,state,signal}){
  const host=one('.ops-content');
  if(!host)return;
  const title=element('div',null,'ops-heading'),panel=element('section',null,'ops-panel');
@@ -22,6 +22,10 @@ export function mountAdminComparison({one,element,button,on,go,adapter,signal}){
   const run=sample.querySelector('[data-action=run-simulation]'),fields=sample.querySelector('form');
   const quantity=fields.querySelector('[name=quantity]');
   if(quantity){quantity.min='1';quantity.max='1000000000';quantity.step='1';}
+  for(const [name,label] of [['quantity','1회 수량 (판)'],['date','납품일']]){
+   const caption=fields.querySelector('[name='+name+']')?.closest('label')?.querySelector('span[id$="-label"]');
+   if(caption){caption.className='aw-compare-label';caption.textContent=label;}
+  }
   sample.querySelector('h2').textContent='비교 조건 예시';
   host.replaceChildren(title,sample,message);
   message.className='aw-message';
@@ -30,7 +34,8 @@ export function mountAdminComparison({one,element,button,on,go,adapter,signal}){
    message.textContent='비교하려면 격리 실험의 승인 단가와 확인된 납품처가 필요해요. 운영자 계정에서 단가표와 승인 상태를 확인해 주세요.';
    if(fields.reportValidity())message.scrollIntoView?.({block:'nearest'});
   };
-  message.textContent='예시 조건만 확인할 수 있어요. 실제 단가나 순위는 표시하지 않아요.';
+  const explanation={empty:'조건에 맞는 승인 가격이 없는 예시입니다.',tie:'동일 가격인 공급처의 우선순위를 확인하는 예시입니다.'};
+  message.textContent=(explanation[state]||'예시 조건만 확인할 수 있어요.')+' 실제 단가나 순위는 표시하지 않아요.';
   on(host,'click',event=>{if(run.contains(event.target))explain(event);},true);
   on(fields,'submit',explain,true);
   return;

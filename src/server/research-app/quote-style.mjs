@@ -63,6 +63,7 @@ export const researchQuoteCss=`
 #order-app-page .mf-wait .mf-actions>button{box-sizing:border-box;width:100%;min-height:54px;padding:14px 12px;border:0;border-radius:12px;background:#f1f3f6;color:#313945;font-family:inherit;font-size:17px;line-height:1.5;font-weight:650;letter-spacing:-.45px}
 #order-app-page .mf-wait .mf-actions>[data-wait-retry]{background:#315de6;color:#fff}
 #order-app-page .mf-wait .mf-actions>button:active{transform:translateY(1px)}
+#order-app-page .mf-wait .mf-actions:has(>[data-wait-retry])>button:focus-visible{outline:2px solid var(--order-control-active,#315de6);outline-offset:2px}
 @media(max-width:359px){#order-app-page .mf-wait .mf-actions>button{font-size:16px}}
 #order-single [data-wait-scene] [data-banner-stack]{position:absolute;inset:0 0 auto;display:block;transform:none;width:100%;height:130px;min-height:0;margin:0;padding:0;overflow:hidden;z-index:1;pointer-events:none}
 #order-single [data-wait-scene] [data-banner-stack][hidden]{display:none}
@@ -78,7 +79,7 @@ export const researchQuoteCss=`
  * illustration the flexible row, keeping both recovery controls in view. */
 #order-single #order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]){
   min-height:calc(100dvh - 122px);grid-template-rows:auto minmax(112px,1fr) 45px minmax(16px,auto) auto;
-  padding-bottom:max(24px,env(safe-area-inset-bottom));align-content:normal
+  padding-bottom:calc(88px + env(safe-area-inset-bottom));align-content:normal
 }
 #order-app-page .mf-wait:is([data-phase=offline],[data-phase=error])>h1{height:auto;padding-top:clamp(12px,4dvh,42px)}
 #order-app-page .mf-wait:is([data-phase=offline],[data-phase=error]) .mf-wait-visual{height:auto;grid-column:1}

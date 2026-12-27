@@ -50,6 +50,8 @@ ${scope} dt{color:var(--cu-gray);font-weight:450}
 ${scope} dd{text-align:right;overflow-wrap:anywhere;color:#212c3d;font-weight:600}
 ${scope} .cu-count{display:inline-flex;align-items:center;color:var(--cu-blue);background:#edf3ff;border-radius:30px;padding:4px 8px;min-height:26px;font-size:13px;font-weight:650;white-space:nowrap}
 ${scope} .cu-result{display:flex;flex-direction:column;align-items:center;gap:var(--cu-section-gap);text-align:center;padding-top:clamp(32px,9vh,112px);max-width:360px;margin:0 auto;width:100%}
+${scope}:is([data-customer-screen=order-detail],[data-customer-screen=delivery-schedule],[data-customer-screen=trade-documents],[data-customer-screen=customer-orders]) button:focus-visible{outline:2px solid var(--cu-blue);outline-offset:2px}
+${scope} .cu-result>.cu-facts{width:100%;box-sizing:border-box;text-align:left;background:var(--cu-bg);padding:16px;border-radius:16px}
 ${scope} .cu-result>.cu-icon{border-radius:50%;padding:18px;background:#ecf2ff;color:var(--cu-blue);margin-bottom:4px}
 ${scope} .cu-result>.cu-icon svg{width:34px;height:34px}
 ${scope} .cu-result>h1{font-size:23px;line-height:32px;word-break:keep-all}
@@ -81,10 +83,14 @@ ${scope} .cu-days button[aria-pressed=true]{background:#315de6;color:#fff}
 ${scope} .cu-shipment{background:#f4f7fb;flex-direction:column;align-items:stretch;padding:16px;gap:8px;text-align:left;border-radius:16px;color:inherit}
 /* Give the floating member button its own lane beside the last actions.
    The page already reserves scroll padding for the same button. */
+#order-single[data-member-tools] ${scope}[data-customer-screen=trade-documents] :is(.cu-edit,.cu-print-actions),
 #order-single[data-member-tools] ${scope}[data-customer-screen=delivery-schedule] :is(.cu-calendar+.cu-stack>button,.cu-stack>.cu-group+.cu-group,.cu-edit>.cu-plain),
 #order-single[data-member-tools] ${scope}:is([data-customer-screen=delivery-schedule],[data-customer-screen=consultation]) .cu-request>.btn{margin-inline-end:64px;width:auto}
 @media(max-height:680px){
- #order-single[data-member-tools] ${scope}[data-customer-screen=delivery-schedule] .cu-facts{margin-inline-end:64px}
+ #order-single[data-member-tools] ${scope}:is([data-customer-screen=delivery-schedule],[data-customer-screen=order-detail]) .cu-columns .cu-facts,
+ #order-single[data-member-tools] ${scope}[data-customer-screen=trade-documents] .cu-paper>p:last-child,
+ #order-single[data-member-tools] ${scope}[data-customer-screen=customer-orders] :is(.cu-actions,.cu-edit>.btn){margin-inline-end:64px;width:auto}
+ #order-single[data-member-tools] ${scope} .cu-result>.cu-facts+.btn{width:calc(100% - 64px);align-self:flex-start}
 }
 ${scope} .cu-shipment strong{font-weight:700;font-size:17px}
 ${scope} .cu-shipment .cu-note{font-weight:450}

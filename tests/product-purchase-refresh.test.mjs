@@ -37,3 +37,21 @@ test('a retained purchase refresh ignores an older read and invalidates the acce
  assert.equal(writes.length,2);assert.match(confirm.textContent,/주문 확정/);assert.equal(root.querySelector('[data-purchase-confirm]'),confirm);
  dispose();assert.equal(dispose.refresh(),false);assert.equal(reads.length,3);
 });
+
+test('the delivery pass reads the selected order origin and leaves missing amounts unconfirmed',async t=>{
+ const source=await getProductApplicationDocument('delivery-request','ready');
+ for(const origin of ['선택한 주문의 출고처',undefined]){
+  const dom=new JSDOM(source.body,{runScripts:'outside-only'}),w=dom.window;
+  t.after(()=>w.close());w.eval('('+registerProductModules.toString()+')()');
+  const root=w.document.querySelector('#order-single'),module=w.ORDER_DESIGN_MODULES.find(m=>m.id==='delivery-request');
+  const adapter={selectedPurchaseId:'selected',async request(path,body){
+   assert.equal(path,'/purchases');assert.ok(!body);
+   return {items:[{id:'other',shipmentOrigin:'다른 출고처'},{id:'selected',target:'선택한 사업장',shipmentOrigin:origin,quantity:31}]};
+  }};
+  t.after(module.mount(root,'ready',{adapter,reduced:()=>true}));await tick();
+  root.querySelector('.qa-pass-front [data-qa-flip]').click();
+  const text=key=>root.querySelector('.qa-pass-back [data-pass-'+key+']').textContent;
+  assert.equal(text('target'),'선택한 사업장');assert.equal(text('origin'),origin??'미확인');
+  assert.equal(text('amount'),'미확인');assert.equal(text('payment'),'미확인');
+ }
+});

@@ -52,14 +52,20 @@ def exercise(page):
     expect(locate("#pw-pg-rate")).to_be_visible()
     locate("[data-action=bulk-tools]").tap()
 
+    save_state = locate("#pw-save-state")
+    original_status = save_state.inner_text()
     raw.tap()
     raw.fill("7000")
+    expect(save_state).to_have_text("저장하지 않은 변경")
     expect(total).to_have_text("7,210원")
     locate("[data-action=undo]").tap()
     expect(raw).to_have_value("5980")
+    expect(total).to_have_text("6,190원")
+    expect(save_state).to_have_text(original_status)
     packing.tap()
     locate("[data-action=redo]").tap()
     expect(raw).to_have_value("7000")
+    expect(save_state).to_have_text("저장하지 않은 변경")
     packing.fill("320")
     locate("[data-discount]").first.fill("10")
     expect(total).to_have_text("6,620원")
@@ -102,7 +108,17 @@ def exercise(page):
     expect(locate("[data-grade=all]")).to_be_in_viewport()
     locate("#pw-jump").select_option(index=19)
     last = locate(".pw-cost-table tbody tr").last.locator("[data-cost=raw]").first
+    last.fill("06000")
+    locate("[data-action=draft]").tap()
+    expect(last).to_be_focused()
+    expect(last).to_be_in_viewport()
+    expect(last).to_have_attribute("aria-invalid", "true")
+    expect(locate("#pw-cost-error")).to_contain_text("불필요한 0")
+    last.fill("0.12345")
+    expect(locate("#pw-cost-error")).to_contain_text("네 자리")
     last.fill("5133")
+    expect(locate("#pw-cost-error")).to_have_count(0)
+    expect(last).not_to_have_attribute("aria-invalid", "true")
     locate("[data-action=draft]").tap()
     expect(locate("#pw-notice")).to_contain_text("임시저장했습니다")
     page.reload()
@@ -117,6 +133,14 @@ def exercise(page):
         if menu == "products":
             for audience in ("store", "consumer"):
                 locate("[data-product-audience=" + audience + "]").tap()
+                if audience == "consumer":
+                    preview = locate("[data-action=consumer-markup]")
+                    expect(preview).to_be_disabled()
+                    for width in (390, 320):
+                        page.set_viewport_size({"width": width, "height": 640})
+                        box = preview.bounding_box()
+                        assert box["width"] >= 136 and 44 <= box["height"] <= 56, box
+                        assert preview.evaluate("el => el.scrollWidth <= el.clientWidth")
                 cell = locate("[data-product-price]").first
                 expect(cell).to_be_visible()
                 bounds = cell.bounding_box()

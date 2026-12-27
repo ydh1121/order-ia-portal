@@ -167,7 +167,14 @@ function polishConsultation(root,readTargets,signal,renderPassDetail,reduced,rec
       if(receiptExample)receipt.setAttribute('aria-label','예약 완료 예시');
       for(const child of sheet.children)if(!child.matches('.drawer-handle')&&(child!==notice||receiptExample))child.hidden=true;
       const mark=document.createElementNS('http://www.w3.org/2000/svg','svg');mark.setAttribute('viewBox','0 0 24 24');mark.setAttribute('fill','none');mark.setAttribute('stroke','currentColor');mark.setAttribute('stroke-width','1.8');mark.setAttribute('aria-hidden','true');mark.innerHTML='<circle cx="12" cy="12" r="10"/><path d="m7 12 3 3 7-7"/>';
-      receipt.append(mark,el('h2','상담을 예약했어요'),el('p','예약시간 확정 후 담당자가 연락드릴 예정이에요'));if(notice&&!receiptExample)receipt.append(notice);sheet.append(receipt);
+      if(receiptExample)receipt.append(mark,el('h2','상담을 예약했어요'),el('p','예약시간 확정 후 담당자가 연락드릴 예정이에요'));
+      else{
+        const message=notice||el('p'),link=message.querySelector('a');
+        message.textContent='상담 시간이 확정되면 담당자가 연락드려요.';
+        receipt.append(mark,el('h2','상담을 요청했어요'),message);
+        if(link)receipt.append(link);
+      }
+      sheet.append(receipt);
     }
   }
   const observer=new window.MutationObserver(update);observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['data-request-saved']});update();const dispose=()=>{observer.disconnect();detailViewer.destroy();};signal.addEventListener('abort',dispose,{once:true});return dispose;

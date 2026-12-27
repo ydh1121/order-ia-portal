@@ -11,7 +11,7 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
   if(['costs','products','classification','carriers'].includes(settings.initialSection))state.section=settings.initialSection;
   if(['store','consumer'].includes(settings.initialAudience))state.productAudience=settings.initialAudience;
   // The responsive layout shares one editable document and one set of fields.
-  let toolsOpen=false,bulkOpen=false;
+  let toolsOpen=false,bulkOpen=false,savedDocument='';
   const errors={REVISION_CONFLICT:'다른 창에서 새 버전을 저장했습니다. 현재 입력은 유지했습니다. 최신 버전과 비교한 뒤 저장해 주세요.',IDEMPOTENCY_CONFLICT:'같은 요청이 다른 내용으로 처리되었습니다. 입력을 유지했습니다.',WORKSPACE_SCHEDULE_INVALID:'예약 시각을 현재보다 나중으로 선택해 주세요.',WORKSPACE_RANGE_OVERLAP:'주문 판수 구간이 겹칩니다. 최소·최대 값을 확인해 주세요.',WORKSPACE_RANGE_INVALID:'주문 판수 구간을 확인해 주세요.',WORKSPACE_PRICE_INVALID:'금액은 0 이상의 숫자로 입력해 주세요.',WORKSPACE_NEGATIVE_PRICE:'변경 후 금액이 0원보다 작아집니다.',WORKSPACE_LAST_ITEM:'분류 항목을 하나 이상 남겨 주세요.',WORKSPACE_PG_INVALID:'PG 수수료율을 확인해 주세요.',WORKSPACE_PACKAGE_INVALID:'포장 구수와 비용을 확인해 주세요.',WORKSPACE_ITEMS_INVALID:'중복된 분류 또는 항목 이름을 확인해 주세요.',WORKSPACE_PRODUCT_INVALID:'판매 상품의 분류와 가격을 확인해 주세요.',WORKSPACE_MARKUP_INVALID:'인상률 또는 인상 금액을 확인해 주세요.',WORKSPACE_CATALOG_LIMIT:'등록된 판매 상품이 2,000개를 넘습니다. 분류를 확인해 주세요.',WORKSPACE_DELIVERY_INVALID:'배송 규격·수량·단위·배송수단을 확인해 주세요.',WORKSPACE_DELIVERY_OVERLAP:'같은 계란 규격의 배송 수량 구간이 겹칩니다. 묶음과 알 단위를 환산해 구간을 확인해 주세요.',WORKSPACE_DELIVERY_EMPTY_RANGE:'이 구간에 해당하는 완전한 포장이 없습니다. 수량을 확인해 주세요.',WORKSPACE_DELIVERY_WHOLE_PACK:'포장 구수에 맞는 수량을 입력해 주세요.',ACCESS_REQUIRED:'계정 권한을 확인해 주세요.',SERVICE_UNAVAILABLE:'저장소에 연결하지 못했습니다. 입력은 유지했습니다.',REQUEST_TOO_LARGE:'가져온 표가 너무 큽니다. 필요한 행만 남겨 다시 올려 주세요.'};
   function notice(message,error=false){$('#pw-notice').textContent=message;$('#pw-notice').dataset.error=String(error);
     if(error&&window.matchMedia?.('(max-width:860px)').matches)$('#pw-notice').scrollIntoView({block:'nearest'});
@@ -19,10 +19,19 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
   function report(error){if(!destroyed)notice(errors[error.message]||error.message||'처리하지 못했습니다. 입력을 유지했습니다.',true);}
   function safe(fn){return event=>{try{const p=fn(event);if(p?.catch)p.catch(report);}catch(e){report(e);}};}
   function checkpoint(){state.undo.push(model.clone(state.doc));if(state.undo.length>30)state.undo.shift();state.redo=[];}
-  function dirty(){state.dirty=true;state.editSerial=(state.editSerial||0)+1;const out=$('#pw-save-state');if(out)out.textContent='저장하지 않은 변경';
+  function saveStatus(){return state.dirty?'저장하지 않은 변경':state.selectedRevision?'저장됨 · r'+state.selectedRevision:'새 단가표';}
+  function dirty(changed=true){state.dirty=changed;state.editSerial=(state.editSerial||0)+1;const out=$('#pw-save-state');if(out)out.textContent=saveStatus();
     const undo=$('[data-action="undo"]'),redo=$('[data-action="redo"]');
     if(undo)undo.disabled=!state.undo.length;
     if(redo)redo.disabled=!state.redo.length;
+  }
+  function restoreHistory(from,to){
+    if(!from.length)return;
+    to.push(model.clone(state.doc));
+    state.doc=from.pop();
+    // A successful save moves the baseline without clearing the history.
+    dirty(JSON.stringify(state.doc)!==savedDocument);
+    render();
   }
   function change(fn,redraw=true){checkpoint();fn();dirty();if(redraw)render();}
   const rowLabel=r=>r.max==null?r.min+'판 이상':r.min+'~'+r.max+'판';
@@ -41,7 +50,7 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
     let data;try{data=await response.json();}catch{throw Error('서버 응답을 확인하지 못했습니다. 입력을 유지했습니다.');}
     if(!response.ok){if([401,403].includes(response.status))document.dispatchEvent(new CustomEvent('ia-session-invalid',{detail:{reason:data.error}}));throw Error(data.error||'SERVICE_UNAVAILABLE');}return data;
   }
-  function accept(data){state.canPublishMarket=data.canPublishMarket===true;state.doc=data.document;state.revision=data.revision;state.selectedRevision=data.selectedRevision;state.versions=data.versions;state.effective=data.effective;state.serverTime=data.serverTime;state.pending=null;state.shell=state.doc.shells.some(s=>s.id===state.shell)?state.shell:state.doc.shells[0].id;state.grade='all';state.selection.clear();state.anchor=null;state.productSelection.clear();state.productAnchor=null;state.packRange='all';state.dirty=false;state.undo=[];state.redo=[];}
+  function accept(data){state.canPublishMarket=data.canPublishMarket===true;state.doc=data.document;savedDocument=JSON.stringify(model.order(state.doc));state.revision=data.revision;state.selectedRevision=data.selectedRevision;state.versions=data.versions;state.effective=data.effective;state.serverTime=data.serverTime;state.pending=null;state.shell=state.doc.shells.some(s=>s.id===state.shell)?state.shell:state.doc.shells[0].id;state.grade='all';state.selection.clear();state.anchor=null;state.productSelection.clear();state.productAnchor=null;state.packRange='all';state.dirty=false;state.undo=[];state.redo=[];}
   async function load(revision=null){const generation=++state.loading,serial=state.editSerial||0;state.busy=true;$('#pw-main').inert=true;$('#pw-nav').inert=true;try{const data=await api(revision?'?revision='+encodeURIComponent(revision):'');if(generation!==state.loading)return;if((state.editSerial||0)!==serial){notice('버전을 불러오는 동안 입력한 변경이 있어 현재 편집 내용을 유지했습니다.');return;}accept(data);render();}finally{if(generation===state.loading){state.busy=false;$('#pw-main').inert=false;$('#pw-nav').inert=false;render();}}}
   function publication(){const active=state.effective,scheduled=state.versions.filter(v=>v.action==='schedule'&&v.effectiveAt>state.serverTime).sort((a,b)=>a.effectiveAt.localeCompare(b.effectiveAt));return '<span>내 단가표 · '+(active?'적용 중 '+esc(active.date)+' · r'+active.revision:'적용 전')+'</span>'+button('현재 적용본 열기','data-action="active"'+(!active?' disabled':''))+(scheduled.length?'<span class="pw-scheduled">예약 '+scheduled.map(v=>'r'+v.revision+' · '+new Date(v.effectiveAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})).map(esc).join(' / ')+'</span>':'')+(state.doc?.legacyArchive?'<a href="/ia?view=pricing-r3&amp;mode=contract" target="_blank" rel="noopener">기존 날짜·포장별 자료 열기</a>':'');}
   async function refreshPublication(){if(!state.doc||state.busy||document.visibilityState==='hidden')return;const data=await api('?metadata=1');if(data.serverTime<state.serverTime)return;state.versions=data.versions;state.effective=data.effective;state.serverTime=data.serverTime;const panel=$('#pw-publication');if(panel)panel.innerHTML=publication();}
@@ -94,7 +103,7 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
     });
   }
   function toolbar(){
-    const status=state.dirty?'저장하지 않은 변경':state.selectedRevision?'저장됨 · r'+state.selectedRevision:'새 단가표';
+    const status=saveStatus();
     return '<div class="pw-toolbar" data-open="'+toolsOpen+'">'+
       '<div id="pw-tools" class="pw-toolbar-date">'+dateFields(state.doc.date)+'</div>'+
       '<div id="pw-files" class="pw-files">'+button('엑셀 업로드','data-action="upload"')+
@@ -172,7 +181,8 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
   function consumerMarkup(){
     const ids=[...state.productSelection],kind=$('#pw-markup-kind').value,value=$('#pw-markup-value').value,preview=model.previewConsumerMarkup(state.doc,ids,kind,value);
     if(!ids.length)return;
-    modal('소비자 판매가 일괄 변경','<p>사업장 판매가에 '+esc(value)+(kind==='percent'?'%':'원')+'를 더합니다. 첫 수량 구간의 변경 결과입니다.</p><p>'+preview.changes.length+'개 적용 · '+preview.skipped.length+'개 제외</p><div class="pw-table-scroll"><table><thead><tr><th>상품</th><th>사업장가</th><th>현재 소비자가</th><th>변경 소비자가</th></tr></thead><tbody>'+preview.changes.map(c=>'<tr><th>'+esc(c.name)+'</th><td>'+formatAmount(c.base)+'</td><td>'+formatAmount(c.before)+'</td><td>'+formatAmount(c.after)+'</td></tr>').join('')+'</tbody></table></div>'+(preview.skipped.length?'<div class="pw-markup-skipped"><h3>변경하지 않는 상품</h3><ul>'+preview.skipped.map(c=>'<li>'+esc(c.name)+' · '+esc(c.reason)+'</li>').join('')+'</ul></div>':'')+'<p>사업장가가 바뀌면 같은 인상 규칙으로 다시 계산됩니다. 판매 여부는 유지합니다.</p>',preview.changes.length?'가격에 적용':null,()=>{let result;change(()=>result=model.applyConsumerMarkup(state.doc,ids,kind,value));notice('소비자가 '+result.changes.length+'개를 변경했습니다.'+(result.skipped.length?' 사업장가가 없거나 미판매인 '+result.skipped.length+'개는 유지했습니다.':''));});
+    const labels=['사업장가','현재 소비자가','변경 소비자가'];
+    modal('소비자 판매가 일괄 변경','<p>사업장 판매가에 '+esc(value)+(kind==='percent'?'%':'원')+'를 더합니다. 첫 수량 구간의 변경 결과입니다.</p><p>'+preview.changes.length+'개 적용 · '+preview.skipped.length+'개 제외</p>'+(preview.changes.length?'<div class="pw-table-scroll pw-markup-preview"><table><thead><tr><th>상품</th>'+labels.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+preview.changes.map(c=>'<tr><th scope="row">'+esc(c.name)+'</th>'+[c.base,c.before,c.after].map((amount,i)=>'<td data-label="'+labels[i]+'">'+formatAmount(amount)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'')+(preview.skipped.length?'<div class="pw-markup-skipped"><h3>변경하지 않는 상품</h3><ul>'+preview.skipped.map(c=>'<li>'+esc(c.name)+' · '+esc(c.reason)+'</li>').join('')+'</ul></div>':'')+'<p>사업장가가 바뀌면 같은 인상 규칙으로 다시 계산됩니다. 판매 여부는 유지합니다.</p>',preview.changes.length?'가격에 적용':null,()=>{let result;change(()=>result=model.applyConsumerMarkup(state.doc,ids,kind,value));notice('소비자가 '+result.changes.length+'개를 변경했습니다.'+(result.skipped.length?' 사업장가가 없거나 미판매인 '+result.skipped.length+'개는 유지했습니다.':''));});
   }
   function refreshProductSelection(){
     $$('[data-consumer-cell]').forEach(cell=>{const on=state.productSelection.has(cell.dataset.consumerCell);cell.classList.toggle('pw-selected',on);cell.querySelector('[data-consumer-select]').checked=on;});
@@ -233,6 +243,24 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
       }
     }
   }
+  function costError(input){
+    const value=input.value;
+    if(!input.validity?.badInput&&model.money(value))return '';
+    if(/^0\d/.test(value))return '숫자 앞의 불필요한 0을 지워 주세요.';
+    if(/\.\d{5}/.test(value))return '소수점 아래는 네 자리까지 입력해 주세요.';
+    return errors.WORKSPACE_PRICE_INVALID;
+  }
+  function showCostIssue(input){
+    const prior=$('#pw-cost-error');
+    if(prior){
+      const field=$('[aria-describedby="pw-cost-error"]');
+      field?.removeAttribute('aria-invalid');field?.removeAttribute('aria-describedby');prior.remove();
+    }
+    const message=costError(input);
+    if(!message)return;
+    const note=document.createElement('span');note.id='pw-cost-error';note.setAttribute('role','alert');note.textContent=message;
+    input.setAttribute('aria-invalid','true');input.setAttribute('aria-describedby',note.id);input.after(note);
+  }
   function bindInputs(){
     $('#pw-jump')?.addEventListener('change',event=>{
       const jump=event.target;
@@ -249,7 +277,7 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
       input.addEventListener('blur',()=>{edited=false;});
     });
     $$('#pw-main input[type="number"]').forEach(input=>{input.addEventListener('keydown',e=>{if(['e','E','+','-'].includes(e.key))e.preventDefault();});input.addEventListener('wheel',e=>{if(!canStep(input,e))return;const step=input.dataset.bound?1:input.dataset.discount||input.id==='pw-pg-rate'?Number(input.step)||0.1:state.step;input.value=String(Math.min(input.max?Number(input.max):Infinity,Math.max(Number(input.min)||0,Math.round(((Number(input.value)||0)+(e.deltaY<0?step:-step))*10000)/10000)));input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));},{passive:false});});
-    $$('[data-cost]').forEach(input=>input.addEventListener('input',safe(()=>{const p=rows().find(r=>r.id===input.dataset.rowId).prices[input.dataset.gradeId];p[input.dataset.cost]=input.value;if(input.dataset.cost==='packing'||p.packing!==''&&!['협의','미판매'].includes(p.packedOverride))p.packedOverride=null;dirty();updateTotals(input);})));
+    $$('[data-cost]').forEach(input=>input.addEventListener('input',safe(()=>{const p=rows().find(r=>r.id===input.dataset.rowId).prices[input.dataset.gradeId];p[input.dataset.cost]=input.value;if(input.dataset.cost==='packing'||p.packing!==''&&!['협의','미판매'].includes(p.packedOverride))p.packedOverride=null;dirty();updateTotals(input);if(input.getAttribute('aria-invalid')==='true')showCostIssue(input);})));
     $$('[data-discount]').forEach(input=>input.addEventListener('input',safe(()=>{rows().find(r=>r.id===input.dataset.discount).discount=input.value||'0';dirty();updateTotals(input);})));
     $$('[data-bound]').forEach(input=>input.addEventListener('change',safe(()=>{
       const index=Number(input.dataset.index),row=rows()[index],field=input.dataset.bound;
@@ -343,7 +371,7 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
   function addCarrier(){modal('배송수단 추가','<label>배송수단명<input name="name" maxlength="100" required></label><label>종류<select name="type"><option value="farm">농장 직배송</option><option value="parcel">택배</option><option value="freight">화물 용달</option><option value="quick">퀵</option></select></label>','추가',data=>{const name=String(data.get('name')).trim();if(!name)throw Error('배송수단명을 입력해 주세요.');change(()=>{const c={id:id('carrier'),name,type:String(data.get('type')),base:'',remote:'',regions:'',official:null};state.doc.carriers.push(c);state.carrier=c.id;});});}
   async function save(action,effectiveAt=null,publishMarket=false){
     if(state.busy)return;const document=model.normalize(state.doc),payload={action,document,expectedRevision:state.revision,effectiveAt,...(publishMarket?{publishMarket:true}:{})},serialized=JSON.stringify(payload),body=state.pending?.serialized===serialized?state.pending.body:{...payload,requestKey:crypto.randomUUID()},serial=state.editSerial||0;if(new TextEncoder().encode(serialized).byteLength>2000000)throw Error('저장할 표가 너무 큽니다. 운임표에서 필요한 행만 남겨 주세요.');state.pending={serialized,body};state.busy=true;render();
-    try{const result=await api('',body);state.revision=result.saved.revision;state.selectedRevision=result.saved.revision;if((state.editSerial||0)===serial){state.doc=document;state.dirty=false;}state.pending=null;state.serverTime=result.serverTime;const {document:_,...version}=result.saved;state.versions=[version,...state.versions.filter(v=>v.revision!==version.revision)].sort((a,b)=>b.date.localeCompare(a.date)||b.revision-a.revision);if(action==='apply'||action==='schedule'&&result.saved.effectiveAt<=result.serverTime)state.effective=version;render();notice((action==='draft'?'임시저장했습니다. r'+state.revision:action==='schedule'?'예약했습니다. '+new Date(effectiveAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+'부터 반영됩니다.':'단가표를 반영했습니다. r'+state.revision)+(state.dirty?' 저장 중에 추가한 입력은 계속 편집 중입니다.':''));}
+    try{const result=await api('',body);state.revision=result.saved.revision;state.selectedRevision=result.saved.revision;savedDocument=JSON.stringify(model.order(document));if((state.editSerial||0)===serial){state.doc=document;state.dirty=false;}else state.dirty=JSON.stringify(state.doc)!==savedDocument;state.pending=null;state.serverTime=result.serverTime;const {document:_,...version}=result.saved;state.versions=[version,...state.versions.filter(v=>v.revision!==version.revision)].sort((a,b)=>b.date.localeCompare(a.date)||b.revision-a.revision);if(action==='apply'||action==='schedule'&&result.saved.effectiveAt<=result.serverTime)state.effective=version;render();notice((action==='draft'?'임시저장했습니다. r'+state.revision:action==='schedule'?'예약했습니다. '+new Date(effectiveAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+'부터 반영됩니다.':'단가표를 반영했습니다. r'+state.revision)+(state.dirty?' 저장 중에 추가한 입력은 계속 편집 중입니다.':''));}
     catch(error){if(error.message==='REVISION_CONFLICT')await conflict();throw error;}finally{state.busy=false;render();}
   }
   function confirmSave(){
@@ -366,6 +394,11 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
   }
   listen(root,'click',safe(async event=>{
     const b=event.target.closest('button');if(!b||b.closest('.pw-dialog,.pw-bubble'))return;
+    if(b.dataset.action==='reconnect'&&!state.doc){
+      b.disabled=true;await reconnect();
+      if(!destroyed)($('#pw-main [data-action=reconnect]')||$('#pw-main'))?.focus({preventScroll:true});
+      return;
+    }
     if(b.dataset.action==='scope'){
       $('.pw-cost-title').scrollIntoView({block:'start'});
       return;
@@ -399,9 +432,16 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
     if(b.dataset.productRanges){productRanges(b.dataset.productRanges);return;}
     if(b.dataset.deleteProduct){removeItem('products',b.dataset.deleteProduct,'판매 상품을 삭제합니다. 이전 버전은 유지됩니다.');return;}
     const actions={draft:()=>save('draft'),save:confirmSave,versions,active:async()=>{await refreshPublication();if(!state.effective)return;const go=async()=>{await load(state.effective.revision);state.folder=null;state.section='costs';render();};if(state.dirty)confirmAction('현재 적용본을 열까요?','저장하지 않은 변경을 바꾸고 현재 적용 중인 단가표를 엽니다.',go,'적용본 열기');else await go();},upload:()=>upload(false),'upload-official':()=>upload(true),'add-shell':editShell,'add-grade':()=>editGrade(),'add-pack':()=>editPack(),'add-product':()=>editProduct(),'add-range':addRange,'add-carrier':addCarrier,'add-delivery-rule':()=>editDeliveryRule(),'consumer-markup':consumerMarkup,'clear-consumer-selection':()=>{state.productSelection.clear();state.productAnchor=null;refreshProductSelection();},
-      pg:()=>change(()=>model.pg(state.doc,!state.doc.pg.applied)),undo:()=>{if(!state.undo.length)return;state.redo.push(model.clone(state.doc));state.doc=state.undo.pop();dirty();render();},redo:()=>{if(!state.redo.length)return;state.undo.push(model.clone(state.doc));state.doc=state.redo.pop();dirty();render();},
+      pg:()=>change(()=>model.pg(state.doc,!state.doc.pg.applied)),undo:()=>restoreHistory(state.undo,state.redo),redo:()=>restoreHistory(state.redo,state.undo),
       'delete-shell':()=>removeItem('shells',shell().id,'선택한 난각번호의 단가·포장비·판매 상품이 삭제됩니다. 이전 버전은 유지됩니다.'),'clear-selection':()=>{state.selection.clear();state.anchor=null;refreshSelection();},'clear-carriers':()=>change(()=>{for(const k of state.selection){const [g,p]=k.split('/');packRule(g,p).carriers=[];}}),
       'delete-carrier':()=>removeItem('carriers',state.carrier,'배송수단을 삭제하고 상품 분류의 연결도 해제합니다. 이전 버전은 유지됩니다.'),'delete-official':()=>confirmAction('공식 운임표를 삭제할까요?','현재 버전의 운임표를 삭제합니다.',()=>change(()=>state.doc.carriers.find(c=>c.id===state.carrier).official=null),'삭제')};
+    if(b.dataset.action==='draft'||b.dataset.action==='save'){
+      const first=$$('[data-cost]').find(costError);
+      if(first){
+        showCostIssue(first);first.focus({preventScroll:true});first.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+        return;
+      }
+    }
     if(actions[b.dataset.action])await actions[b.dataset.action]();
   }));
   listen(root,'dblclick',safe(event=>{const b=event.target.closest('button');if(!b)return;if(b.dataset.shell)rename('shells',b.dataset.shell);else if(b.dataset.carrier)rename('carriers',b.dataset.carrier);else if(b.dataset.gradeEdit)editGrade(b.dataset.gradeEdit);else if(b.dataset.packEdit)editPack(b.dataset.packEdit);}));
@@ -410,14 +450,28 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
   listen(document,'ia-session-expired',()=>{notice('로그인 시간이 만료되었습니다. 작성 중인 내용은 유지됩니다.',true);if(!$('#pw-login')){$('#pw-notice').insertAdjacentHTML('afterend','<a id="pw-login" class="pw-button" href="/ia/" target="_blank" rel="noopener">새 창에서 로그인</a>');}});
   listen(window,'beforeunload',event=>{if(state.dirty){event.preventDefault();event.returnValue='';}});
   const publicationTimer=setInterval(()=>refreshPublication().catch(()=>{}),60000);listen(window,'pagehide',event=>{if(!event.persisted)clearInterval(publicationTimer);});
-  root.innerHTML='<div id="pw-notice" role="status" aria-live="polite"></div><div class="pw-layout"><aside id="pw-nav" aria-label="가격 관리 탐색"></aside><main id="pw-main"><div class="pw-empty">가격표를 불러오는 중입니다.</div></main></div>';
+  root.innerHTML='<div id="pw-notice" role="status" aria-live="polite"></div><div class="pw-layout"><aside id="pw-nav" aria-label="가격 관리 탐색"></aside><main id="pw-main" tabindex="-1"></main></div>';
   const connect=async()=>{
     let session;
     if(transport)session=await transport.request('/session');
-    else{const res=await fetch((window.ORDER_APP_CONTEXT?.endpoints?.price||'/api/ia/r3-price')+'/session',{credentials:'same-origin',cache:'no-store'});if(!res.ok)throw Error('로그인을 확인해 주세요.');session=await res.json();}
+    else{const res=await fetch((window.ORDER_APP_CONTEXT?.endpoints?.price||'/api/ia/r3-price')+'/session',{credentials:'same-origin',cache:'no-store'});if(!res.ok)throw Error([401,403].includes(res.status)?'ACCESS_REQUIRED':'SERVICE_UNAVAILABLE');session=await res.json();}
     if(destroyed)return;state.csrf=session.csrf;state.session=session.practiceAllowed===true;if(state.session)document.dispatchEvent(new CustomEvent('ia-session-ready',{detail:session}));notice('');await load();
   };
-  const reconnect=()=>connect().catch(report),ready=reconnect();
+  function reconnect(){
+    if(!state.doc){
+      notice('');
+      $('#pw-main').innerHTML='<div class="pw-empty" role="status">가격표를 불러오는 중입니다.</div>';
+    }
+    return connect().catch(error=>{
+      if(destroyed)return;
+      if(state.doc)return report(error);
+      const access=error.message==='ACCESS_REQUIRED'||error.message==='로그인이 필요합니다. 입력을 유지했습니다.';
+      notice(access?errors.ACCESS_REQUIRED:'저장소에 연결하지 못했습니다.',true);
+      const help=access?'단가표를 볼 수 있는 계정으로 로그인한 뒤 권한을 다시 확인해 주세요.':'연결 상태를 확인한 뒤 단가표를 다시 불러와 주세요.';
+      $('#pw-main').innerHTML='<div class="pw-empty pw-load-error"><h2>단가표를 열지 못했어요</h2><p>'+help+'</p>'+button(access?'권한 다시 확인':'다시 불러오기','data-action="reconnect"',true)+'</div>';
+    });
+  }
+  const ready=reconnect();
   return {read:()=>model.clone(state.doc),getState:()=>({revision:state.revision,dirty:state.dirty,section:state.section,selection:[...state.selection]}),reload:load,reconnect,ready,
     destroy(){if(destroyed)return;destroyed=true;state.loading++;clearInterval(publicationTimer);closeModal(activeModal,{immediate:true});for(const dispose of cleanups.splice(0).reverse())dispose();}};
 }

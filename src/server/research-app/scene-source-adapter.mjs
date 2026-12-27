@@ -41,6 +41,16 @@ export function researchSceneSource(screen,source){
     source=researchOnboardingSource(source);
   }
   if(screen==='quoteWait'){
+    const mount="    const runner=mountScene(host,montages,createWait,(phase,data)=>{";
+    source=once(source,mount,`    const title=host.querySelector('h1'),pending=[...title.childNodes];
+    let failed=false;
+`+mount+`
+      const stopped=phase==='offline'||phase==='error';
+      if(failed!==stopped){
+        failed=stopped;
+        if(failed)title.replaceChildren('납품가를',host.ownerDocument.createElement('br'),'비교하지 못했어요');
+        else title.replaceChildren(...pending);
+      }`);
     const terminal=source.match(/    if\(state==='complete'\)\{\n      runner\.stop\('complete'\);[\s\S]*?\n    }\n    else \{start\(/g);
     if(terminal?.length!==1)throw Error('RESEARCH_WAIT_COMPLETION_SOURCE_CHANGED');
     source=once(source,terminal[0],`    function finish(target,preview=false){
@@ -72,6 +82,19 @@ export function researchSceneSource(screen,source){
     source=researchPassesSource(source);
   }
   if(screen==='consultation'){
+    // The center row changes before the wheel's settled callback. Read both
+    // rows together, then reuse the existing 18:00 limit and live time label.
+    source=once(source,'const payload={targets:',`const hourControl=wheels.find(item=>item.part==='hour')?.control;
+    const minuteControl=wheels.find(item=>item.part==='minute')?.control;
+    if(hourControl&&minuteControl){
+      hour=Number(hourControl.value());minute=Number(minuteControl.value());
+      hourControl.set(hour);label();
+    }
+    const payload={targets:`);
+    source=once(source,'if(b.dataset.requestSaved)b.disabled=true;',`if(b.dataset.requestSaved)b.disabled=true;
+      else if(sheet.dataset.open==='true'){
+        notice.tabIndex=-1;notice.focus({preventScroll:true});notice.scrollIntoView?.({block:'nearest'});
+      }`);
     // The info route supplies the same released date control as the booking
     // route. Keep the wheel template from inserting a second sample date.
     source=once(source,'sheet.insertBefore(part,notice);',

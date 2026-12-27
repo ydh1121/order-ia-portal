@@ -207,6 +207,8 @@ function passSite(p){
   source=once(source,'<strong class="pass-quantity">','<strong class="pass-quantity${p.lines[0][1]==="수량 확인"||p.lines.length>1?" pass-note":""}">');
   source=once(source,'<span>오더 패스</span><button class="icon-btn" data-action="pass-detail"', '<button class="pass-open" data-action="pass-detail"');
   source=once(source,'${p.date} 견적 보기">${icon(\'next\',18)}</button>', '${p.date} ${p.purchaseId?"주문":"견적"} 상세 보기"><span>상세 보기</span>${icon(\'next\',18)}</button>');
+  source=once(source,'<strong>${p.site}</strong><small>${summary(p)}</small></span><span class="row-end"><time>${p.date}</time>',
+    '<strong>${passSite(p)}</strong><small>${summary(p)} · ${p.lines.length>1?p.lines.length+"개 품목":esc(p.lines[0][1])}</small></span><span class="row-end"><span>${badge(p)}<time>${p.date}</time></span>');
   // The old sample literals never contained markup. Service fields do, so
   // encode every interpolated display value before using the same renderer.
   for(const value of ['p.id','p.date','p.site','summary(p)','p.lines[0][1]','sku','qty','mode'])source=source.replaceAll('${'+value+'}','${esc('+value+')}');

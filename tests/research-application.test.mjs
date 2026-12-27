@@ -599,7 +599,9 @@ test('controlled quote responses follow the real retained wait controller and pr
   assert.equal(appRoot.dataset.waitRequest,undefined,'the application does not impersonate a scene request owner');
   const respond=(status,requestId)=>owner.dispatchEvent(new f.win.CustomEvent('order:quote-response',{detail:{status,requestId,canView:true}}));
   const first=owner.dataset.waitRequest;respond('offline',first);await waitFor(()=>scene.dataset.phase==='offline');
+  assert.equal(scene.querySelector('h1').textContent,'납품가를비교하지 못했어요');
   scene.querySelector('[data-wait-retry]').click();await waitFor(()=>scene.dataset.phase==='entry');
+  assert.equal(scene.querySelector('h1').textContent,'납품가를비교하고 있어요');
   const second=owner.dataset.waitRequest;assert.notEqual(second,first);
   respond('success',first);await settle();assert.equal(f.app.snapshot().route.screen,'quote-wait');assert.equal(scene.dataset.phase,'entry');
   respond('success',second);await waitFor(()=>f.app.snapshot().route.screen==='quote-result');

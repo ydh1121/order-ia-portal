@@ -156,8 +156,31 @@ export function createAdminWorkspace(){
     },true);
     const fixture=Boolean(adapter?.fixture);
     if(fixture&&!sessions.has(adapter))sessions.set(adapter,new Map());
+    if(screen==='admin-overview'&&state==='error'){
+      const title=one('.qa-state-message h2');
+      if(title)title.textContent='운영 현황을 불러오지 못했어요';
+    }
+    if(screen==='admin-simulation'&&state==='error'){
+      one('.ops-error-state button')?.before(element('p','비교 조건을 불러오지 못했어요. 다시 시도해 주세요.'));
+    }
+    if(screen==='admin-access'&&state==='expired'){
+      const title=one('h1');
+      if(title)title.textContent='로그인 시간이 만료됐어요';
+    }
+    if(fixture&&screen==='admin-analytics'&&one('.ops-funnel')&&state!=='loading'){
+      // The projected sample only includes this time window. The dashboard
+      // endpoint contains sales totals, not conversion counts by period.
+      const period=one('select[name=period]');
+      if(period)period.closest('label')?.replaceWith(element('span',period.selectedOptions[0].textContent+' 기준','aw-period'));
+      const empty=one('.ops-table-wrap .ops-filter-empty');
+      if(state==='empty'&&empty&&!one('.ops-table tbody tr')){empty.textContent='해당 기간에 방문 기록이 없어요.';empty.hidden=false;}
+      if(state==='partial'){
+        const note=one('.ops-lock-line'),metrics=one('.ops-metrics');
+        if(note&&metrics)metrics.before(note);
+      }
+    }
     if(!['denied','loading','error'].includes(state)){
-      if(screen==='admin-simulation')mountAdminComparison({page,one,element,button,on,go,adapter,signal:life.signal});
+      if(screen==='admin-simulation')mountAdminComparison({page,one,element,button,on,go,adapter,state,signal:life.signal});
       else mountAdminRecords({page,one,all,element,button,on,doc,win,dialog,stop,go,actionOf,screen,state,home,notify,
         fixture,scenario,store:fixture?sessions.get(adapter):new Map(),signal:life.signal});
     }

@@ -33,6 +33,34 @@ export const adminStyle=`
 #order-app-page[data-admin-workspace] .ops-panel-heading h2{font-size:17px;line-height:1.45}
 #order-app-page[data-admin-workspace] :is(.ops-record-action button,.qa-table-detail){display:inline-flex;align-items:center;justify-content:center;min-width:56px;height:36px;min-height:36px;padding:0 12px;background:#eef3ff;color:#284fc7;font-size:13px;font-weight:630;border-radius:9px}
 #order-app-page[data-admin-workspace] :is(.ops-badge,.qa-status-tag){display:inline-flex;align-items:center;justify-content:center;padding:4px 8px;min-height:26px;line-height:1.4;font-size:12px;white-space:normal}
+#order-app-page[data-admin-workspace] :is(.ops-facts dt,.ops-timeline small,.ops-metric:not(.accent)>span,.ops-metric:not(.accent)>small,.aw-period){color:#52647b;font-size:14px}
+#order-app-page[data-admin-workspace] .ops-facts dd{font-size:14px;font-weight:600;color:var(--aw-ink);font-variant-numeric:tabular-nums}
+#order-app-page[data-admin-workspace] .ops-badge.neutral{font-size:13px;font-weight:600}
+#order-app-page[data-admin-workspace] .ops-badge.warning{color:#97450b}
+#order-app-page[data-admin-workspace] :is(.ops-price-hero,.ops-metric) strong[data-aw-unconfirmed]{font-size:22px;font-weight:650}
+#order-app-page[data-admin-workspace] .ops-price-hero small{font-size:14px;color:white}
+#order-app-page[data-admin-workspace] .ops-table td[data-aw-unconfirmed]{color:#52647b}
+#order-app-page:is([data-admin-workspace=admin-access],[data-admin-workspace=admin-team]) .field:has(input[aria-invalid=true]) [data-field-message]:not(:empty){
+  display:block!important;position:static!important;clip:auto!important;clip-path:none!important;overflow:visible!important;width:auto!important;height:auto!important;margin:8px 0 0!important;white-space:normal!important;
+  font-size:14px;line-height:1.5;color:#ad293d;word-break:keep-all
+}
+#order-app-page[data-admin-workspace=admin-simulation] .ops-form-grid.four{gap:16px;align-items:start}
+#order-app-page[data-admin-workspace=admin-simulation] .ops-form-grid.four label{min-width:0;display:grid;gap:8px;margin:0}
+#order-app-page[data-admin-workspace=admin-simulation] .ops-form-grid.four :is(.ops-select-field>span,.aw-compare-label){font-size:14px;line-height:20px;font-weight:600;color:var(--aw-ink)}
+#order-app-page[data-admin-workspace=admin-simulation] .ops-form-grid.four :is(select,.input-shell){height:56px;min-height:56px;width:100%;box-sizing:border-box;margin:0}
+#order-app-page[data-admin-workspace=admin-simulation] .ops-form-grid.four .float-caption{display:none}
+#order-app-page[data-admin-workspace=admin-simulation] .ops-form-grid.four input{padding-block:0;height:100%;font-size:16px}
+#order-app-page[data-admin-workspace=admin-billing] .wf-panel{padding:24px;margin-block:16px}
+#order-app-page[data-admin-workspace=admin-billing] .wf-panel p{margin:8px 0 16px;font-size:15px;word-break:keep-all;overflow-wrap:anywhere}
+#order-app-page[data-admin-workspace=admin-billing] .wf-field{gap:8px}
+#order-app-page[data-admin-workspace=admin-billing] .wf-actions{gap:8px;margin-block:16px}
+#order-app-page[data-admin-workspace=admin-billing] .wf-amount{min-height:44px}
+#order-app-page[data-admin-workspace=admin-billing] .wf-amount::after{content:'원';margin-left:4px;font-size:16px}
+#order-app-page[data-admin-workspace=admin-billing] .wf-number-pad button{font-size:18px;font-weight:600}
+@media(max-width:600px){
+ #order-app-page[data-admin-workspace=admin-billing] .wf-panel{padding:16px;margin:8px 0}
+ #order-app-page[data-admin-workspace=admin-billing] .wf-field :is(input,select,textarea){font-size:16px;min-width:0;max-width:100%}
+}
 #order-app-page[data-admin-workspace] :is(.ops-tabs,.ops-day-options,.ops-decision-options){display:flex;flex-wrap:wrap;gap:8px;overflow:visible;height:auto}
 #order-app-page[data-admin-workspace] :is(.ops-tabs,.ops-day-options,.ops-decision-options) button{height:auto;min-height:40px;border-radius:10px;font-weight:600;font-size:13px;padding:8px 12px;color:#55677c}
 #order-app-page[data-admin-workspace] :is(.ops-tabs,.ops-day-options,.ops-decision-options) button[aria-pressed=true]{background:#233144;color:white;border-color:#233144}
@@ -44,6 +72,9 @@ export const adminStyle=`
 #order-app-page[data-admin-workspace] :is(.ops-table,.qa-quote-table) :is(td,th){font-size:13px;vertical-align:middle;overflow-wrap:anywhere}
 #order-app-page[data-admin-workspace] :is(.ops-table,.qa-quote-table) th{font-size:12px;color:#52647b}
 #order-app-page[data-admin-workspace] :is(.ops-table,.qa-quote-table) tbody tr{transition:background-color .16s ease}
+#order-app-page[data-admin-workspace=admin-quotes] .qa-quote-table td strong{color:var(--aw-ink);font-size:15px;font-weight:700}
+#order-app-page[data-admin-workspace=admin-quotes] .qa-quote-table td :is(.muted,.qa-status-tag:not(.pending)){color:#52647b;font-size:13px}
+#order-app-page[data-admin-workspace=admin-quotes] .qa-status-tag.pending{color:#8e4a0c;font-size:13px}
 #order-app-page[data-admin-workspace] tr[data-aw-selected]{background:#f2f6ff}
 #order-app-page[data-admin-workspace] :is(tr[hidden],.ops-filter-empty[hidden],.aw-grid [hidden],.aw-dialog [hidden],button[hidden],.ops-panel[hidden],.qa-widget-edit [hidden]){display:none!important}
 #order-app-page[data-admin-workspace] :is(.aw-bar button,.aw-dialog button){flex-shrink:0}

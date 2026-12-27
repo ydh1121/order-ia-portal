@@ -34,11 +34,16 @@ const actions={
 export function mountAdminRecords(ctx){
   const {page,screen,state,home,fixture,scenario,store,go,one,all,element,on,doc,win,button,dialog,notify,stop,actionOf,signal}=ctx;
   if(['admin-icon-library','admin-evidence','admin-billing','receipt','admin-revenue-rules','member-email-templates'].includes(screen))return;
-  const reconciliation=screen==='admin-payments';
+  const reconciliation=screen==='admin-payments',documents=screen==='admin-documents',team=screen==='admin-team';
+  const proposal=fixture&&(screen==='admin-price-approval'||screen==='admin-offers');
+  const buyers=fixture&&screen==='admin-buyers';
+  const ledger=fixture&&screen==='admin-settlements';
+  const contracts=fixture&&screen==='admin-contracts',amendment=contracts&&state==='changed';
   const scope=reconciliation?screen+'/'+state:screen;
   if(!store.has(scope))store.set(scope,defaultSession());
   const session=store.get(scope),list=state===home[1];
   if(scenario){session.selected=null;session.search='';session.filter='';session.start='';session.tab=0;}
+  if(proposal&&list)session.selected=null;
   const field=name=>one('[name="'+name+'"]');
   const setValue=(name,value)=>{
     const input=field(name);if(!input||value==null)return;
@@ -60,16 +65,26 @@ export function mountAdminRecords(ctx){
   }
   if(session.notice){message(session.notice);session.notice='';}
   on(page,'input',e=>{if(e.target.getAttribute('aria-invalid')==='true')e.target.setAttribute('aria-invalid','false');});
-  const paymentFact=label=>all('.ops-facts dt').find(n=>n.textContent.trim()===label)?.nextElementSibling?.textContent.trim();
-  const paymentOrder=reconciliation&&paymentFact('원 주문');
+  const fact=label=>all('.ops-facts dt').find(n=>n.textContent.trim()===label)?.nextElementSibling?.textContent.trim();
+  const proposalRef=proposal&&all('.ops-timeline li strong').find(n=>n.textContent.trim()==='농가 제안')?.nextElementSibling;
+  function proposalIdentity(){
+    const id=fact('제안번호')||fact('제안')||proposalRef?.textContent.split('/')[0].trim();
+    const supplier=fact('공급처');
+    return id&&id!=='—'&&supplier&&supplier!=='—'?[id,supplier]:null;
+  }
+  const paymentOrder=reconciliation&&fact('원 주문');
   const table=one('.ops-table,.qa-quote-table'),rows=table?Array.from(table.tBodies[0]?.rows||[]):[];
   const records=new Map(),defaultRecord={cells:[],values:session.values};
-  const paymentKey=cells=>JSON.stringify([...cells.slice(0,4),paymentFact('입금 식별'),paymentFact('미확인 금액')]);
+  const paymentKey=cells=>JSON.stringify([...cells.slice(0,4),fact('입금 식별'),fact('미확인 금액')]);
+  const contractFacts=()=>mappedFacts['admin-contracts'].map(fact);
+  const contractKey=([id,seller,,version])=>JSON.stringify([id,seller,version]);
+  const originalContract=contracts&&!list&&contractFacts();
   function readRow(tr){
     const cells=[...tr.cells].slice(0,-1).map(td=>td.textContent.trim());
     // Payment scenarios can share an order and shop. Keep their review
     // state separate and discard a stale match when either amount changes.
-    const key=reconciliation?paymentKey(cells):JSON.stringify(cells.slice(0,2));
+    // Document fixtures identify a transaction by kind, recipient and reference.
+    const key=reconciliation?paymentKey(cells):contracts?contractKey(cells):JSON.stringify(cells.slice(0,documents?3:2));
     if(!session.rows.has(key)){
       const record={key,cells,values:{}};
       if(screen==='admin-quotes'){
@@ -78,13 +93,22 @@ export function mountAdminRecords(ctx){
       }
       session.rows.set(key,record);
     }
-    return session.rows.get(key);
+    const record=session.rows.get(key);
+    if(proposal){
+      record.cells=cells;
+      if(record.request)record.cells[4]=record.request;
+    }
+    if(documents&&state==='failed'&&cells[4]==='발급 실패'&&record.cells[4]==='발급 대기')record.cells[4]=cells[4];
+    if(documents&&state==='revoked'&&cells[4]==='발급 취소')record.cells[4]=cells[4];
+    if(ledger&&state==='held'&&cells[4]==='확인 보류')record.cells[4]=cells[4];
+    if(team&&state==='revoked'&&cells[4]==='권한 회수'&&session.selected?.cells[4]!=='권한 회수')record.cells[4]=cells[4];
+    return record;
   }
   const visibleStatus=tr=>tr.querySelector('.ops-badge,.qa-status-tag')?.textContent.trim()||'';
   function paint(tr,record){
     for(const [index,value] of record.cells.entries()){
       const cell=tr.cells[index],slot=cell?.querySelector('.ops-badge,.qa-status-tag,strong')||cell;
-      if(slot&&slot.textContent.trim()!==value)text(slot,value);
+      if(slot&&slot.textContent.trim()!==value&&!(slot.hasAttribute('data-aw-unconfirmed')&&value==='—'))text(slot,value);
     }
     tr.toggleAttribute('data-aw-selected',!list&&session.selected?.key===record.key);
   }
@@ -93,10 +117,39 @@ export function mountAdminRecords(ctx){
     const rec=readRow(tr);records.set(tr,rec);paint(tr,rec);
   }
   const matches=reconciliation&&Array.from(records.values()).filter(row=>row.cells[0]===paymentOrder);
-  const selected=reconciliation?(matches.length===1?matches[0]:defaultRecord):session.selected||records.values().next().value||defaultRecord;
+  let selected=reconciliation?(matches.length===1?matches[0]:defaultRecord):session.selected||records.values().next().value||defaultRecord;
+  // A direct amendment has its own version, even when a different list row was open.
+  if(originalContract&&(state!=='detail'||!session.selected)){
+    const key=contractKey(originalContract);
+    selected=session.rows.get(key)||{key,cells:[...originalContract,''],values:{}};
+  }
+  if(ledger&&state==='held'){
+    const held=[...records.values()].filter(row=>row.cells[4]==='확인 보류');
+    selected=held.length===1?held[0]:defaultRecord;
+    session.selected=selected;
+  }
+  // A direct review has a proposal reference but no table. Only project its
+  // request onto a matching ID and supplier when the list is mounted again.
+  if(proposal&&!list&&!session.selected){
+    const identity=proposalIdentity(),key=JSON.stringify(identity);
+    selected=identity?session.rows.get(key)||{key,cells:identity,values:{}}:defaultRecord;
+  }
+  const detail=all('.ops-panel').at(-1),panelTitle=detail?.querySelector('h2');
+  const permissions=fixture&&team&&one('.ops-permissions');
+  const issue=fixture&&documents&&one('[data-action=issue-document]');
+  if(issue||permissions){
+    const targets=[...records.values()].filter(row=>{
+      if(issue&&state==='failed')return row.cells[4]==='발급 실패';
+      if(permissions&&state==='revoked'&&session.selected?.cells[4]!=='권한 회수')return row.cells[4]==='권한 회수';
+      if(session.selected)return row===session.selected;
+      return permissions?row.cells[0]===panelTitle.textContent:row.cells[0]===fact('문서 유형')&&row.cells[2]===fact('관련 거래');
+    });
+    selected=targets.length===1?targets[0]:defaultRecord;
+    detail.hidden=!selected.key;
+    for(const [tr,row] of records)tr.toggleAttribute('data-aw-selected',row===selected);
+  }
   const values=selected.values,cells=selected.cells;
   const fullDate=selected.date||(/^\d\d\.\d\d$/.test(cells[3])?'2026-'+cells[3].replace('.','-'):'');
-  const detail=all('.ops-panel').at(-1);
   const headings=table?[...table.querySelectorAll('thead th')].map(th=>th.textContent.trim()):[];
 
   function showFacts(title,entries,opener){
@@ -116,12 +169,16 @@ export function mountAdminRecords(ctx){
       showFacts(home[2],entries,b);return;
     }
     let target='detail';
+    if(documents&&status==='발급 실패'&&row===selected&&state==='failed')target='failed';
     if(screen==='admin-orders'&&status==='일시 중단')target='paused';
     if(screen==='admin-shipments')target=({'납품 완료':'delivered','파손 접수':'damage'})[status]||'packing';
     if(screen==='admin-support'&&status==='처리 완료')target='closed';
     if(screen==='admin-team'&&status==='권한 회수')target='revoked';
     if(reviewScreens.includes(screen)&&status==='승인 검토 요청')target='approval-requested';
-    if(state===target&&row===selected){detail?.scrollIntoView?.({block:'nearest'});return;}
+    if(state===target&&row===selected){
+      if(buyers)focusBuyer(panelTitle);else detail?.scrollIntoView?.({block:'nearest'});
+      return;
+    }
     go(screen,target);
   }
   // Resolve a row from the rendered table, not a position in the filtered list.
@@ -130,11 +187,15 @@ export function mountAdminRecords(ctx){
     const dt=all('dt').find(n=>n.textContent.trim()===label);
     if(dt)text(dt.nextElementSibling,value);
   }
-  const panelTitle=detail?.querySelector('h2');
   const heading=one('.ops-heading h1');
   // Capture the authored identity before the selected row replaces its facts.
   const authoredOrderId=fixture&&screen==='admin-orders'&&!list
     ?all('.ops-facts dt').find(dt=>dt.textContent.trim()==='주문번호')?.nextElementSibling?.textContent.trim():'';
+  if(buyers&&state==='detail'&&cells.length&&cells[0]!==fact('사업체')){
+    // Registration checks in the authored example belong only to that business.
+    for(const dt of all('.ops-facts dt'))if(['등록증','국세청 조회'].includes(dt.textContent))dt.parentElement.remove();
+    facts('매장 관리자',cells[2]);
+  }
   if(fixture&&cells.length&&!list){
     for(const [i,name] of (mappedFacts[screen]||[]).entries())if(name)facts(name,cells[i]);
     if(entityScreens.includes(screen)){
@@ -149,6 +210,7 @@ export function mountAdminRecords(ctx){
     if(reviewScreens.includes(screen)||screen==='admin-negotiations')text(heading,cells[1]);
     if(screen==='admin-orders'){
       if(state==='edit'){
+        detail.querySelector('header').after(element('p',cells[1]+' · '+cells[0]+' · 기존 '+cells[2]+' · '+(fullDate?fullDate.replaceAll('-','.'):'납품일 미정'),'aw-message'));
         setValue('quantity',number(cells[2]));setValue('date',fullDate);setValue('reason',values.reason);
       }else{
         text(heading,cells[1]+' 주문');text(one('.ops-heading .ops-badge'),cells[4]);
@@ -179,22 +241,56 @@ export function mountAdminRecords(ctx){
       facts('규격',product);facts('예정 수량',qty);facts('출고일',fullDate.replaceAll('-','.'));
       if(cells[0]!=='S-1117-023')facts('납품 수량',state==='delivered'?qty:'확인 중');
     }
-    if(screen==='admin-team')text(panelTitle,cells[0]);
+    if(permissions){
+      if(state==='revoked'||panelTitle.textContent!==cells[0])permissions.replaceChildren();
+      text(panelTitle,cells[0]);
+      permissions.before(element('p',[cells[1],cells[2],cells[4]].join(' · '),'aw-message'));
+    }
+    if(team&&state==='invite'){
+      text(heading,cells[0]+' 재초대 검토');
+      for(const [name,value] of [['role',cells[1]],['scope',cells[2]]]){
+        setValue(name,value);field(name).disabled=true;
+      }
+      message('기존 역할과 관리 범위 · '+cells[1]+' · '+cells[2]);
+    }
     if(screen==='admin-audit'){
       facts('기록 식별','EV-DEMO-'+cells[0].replace(/\D/g,'').replace(/(\d{4})(\d+)/,'$1-$2'));
       facts('목적',cells[1]);facts('관련 접수',cells[2]);
     }
     if(screen==='admin-contracts')text(heading,cells[1]+' 공급 계약');
-    if(screen==='admin-zones'){
+    if(proposal){
+      facts('제안',cells[0]);
+      if(proposalRef&&!proposalRef.textContent.startsWith(cells[0]+' '))text(proposalRef,cells[0]);
+      text(one('.ops-price-hero strong'),cells[3]);
+    }
+    if(screen==='admin-zones'&&state!=='unsupported'){
       text(panelTitle,cells[0]);setValue('minimum',number(cells[3]));setValue('mode',cells[2]);
       setValue('cutoff',values.cutoff||'16:00');setValue('leadTime',values.leadTime);
       for(const b of all('.ops-day-options button'))pressed(b,cells[4].split(/,\s*/).includes(b.textContent.trim()));
     }
-    if(!scenario&&session.selected&&rows.length&&detail&&!detail.querySelector('table')&&state!=='invite'){
+    if(!buyers&&!scenario&&session.selected&&rows.length&&detail&&!detail.querySelector('table')&&state!=='invite'){
       win.requestAnimationFrame(()=>{if(!signal.aborted&&detail.isConnected)detail.scrollIntoView?.({block:'nearest'});});
     }
   }
+  if(fixture&&state==='approved'&&reviewScreens.includes(screen)){
+    one('[data-action=needs-info]')?.remove();
+    for(const check of all('.ops-review-checks input'))check.disabled=true;
+    text(panelTitle,'승인 당시 검토 항목');
+    if(fact('사용자 소속')==='확인 전')message('사업체 승인과 별도로 사용자 소속은 확인 전으로 표시돼요.');
+  }
+  if(fixture&&screen==='admin-support'&&state==='closed'){
+    text(panelTitle,'처리 내역');
+    const reply=cells[4]==='처리 완료'&&values.reply;
+    detail.querySelector('form')?.replaceWith(element('p',reply||'이 화면에서 이전 답변 내용을 확인할 수 없어요.','aw-message'),
+      element('p','추가 답변 가능 여부는 이 화면에서 확인할 수 없어요.'));
+  }
   if(screen==='admin-orders'){
+    if(fixture&&state==='edit'){
+      const label=field('quantity')?.closest('label');
+      text(label?.querySelector('.sr-only'),'수량(판) 필수');
+      text(label?.querySelector('.float-name')?.firstChild,'수량(판)');
+      if(!cells.length)message('변경할 주문을 목록에서 먼저 선택해 주세요.');
+    }
     // Keep the record keys and source cell order used for edits. Reuse the
     // mounted cells, headings and buttons for the operator's reading order.
     if(list&&table){
@@ -205,6 +301,7 @@ export function mountAdminRecords(ctx){
           text(qty,'회당 수량');text(date,'다음 납품');
         }else{
           id.classList.remove('ops-primary-cell');shop.classList.add('ops-primary-cell');
+          if(visibleStatus(tr)==='일시 중단')text(date,'중단 중');
           const b=action.querySelector('button[data-action=detail]');
           const label=({'정기배송':'일정 보기','발주 확인':'발주 보기','일시 중단':'재개 검토'})[visibleStatus(tr)]||'상세 보기';
           if(b){text(b,label);b.setAttribute('aria-label',[shop.textContent,id.textContent,label].join(' '));}
@@ -219,16 +316,121 @@ export function mountAdminRecords(ctx){
       if(fixture&&!cells.length&&state==='detail'&&authoredOrderId&&authoredOrderId!=='—'
         &&one('.ops-recurring .ops-badge')?.textContent==='진행 중')text(one('.ops-heading .ops-badge'),'정기배송');
       for(const key of ['상품','회당 수량','다음 납품'])if(items.has(key))factsList.prepend(items.get(key));
+      if(fixture&&state==='paused'){
+        text(items.get('다음 납품')?.querySelector('dt'),'중단 전 납품일');
+        text(items.get('납품')?.querySelector('dt'),'중단 전 주기');
+        if(cells[0]&&cells[0]!==authoredOrderId)text(one('.ops-recurring strong'),'일시 중단');
+        message('발주가 중단되어 다음 납품일은 확정되지 않았어요.');
+      }
     }
     for(const badge of all('.ops-badge.neutral')){
       const tone=({'정기배송':'positive','진행 중':'positive','발주 확인':'warning'})[badge.textContent.trim()];
       if(tone)badge.classList.replace('neutral',tone);
     }
   }
+  if(fixture&&screen==='admin-campaigns'){
+    // Ordinary navigation returns to this round. Selecting a QA scenario starts its example.
+    const round=fact('회차');
+    if(scenario)delete session.approvedRound;
+    if(state==='approved')session.approvedRound=round;
+    if(state==='approved'||round&&round===session.approvedRound){
+      text(one('.ops-heading .ops-badge'),'실적 승인');
+      one('[name=campaignProof]')?.closest('.ops-file-drop')?.remove();
+      one('[data-action=approve-performance]')?.closest('.ops-actions')?.remove();
+    }
+  }
+  function canRequestSignature(){
+    return originalContract&&state!=='signed'&&!['서명 요청','재서명 요청','서명 완료'].includes(cells[4])&&
+      [cells[0],cells[1],cells[3]].every(value=>value&&value!=='—')&&selected.key===contractKey(contractFacts());
+  }
+  if(originalContract){
+    if(contractKey(originalContract)!==selected.key){
+      // The list gives no signer, timeline, fee or product for another contract.
+      for(const dt of all('.ops-facts dt'))if(['적용 품목','수수료'].includes(dt.textContent))dt.parentElement.remove();
+      for(const el of all('.ops-signer,.ops-timeline'))el.remove();
+      panelTitle?.after(element('p','이 계약의 서명자와 작성 이력은 확인할 수 없어요.','aw-message'));
+    }
+    if(amendment)text(one('.ops-timeline li strong'),'이전 버전 작성');
+    const request=one('[data-action=request-signature]');
+    if(request&&!canRequestSignature()){
+      request.disabled=true;
+      text(request,state==='signed'?'서명 완료':cells[4]==='재서명 요청'?'재서명 요청 기록됨':cells[4]||'계약 정보 확인');
+    }
+  }
   const tabs=all('.ops-tabs button'),choices=all('.ops-decision-options button');
+  // A masked projection says nothing about why a price is unavailable.
+  const maskedPrice=value=>!value||!/[0-9]/.test(value);
+  const reviewOnly=proposal&&one('.ops-price-hero')&&maskedPrice(one('.ops-price-hero strong')?.textContent);
+  const amountSlots=proposal?'.ops-price-hero strong,.ops-table tbody td:nth-child(4)':
+    ledger?'.ops-metric strong,.ops-table tbody td:nth-child(4),.ops-facts dd':
+    fixture&&screen==='admin-quotes'?'.qa-amount-cell':'';
+  if(amountSlots)for(const slot of all(amountSlots)){
+    const value=slot.textContent.trim();
+    if(value!=='—'&&value!=='구당 —')continue;
+    text(slot,value.replace('—','미확인'));slot.dataset.awUnconfirmed='';
+  }
+  const ledgerReview=ledger&&one('[data-action=confirm-ledger]');
+  if(ledgerReview){
+    const period=field('period'),initial=period.value;
+    if(scenario||state==='held')session.period='';
+    if(session.period)setValue('period',session.period);
+    const mounted=period.value;
+    function syncPeriod(){
+      session.period=period.value;
+      one('.ops-metrics').hidden=period.value!==initial;
+      ledgerReview.closest('.ops-actions').hidden=period.value!==mounted;
+      if(!list)detail.hidden=period.value!==mounted;
+    }
+    syncPeriod();on(period,'change',syncPeriod);
+    const held=cells[4]==='확인 보류',complete=cells[4]==='정산 완료';
+    if(!list){
+      text(detail.querySelector('.ops-panel-heading .ops-badge'),cells[4]);
+      if(selected.key)text(panelTitle,cells[0]+' · '+cells[1]);
+      if(cells[0]!=='11.01–11.15'||cells[1]!=='해온농장'){
+        // The example contract and deductions belong only to the original period.
+        for(const dt of all('.ops-facts dt'))if(dt.textContent!=='확정 출고 수량')dt.parentElement.remove();
+      }
+    }
+    ledgerReview.disabled=!selected.key||complete||!!values.reviewRequested;
+    text(ledgerReview,complete?'정산 완료':values.reviewRequested?'검토 요청 기록됨':held?'보류 내역 검토 요청':'정산 검토 요청');
+    if(held&&!values.reviewRequested)message('검토를 요청해도 확인 보류 상태가 유지돼요.');
+  }
+  if(ledger&&state==='dispute'&&selected.key){
+    facts('정산기간',cells[0]);facts('거래처',cells[1]);
+  }
+  if(reviewOnly){
+    message('이 화면에서는 1판 납품가를 확인할 수 없어요. 검토 요청은 가격을 확정하지 않아요.');
+    text(one('[data-action=submit-price-review],[data-action=approve-price]'),'승인 검토 요청');
+  }
+  function proposalMatches(){
+    if(selected.key&&selected.key===JSON.stringify(proposalIdentity()))return true;
+    for(const b of all('[data-action=approve-price],[data-action=submit-price-review],[data-action=needs-info]'))b.disabled=true;
+    message('제안번호와 공급처를 확인할 수 없어요. 목록에서 검토할 제안을 선택해 주세요.');
+    return false;
+  }
+  if(proposal&&!list){
+    const request=one('[data-action=approve-price],[data-action=submit-price-review]');
+    if(request&&proposalMatches()&&state!=='needs-info'&&selected.request===actions[actionOf(request)][0]){
+      request.disabled=true;text(request,selected.request+' 기록됨');
+    }
+  }
   const query=one('input[type=search]'),filter=one('select[name=status],.qa-list-tools select'),start=field('from');
   const policy=screen==='admin-policy';
   let empty=one('.ops-filter-empty');
+  const buyerCount=buyers&&one('.ops-panel-heading h2');
+  if(buyerCount&&state==='empty')text(buyerCount,'매장 0개');
+  function syncDocument(){
+    const matching=rows.filter(tr=>records.get(tr)===selected);
+    const tr=matching[0];
+    detail.hidden=matching.length!==1||tr.hidden||!tr.isConnected;
+    const status=cells[4];
+    const action=state==='reissue'&&status==='발급 완료'?'재발급 요청':
+      status==='발급 실패'?'다시 요청':status==='발급 대기'?'발급 요청':'';
+    text(issue,action||status);
+    issue.disabled=detail.hidden||!action||visibleStatus(tr)!==status||
+      mappedFacts[screen].some((name,i)=>fact(name)!==cells[i]||tr.cells[i].textContent.trim()!==cells[i]||!cells[i]||cells[i]==='—');
+    return !issue.disabled;
+  }
   if(table&&!empty&&screen==='admin-quotes'){
     empty=element('p','검색 결과가 없어요.','aw-empty');empty.hidden=true;table.parentElement.after(empty);
   }
@@ -248,6 +450,8 @@ export function mountAdminRecords(ctx){
       if(!tr.hidden)count++;
     }
     if(empty)empty.hidden=!!count;
+    if(buyerCount)text(buyerCount,(term||status?'검색 결과 '+count+'개 · 전체 ':'사업체 ')+records.size+'개');
+    if(issue)syncDocument();
     text(one('.qa-list-footer span'),count+'개 견적');
   }
   function setTab(i){
@@ -276,9 +480,31 @@ export function mountAdminRecords(ctx){
   on(filter,'change',()=>{session.filter=filter.value;filterRows();});
   on(start,'change',()=>{session.start=start.value;filterRows();});
 
+  function focusBuyer(node){
+    if(!node)return;
+    win.requestAnimationFrame(()=>{
+      if(signal.aborted||!node.isConnected)return;
+      node.focus({preventScroll:true});node.scrollIntoView?.({block:'center'});
+    });
+  }
+  if(buyers&&records.size){
+    const tr=rows.find(row=>records.get(row)===selected);
+    if(!list&&panelTitle){
+      session.selected=selected;tr?.setAttribute('data-aw-selected','');
+      panelTitle.tabIndex=-1;focusBuyer(panelTitle);
+    }else if(session.selected)focusBuyer(tr&&!tr.hidden?tr.querySelector('[data-action=detail]'):query);
+  }
+
   const days=all('.ops-week button'),metric=all('.ops-capacity-detail strong');
   const week=days.map(b=>number(b.querySelector('small')?.textContent));
   const reserved=[300,500,600,400,600,0,0];
+  const shortage=fixture&&state==='shortage'?days.findIndex(b=>b.getAttribute('aria-pressed')==='true'):-1;
+  const shortageText=shortage>=0&&all('.ops-metric strong')[2]?.textContent;
+  if(shortageText){
+    reserved[shortage]=number(metric[2].textContent);
+    text(all('.ops-metric span')[1],'주간 납품 예정');
+    text(all('.ops-metric span')[2],'선택일 잔여 물량');
+  }
   function selectDay(day){
     session.day=day;
     days.forEach((b,i)=>{
@@ -287,11 +513,13 @@ export function mountAdminRecords(ctx){
     });
     const b=days[day];
     text(metric[0],'11월 '+b.querySelector('strong').textContent+'일 '+b.querySelector('span').textContent+'요일');
-    text(metric[1],week[day]+'판');text(metric[2],reserved[day]+'판');
+    text(metric[1],week[day]+'판');text(metric[2],reserved[day].toLocaleString('ko-KR')+'판');
     setValue('capacity',week[day]);setValue('minimum',session.minimum||40);
     const total=week.reduce((a,b)=>a+b,0);
     const totals=all('.ops-metric strong');
-    text(totals[0],total.toLocaleString('ko-KR')+'판');text(totals[2],(total-2400).toLocaleString('ko-KR')+'판');
+    text(totals[0],total.toLocaleString('ko-KR')+'판');
+    text(totals[2]?.previousElementSibling,day===shortage?'선택일 잔여 물량':'주간 잔여 물량');
+    text(totals[2],day===shortage?shortageText:(total-2400).toLocaleString('ko-KR')+'판');
   }
   if(days.length&&fixture&&['week','edit'].includes(state)){
     if(session.week)week.splice(0,week.length,...session.week);
@@ -304,7 +532,7 @@ export function mountAdminRecords(ctx){
     if(!fixture||!reconciliation)return;
     const status=cells.at(-1);
     if(status==='대조 완료'||status==='환불 검토 요청'){
-      for(const control of all('[data-action=confirm-payment],[data-action=hold-payment],input[name=payment-check]'))control.disabled=true;
+      for(const control of all('[data-action=confirm-payment],[data-action=hold-payment],input[name=payment-check],[name=refundType],[name=refundAmount]'))control.disabled=true;
     }
   }
   syncPaymentActions();
@@ -317,15 +545,35 @@ export function mountAdminRecords(ctx){
       return Number.isSafeInteger(won)?won:null;
     };
     const row=rows.find(tr=>records.get(tr)===selected);
-    if(!row?.isConnected||paymentFact('원 주문')!==paymentOrder||
+    if(!row?.isConnected||fact('원 주문')!==paymentOrder||
       paymentKey(Array.from(row.cells,td=>td.textContent.trim()))!==selected.key)return false;
-    const due=amount(cells[2]),reference=paymentFact('입금 식별');
-    return state==='list'&&paymentOrder&&paymentOrder!=='—'&&reference&&reference!=='—'&&
-      due>0&&due===amount(cells[3])&&amount(paymentFact('미확인 금액'))===0;
+    const due=amount(cells[2]),paid=amount(cells[3]),reference=fact('입금 식별');
+    if(!paymentOrder||paymentOrder==='—'||!reference||reference==='—')return false;
+    if(state==='refund'){
+      const scope=field('refundType')?.value,entered=field('refundAmount')?.value;
+      // The full review may omit an amount. A stated amount must be verifiable.
+      if(entered==='')return scope==='전체';
+      const requested=amount(entered);
+      return requested>0&&paid>0&&(scope==='전체'?requested===paid:scope==='일부'&&requested<paid);
+    }
+    return state==='list'&&due>0&&due===paid&&amount(fact('미확인 금액'))===0;
   }
   function validate(b,action){
+    if(action==='confirm-ledger'&&ledger&&(!selected.key||b.closest('[hidden]')||cells[4]==='정산 완료'||values.reviewRequested))return false;
+    if(proposal&&!proposalMatches())return false;
+    if(action==='request-signature'&&!canRequestSignature()){
+      message('서명 요청 대상의 계약번호와 문서 버전을 다시 확인해 주세요.');return false;
+    }
+    if(action==='issue-document'&&(!issue||!syncDocument())){
+      message('요청할 문서를 확인할 수 없어요. 목록에서 다시 선택해 주세요.');return false;
+    }
+    if(action==='submit-order'&&!cells.length){message('변경할 주문을 목록에서 먼저 선택해 주세요.');return false;}
+    if(action==='submit-invite'&&team&&cells.length&&(cells[4]!=='권한 회수'||field('role').value!==cells[1]||field('scope').value!==cells[2])){
+      message('기존 역할과 관리 범위가 일치하지 않아요. 계정 목록에서 다시 확인해 주세요.');return false;
+    }
     const form=b.closest('form')||b.closest('.ops-panel,.ops-staff-login')||page;
     for(const input of form.querySelectorAll('input:enabled,textarea:enabled,select:enabled')){
+      if(action==='hold-payment'&&input.name==='refundAmount')continue;
       const numeric=input.type==='number';
       if(!input.checkValidity()||input.required&&!input.value.trim()||
         numeric&&input.value&&(!Number.isSafeInteger(+input.value)||+input.value<(input.name==='capacity'?0:1))){
@@ -335,7 +583,10 @@ export function mountAdminRecords(ctx){
     const checked=['review-approve','approve-price','confirm-payment'].includes(action);
     const missing=checked&&one('.ops-review-checks input:enabled:not(:checked),input[name=payment-check]:enabled:not(:checked),input[name=sameTerms]:enabled:not(:checked),input[name=contract]:enabled:not(:checked)');
     if(missing){message('검토 항목을 모두 확인해 주세요.',missing);return false;}
-    if(reconciliation&&action==='confirm-payment'&&state!=='refund'&&(!one('input[name=payment-check]:enabled:checked')||!paymentMatches())){
+    if(reconciliation&&action==='confirm-payment'&&(!one('input[name=payment-check]:enabled:checked')||!paymentMatches())){
+      if(state==='refund'){
+        message('입금액과 환불 범위를 확인해 주세요. 전체는 입금액과 같아야 하고, 일부는 입금액보다 적어야 해요.',field('refundAmount'));return false;
+      }
       message('주문과 입금 내역을 대조할 수 없어요. 확인을 보류하고 주문 금액, 입금 금액, 미확인 금액을 확인해 주세요.',b);return false;
     }
     const required={'save-draft':'reply','submit-reply':'reply','submit-policy':'changes','needs-info':'correction'}[action];
@@ -346,13 +597,17 @@ export function mountAdminRecords(ctx){
     if(action==='save-negotiation'&&!choices.some(b=>b.getAttribute('aria-pressed')==='true')){
       message('검토 결과를 선택해 주세요.',choices[0]);return false;
     }
+    if(action==='save-negotiation'&&choices.find(c=>c.getAttribute('aria-pressed')==='true')?.textContent.trim()==='가격 조정'&&
+      ['현재 단가','요청 단가','승인 가능 가격'].some(name=>maskedPrice(fact(name)))){
+      message('이 화면에서 가격을 확인할 수 없어 조정을 저장할 수 없어요. 현재 단가, 요청 단가와 승인 가능 가격을 확인해 주세요.',b);return false;
+    }
     if(action==='submit-zone'&&!one('.ops-day-options [aria-pressed=true]')&&field('mode')?.value==='정기배송'){
       message('배송 요일을 선택해 주세요.',one('.ops-day-options button'));return false;
     }
     return true;
   }
   function recordChange(action,label,values){
-    const summary=[cells[0],label,values.name||values.documentName||values.date||values.role].filter(Boolean).join(' · ');
+    const summary=[cells[0],documents&&cells[2],contracts&&cells[3],label,reviewOnly&&'납품가 미확인',values.name||values.documentName||values.date||values.role].filter(Boolean).join(' · ');
     session.changes.unshift({action,summary,at:new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})});
     session.changes.length=Math.min(50,session.changes.length);
     return summary+'\n검토용 예시에 반영했어요. 실제 요청은 전송되지 않아요.';
@@ -384,11 +639,21 @@ export function mountAdminRecords(ctx){
       week[session.day]=Number(field('capacity').value);session.week=week.slice();session.minimum=field('minimum').value;
     }
     if(action==='submit-price-review'&&state==='needs-info')label='보완 요청';
+    if(action==='request-signature'){
+      session.rows.set(selected.key,selected);
+      if(amendment){label='재서명 요청';next=state;text(b,'재서명 요청 기록됨');}
+    }
+    if(action==='issue-document'&&state==='reissue')label='재발급 요청';
     if(action==='confirm-payment'&&state==='refund')label='환불 검토 요청';
     if(action==='save-negotiation'){
       label=choices.find(b=>b.getAttribute('aria-pressed')==='true').textContent.trim();values.decision=label;
     }
-    if(cells.length&&['pause-order','resume-order','review-approve','approve-price','submit-price-review','save-negotiation','submit-reply','hold-payment','confirm-payment','confirm-ledger','request-signature','issue-document','needs-info','revoke-review'].includes(action)){
+    if(proposal){
+      selected.request=label;session.rows.set(selected.key,selected);
+    }else if(action==='confirm-ledger'&&ledger){
+      values.reviewRequested=true;
+      if(cells[4]!=='확인 보류')cells[4]=label;
+    }else if(cells.length&&['pause-order','resume-order','review-approve','save-negotiation','submit-reply','hold-payment','confirm-payment','request-signature','issue-document','needs-info','revoke-review'].includes(action)){
       cells[cells.length-1]=action==='revoke-review'?'권한 회수':label;
     }
     if(action==='mark-quote'&&cells.length)cells[4]=label;
@@ -479,6 +744,11 @@ export function mountAdminRecords(ctx){
     }
     if(action==='document'){stop(event);previewDocument(b);return;}
     if(!fixture)return;
+    if(team&&action==='invite'){
+      stop(event);
+      session.selected=b.closest('.ops-panel')&&state==='revoked'?selected:null;
+      go(screen,'invite');return;
+    }
     const tr=b.closest('tr');
     if(tr&&records.has(tr)&&['detail','quote-detail'].includes(action)){
       stop(event);openRow(tr,b);return;
@@ -493,10 +763,13 @@ export function mountAdminRecords(ctx){
     if(action==='approved'&&reviewScreens.includes(screen)){
       stop(event);showFacts('승인 내역',[['신청자',heading.textContent],['상태','승인'],...all('.ops-review-checks label').map(n=>[n.textContent.trim(),'확인'])],b);return;
     }
-    if(action==='needs-info'&&screen==='admin-price-approval'){
+    if(action==='needs-info'&&proposal){
       stop(event);
+      if(!proposalMatches())return;
       if(!store.has('admin-offers'))store.set('admin-offers',defaultSession());
-      store.get('admin-offers').selected=selected;go('admin-offers','needs-info');return;
+      const offers=store.get('admin-offers');
+      offers.selected=offers.rows.get(selected.key)||{key:selected.key,cells:cells.slice(0,2),values:{}};
+      go('admin-offers','needs-info');return;
     }
     if(action==='detail'&&screen==='admin-shipments'&&state==='damage'){
       stop(event);showFacts('처리 내역',all('dt').map(dt=>[dt.textContent,dt.nextElementSibling?.textContent]),b);return;

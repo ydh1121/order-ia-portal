@@ -11,6 +11,7 @@ import {installResearchWorkflowPolish} from '../src/server/research-app/workflow
 import {installQaFixtureAdapter} from '../src/server/r3-ui/qa-fixture-adapter.mjs';
 import {installProductAdapter} from '../src/server/product-app-adapter.mjs';
 import {mountAsyncMotion} from '../src/server/r3-async-motion.mjs';
+import {createCommonMotion} from '../src/server/r3-common-motion.mjs';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {cssGzip} from '../src/server/product-ui/catalog.gen.mjs';
@@ -335,7 +336,8 @@ test('evidence headings and completion text follow the actual attach acknowledge
 });
 
 test('connected consultation keeps actual compound cards and shows the requested receipt only after saving the case',async t=>{
-  const v=await setup(t),send=v.adapter.roleRequest;
+  const v=await setup(t),send=v.adapter.roleRequest,common=createCommonMotion(v.w);
+  v.owned.push(()=>common.destroy());
   v.adapter.roleRequest=async(...args)=>{const value=await send(...args);if(args[0]==='/workspace')return {...value,quotes:value.quotes.map(quote=>({...quote,lines:[{productName:'특란',quantity:20,unit:'tray',serviceDate:'2026-12-17'},{productName:'대란',quantity:5,unit:'box',serviceDate:'2026-12-18'}]}))};return value;};
   const source=await researchScene('drawer','closed','email');v.w.ORDER_DESIGN_MODULES=[];v.w.eval(source.mount);const module=v.w.ORDER_DESIGN_MODULES.find(module=>module.id==='drawer');const dispose=mountResearchDrawer({container:v.root,scene:{state:'closed',html:source.html,styles:[]},module,api:{mode:'product',adapter:v.adapter,motion:v.motion,reduced:()=>true,select(){}}});v.owned.push(dispose);
   await until(()=>v.root.querySelector('.consult-ticket-detail .ticket-item'));assert.equal(v.root.querySelectorAll('.consult-ticket-detail .ticket-item').length,2);assert.match(v.root.querySelector('.consult-ticket-detail').textContent,/5상자/);
@@ -344,7 +346,20 @@ test('connected consultation keeps actual compound cards and shows the requested
   dialog.querySelector('.consult-pass-close').click();assert.equal(dialog.open,false);assert.equal(detail.parentNode,card);assert.equal(detail.hidden,true);assert.equal(v.w.document.activeElement,opener);
   v.root.querySelector('[name=consult-pass]').click();v.root.querySelector('[data-action=open-drawer]').click();const memo=v.root.querySelector('.consult-memo textarea');memo.value='실제 상담 요청';v.root.querySelector('[name=topic]').checked=true;
   const picker=v.root.querySelector('[data-action=choose-consult-date]');if(picker){picker.click();const day=[...v.root.querySelectorAll('[data-day]')].find(button=>!button.disabled);assert.ok(day);day.click();}else v.root.querySelector('[name=desiredDate]').value='2026-12-17';
-  const submit=v.root.querySelector('[data-action=request-booking]');submit.click();await until(()=>v.root.querySelector('.consult-complete'));assert.equal(v.root.querySelector('.consult-complete h2').textContent,'상담을 예약했어요');assert.match(v.root.querySelector('.consult-complete').textContent,/예약시간 확정 후 담당자가 연락드릴 예정이에요/);assert.equal(submit.hidden,true);assert.equal(v.adapter.fixture.inspect().data.cases.find(row=>row.kind==='consult').state,'OPEN');
+  // Scroll one row and submit in the same turn, before the wheel settles.
+  const minutes=v.root.querySelector('.wheel-column[aria-label="분"]'),submit=v.root.querySelector('[data-action=request-booking]');
+  minutes.dispatchEvent(new v.w.WheelEvent('wheel',{deltaY:74,cancelable:true}));
+  assert.equal(minutes.querySelector('[aria-selected=true]').dataset.minute,'10');
+  submit.click();submit.click();
+  assert.match(v.root.querySelector('.selected-time').textContent,/11시 10분/);
+  await until(()=>v.root.querySelector('.consult-complete'));
+  const receipt=v.root.querySelector('.consult-complete');
+  assert.equal(receipt.querySelector('h2').textContent,'상담을 요청했어요');
+  assert.match(receipt.textContent,/상담 시간이 확정되면 담당자가 연락드려요/);
+  assert.equal(receipt.querySelector('a').textContent,'접수한 상담 보기');
+  const saved=v.adapter.fixture.inspect().data.cases.filter(row=>row.kind==='consult');
+  assert.equal(submit.hidden,true);assert.equal(saved.length,1);assert.equal(saved[0].state,'OPEN');
+  assert.match(saved[0].context.memo,/희망 시간: 11:10/);
 });
 
 test('consultation pass expands from the selected card and shrinks back without replacing the retained selection or booking draft',async t=>{

@@ -1282,6 +1282,11 @@ def check_q4_order_fields(open_source, receipt):
                 expect(methods.locator('[aria-selected=true]')).to_have_text('정기 주문')
                 expect(picker.locator('[role=option]')).to_have_text(['1주 단위','2주 단위','월 단위'])
                 expect(picker.locator('[aria-selected=true]')).to_have_text('1주 단위')
+                methods.focus()
+                picker.hover()
+                page.mouse.wheel(0, 100)
+                page.native_page.wait_for_timeout(300)  # Include scroll snap and the 115 ms settle fallback.
+                expect(picker.locator('[aria-selected=true]')).to_have_text('1주 단위')
                 picker.press('Home')
                 picker.hover()
                 page.mouse.wheel(0, 100)

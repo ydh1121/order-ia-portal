@@ -34,6 +34,26 @@ function setup(t,{reduced=true,html='<main id="app"></main>'}={}){
   return {w,root,api,mount,advance,frames,observers,pointer,key,rect,controls};
 }
 
+test('projected counts drive the funnel, including zero, masked values and cleanup',t=>{
+  const v=setup(t),values=['1,200','284','72','0','—','2,0'];
+  v.root.innerHTML='<div class="ops-funnel">'+values.map((n,i)=>'<button><span>단계 '+i+'</span><div><i></i></div><strong>'+n+'</strong></button>').join('')+'</div><output class="ops-chart-output">단계 3 284건</output>';
+  const bars=Array.from(v.root.querySelectorAll('i')),buttons=v.root.querySelectorAll('button'),original=v.root.querySelector('output');
+  const release=v.mount({screen:'admin-analytics'});
+  assert.deepEqual(bars.map(b=>Math.round(parseFloat(b.style.getPropertyValue('--length'))*100)),[10000,2367,600,0,0,0]);
+  assert.equal(original.textContent,'단계 3 0건');
+  assert.equal(buttons[3].disabled,false);
+  assert.equal(buttons[4].disabled,true);
+  assert.equal(buttons[5].querySelector('strong').textContent,'미확인');
+  release.destroy();
+  assert.equal(buttons[4].querySelector('strong').textContent,'—');
+  assert.equal(buttons[4].disabled,false);
+  assert.equal(bars[0].style.getPropertyValue('--length'),'');
+  for(const b of buttons)b.querySelector('strong').textContent='0';
+  v.mount({screen:'admin-analytics'});
+  assert.ok(bars.every(b=>b.style.getPropertyValue('--length')==='0%'));
+  assert.equal(original.textContent,'단계 3 0건');
+});
+
 function dashboard(view,data=supplied){view.root.innerHTML=view.api.renderDashboard(data);return view.root.querySelector('[data-pm-widgets]');}
 function gridGeometry(view,grid){
   view.rect(grid,{left:20,top:40,width:660,height:420});Object.defineProperty(grid,'clientWidth',{get:()=>660,configurable:true});

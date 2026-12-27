@@ -73,8 +73,22 @@ export function installPassCollection(win=window,bindToolbarMenu,{adjustRows,sou
       // This application/panel has one retained header. Repainting data cannot
       // introduce a second brand or a static sample label.
       for(const element of root.querySelectorAll('.page-head,.brand,.nav-sample'))element.remove();
+      if(root.querySelector('.pass-search')){
+        const style=document.createElement('style');
+        style.textContent=`
+          .ds .pass-search .quote-search-row{gap:8px;padding:16px 0;scroll-margin-block:8px calc(88px + env(safe-area-inset-bottom))}
+          .ds .pass-search .quote-search-row:focus-visible{outline:2px solid var(--order-control-active,#315de6);outline-offset:2px}
+          .ds .pass-search .row-copy{overflow-wrap:anywhere;word-break:keep-all}
+          .ds .pass-search :is(.pass-branch,.row-copy small){color:#52616f;font-size:14px;font-weight:500;line-height:1.5}
+          .ds .pass-search .row-end>span{display:grid;justify-items:end;gap:4px}
+          .ds .pass-search .pass-state{font-size:14px;font-weight:600;padding:4px 8px}
+        `;
+        root.prepend(style);
+      }
       let resume;
       if(renderer.screen==='passes'){
+        const reminder=root.querySelector('.expired-reminder');
+        if(reminder)root.querySelector('.pass-stage').before(reminder);
         if(state!=='loading'){
           if(returning?.adapter===adapter&&returning.id===adapter.selectedPurchaseId&&rows.some(row=>row.purchaseId===returning.id))resume=returning;
           returning=undefined;
@@ -88,7 +102,9 @@ export function installPassCollection(win=window,bindToolbarMenu,{adjustRows,sou
           .ds .passes-page .pass-stage:not(.is-deck):not(.pass-loading)>.order-pass{
             position:relative;inset:auto;width:100%
           }
-          .ds .passes-page .expired-reminder{z-index:2}
+          .ds .passes-page .expired-reminder{position:static;gap:8px;padding:8px 12px}
+          .ds .passes-page .expired-reminder button{min-height:44px}
+          .ds .passes-page .expired-reminder button:focus-visible{outline:2px solid white;outline-offset:2px}
           .ds .passes-page .pass-toolbar{
             display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:8px 0
           }
@@ -132,6 +148,7 @@ export function installPassCollection(win=window,bindToolbarMenu,{adjustRows,sou
 
           .ds .passes-page .order-pass{display:flex;flex-direction:column;align-items:stretch;box-sizing:border-box;min-width:0;mask-image:radial-gradient(circle 5px at 0 calc(100% - var(--pass-stub,44px)),transparent 94%,black 100%),radial-gradient(circle 5px at 100% calc(100% - var(--pass-stub,44px)),transparent 94%,black 100%);mask-composite:intersect;border:0;border-radius:16px;background:#f5f7fa;padding:12px 12px 0;color:#191f28}
           .ds .passes-page .pass-stage:not(.is-deck)>.order-pass{height:auto;min-height:208px}
+          .ds .passes-page .pass-stage:not(.is-deck)>.order-pass .pass-marks{width:min(129px,calc(100% - 40px))}
           .ds .passes-page .order-pass>.row:first-child{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:4px 8px;align-items:center}
           .ds .passes-page .order-pass .pass-state{font-size:13px;line-height:18px;font-weight:600;padding:4px 8px;border-radius:6px}
           .ds .passes-page .order-pass .pass-date{font-size:13px;line-height:20px;color:#52616f;font-variant-numeric:tabular-nums;white-space:nowrap}

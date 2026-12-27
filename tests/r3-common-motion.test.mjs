@@ -141,6 +141,22 @@ test('wheel uses bounded resistance, drum transforms, momentum settle and disabl
  }finally{f.close();}
 });
 
+test('a wheel drag suppresses its own click and never consumes the next press',()=>{
+ const f=fixture('<div><button role="option" data-value="0">00</button><button role="option" data-value="10">10</button></div>',true);
+ try{
+  const column=f.d.querySelector('div'),first=column.firstChild,last=column.lastChild;
+  const wheel=f.common.wheel(column,{value:0}),changes=[];
+  column.addEventListener('r3:wheel-settled',e=>changes.push(e.detail.value));
+  const pointer=(target,type,y)=>target.dispatchEvent(Object.assign(new f.w.MouseEvent(type,{bubbles:true,clientY:y}),{pointerId:1}));
+  const drag=()=>{pointer(first,'pointerdown',70);pointer(first,'pointermove',26);pointer(first,'pointerup',26);};
+  drag();first.click();assert.deepEqual(changes,['10']);
+  wheel.set(0);drag(); // Some touch drags finish without a synthetic click.
+  pointer(first,'pointerdown',70);pointer(first,'pointerup',70);first.click();
+  assert.equal(wheel.value(),'0');assert.equal(last.getAttribute('aria-selected'),'false');
+  assert.deepEqual(changes,['10','10','0']);
+ }finally{f.close();}
+});
+
 test('bottom panel preserves its native form and restores background, scroll and trigger focus',async()=>{
  const f=fixture('<button id="trigger">상담</button><main id="background">견적</main><section aria-label="상담 예약" hidden><input value="기존 상담 내용"><button>저장</button></section>');
  try{const trigger=f.d.querySelector('#trigger'),panel=f.d.querySelector('section'),input=panel.querySelector('input');trigger.focus();const controller=new f.w.AbortController(),drawer=f.common.bottomPanel(panel,{trigger,signal:controller.signal});drawer.set(true);assert.equal(panel.hidden,false);assert.equal(f.d.activeElement,input);assert.equal(f.d.querySelector('#background').inert,true);f.captures.at(-1).finish();await tick();

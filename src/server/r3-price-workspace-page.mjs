@@ -19,6 +19,11 @@ export const priceWorkspaceCss=`
 
 .price-workspace .pw-mobile{display:none}
 .pw-files{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto}
+.price-workspace .pw-cost-cell input[aria-invalid=true]{border-color:var(--danger)}
+.price-workspace .pw-load-error{width:auto;margin:16px;padding:24px 16px;word-break:keep-all;color:var(--ink)}
+.price-workspace .pw-load-error p{margin:8px 0 16px;font-size:15px;line-height:1.5}
+.price-workspace .pw-load-error button{min-height:44px;padding:8px 16px}
+#pw-cost-error{display:block;max-width:16em;margin-top:4px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;font-size:14px;line-height:1.4;color:var(--danger)}
 .pw-files .pw-button{font-size:12px}
 @media(max-width:860px){
   .pw-page-header{min-height:52px;padding:4px 14px}
@@ -116,6 +121,19 @@ export const priceWorkspaceCss=`
   .price-workspace :is(.pw-product-table,.pw-class-table) tr>th:first-child{position:sticky;left:0;max-width:95px;min-width:95px;z-index:1;white-space:normal;word-break:keep-all;padding:6px;background:var(--workspace-faint)}
   .price-workspace :is(.pw-product-table,.pw-class-table) thead tr>th:first-child{z-index:3}
   .price-workspace .pw-price-hint{margin:10px 0;font-size:12px;color:var(--muted)}
+  .price-workspace .pw-consumer-tools{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,3fr);gap:8px;padding:16px}
+  .pw-consumer-tools>span{grid-column:1/-1}
+  .price-workspace .pw-consumer-tools label{max-width:none;min-width:0;gap:4px}
+  .price-workspace .pw-consumer-tools :is(input,select){min-width:0;width:100%;background:var(--paper)}
+  .price-workspace .pw-consumer-tools button{min-width:0;min-height:44px;padding:8px;font-size:14px;word-break:keep-all}
+  .price-workspace .pw-consumer-tools [data-action=clear-consumer-selection]{justify-self:start;padding-inline:4px}
+  .price-workspace .pw-markup-preview table,.pw-markup-preview tbody{display:block;width:100%}
+  .pw-markup-preview thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .pw-markup-preview tbody tr{display:grid;gap:8px;padding:16px;border-bottom:1px solid var(--line)}
+  .price-workspace .pw-markup-preview tbody :is(th,td){display:block;position:static;width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;border:0;padding:0;text-align:left;background:none;font-size:14px}
+  .price-workspace .pw-markup-preview tbody td{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;font-variant-numeric:tabular-nums}
+  .pw-markup-preview td::before{content:attr(data-label);font-weight:500;color:var(--workspace-ink-soft)}
+  .price-workspace .pw-markup-preview tbody td:last-child{font-weight:700;font-size:16px;color:var(--blue)}
   .pw-product-scroll{max-height:70dvh}
   .pw-product-table,.pw-product-table tbody,.pw-product-table thead{display:block}
   .pw-product-table thead{position:sticky;top:0;z-index:3}
