@@ -195,7 +195,16 @@ test('R1 loading/error/empty/guest controls never invoke login navigation, opera
       if(state==='empty'){
         assert.equal(frame.d.querySelectorAll('[data-sales-product]').length,160);assert.ok([...frame.d.querySelectorAll('[data-product-price]')].every(input=>input.value===''));
         frame.click('[data-product-audience=store]');assert.ok([...frame.d.querySelectorAll('[data-product-price]')].every(input=>input.value===''));
-      }else assert.match(frame.q('#pw-notice').textContent,state==='guest'?/계정 권한/:/저장소에 연결/);
+      }else{
+        assert.match(frame.q('#pw-notice').textContent,state==='guest'?/계정 권한/:/저장소에 연결/);
+        assert.doesNotMatch(frame.q('#pw-main').textContent,/불러오는 중/);
+        const retry=frame.q('[data-action=reconnect]');
+        assert.equal(retry.textContent,state==='guest'?'권한 다시 확인':'다시 불러오기');
+        retry.click();retry.click();
+        await wait(()=>frame.d.querySelector('[data-action=reconnect]')!==null,'a forced error must remain recoverable');
+        assert.notEqual(frame.q('[data-action=reconnect]'),retry);
+        assert.doesNotMatch(frame.q('#pw-main').textContent,/불러오는 중/);
+      }
       assert.equal(frame.d.querySelector('#pw-login'),null);assert.equal(frame.w.location.href,'about:blank');
       await frame.control.setScenario('normal');await wait(()=>frame.d.querySelector('[data-cost], [data-product-price]'),'recovered '+state);
       assert.equal(frame.q('#pw-notice').textContent,'','recovering the real request clears the obsolete error state');

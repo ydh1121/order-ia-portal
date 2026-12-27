@@ -94,9 +94,17 @@ export function bindCalculatorPeriod(methodHost,periodHost,kinds,commit){
         Enter:Math.max(0,selected),' ':Math.max(0,selected)}[event.key];
       if(Number.isInteger(index)){event.preventDefault();choose(index);}
     };
+    // Mouse wheels change a focused column only. Leave native touch inertia intact.
+    list.onpointerenter=event=>list.toggleAttribute('data-mouse',event.pointerType==='mouse');
     list.onwheel=event=>{
-      if(!items.length||event.ctrlKey||event.shiftKey||Math.abs(event.deltaX)>=Math.abs(event.deltaY))return;
+      if(!items.length||event.ctrlKey||!event.cancelable)return;
+      if(doc.activeElement!==list){
+        // A trackpad can deliver its first wheel event before pointerenter.
+        if(!list.hasAttribute('data-mouse'))event.preventDefault();
+        return;
+      }
       event.preventDefault();
+      if(event.shiftKey||event.altKey||event.metaKey||Math.abs(event.deltaX)>=Math.abs(event.deltaY))return;
       // Trackpad micro-deltas must not race through all five rows.
       if(event.deltaMode===0&&Math.abs(event.deltaY)<32){
         if(event.timeStamp-lastSmallWheel<90)return;
@@ -172,6 +180,15 @@ export function bindCalculatorPeriod(methodHost,periodHost,kinds,commit){
     method=kind;basis=next;
     methods.sync(kind);periods.sync(next);
   }
-  paint.destroy=()=>{disposed=true;methods.destroy();periods.destroy();};
+  // A turn to landscape can move the active delivery field below the viewport.
+  const orientation=win.matchMedia('(orientation: landscape)');
+  const revealActive=()=>win.requestAnimationFrame(()=>{
+    const field=doc.activeElement;
+    if(disposed||!field?.matches('input,[role=listbox]')||!methodHost.closest('#section-q4')?.contains(field))return;
+    const box=field.getBoundingClientRect();
+    if(box.top<0||box.bottom>win.innerHeight)field.scrollIntoView({block:'center',behavior:'instant'});
+  });
+  orientation.addEventListener('change',revealActive);
+  paint.destroy=()=>{disposed=true;orientation.removeEventListener('change',revealActive);methods.destroy();periods.destroy();};
   return paint;
 }

@@ -55,7 +55,13 @@ test('service account OAuth + fixed Google batchGet uses readonly scope',async()
 test('public entry remains nonconfidential and private releases are confined to indexed pack paths',async()=>{
  const publicRoot=resolve(dirname(fileURLToPath(import.meta.url)),'../public');
  // Inspect the packaged public/index.html relative to this test file.
- const entry=readFileSync(join(publicRoot,'index.html'),'utf8');assert.match(entry,/url=\/login/);assert.deepEqual(readdirSync(publicRoot).sort(),['_headers','ia','ia-map.css','ia-map.js','index.html','login.css','login.html','login.js','order-notifications-sw.js','owner.css','owner.js','price-template.xlsx','vendor']);
+ const entry=readFileSync(join(publicRoot,'index.html'),'utf8');assert.match(entry,/url=\/login/);assert.deepEqual(readdirSync(publicRoot).sort(),['_headers','ia','ia-map.css','ia-map.js','index.html','login.css','login.html','login.js','multi-quote','order-notifications-sw.js','owner.css','owner.js','price-template.xlsx','vendor']);
+ const previewRoot=join(publicRoot,'multi-quote');
+ assert.deepEqual(readdirSync(previewRoot).sort(),['index.html','preview.css','preview.js']);
+ const preview=readFileSync(join(previewRoot,'index.html'),'utf8');
+ assert.match(preview,/connect-src 'none'/);
+ assert.match(preview,/AI · 상품 · 견적 모두 예시/);
+ assert.doesNotMatch(readFileSync(join(previewRoot,'preview.js'),'utf8'),/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|cookie)\b|\/api\//);
  const pushWorker=readFileSync(join(publicRoot,'order-notifications-sw.js'),'utf8');
  assert.match(pushWorker,/self\.addEventListener\('push'/);
  assert.doesNotMatch(pushWorker,/ORDER_WEB_PUSH_|PRIVATE KEY|privateJwk|Cf-Access-Jwt-Assertion|self\.addEventListener\(['"]fetch['"]/,'the public notification worker must not carry server credentials or intercept app requests');
@@ -337,6 +343,36 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve the R23 review pack and both catalogs before the administrator follow-up.
+  ['9abe6dbf583475d4dccda6a266e1547b4f5b9a08b6263594fdcdcdbeaa6a4ad5',{
+   pack:'82d3bb210c6be0020b6e381bf10ab69feba6c95311b0d633b937f2a64e803511',
+   simple:'bd9bde87fcbabd55a37b7d8c0c274d5d3a4aa87cc8fa19c2bcc0fe28fbff9a24',detailed:'7693be61be53138d35d25904dd8108002c02ed6785a48c5fbb7071a2e63eba2e'
+  }],
+  // Earlier R23 review pack with the original catalog detail and receipt preview.
+  ['efcceaf9490b4bae981ca3eb84184f56fe43e202815d2898de1dffd3b0085be0',{
+   pack:'5eb748893d24b4d31123c0cee23061bcbffcb679308daab2216b320bf653a3d1',
+   simple:'301fc80e5628587d12a6fbcd83c17dbeb2b2238b84047a4df576ec4f0d0fc076',detailed:'b5785b4e5edf2c9cc9bd9f9d8062e4ad568ef987f2e8328a1b015768925da3a8'
+  }],
+  // Preserve the R23 pack that precedes the signature refresh and stable loading layout.
+  ['7fa1f5ca41c1036405f8622d296a552b6a60bb3abb54f6fcea1f8a87437d65de',{
+   pack:'a51fb8ac76f699a641f29d4f2e62c1eec4bfeeac3fa77f5f8b8459a456f343be',
+   simple:'db70312c2b12d59f05771b567a52c943573ba0011d376bc50cd1df56ec7fdf9e',detailed:'ea118215e97449598849a4c0ca837b3f6f6e2061d8154a30d2fa401c8c59ce97'
+  }],
+  // Keep the reviewed R23 customer and admin pack before the wheel input guard.
+  ['3d926a590cf31a838672abbf59fc3abd10232cdf93cca359616fd03d1346bb5a',{
+   pack:'9d26ceb828cf61cd0b80a42cefc2cb0168141217c42ad0b8b823691f2443d122',
+   simple:'fda200312431276c9bf613359d18a8f3a6a6f16a4ded801b7850a196d720ea60',detailed:'a3f6b1c2db06af8388cdd6308ff881d719dcad11171c6d5adb77fb5ff8280080'
+  }],
+  // Preserve the original PR73 R23 pack and both catalogs byte for byte.
+  ['6384a51052bb380263d257231f0d8c8e0478d2c27a9caafbb241d9403d074e4e',{
+   pack:'7a1c008ddb7673aea51a5844091bdbc0ae005d249df4d9a6834eae06691dc303',
+   simple:'36be26f154204d2207b32ceede60a85048b0096ba7fd66cef5bb5d6ab6e5bc68',detailed:'9dcbd98c32780228e76b5f9ca7be012fd7dad1090a0f2fb496344868196aaf92'
+  }],
+  // The final R22 main release retains the full history, including design galleries.
+  ['feaf02771d552f09fd73f0f6ce08f97e2ac0e252f0c894adcffe045704de6b16',{
+   pack:'688038478770b6318ed73da6962dc63b494591f01504d2846f56a07ba551d02c',
+   simple:'9e13f59e30b5922d436fa7824dce4f39462387e377e2aecc42b56ebda9cf8e59',detailed:'d6ea8b2f1784f172c94407853ec702764228222bb57c53fb706387be5de5d1f3'
+  }],
   // Keep the approved PR70 pack and catalogs before the document and authentication changes.
   ['50539fd3f0f918f49435cf7023baae2c7ced0e65b931fa179e5d0704557a4302',{
    pack:'0b8c7ef8af5249da813cf509344f04a382f9a37531bd3b958fb0befe3e2ebfb8',

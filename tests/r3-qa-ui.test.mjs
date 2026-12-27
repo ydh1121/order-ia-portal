@@ -212,6 +212,30 @@ test('a PR54 pin retains its exact shared renderer while the unpinned screen mov
   assert.equal(await isR3ReviewTarget({...target,viewport:390},'MSG0585-R3'),false);
 });
 
+test('PR72 and PR73 signature examples replay their original 390px bytes only at the pinned width',async()=>{
+  const examples=[
+    {id:'common/default/email',pin:'3d23c8f8682eb9e9e3624ccb9b2401afeabcd16034634ec99130be695e876530',
+     response:'f342f8726350a7bb8ba35f23b1109f8427f4c5e54f5260aed124f69c77f13581'},
+    {id:'component-library/components/email',pin:'37414e5945473d3513e0326d19b6233d13e39d1007d50409e2e5a042f728aeb3',
+     response:'87164b9c43a46d9bdbdbc1ba63027cdc5afbe4e311bf2eb3428c360a0796ab40'},
+    {id:'common/default/email',pin:'42ec19b1efcfa272d99fcb98b49a1a5fa3c52cab8eb42705b423592e88ad0974',
+     response:'4573fff1783ac9768791ea047ec9ee60b9d9d7eb9f5b57a650e5feb7b5fd011f'},
+    {id:'component-library/components/email',pin:'b1e598f9747e90ea904e416d12bd22fd972d51e197802bca2869653df97ff311',
+     response:'c21a69464c0075cb45a4c929bfbec5b3a812139ae7b95a98d539759c200a9feb'}
+  ];
+  for(const {id,pin,response} of examples){
+    const [screen,state,variant]=id.split('/');
+    const target={screen,state,variant,viewport:390,artifactHash:pin};
+    assert.equal(await isR3ReviewTarget(target),true);
+    const recorded=width=>serveR3Artifact(new Request(url+'?'+new URLSearchParams({
+      id,width:String(width),version:'recorded',artifactHash:pin})));
+    assert.equal(createHash('sha256').update(await (await recorded(390)).text()).digest('hex'),response);
+    assert.notEqual((await row(id)).hash,pin);
+    assert.equal(await isR3ReviewTarget({...target,viewport:320}),false);
+    assert.equal((await recorded(320)).status,404);
+  }
+});
+
 test('the four historical component epochs replay byte-identical archived styles', async()=>{
   const legacy=await import('../src/server/r3-ui/motion-history.gen.mjs');
   for(const epoch of ['interaction','brand','logo-correction']){

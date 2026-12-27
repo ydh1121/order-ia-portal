@@ -341,8 +341,35 @@ export function installProductAdminMotion(win = window, controlPaint = createCom
     const controller={setOpen,close:()=>setOpen(false),destroy:ctx.destroy};gooeyOwners.set(trigger,controller);options.signal?.addEventListener('abort',ctx.destroy,{once:true});setOpen(false);syncOverlay();return controller;
   }
 
+  // A projected funnel supplies counts, not the dashboard's currency periods.
+  // Only restore geometry from the visible integers. A masked count is not zero.
+  function mountFunnel(host) {
+    const output=host.parentElement.querySelector('.ops-chart-output'),previous=output?.textContent;
+    const rows=Array.from(host.querySelectorAll('button'),button=>{
+      const label=button.querySelector('span')?.textContent.trim(),bar=button.querySelector('i'),value=button.querySelector('strong');
+      const text=value?.textContent.trim()||'';
+      const count=/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)$/.test(text)?Number(text.replaceAll(',','')):null;
+      return {button,label,bar,value,text,count:Number.isSafeInteger(count)?count:null,disabled:button.disabled,length:bar?.style.getPropertyValue('--length')};
+    });
+    const max=Math.max(0,...rows.map(row=>row.count??0));
+    for(const {button,value,bar,count} of rows){
+      if(count===null){button.disabled=true;if(value)value.textContent='미확인';}
+      bar?.style.setProperty('--length',(max&&count!==null?count/max*100:0)+'%');
+    }
+    const current=rows.find(row=>row.label&&previous?.startsWith(row.label+' '))||rows[0];
+    if(output&&current)output.textContent=current.label+' '+(current.count===null?'미확인':current.text+'건');
+    return {destroy(){
+      for(const {button,bar,value,text,count,disabled,length} of rows){
+        if(count===null){button.disabled=disabled;if(value)value.textContent=text;}
+        if(length)bar.style.setProperty('--length',length);else bar?.style.removeProperty('--length');
+      }
+      if(output)output.textContent=previous;
+    }};
+  }
+
   function mount(root, options = {}) {
     const controllers=[],charts=[],rings=[],widgets=[];
+    for(const host of root.querySelectorAll('.ops-funnel'))controllers.push(mountFunnel(host));
     const resizeCards=[...root.querySelectorAll('.demo-resize:not(.t-resize)')];for(const card of resizeCards)card.classList.add('t-resize');controllers.push({destroy(){for(const card of resizeCards)card.classList.remove('t-resize');}});
     for(const nav of root.querySelectorAll('[data-pm-nav],#role-menu,.qa-admin-nav,.ops-sidebar nav'))controllers.push(mountNav(nav,options));
     controllers.push(mountSidebar(root,options));const depth=mountDepth(root,options);controllers.push(depth);

@@ -1,6 +1,7 @@
 import {labSchema,marketUpgrade} from './product-lab-schema.gen.mjs';
 import {quoteCommit} from './r3-product-sources.mjs';
 import {defaultPriceRows} from './r3-price-workspace-defaults.mjs';
+import {readApprovedComparison} from './lab-approved-comparison.mjs';
 import {handleR3Price} from './r3-price.mjs';
 import {handleR3Role} from './r3-role.mjs';
 import {handleSavedBusinesses} from './r3-business-directory.mjs';
@@ -249,6 +250,12 @@ export async function handleProductLab({request,env,actor,path,csrf,clock=()=>ne
   const product=path.match(/^\/runs\/([a-f0-9]{32})\/as\/(buyer|supplier|operator|guest)\/(product|role|price)(\/.*)?$/);
   if(product){
    const context=await labContext(env,actor,product[1],product[2],csrf),suffix=product[4]||'/';
+   if(product[3]==='price'&&suffix==='/approved-comparison'){
+    if(product[2]!=='operator')return json({error:'LAB_ACCESS_DENIED'},403);
+    if(!['GET','POST'].includes(request.method))return json({error:'METHOD_NOT_ALLOWED'},405);
+    const input=request.method==='POST'?await readBody(request):null;
+    return json(await readApprovedComparison(context.env.ORDER_QA_DB,context.actor.id,input,now));
+   }
    if(suffix.startsWith('/practice/'))return json({error:'LEGACY_PRACTICE_NOT_A_PRODUCT_RUNTIME'},409);
    if(product[2]==='guest'){
     const publicProduct=product[3]==='product'&&(['/session','/account','/features'].includes(suffix)||/^\/policies\/(required|privacy|optional)$/.test(suffix));

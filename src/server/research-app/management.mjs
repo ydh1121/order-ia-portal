@@ -9,7 +9,7 @@ const dateLabel = date => date ? date.replaceAll('-','.') : '납품일 미정';
 // Keep the selection out of the URL, browser history and HTML attributes.
 const managementBodies=new WeakMap();
 
-function ordersForDelivery(purchases) {
+export function ordersForDelivery(purchases) {
   const appointments = [];
   for (const order of purchases) {
     if(order.status === 'CANCELLED') continue;

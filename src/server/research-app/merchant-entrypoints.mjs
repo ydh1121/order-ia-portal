@@ -1,10 +1,13 @@
+import {openDeliveryOrders,nextDeliveryItem} from './customer-core.mjs';
+import {mountOrderHistory} from './customer-history.mjs';
+import {mountDocumentList} from './customer-operations.mjs';
 // The existing purchase module owns order permissions, selected IDs, revision
 // checks and document reads. These two entry points reuse its actual controls.
 export function usesPurchaseOperations(route) {
   return route.state==='list'&&['customer-orders','trade-documents'].includes(route.screen);
 }
 
-export function mountMerchantEntry(page,route,{adapter,navigate}) {
+export function mountMerchantEntry(page,route,{adapter,navigate,bindToolbarMenu,review}) {
   const purchaseEntry=usesPurchaseOperations(route);
   if(!purchaseEntry&&(route.screen!=='store-home'||route.state!=='normal'))return;
   const doc=page.ownerDocument,win=doc.defaultView;
@@ -37,6 +40,8 @@ export function mountMerchantEntry(page,route,{adapter,navigate}) {
     // stay visible for that response, for initial loading, and for a retry.
     ops.querySelector('header').remove();
     shell.replaceChildren(head,actions,status,ops);
+    if(documents)dispose.orders=mountDocumentList(shell,{bindToolbarMenu,signal,review,navigate});
+    else Object.assign(dispose,mountOrderHistory(shell,{adapter,navigate,signal,review}));
     return dispose;
   }
 
@@ -52,12 +57,10 @@ export function mountMerchantEntry(page,route,{adapter,navigate}) {
   }
   adapter.request('/purchases',null,signal).then(result=>{
     if (signal.aborted) return;
-    const rows=result.items||[],open=rows.filter(row=>['AWAITING_CASH','AWAITING_CARD','PAID','DISPATCHED'].includes(row.status));
+    const open=openDeliveryOrders(result.items||[]);
     orders.textContent=open.length+'건';
-    const today=new Date(Date.now()+9*60*60*1000).toISOString().slice(0,10);
-    const upcoming=open.flatMap(row=>(row.lines?.length?row.lines:[row]).map(line=>({day:line.serviceDate||row.serviceDate,product:line.productName||row.product})))
-      .filter(line=>/^\d{4}-\d{2}-\d{2}$/.test(line.day)&&line.day>=today).sort((a,b)=>a.day.localeCompare(b.day))[0];
-    date.textContent=upcoming?upcoming.day.replaceAll('-','.'):'예정된 납품이 없어요.';
+    const upcoming=nextDeliveryItem(open);
+    date.textContent=upcoming?upcoming.date.replaceAll('-','.'):'예정된 납품이 없어요.';
     item.textContent=upcoming?.product||'';
   }).catch(error=>{if(!signal.aborted)date.textContent=adapter.message?.(error)||'납품 일정을 불러오지 못했어요.';});
   return dispose;

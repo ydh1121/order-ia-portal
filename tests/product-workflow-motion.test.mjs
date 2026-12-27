@@ -63,6 +63,21 @@ test('closing a workflow aborts its pending fixture request and restores the exa
   const v=await setup(t),c=v.mount();await until(()=>!byText(v.root,'영수증 발급').disabled,'receipt ready');v.adapter.fixture.configure({requests:{'product POST /receipts':{scenario:'loading'}}});byText(v.root,'영수증 발급').click();await until(()=>v.adapter.fixture.inspect().pending===1,'request waiting');const pending=v.requests.find(r=>r.path==='/receipts'&&r.body);c.destroy();assert.equal(pending.signal.aborted,true);await until(()=>v.adapter.fixture.inspect().pending===0,'pending transport cancelled');v.adapter.fixture.releasePending({requests:{}});await tick();assert.equal(v.adapter.fixture.inspect().data.receipts.length,0);assert.equal(v.root.firstChild,v.original);assert.equal(v.root.querySelector('.wf-paper'),null);
 });
 
+test('billing explains zero and blank values beside the input without changing accounts or submitting',async t=>{
+  const v=await setup(t,{screen:'admin-billing'});v.mount();
+  const account=byLabel(v.root,'청구 계정'),amount=byLabel(v.root,'금액 직접 입력'),subject=byLabel(v.root,'청구 내용');
+  await until(()=>account.options.length,'accounts');
+  account.selectedIndex=-1;v.set(subject,'  ');v.set(amount,'0');
+  byText(v.root,'청구서 발급').click();
+  assert.equal(v.root.querySelectorAll('.wf-correction').length,3);
+  assert.match(v.root.querySelector('#'+amount.getAttribute('aria-describedby')).textContent,/1원 이상/);
+  v.set(account,'0');v.set(subject,'별도 배송비');v.set(amount,'24000');
+  assert.equal(v.root.querySelector('.wf-correction'),null);
+  assert.equal(amount.hasAttribute('aria-invalid'),false);
+  assert.equal(v.root.querySelector('.wf-status').textContent,'');
+  assert.equal(v.requests.filter(q=>q.body).length,0);
+});
+
 test('billing numeric keypad, real account selection, draft and issued reload use one document',async t=>{
   const v=await setup(t,{screen:'admin-billing'});const c=v.mount();await until(()=>byLabel(v.root,'청구 계정').options.length,'billing accounts');
   v.set(byLabel(v.root,'청구 내용'),'검수 청구');for(const digit of ['1','2','3','4','5'])byText(v.root,digit).click();byText(v.root,'삭제').click();byText(v.root,'0').click();
@@ -187,4 +202,49 @@ test('a financial review URL cannot issue against an adapter without the isolate
   await until(()=>v.root.querySelector('.wf-status')?.textContent.includes('발급할 결제 완료 내역이 없어요'),'empty options');
   assert.deepEqual(writes,[]);
   assert.equal(v.root.querySelector('.wf-paper'),null);
+});
+
+test('receipt preview retries the same selection, clears stale errors on change and reopens the same example',async t=>{
+  for(const change of [false,true]){
+    const v=await setup(t,{api:{reviewDocumentState:'error'}}),fixture=v.adapter.fixture;
+    const preview=fixture.createDocumentPreview('receipt','error'),writes=[];
+    fixture.createDocumentPreview=(screen,state)=>{
+      assert.deepEqual([screen,state],['receipt','error']);
+      return {request(path,body,signal){
+        if(body)writes.push({...body});
+        return preview.request(path,body,signal);
+      }};
+    };
+    v.mount('error');
+    const issue=v.root.querySelector('.wf-form button'),status=v.root.querySelector('.wf-status');
+    const reopen=byText(v.root,'다시 열기'),list=byLabel(v.root,'발급한 영수증');
+    await until(()=>status.dataset.error==='true'&&!issue.disabled,'preview failure can be retried');
+    assert.match(v.root.textContent,/실제 영수증이 발급되거나 저장되지 않아요/);
+    assert.equal(status.textContent,'미리보기를 만들지 못했어요. 영수증 발급을 다시 눌러 주세요.');
+    assert.equal(issue.getAttribute('aria-label'),'다시 시도');
+    assert.equal(reopen.disabled,true);assert.equal(list.options.length,0);
+    if(change){
+      v.set(byLabel(v.root,'받는 곳'),'supplier');
+      assert.equal(status.dataset.error,'false');assert.equal(status.textContent,'');
+    }
+    await until(()=>!issue.dataset.asyncPhase,'preview action settles');
+    assert.equal(issue.dataset.label,'영수증 발급');
+    assert.equal(issue.textContent,'영수증 발급');
+    assert.equal(status.dataset.error,String(!change));
+    assert.equal(v.root.querySelectorAll('.wf-form button').length,1);
+    issue.click();issue.click();
+    await until(()=>!reopen.disabled&&list.options.length===1,'one preview receipt');
+    assert.equal(writes.length,2);
+    if(change){
+      assert.notEqual(writes[1].requestKey,writes[0].requestKey);
+      assert.equal(writes[1].recipient,'supplier');
+    }else assert.deepEqual(writes[1],writes[0]);
+    const first=v.root.querySelector('.wf-paper'),number=list.selectedOptions[0].textContent;
+    assert.equal(status.textContent,'미리보기 번호 '+number);assert.equal(status.dataset.error,'false');
+    reopen.click();
+    await until(()=>v.root.querySelector('.wf-paper')!==first,'same preview reopened');
+    assert.equal(status.textContent,'미리보기 번호 '+number);
+    assert.equal(list.options.length,1);assert.equal(writes.length,2);
+    assert.equal(fixture.inspect().data.receipts.length,0);assert.equal(v.requests.filter(r=>r.body).length,0);
+  }
 });

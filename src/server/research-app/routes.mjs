@@ -46,7 +46,7 @@ export function researchRoute(input={}, previous={},accountRun) {
   // passes route still owns a full page; its prior route never implies a panel.
   const scenePanel=screen==='passes'&&input.panel==='manage.research.passes.'+state?input.panel:null;
   const consultationSheet=screen==='drawer'||screen==='consultation'&&state==='choose';
-  const managementPage=Boolean(accountRecoveryReview({screen,state}))||screen==='profile'&&state==='notification-detail'||screen==='account-settings'&&['withdraw','closed'].includes(state) || screen==='delivery-schedule'&&state==='detail' || screen==='payment-settlements'&&state==='list' || screen==='store-settings'&&state!=='members';
+  const managementPage=Boolean(accountRecoveryReview({screen,state}))||screen==='profile'&&state==='notification-detail'||screen==='account-settings'&&['withdraw','closed'].includes(state) || screen==='delivery-schedule'&&(state==='detail'||!input.parent&&!input.panel) || screen==='payment-settlements'&&state==='list' || screen==='store-settings'&&state!=='members';
   const kind=managementPage?'page':AUTH_ROUTES.has(screen)?'auth':QUOTE_ROUTES.has(screen)?'quote':screen==='price-workspace'?'pricing':ACCOUNT_PANELS[screen]||scenePanel?'account':consultationSheet?'sheet':'page';
   const parent=kind==='auth'||kind==='account'||kind==='sheet'?(input.parent||previous.parent||(!['auth','account','sheet'].includes(previous.kind)&&previous.screen?{screen:previous.screen,state:previous.state,variant:previous.variant,mode:previous.mode}:kind==='sheet'?{screen:'passes',state:'grid',variant:'email',mode}:{screen:'onboarding',state:kind==='account'?'member-4':'guest-4',variant:'email',mode})):null;
   let panel=managementPage?null:scenePanel||ACCOUNT_PANELS[screen]||null;

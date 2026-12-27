@@ -130,7 +130,12 @@ export function registerProductModules() {
         if(!alive)return;const order=result.items?.find(item=>item.id===adapter.selectedPurchaseId);
         if(!order){setStatus($('[data-delivery-status]'),'주문을 선택하면 오더패스에 납품 정보가 표시돼요.');return;}
         setStatus($('[data-delivery-status]'),'저장된 주문의 납품 정보입니다.');
-        const values={date:order.date,status:order.status,target:order.target,product:order.product,quantity:order.quantity+'판',amount:order.total.toLocaleString('ko-KR')+'원',payment:order.paid>=order.total?'결제 확인':'결제 대기'};
+        const knownTotal=Number.isSafeInteger(order.total)&&order.total>=0;
+        const knownPayment=knownTotal&&Number.isSafeInteger(order.paid)&&order.paid>=0;
+        const values={date:order.date,status:order.status,target:order.target,product:order.product,quantity:order.quantity+'판',
+          origin:typeof order.shipmentOrigin==='string'&&order.shipmentOrigin.trim()||'미확인',
+          amount:knownTotal?order.total.toLocaleString('ko-KR')+'원':'미확인',
+          payment:!knownPayment?'미확인':order.paid>=order.total?'결제 확인':'결제 대기'};
         for(const [key,value] of Object.entries(values))for(const node of all('[data-pass-'+key+']'))node.textContent=value;
       }).catch(error=>setStatus($('[data-delivery-status]'),message(error),true));
       for(const b of all('[data-mf-go],[data-mf-state]'))b.onclick=()=>{const dest=(b.dataset.mfGo||'').split('/');api.select(dest[0]||api.screen,b.dataset.mfState||dest[1]||'default');};

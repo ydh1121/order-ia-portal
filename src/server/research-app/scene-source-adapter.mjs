@@ -24,6 +24,10 @@ export function researchSceneSource(screen,source){
     source=once(source,"requestEpoch++;quote=null;const offer=selected();","requestEpoch++;quote=null;const offer=selected();api.purchaseView?.select(offer);");
     source=once(source,"order=result.items.find(item=>item.id===adapter.selectedPurchaseId);if(!order){setStatus(status,'주문을 먼저 선택해 주세요.');", "order=result.items.find(item=>item.id===adapter.selectedPurchaseId);api.purchaseView?.order(order);if(!order){setStatus(status,'주문을 먼저 선택해 주세요.');");
     source=once(source,"order=result.item;render();setStatus(status,'결제 결과를 확인했어요.');","order=result.item;render();api.purchaseView?.order(order);setStatus(status,'결제 결과를 확인했어요.');");
+    // Feed the scoped order list to the presentation from the existing
+    // owner. Initial reads and successful changes use this same render path.
+    source=once(source,'select.value=selected;sync();};','select.value=selected;sync();api.customerView?.orders?.(orders);};');
+    source=once(source,"form.inert=true;select.value='';documents.hidden=true;","api.customerView?.loading?.();form.inert=true;select.value='';documents.hidden=true;");
     // For every product scene (including newly inserted controls) use the
     // shared centered press. Keep field sync and the form controllers intact.
     const binding=source.match(/    const magnetic=new WeakMap\(\);\n    const mountButtons=scope=>[^\n]+\n    const applyShared=scope=>\{mountButtons\(scope\);/g);
@@ -37,6 +41,16 @@ export function researchSceneSource(screen,source){
     source=researchOnboardingSource(source);
   }
   if(screen==='quoteWait'){
+    const mount="    const runner=mountScene(host,montages,createWait,(phase,data)=>{";
+    source=once(source,mount,`    const title=host.querySelector('h1'),pending=[...title.childNodes];
+    let failed=false;
+`+mount+`
+      const stopped=phase==='offline'||phase==='error';
+      if(failed!==stopped){
+        failed=stopped;
+        if(failed)title.replaceChildren('납품가를',host.ownerDocument.createElement('br'),'비교하지 못했어요');
+        else title.replaceChildren(...pending);
+      }`);
     const terminal=source.match(/    if\(state==='complete'\)\{\n      runner\.stop\('complete'\);[\s\S]*?\n    }\n    else \{start\(/g);
     if(terminal?.length!==1)throw Error('RESEARCH_WAIT_COMPLETION_SOURCE_CHANGED');
     source=once(source,terminal[0],`    function finish(target,preview=false){
@@ -68,6 +82,19 @@ export function researchSceneSource(screen,source){
     source=researchPassesSource(source);
   }
   if(screen==='consultation'){
+    // The center row changes before the wheel's settled callback. Read both
+    // rows together, then reuse the existing 18:00 limit and live time label.
+    source=once(source,'const payload={targets:',`const hourControl=wheels.find(item=>item.part==='hour')?.control;
+    const minuteControl=wheels.find(item=>item.part==='minute')?.control;
+    if(hourControl&&minuteControl){
+      hour=Number(hourControl.value());minute=Number(minuteControl.value());
+      hourControl.set(hour);label();
+    }
+    const payload={targets:`);
+    source=once(source,'if(b.dataset.requestSaved)b.disabled=true;',`if(b.dataset.requestSaved)b.disabled=true;
+      else if(sheet.dataset.open==='true'){
+        notice.tabIndex=-1;notice.focus({preventScroll:true});notice.scrollIntoView?.({block:'nearest'});
+      }`);
     // The info route supplies the same released date control as the booking
     // route. Keep the wheel template from inserting a second sample date.
     source=once(source,'sheet.insertBefore(part,notice);',

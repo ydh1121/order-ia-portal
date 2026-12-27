@@ -882,11 +882,20 @@ def check_saved_business_picker(open_source, receipt, parent):
                 page.locator('[data-business-ref=business-name]').fill('테스트 신규점')
                 page.locator('[data-business-ref=business-form] [type=submit]').click()
                 expect(page.locator('.directory-item:visible')).to_have_count(2)
+                expect(page.locator('.directory-item')).to_have_count(9)
+                expect(page.locator('.directory-item:visible').filter(has_text='테스트 신규점')).to_have_count(1)
+                # The retained quote still contains the closed picker and its
+                # original eight rows. Check the return to Q3 and a real click
+                # before counting the freshly opened directory.
                 page.locator('[data-app-back]').click()
-                page.locator('[data-order-saved-business-open]').click()
+                wait_review_session(page.native_page, 'q3', 'saved-picker')
+                expect(picker).to_be_hidden()
+                frame_click(page.native_page, page.locator('[data-order-saved-business-open]'))
+                expect(picker).to_be_visible()
                 expect(picker.locator('.q4-check-row')).to_have_count(9)
                 scope.select_option('f:테스트 매장')
                 expect(picker.locator('.q4-check-row:visible')).to_have_count(2)
+                expect(picker.locator('.q4-check-row:visible').filter(has_text='테스트 신규점')).to_have_count(1)
                 receipt['checks'].append({'check': 'Q3 bounded cross-folder selection, page-only move and add, return to quote'})
 
         finally:
@@ -1272,6 +1281,11 @@ def check_q4_order_fields(open_source, receipt):
                 page.mouse.up()
                 expect(methods.locator('[aria-selected=true]')).to_have_text('정기 주문')
                 expect(picker.locator('[role=option]')).to_have_text(['1주 단위','2주 단위','월 단위'])
+                expect(picker.locator('[aria-selected=true]')).to_have_text('1주 단위')
+                methods.focus()
+                picker.hover()
+                page.mouse.wheel(0, 100)
+                page.native_page.wait_for_timeout(300)  # Include scroll snap and the 115 ms settle fallback.
                 expect(picker.locator('[aria-selected=true]')).to_have_text('1주 단위')
                 picker.press('Home')
                 picker.hover()

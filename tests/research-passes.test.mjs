@@ -82,6 +82,84 @@ test('actual research pass runtime loads the current adapter, retains cards acro
   v.adapter.fixture.configure({requests:{'product POST /purchases':{scenario:'loading'}}});confirm.click();await until(()=>v.adapter.fixture.inspect().pending===1);assert.equal(confirm.disabled,true);assert.equal(v.root.querySelectorAll('.ticket-received').length,0);v.adapter.fixture.releasePending({requests:{}});await until(()=>v.root.querySelector('.ticket-received'));assert.equal(v.adapter.fixture.inspect().data.purchases.find(row=>row.id==='qa-order-shipped').status,'RECEIVED');assert.equal(stage.lastElementChild.dataset.passId,'qa-order-shipped');
   const writes=v.writes.filter(call=>call.path==='/purchases');assert.equal(writes.length,2);assert.equal(writes[0].body.action,'receive');assert.equal(writes[0].body.id,'qa-order-shipped');assert.equal(writes[0].body.expectedRevision,1);assert.ok(writes[0].body.requestKey);assert.deepEqual(writes[0].body,writes[1].body);mount();v.mount();await until(()=>v.root.dataset.passDataState==='ready'&&v.root.querySelector('.ticket-received'));assert.equal(v.root.querySelector('[data-pass-id="qa-order-shipped"] .pass-state').textContent,'수령 확인');
 });
+test('the first tap after a touch swipe opens the front order even when onboarding ran first',async t=>{
+  const v=await setup(t,'passes','deck');
+  v.w.eval((await researchScene('onboarding','guest-1','email')).mount);
+  const previous=v.w.ORDER_CUSTOMER_CONTROLS;
+  assert.equal(typeof previous?.swipeDeck,'function');
+  await v.mount().ready;
+  const front=()=>[...v.root.querySelectorAll('.pass-stage [data-pass-id]')].find(card=>!card.inert);
+  const pointer=(target,type,x,id)=>{
+    const event=new v.w.MouseEvent(type,{bubbles:true,button:0,clientX:x,clientY:100});
+    Object.defineProperties(event,{isPrimary:{value:true},pointerType:{value:'touch'},pointerId:{value:id}});
+    target.dispatchEvent(event);
+  };
+  const first=front();
+  pointer(first,'pointerdown',230,1);pointer(first,'pointermove',110,1);pointer(first,'pointerup',90,1);
+  const order=front(),open=order.querySelector('.pass-open'),area=v.root.querySelector('.expanded-pass');
+  assert.notEqual(order,first);assert.equal(order.dataset.passId,'qa-order-cash');assert.ok(area.hidden);
+  // A browser that pans the touch does not dispatch a click for the swipe.
+  pointer(open,'pointerdown',200,2);pointer(open,'pointerup',200,2);
+  open.dispatchEvent(new v.w.MouseEvent('click',{bubbles:true,cancelable:true,detail:1}));
+  assert.equal(area.hidden,false);assert.match(area.textContent,/30판/);
+  area.querySelector('[data-action=close-ticket]').click();
+  assert.equal(front(),order);assert.equal(v.w.document.activeElement,order);
+  assert.equal(v.w.ORDER_CUSTOMER_CONTROLS,previous);assert.equal(v.writes.length,0);
+});
+
+test('a direct deck sorts immediately, binds delivery to the selected purchase and restores only that purchase',async t=>{
+  const v=await setup(t,'passes','deck'),find=key=>v.root.querySelector('[data-action="'+key+'"]');
+  let dispose=v.mount();await dispose.ready;
+  const front=()=>[...v.root.querySelectorAll('.pass-stage [data-pass-id]')].find(card=>!card.inert);
+  const first=front();
+  const dates=[...v.root.querySelectorAll('.pass-stage time')].map(el=>el.textContent.split(' · ').at(-1));
+  assert.equal(dates[0],dates.toSorted().at(-1));
+  assert.ok(first.dataset.passId.startsWith('quote:'));
+  first.querySelector('.pass-open').click();
+  assert.equal(find('work-delivery'),null);
+  assert.equal(v.w.document.activeElement,find('work-quotes'));
+  find('close-ticket').click();
+  find('deck-next').click();find('deck-next').click();
+  const order=front(),id=order.dataset.passId;
+  assert.ok(!id.startsWith('quote:'));assert.ok(order.querySelector('.pass-branch'));
+  order.querySelector('.pass-open').click();find('work-delivery').click();
+  assert.equal(v.adapter.selectedPurchaseId,id);dispose();
+  dispose=v.mount();await dispose.ready;
+  assert.equal(v.root.querySelector('.expanded-pass').hidden,false);
+  find('close-ticket').click();
+  assert.equal(front().dataset.passId,id);
+  assert.equal(v.w.document.activeElement,front());
+  dispose();await v.mount().ready;
+  assert.equal(v.root.querySelector('.expanded-pass').hidden,true);
+  assert.equal(front().dataset.passId,first.dataset.passId);
+  assert.equal(v.writes.length,0);
+});
+test('same-day pass results distinguish orders by site, quantity and status before opening details',async t=>{
+  for(const screen of ['passes','search']){
+    const v=await setup(t,screen,screen==='passes'?'grid':'results');await v.mount().ready;
+    const rows=['cash','paid','shipped','card'].map(key=>v.root.querySelector('[data-detail="qa-order-'+key+'"]'));
+    assert.deepEqual(rows.map(row=>row.querySelector('.pass-state').textContent),['입금 대기','결제 완료','배송 중','결제 대기']);
+    assert.equal(new Set(rows.map(row=>row.querySelector('time').textContent)).size,1);
+    for(const row of rows){
+      assert.ok(row.querySelector('.pass-branch'));assert.match(row.querySelector('small').textContent,/\d+판/);
+      assert.ok(!row.textContent.includes(row.dataset.detail));
+    }
+    assert.deepEqual(v.writes,[]);
+  }
+});
+test('an unmatched typed term clears stale search results and can be removed',async t=>{
+  const v=await setup(t);await v.mount().ready;
+  const input=v.root.querySelector('.tag-field input');
+  const term='<img src=x>없는품목';
+  input.value=term;
+  input.dispatchEvent(new v.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  assert.equal(v.root.querySelector('.search-results .quote-search-row'),null);
+  assert.equal(v.root.querySelector('.tag-list img'),null);
+  assert.equal(v.root.querySelector('[data-tag]').dataset.tag,term);
+  v.root.querySelector('[data-action="clear-tags"]').click();
+  assert.ok(v.root.querySelector('.search-results .quote-search-row'));
+  assert.equal(v.writes.length,0);
+});
 test('malformed receipt responses fail inside the motion task before any success or received state',async t=>{
   const expected={id:'qa-order-shipped',status:'RECEIVED',revision:2},cases=[['missing revision',{id:expected.id,status:expected.status}],['string revision',{...expected,revision:'2'}],['future revision',{...expected,revision:99}],['stale revision',{...expected,revision:1}],['fractional revision',{...expected,revision:2.5}],['wrong id',{...expected,id:'another-purchase'}],['wrong status',{...expected,status:'DISPATCHED'}]];
   for(const [label,item] of cases){
@@ -147,6 +225,7 @@ test('empty, expired and compound QA examples use the requested states without c
       assert.ok(view.root.querySelector('.empty-ticket [data-action="new-quote"]'));assert.equal(view.root.querySelectorAll('.pass-stage [data-pass-id]').length,0);
     }else{
       const reminder=view.root.querySelector('.expired-reminder');
+      assert.equal(reminder.nextElementSibling,view.root.querySelector('.pass-stage'));
       assert.equal(reminder.hidden,false);reminder.querySelector('button').click();assert.equal(reminder.hidden,true);
       view.root.querySelector('.order-pass.tone-expired').click();
       assert.equal(view.root.querySelector('.expanded-pass [data-action="tear-ticket"]'),null);

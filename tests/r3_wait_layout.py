@@ -19,7 +19,11 @@ def read_wait_geometry(frame, width):
         const art = el.querySelector('.mf-wait-avatar'), avatar = art.getBoundingClientRect();
         const stack = el.querySelector('[data-banner-stack]'), clip = stack.getBoundingClientRect();
         const artCss = getComputedStyle(art), stackCss = getComputedStyle(stack);
-        return {width: innerWidth, sceneWidth: scene.getBoundingClientRect().width,
+        const edges = ({left, right}) => [left, right];
+        const body = scene.getBoundingClientRect();
+        return {width: innerWidth, sceneWidth: body.width, sceneEdges: edges(body), stageEdges: edges(stage),
+            headerEdges: edges(document.querySelector('#order-app-header').getBoundingClientRect()),
+            brandEdges: edges(document.querySelector('[data-app-brand]').getBoundingClientRect()),
             stage: {width: stage.width, height: stage.height},
             avatar: {width: avatar.width, height: avatar.height, top: avatar.top - stage.top,
                 center: (avatar.left + avatar.right) / 2 - stage.left,
@@ -50,8 +54,15 @@ def read_wait_geometry(frame, width):
     }""")
     assert rect["width"] == width and not rect["clipped"], rect
     expected_avatar = 240 if width < 360 else 256
-    expected_stage = min(width, 420) - (40 if width < 360 else 48)
-    assert abs(rect["sceneWidth"] - min(width, 420)) <= 1, rect
+    # R23 aligns desktop waiting content and branding in one 480px column.
+    # The original mobile scene still caps at 420px.
+    expected_scene = 480 if width > 480 else min(width, 420)
+    expected_stage = expected_scene - (40 if width < 360 else 48)
+    assert abs(rect["sceneWidth"] - expected_scene) <= 1, rect
+    if width > 480:
+        margin = (width - expected_scene) / 2
+        assert rect["headerEdges"] == rect["sceneEdges"] == [margin, width - margin], rect
+        assert rect["brandEdges"] == rect["stageEdges"] == [margin + 24, width - margin - 24], rect
     assert abs(rect["stage"]["width"] - expected_stage) <= 1, rect
     assert rect["stage"]["height"] == 364, rect
     avatar, clip = rect["avatar"], rect["clip"]

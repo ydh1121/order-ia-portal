@@ -138,6 +138,20 @@ class ReviewScreens:
     def screen(self, module, state):
         page = self.page
         target = f"{module}/{state}/email"
+        # Galleries are intentionally absent from the customer review menu.
+        # Test both that exclusion and the actual retained deep link + frame.
+        if module in ('common', 'drawer', 'component-library'):
+            expect(page.locator(f'#catalog [data-module="{module}"]')).to_have_count(0)
+            def retained(res):
+                query = parse_qs(urlparse(res.url).query)
+                return "/r3-qa/artifact?" in res.url and query.get("id") == [target] and query.get("width") == [str(self.width)]
+            with page.expect_response(retained) as pending:
+                page.goto(f"{self.origin}/ia?view=qa-lab&width={self.width}&screen={target.replace('/', '%2F')}")
+            assert pending.value.ok, (target, self.width, pending.value.status)
+            frame = wait_review_frame(page, pending.value.json())
+            expect(page.locator("#focus-unit")).to_have_attribute("data-module", module)
+            self.current_module = module
+            return frame
         # App-owned navigation also changes the focused module. A cached Python
         # field cannot choose the right state buttons after that navigation.
         if page.locator("#focus-unit").get_attribute("data-module") == module:

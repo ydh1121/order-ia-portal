@@ -1,13 +1,15 @@
 // Immutable reviewed-release payloads. Current product code is never consulted
 // while reconstructing these HTML, mount, fixture or source bytes.
-import {r1Epoch,rework09Epoch} from '#order/review-epoch-inputs';
+import {r1Epoch,rework09Epoch,release11Epoch} from '#order/review-epoch-inputs';
 import * as release10Epoch from './r3-ui/r3-e5f97029-history.gen.mjs';
-import * as release11Epoch from './r3-ui/r3-a36b41e2-history.gen.mjs';
 import * as publishedPr34 from './r3-ui/r3-reviewed-pr34-history.gen.mjs';
 import * as publishedPr35 from './r3-ui/r3-reviewed-pr35-history.gen.mjs';
 import {createPr39Archives,createPr40Archive,createPr44Archive,createFollowupArchive,createSignatureBoardArchive,createPrice59Archive} from '#reviewed-pr39';
 import * as component30Epoch from './r3-ui/r3-library-pr30-history.gen.mjs';
 import * as component31Epoch from './r3-ui/r3-library-pr31-history.gen.mjs';
+import {signatureDigest,signatureGzip} from './r3-ui/signature-library-pr72.mjs';
+import * as signature73 from './r3-ui/signature-library-pr73.mjs';
+import {restoreRuntime} from './r3-qa-review-runtime.mjs';
 import * as release13Epoch from './r3-ui/r3-7da1ad50-history.gen.mjs';
 
 const enc=new TextEncoder();
@@ -17,6 +19,20 @@ async function unpack(packed,expected){
   const text=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   if(await sha(text)!==expected)throw Error('Reviewed epoch integrity mismatch');
   return JSON.parse(text);
+}
+// Only the two signature examples use this renderer. Historical payloads
+// keep the same integrity check as the other reviewed epochs.
+let signatureArchive;
+async function signatureVersions(){
+  const base=await unpack(signatureGzip,signatureDigest);
+  const {hashes,currentStyleHash,edits}=await unpack(signature73.deltaGzip,signature73.deltaDigest);
+  const [css,runtime]=restoreRuntime([base.css,base.runtime],edits);
+  const saved={hashes,currentStyleHash,css,runtime};
+  if(await sha(JSON.stringify(saved))!==signature73.signatureDigest)throw Error('Archived signature integrity mismatch');
+  return [saved,base];
+}
+export function readReviewedSignatures(){
+  return signatureArchive??=signatureVersions();
 }
 async function unpackKeyIndex(packed,metadata){
   const format='order-reviewed-index-digests/v1';

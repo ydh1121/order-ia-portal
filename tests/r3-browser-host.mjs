@@ -36,8 +36,9 @@ const assets=async(req)=>{
   // Chrome requests this optional browser metadata outside the application.
   // This integration fixture has no icon; app assets still use the strict allowlist.
   if(file==='/favicon.ico')return new Response(null,{status:204});
-  if(!['/login.html','/login.js','/login.css','/vendor/fonts/pretendard-variable-9599f12fd42f.woff2','/vendor/research/nts-industry-2025-edfa839b2a2d90fc.json'].includes(file))return new Response(null,{status:404});
-  return new Response(readFileSync(resolve(dir,'public',file.slice(1))),{headers:{'Content-Type':mime[file.slice(file.lastIndexOf('.'))]}});
+  if(!['/multi-quote/','/multi-quote/preview.css','/multi-quote/preview.js','/login.html','/login.js','/login.css','/vendor/fonts/pretendard-variable-9599f12fd42f.woff2','/vendor/research/nts-industry-2025-edfa839b2a2d90fc.json'].includes(file))return new Response(null,{status:404});
+  const asset=file==='/multi-quote/'?'/multi-quote/index.html':file;
+  return new Response(readFileSync(resolve(dir,'public',asset.slice(1))),{headers:{'Content-Type':mime[asset.slice(asset.lastIndexOf('.'))]}});
 };
 const env={IA_OWNER_LOGIN_ENABLED:'true',IA_OWNER_EMAIL:email,IA_OWNER_PASSWORD_VERIFIER:await deriveVerifier(pass),IA_OWNER_SESSION_KEY:randomBytes(32).toString('base64url'),ORDER_QA_DB:store,ASSETS:{fetch:assets}};
 const production='https://order-ia-portal.pages.dev';

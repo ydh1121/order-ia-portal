@@ -1016,3 +1016,15 @@ test('other widths and variants stay actionable without inflating the selected s
     assert.equal(new URL(feedbackCard(w,alt.id).querySelector('a').href).searchParams.get('screen'),compact.id);
   }finally{w.close();}
 });
+
+test('the product menu omits design galleries without removing historical routes',async()=>{
+  const screenRows=['login','drawer','common','component-library','help-center'].map(screen=>({...row('empty'),screen,id:screen+'/empty/email',phase:'mvp'}));
+  const {w}=await hostHarness({canonicalHost:true,withShell:true,screenRows});
+  try{
+    const menu=w.document.querySelector('#catalog');
+    assert.ok(menu.querySelector('[data-module="login"]'));
+    for(const id of ['drawer','common','component-library'])assert.equal(menu.querySelector('[data-module="'+id+'"]'),null);
+    const input=w.document.querySelector('#catalog-search');input.value='컴포넌트';input.dispatchEvent(new w.Event('input'));
+    assert.equal(menu.querySelector('[data-module="component-library"]'),null);
+  }finally{w.close();}
+});

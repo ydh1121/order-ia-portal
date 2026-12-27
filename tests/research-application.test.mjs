@@ -55,6 +55,43 @@ async function setup(initial={screen:'onboarding',state:'guest-2'},prepareEnviro
  return {win,doc,app,environment,failures,async close(){app.dispose();await settle();dom.window.close();}};
 }
 
+test('changing a catalog row refreshes detail and edit together without stacking the same address',async()=>{
+  const f=await setup({screen:'admin-catalog',state:'list'});
+  try{
+    const page=f.doc.getElementById('order-app-page');
+    const open=n=>page.querySelector('tbody tr:nth-child('+n+') [data-action=detail]').click();
+    const facts=()=>page.querySelector('.ops-facts')?.textContent||'';
+    open(1);
+    await waitFor(()=>facts().includes('특란')&&facts().includes('마포구'));
+    const length=f.win.history.length;
+    open(3);
+    await waitFor(()=>facts().includes('왕란')&&facts().includes('고운선별장'));
+    assert.doesNotMatch(facts(),/마포구|송파구|해온농장/);
+    assert.equal(f.win.history.length,length);
+    page.querySelector('[data-action=edit]').click();
+    await waitFor(()=>page.querySelector('input[name=name]')?.value.includes('왕란'));
+    assert.equal(page.querySelector('[name=entityStatus]').value,'판매 중지');
+    open(2);
+    await waitFor(()=>facts().includes('대란')&&facts().includes('해온농장'));
+    assert.doesNotMatch(facts(),/마포구|송파구|고운선별장/);
+    open(1);
+    await waitFor(()=>facts().includes('특란')&&facts().includes('마포구'));
+    assert.equal(page.querySelectorAll('.aw-bar').length,1);
+    assert.doesNotMatch(JSON.stringify(f.win.history.state),/특란|왕란|해온농장|고운선별장/);
+    f.win.history.back();
+    await waitFor(()=>page.querySelector('input[name=name]')?.value.includes('왕란'));
+    assert.equal(page.querySelector('[name=entityStatus]').value,'판매 중지');
+    f.win.history.back();
+    await waitFor(()=>facts().includes('왕란')&&facts().includes('고운선별장'));
+    assert.doesNotMatch(facts(),/마포구|송파구/);
+    f.win.history.forward();
+    await waitFor(()=>page.querySelector('input[name=name]')?.value.includes('왕란'));
+    f.win.history.forward();
+    await waitFor(()=>facts().includes('특란')&&facts().includes('마포구'));
+    assert.deepEqual(f.failures,[]);
+  }finally{await f.close();}
+});
+
 test('initial HTML and pending navigation never paint the guest action alone',async()=>{
   for(const state of ['guest-1','member-1']){
     const initial={screen:'onboarding',state};
@@ -599,7 +636,9 @@ test('controlled quote responses follow the real retained wait controller and pr
   assert.equal(appRoot.dataset.waitRequest,undefined,'the application does not impersonate a scene request owner');
   const respond=(status,requestId)=>owner.dispatchEvent(new f.win.CustomEvent('order:quote-response',{detail:{status,requestId,canView:true}}));
   const first=owner.dataset.waitRequest;respond('offline',first);await waitFor(()=>scene.dataset.phase==='offline');
+  assert.equal(scene.querySelector('h1').textContent,'납품가를비교하지 못했어요');
   scene.querySelector('[data-wait-retry]').click();await waitFor(()=>scene.dataset.phase==='entry');
+  assert.equal(scene.querySelector('h1').textContent,'납품가를비교하고 있어요');
   const second=owner.dataset.waitRequest;assert.notEqual(second,first);
   respond('success',first);await settle();assert.equal(f.app.snapshot().route.screen,'quote-wait');assert.equal(scene.dataset.phase,'entry');
   respond('success',second);await waitFor(()=>f.app.snapshot().route.screen==='quote-result');
@@ -1524,6 +1563,13 @@ test('an issued quote deep link and its verification return always read the same
    assert.ok(reads.filter(path=>path==='/quote?id='+id+'&history=graph').length>=2);
    assert.ok(reads.includes('/quote-preview?id='+id));
    assert.ok(reads.every(path=>path==='/quote?id='+id+'&history=graph'||path==='/quote-preview?id='+id));
+   f.doc.querySelector('#order-app-quote #result-edit').click();
+   await waitFor(()=>f.doc.querySelector('#page-form.active'));
+   const editor=new URL(f.win.location.href);
+   assert.equal(editor.searchParams.has('quote'),false);
+   assert.equal(editor.searchParams.get('screen'),'q1');
+   assert.equal(f.app.snapshot().pageRoute.screen,'q1');
+   assert.equal(f.win.history.state.route.screen,'q1');
  }finally{await f.close();}
 });
 

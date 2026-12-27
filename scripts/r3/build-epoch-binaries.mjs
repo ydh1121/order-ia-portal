@@ -6,7 +6,7 @@ const check=process.argv[2]==='--check';
 if(process.argv.length!==(check?3:2))throw Error('Usage: node scripts/r3/build-epoch-binaries.mjs [--check]');
 const root=new URL('../../src/server/r3-ui/',import.meta.url);
 const directory=new URL('epoch-binary/',root);
-const inputs=[{"binding":"r1Epoch","name":"r1-e8e12588-history"},{"binding":"rework09Epoch","name":"r3-af5ece3e-history"}];
+const inputs=[{"binding":"r1Epoch","name":"r1-e8e12588-history"},{"binding":"rework09Epoch","name":"r3-af5ece3e-history"},{"binding":"release11Epoch","name":"r3-a36b41e2-history"}];
 async function emit(path,content){
   const want=Buffer.from(content);
   if(check){
@@ -32,4 +32,4 @@ for(const {binding,name} of inputs){
   metadata.push({binding,name,metadata:original.epochMetadata});
 }
 await emit(new URL('review-epoch-worker.gen.mjs',root),renderer(metadata));
-console.log('Verified both immutable epoch indices and fragment streams.');
+console.log('Verified '+inputs.length+' immutable epoch indices and fragment streams.');
