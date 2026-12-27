@@ -205,6 +205,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   }
   const match=(t,v,width)=>t&&t.screen===v.screen&&t.state===v.state&&t.variant===v.variant&&t.viewport===width&&modeOf(t)===modeOf(v);
   const dailyLimit='QA_DAILY_READ_LIMIT';
+  const readLimitActive=()=>reviewReadError?.message===dailyLimit&&Date.now()<focusRetryAt;
   const readErrorMessage=e=>e.message===dailyLimit?'QA 저장소의 일일 읽기 한도에 도달했습니다.':'검토 기록을 불러오지 못했습니다.';
   const announceError=e=>status(e.message===dailyLimit?readErrorMessage(e):e.status===401||e.status===403?'접근 권한을 확인해 주세요.':'불러오지 못했습니다. 다시 시도해 주세요.');
   async function api(url,options={}){
@@ -220,7 +221,9 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       if(r.status===401||r.status===403&&['SESSION_DENIED','LOGIN_DENIED','AUTHENTICATION_REQUIRED','IA_ACCESS_DENIED'].includes(j.error))invalidate(j.error||'SESSION_REQUIRED');
       // Permission and CSRF denials do not prove that the user signed out.
       if(j.error==='CSRF_DENIED')document.dispatchEvent(new Event('ia-session-check'));
-      const e=Error(j.error||'FAILED');Object.assign(e,{status:r.status,current:j.current,retryAfter:Number(r.headers.get('Retry-After'))||0});throw e;
+      const e=Error(j.error||'FAILED');Object.assign(e,{status:r.status,current:j.current,retryAfter:Number(r.headers.get('Retry-After'))||0});
+      if(e.message===dailyLimit){reviewReadError=e;focusRetryAt=Date.now()+Math.min(86400,Math.max(60,e.retryAfter))*1000;}
+      throw e;
     }
     return j;
   }
@@ -541,7 +544,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([view,parent])));
       const id=prior?.id||'feedback:'+Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
       const saved=await write('feedback',id,{target:view,parent,status:value},prior?.revision??0,'save',reason,sourceState);
-      await refresh();
+      if(!saved)await retryReviewSnapshot();
       // A failed status write can follow a confirmed source event. Render that
       // event so the reviewer sees the actual state and can safely retry.
       if(target&&match(target,view,view.viewport)&&target.artifactHash===view.artifactHash)notes(subset);
@@ -936,9 +939,10 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       if(figmaEditTarget!==figmaId(target)){
         $('figma-url').value='';$('figma-memo').value='';$('figma-open').hidden=true;
       }
-      $('review-note-state').textContent=detailPending?.error?'화면 의견을 불러오지 못했습니다.':'화면 의견을 불러오는 중입니다.';
-      box.append(node('p',detailPending?.error?'의견을 불러오지 못했어요.':'의견을 불러오는 중입니다.'));
-      if(detailPending?.error)box.append(btn('다시 시도',()=>{clearDetails();notes(ids);}));
+      const limited=readLimitActive(),notice=limited?readErrorMessage(reviewReadError):null;
+      $('review-note-state').textContent=notice||(detailPending?.error?'화면 의견을 불러오지 못했습니다.':'화면 의견을 불러오는 중입니다.');
+      box.append(node('p',notice||(detailPending?.error?'의견을 불러오지 못했어요.':'의견을 불러오는 중입니다.')));
+      if(!limited&&detailPending?.error)box.append(btn('다시 시도',()=>{clearDetails();notes(ids);}));
       return detailPending?.promise;
     }
     const key=reviewKey(target,target.viewport);const past=legacy.get(key),live=comments(),pins=new Map(reviewPins(target,artifact).map(p=>[p.id,p]));
@@ -1057,7 +1061,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       const independent=rev===0&&action==='save'&&!data.parent&&['comment','draft'].includes(kind);
       if(!reviewAvailable&&!independent)throw reviewReadError||Error('STORE_UNAVAILABLE');
       const r=await api(base+'/records',{method:'POST',headers:{'Content-Type':'application/json','X-IA-CSRF':csrf},body:JSON.stringify({...packet,idempotencyKey:pending.key})});
-      if(r.id!==id||!Number.isInteger(r.revision))throw Error('UNCONFIRMED');
+      if(r.id!==id||!Number.isInteger(r.revision)||r.release!==undefined&&r.release!==release||r.kind!==undefined&&r.kind!==kind)throw Error('UNCONFIRMED');
       // During a failed initial read a replay can be older than the current
       // feedback status. Acknowledge the write, but wait for a complete list
       // before displaying its record or pin as unresolved.
@@ -1074,7 +1078,18 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
         }else conflict.current=latest;
         throw conflict;
       }
-      if(draftEditor){delete draftEditor.retry;delete draftEditor.saveFailure;delete draftEditor.waitingTarget;}pending=null;list();syncPins();status('저장됨 · r'+r.revision);return true;
+      if(draftEditor){delete draftEditor.retry;delete draftEditor.saveFailure;delete draftEditor.waitingTarget;}pending=null;
+      // An acknowledged append already contains the new revision. If it is
+      // exactly next, no other change can be lost by advancing the cursor.
+      // Decisions and lifecycle edits can remove or revive a whole thread.
+      // Reconcile those before pins and details can request the stale cursor.
+      if(knownCursor&&reviewAvailable&&legacyAvailable){
+        if(kind!=='feedback'&&action==='save'&&!r.replayed&&r.release===release&&r.kind===kind&&r.action===action&&
+          r.revision===rev+1&&Number.isSafeInteger(r.cursor)&&r.cursor===cursor+1&&match(r.data?.target,data.target,data.target.viewport)&&
+          r.data.target.artifactHash===data.target.artifactHash)cursor=r.cursor;
+        else await retryReviewSnapshot();
+      }
+      list();syncPins();status('저장됨 · r'+r.revision);return true;
     }catch(e){
       if(e.current)e.current=retainLatestRecord(kind,id,e.current);
       const waiting=e.message===dailyLimit||!e.status||e.status>=500;
@@ -1119,7 +1134,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
       return false;
     }finally{storing=false;}
   }
-  async function eventReason(r,action){const why=window.prompt('이유를 입력해 주세요.');if(!why?.trim())return;const ok=await write(r.kind,r.id,r.data,r.revision,action,why.trim());if(ok){await refresh();notes();}}
+  async function eventReason(r,action){const why=window.prompt('이유를 입력해 주세요.');if(!why?.trim())return;const ok=await write(r.kind,r.id,r.data,r.revision,action,why.trim());if(ok)notes();}
   async function saveDraft(draft){if(!editor||!target)return;remember();
     const submitted=editor,view={...target},key=draftKey(submitted.id);
     if(!draft&&!submitted.body.trim()){
@@ -1420,35 +1435,84 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
   // after a write. A second passive refresh used to supersede the first one,
   // then skip rendering because the local copy already had the new revision.
   function retryReviewSnapshot(){
+    if(readLimitActive())return false;
     const key=JSON.stringify([cursor,reviewMutation,reviewScope(),Boolean($('search').value.trim())]);
     if(snapshotRetry?.key===key)return snapshotRetry.promise;
     const work={key};
     snapshotRetry=work;
-    work.promise=refresh().finally(()=>{if(snapshotRetry===work)snapshotRetry=null;});
+    work.promise=refresh(false,false,true).finally(()=>{if(snapshotRetry===work)snapshotRetry=null;});
     return work.promise;
   }
-  async function refresh(first=false,passive=false){
+  async function changedSummary(head){
+    // View keys are immutable across revisions, even for pins moved to a new
+    // build. Bound the number of requests before reading any scoped pages.
+    if(head.release!==release||!Number.isSafeInteger(head.cursor)||head.cursor<=cursor||
+      !Array.isArray(head.changedViews)||!head.changedViews.length||head.changedViews.length>32)return null;
+    const views=new Map();
+    for(const view of head.changedViews){
+      if(!view||![view.screen,view.state,view.variant].every(id=>typeof id==='string'&&/^[\w.:-]{1,120}$/.test(id))||
+        !Number.isSafeInteger(view.viewport)||view.viewport<240||view.viewport>8192||!['simple','detailed'].includes(view.mode))return null;
+      views.set(reviewKey(view,view.viewport),view);
+    }
+    if(views.size>3||views.size>head.cursor-cursor)return null;
+    try{
+      const replacements=[];
+      for(const [key,view] of views){
+        const extra=viewQuery(view)+'&projection=summary';
+        const rows=await readRecords('active',head.cursor,extra);
+        const past=view.mode==='simple'?await readLegacy('active',head.cursor,extra):new Map();
+        if([...rows.map.values()].some(row=>!match(row.data?.target,view,view.viewport))||
+          [...past.keys()].some(id=>id!==key))return null;
+        replacements.push({key,rows,past});
+      }
+      // Copy only the summary. An open history drawer may temporarily overlay
+      // bodies and resolved records belonging to a different screen.
+      const nextRecords=new Map(records),nextLegacy=new Map(legacy);
+      restoreSummary(nextRecords,nextLegacy);
+      for(const [id,row] of nextRecords){
+        const t=row.data.target;
+        if(views.has(reviewKey(t,t.viewport)))nextRecords.delete(id);
+      }
+      for(const {key,rows,past} of replacements){
+        for(const [id,row] of rows.map)nextRecords.set(id,row);
+        nextLegacy.delete(key);
+        if(past.has(key))nextLegacy.set(key,past.get(key));
+      }
+      return {nextRecords,nextLegacy,until:head.cursor};
+    }catch(error){
+      if(error.message==='REVIEW_SNAPSHOT_CHANGED')return null;
+      throw error;
+    }
+  }
+  async function refresh(first=false,passive=false,incremental=passive){
     const snapshot=++reviewSnapshotGeneration,mutation=reviewMutation,scope=reviewScope();
     activeReads++;
     try{
-      if(passive&&searchSnapshot===Boolean($('search').value.trim())&&knownCursor&&reviewAvailable&&legacyAvailable&&loadedReviewScope===scope){
-        const head=await api(base+'/cursor?release='+release);
+      const wantedSearch=Boolean($('search').value.trim());
+      let partial=null;
+      if(incremental&&searchSnapshot===wantedSearch&&knownCursor&&reviewAvailable&&legacyAvailable&&loadedReviewScope===scope){
+        const head=await api(base+'/cursor?release='+release+'&since='+cursor);
         if(snapshot!==reviewSnapshotGeneration)return false;
-        if(head.release===release&&head.cursor===cursor){
+        if(passive&&head.release===release&&head.cursor===cursor){
           if(reviewReadError){reviewReadError=null;if(!drawer.hidden&&!editor&&shell?.activeTab()==='review')notes(subset);}
           return true;
         }
+        if(!wantedSearch)partial=await changedSummary(head);
+        if(snapshot!==reviewSnapshotGeneration)return false;
       }
-      const wantedSearch=Boolean($('search').value.trim());
       const extra='&projection='+(wantedSearch?'search':'summary');
-      const {map:nextRecords,until,after}=await readRecords('active',null,extra);
-      if(snapshot!==reviewSnapshotGeneration)return;
-      const nextLegacy=await readLegacy('active',until,extra);
+      let nextRecords,nextLegacy,until,after;
+      if(partial)({nextRecords,nextLegacy,until}=partial);
+      else{
+        ({map:nextRecords,until,after}=await readRecords('active',null,extra));
+        if(snapshot!==reviewSnapshotGeneration)return;
+        nextLegacy=await readLegacy('active',until,extra);
+      }
       if(snapshot!==reviewSnapshotGeneration)return;
       // A completed write or a changed history selection wins over an older
       // in-flight snapshot. Never roll it back while replacing the active set.
       if(mutation!==reviewMutation||scope!==reviewScope())return refresh(first);
-      const changed=Boolean(reviewReadError)||!reviewAvailable||!legacyAvailable||loadedReviewScope!==scope||records.size!==nextRecords.size||legacy.size!==nextLegacy.size||
+      const changed=Boolean(partial||reviewReadError)||!reviewAvailable||!legacyAvailable||loadedReviewScope!==scope||records.size!==nextRecords.size||legacy.size!==nextLegacy.size||
         [...nextRecords].some(([key,row])=>records.get(key)?.revision!==row.revision)||
         [...nextLegacy].some(([key,row])=>JSON.stringify(legacy.get(key))!==JSON.stringify(row));
       // A focus refresh can supersede the drawer’s in-flight detail request
@@ -1483,18 +1547,23 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const rect=unit.getBoundingClientRect();
     return rect.width>0&&rect.height>0&&rect.bottom>0&&rect.right>0&&rect.top<innerHeight&&rect.left<innerWidth;
   }
+  function restoreSummary(currentRows,legacyRows){
+    for(const [map,key,row,previous] of overrides){
+      const destination=map===records?currentRows:legacyRows;
+      if(destination.get(key)!==row)continue;
+      if(previous===undefined)destination.delete(key);else destination.set(key,previous);
+    }
+  }
   function clearDetails(){
     detailPending?.controller.abort();detailPending=null;detailKey='';
-    for(const [map,key,row,previous] of overrides){
-      if(map.get(key)!==row)continue;
-      if(previous===undefined)map.delete(key);else map.set(key,previous);
-    }
+    restoreSummary(records,legacy);
     overrides.length=0;
   }
   function ensureDetails(){
     if(!knownCursor||!reviewAvailable||!target||document.hidden)return false;
     const view=target,scope=reviewScope(),extra=viewQuery(view),key=extra+'|'+scope+'|'+view.artifactHash+'|'+cursor+'|'+reviewMutation;
     if(detailKey===key)return true;
+    if(readLimitActive())return false;
     if(detailPending?.key===key)return false;
     clearDetails();
     const work={key,controller:new AbortController()},signal=work.controller.signal;
@@ -1523,6 +1592,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const key=extra+'|'+scope+'|'+view.artifactHash+'|'+(history?'history':carry?'active-pins':'pins')+'|'+cursor+'|'+reviewMutation;
     requestedPages.add(key);
     if(visiblePages.has(key))return visiblePages.get(key);
+    if(readLimitActive())return null;
     const candidates=history?[]:[...records.values()].filter(r=>r.kind==='comment'&&r.action!=='delete'&&
       match(r.data.target,view,view.viewport)&&(r.data.hasAnchor||r.data.anchor)&&(showTest()||!isTest(r))&&
       !pinFeedback({origin:'current',id:r.id},r.action==='resolve'?'resolved':'unresolved',view).resolved);
@@ -1546,6 +1616,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const map=new Map();let after=0;
     for(;;){
       const page=await api(base+'/records?release='+release+'&scope='+scope+'&since='+after+'&limit=150'+extra+(until===null?'':'&until='+until),{signal});
+      if(extra.startsWith('&view=')&&extra.endsWith('&projection=summary')&&page.until!==until)throw Error('REVIEW_SNAPSHOT_CHANGED');
       if(Number.isSafeInteger(page.until)){if(until!==null&&page.until!==until)throw Error('REVIEW_SNAPSHOT_CHANGED');until=page.until;}
       for(const row of page.items)map.set(localKey(row.kind,row.id),row);
       if(!page.hasMore)return {map,until,after:page.nextCursor??after};
@@ -1557,6 +1628,7 @@ export function bootQaHost(nonce, frameBootstrap, bootShell, exportReview, creat
     const next=new Map();let after=0;
     for(;;){
       const page=await api(base+'/legacy?release='+release+'&scope='+scope+'&after='+after+'&limit=50'+extra+(until===null?'':'&until='+until),{signal});
+      if(extra.startsWith('&view=')&&extra.endsWith('&projection=summary')&&page.until!==until)throw Error('REVIEW_SNAPSHOT_CHANGED');
       if(until!==null&&Number.isSafeInteger(page.until)&&page.until!==until)throw Error('REVIEW_SNAPSHOT_CHANGED');
       for(const row of page.items)next.set(row.sourceKey,row.data);
       if(!page.hasMore)return next;

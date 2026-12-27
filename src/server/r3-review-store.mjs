@@ -73,6 +73,11 @@ function validData(kind,d) {
     (d.figmaUrl===undefined || figmaLink(d.figmaUrl)) && (d.status!=='exported'||Boolean(d.evidenceRef));
   return (d.status===undefined || pointId(d.status)) && (kind!=='artifact'||Boolean(d.evidenceRef));
 }
+// Match the parent expression in migration 0021, including in atomic writes.
+// Checking a single rework instruction must not scan unrelated decisions.
+function parentPair(alias){
+  return `json_array(json_extract(${alias}.data,'$.parent.origin'),json_extract(${alias}.data,'$.parent.id'))`;
+}
 function reworkParent(b) {
   const {parent,target,sourceArtifactHash}=b.data;
   if(parent.origin==='legacy')return {
@@ -81,8 +86,8 @@ function reworkParent(b) {
       WHERE r.source_sha=? AND r.source_key=? AND json_extract(c.value,'$.id')=?
       AND coalesce(json_extract(c.value,'$.deleted'),0)=0
       AND coalesce((SELECT json_extract(f.data,'$.status') FROM qa_review_events f
-        WHERE f.release=? AND f.kind='feedback' AND json_extract(f.data,'$.parent.origin')='legacy'
-        AND json_extract(f.data,'$.parent.id')=json_extract(c.value,'$.id')
+        WHERE f.release=? AND f.kind='feedback'
+        AND ${parentPair('f')}=json_array('legacy',json_extract(c.value,'$.id'))
         AND json_extract(f.data,'$.target.screen')=? AND json_extract(f.data,'$.target.state')=?
         AND json_extract(f.data,'$.target.variant')=? AND json_extract(f.data,'$.target.viewport')=?
         AND json_extract(f.data,'$.target.artifactHash')=? ORDER BY f.cursor DESC LIMIT 1),
@@ -93,7 +98,7 @@ function reworkParent(b) {
   return {
     sql:` AND EXISTS (SELECT 1 FROM qa_review_events p LEFT JOIN qa_review_events f ON f.cursor=(
         SELECT max(v.cursor) FROM qa_review_events v WHERE v.release=p.release AND v.kind='feedback'
-        AND json_extract(v.data,'$.parent.origin')='current' AND json_extract(v.data,'$.parent.id')=p.id
+        AND ${parentPair('v')}=json_array('current',p.id)
         AND json_extract(v.data,'$.target.screen')=json_extract(p.data,'$.target.screen')
         AND json_extract(v.data,'$.target.state')=json_extract(p.data,'$.target.state')
         AND json_extract(v.data,'$.target.variant')=json_extract(p.data,'$.target.variant')
@@ -131,7 +136,7 @@ function shape(r) {
 }
 const currentSql='SELECT * FROM qa_review_events WHERE release=? AND kind=? AND id=? ORDER BY revision DESC LIMIT 1';
 const statusOfSourceParent=`FROM qa_review_events f WHERE f.release=p.release AND f.kind='feedback'
-  AND json_array(json_extract(f.data,'$.parent.origin'),json_extract(f.data,'$.parent.id'))=json_array('current',p.id)`;
+  AND ${parentPair('f')}=json_array('current',p.id)`;
 const sameSourceHash="json_extract(f.data,'$.target.artifactHash')=json_extract(p.data,'$.target.artifactHash')";
 const sourceDecisionCursor=`coalesce((SELECT max(f.cursor) ${statusOfSourceParent} AND ${sameSourceHash}),
   (SELECT max(f.cursor) ${statusOfSourceParent}))`;
@@ -241,31 +246,41 @@ function pageNumber(s,fallback,min,max) {
 }
 const feedbackViewKey=target=>JSON.stringify([target.screen,target.state,target.variant,target.viewport,reviewMode(target)]);
 const feedbackParentKey=(parent,target)=>JSON.stringify([parent.origin,parent.id,feedbackViewKey(target)]);
-const feedbackParentSql="json_array(json_extract(e.data,'$.parent.origin'),json_extract(e.data,'$.parent.id'))";
+const feedbackParentSql=parentPair('e');
 const viewSourceKey=t=>[t.screen,t.state,t.variant,t.viewport].join('/');
 const sourceTarget=key=>{const [screen,state,variant,width]=key.split('/');return {screen,state,variant,viewport:Number(width)};};
 const jsonSet=values=>JSON.stringify([...new Set(values)]);
-async function activeFeedbackAt(db,release,until,currentArtifactHash,includeActiveTarget,parents,{sourceKeys,legacyRows}={}){
+// The revision key is unique. Exclude older rows at the same cutoff without
+// grouping and sorting every matched row in a temporary SQLite table.
+const latestAtCutoff='NOT EXISTS (SELECT 1 FROM qa_review_events n WHERE n.release=e.release AND n.kind=e.kind AND n.id=e.id AND n.revision>e.revision AND n.cursor<=?)';
+async function activeFeedbackAt(db,release,until,currentArtifactHash,includeActiveTarget,parents,{sourceKeys,legacyRows,currentRows=[]}={}){
   // Each page supplies its parent identities. Read the latest state of those
   // identities at the same frozen cursor, without reading any opinion bodies.
-  const currentIds=parents.filter(p=>p.origin==='current').map(p=>p.id);
+  // The current page has already applied latestAtCutoff. Reuse its comment
+  // metadata and fetch only parents missing from this page.
+  const sources=new Map(),known=new Set();
+  for(const row of currentRows)if(row.kind==='comment'){
+    known.add(row.id);
+    sources.set(feedbackParentKey({origin:'current',id:row.id},row.target),row);
+  }
+  const currentIds=parents.filter(p=>p.origin==='current'&&!known.has(p.id)).map(p=>p.id);
   const legacyIds=parents.filter(p=>p.origin==='legacy').map(p=>p.id);
   const lookups=[],args=[];
   function lookup(kind,field,ids){
     if(!ids.length)return;
-    // The unique (release,kind,id,revision) key makes the maximum revision
-    // unambiguous. SQLite takes all bare columns from that same row. The unary
-    // plus keeps the cursor and grouping indexes from displacing the identity lookup.
-    lookups.push(`SELECT e.kind,e.id,e.action,e.cursor,max(e.revision) AS revision,
+    // Prefer the indexed parent IDs over the release-wide cursor range.
+    lookups.push(`SELECT e.kind,e.id,e.action,e.cursor,e.revision,
       json_extract(e.data,'$.target') AS target,json_extract(e.data,'$.parent') AS parent,json_extract(e.data,'$.status') AS status
       FROM qa_review_events e WHERE e.release=? AND e.kind='${kind}' AND ${field} IN (SELECT value FROM json_each(?))
-      AND +e.cursor<=? GROUP BY +e.id`);
-    args.push(release,jsonSet(ids),until);
+      AND +e.cursor<=? AND ${latestAtCutoff}`);
+    args.push(release,jsonSet(ids),until,until);
   }
   lookup('comment','e.id',currentIds);
   lookup('feedback',feedbackParentSql,parents.map(p=>JSON.stringify([p.origin,p.id])));
-  const rows=lookups.length?(await db.prepare(lookups.join(' UNION ALL ')+' ORDER BY cursor').bind(...args).all()).results:[];
-  const sources=new Map(),feedback=new Map(),hashes=new Map(),states=new Map();
+  const rows=lookups.length?(await db.prepare(lookups.join(' UNION ALL ')).bind(...args).all()).results:[];
+  // Later decisions take precedence, even across different artifact hashes.
+  rows.sort((a,b)=>a.cursor-b.cursor);
+  const feedback=new Map(),hashes=new Map(),states=new Map();
   for(const row of rows){
     const target=JSON.parse(row.target),parent=row.kind==='comment'?{origin:'current',id:row.id}:JSON.parse(row.parent);
     const key=feedbackParentKey(parent,target);
@@ -322,6 +337,33 @@ async function activeFeedbackAt(db,release,until,currentArtifactHash,includeActi
     }
   };
 }
+// The write path keeps each revision and its parent on the same logical
+// view. Relocation can change the artifact hash. Replacing the whole view
+// also removes resolved items and restores reopened ones across builds.
+async function changedViewsSince(db,release,since,cursor){
+  if(since===null||since>cursor)return null;
+  if(since===cursor)return [];
+  try{
+    // Cursors are shared by all releases. Bound the number of matching
+    // events, not the numeric difference, and deduplicate only afterwards.
+    const {results}=await db.prepare(`SELECT cursor,json_extract(data,'$.target') AS target
+      FROM qa_review_events WHERE release=? AND cursor>? AND cursor<=? ORDER BY cursor LIMIT 33`)
+      .bind(release,since,cursor).all();
+    if(results.length>32||results.at(-1)?.cursor!==cursor)return null;
+    const views=new Map();
+    for(const row of results){
+      const target=JSON.parse(row.target);
+      if(!validTarget(target))return null;
+      const {screen,state,variant,viewport}=target;
+      views.set(feedbackViewKey(target),{screen,state,variant,viewport,mode:reviewMode(target)});
+    }
+    return [...views.values()];
+  }catch(error){
+    // Do not turn an exhausted quota into a more expensive full refresh.
+    if(isD1DailyReadLimit(error))throw error;
+    return null;
+  }
+}
 async function read(db,url,path,currentArtifactHash,includeActiveTarget) {
   const q=url.searchParams,limit=pageNumber(q.get('limit'),50,1,150);
   if(path==='/feedback-audit')return readFeedbackAudit({db,query:q,sourceSha,activeFeedbackAt,currentArtifactHash,includeActiveTarget,json,invalid});
@@ -329,7 +371,9 @@ async function read(db,url,path,currentArtifactHash,includeActiveTarget) {
   if(path==='/cursor'){
     const release=q.get('release');if(!pointId(release))return invalid();
     const {cursor}=await db.prepare('SELECT coalesce(max(cursor),0) AS cursor FROM qa_review_events WHERE release=?').bind(release).first();
-    return json({release,cursor});
+    if(!q.has('since'))return json({release,cursor});
+    const since=q.getAll('since').length===1?pageNumber(q.get('since'),null,0,Number.MAX_SAFE_INTEGER):null;
+    return json({release,cursor,changedViews:await changedViewsSince(db,release,since,cursor)});
   }
   if(path==='/legacy-source'){
     const source=await db.prepare('SELECT original_bytes,chunk_count,complete FROM qa_legacy_sources WHERE sha256=?').bind(sourceSha).first();
@@ -432,11 +476,11 @@ async function read(db,url,path,currentArtifactHash,includeActiveTarget) {
     // Keep the upper snapshot boundary as a filter. Both bounds participate
     // in the ordinary release-wide index for incremental reads.
     const upperCursor=viewKey?'+e.cursor':cursorField;
-    terms.push(upperCursor+'<=?','NOT EXISTS (SELECT 1 FROM qa_review_events n WHERE n.release=e.release AND n.kind=e.kind AND n.id=e.id AND n.revision>e.revision AND n.cursor<=?)');args.push(until,until);
+    terms.push(upperCursor+'<=?',latestAtCutoff);args.push(until,until);
   }
   if(q.get('unresolved')==='1')terms.push(path==='/events'?"e.kind='comment' AND e.action NOT IN ('resolve','delete')":"e.kind='comment'");
   const active=path!=='/events'&&(scope==='active'||q.get('unresolved')==='1');
-  const fields=active?`e.cursor,e.id,e.kind,json_extract(e.data,'$.target') AS target,
+  const fields=active?`e.cursor,e.id,e.kind,e.action,json_extract(e.data,'$.target') AS target,
     json_extract(e.data,'$.parent') AS parent,json_extract(e.data,'$.sourceCommentId') AS sourceCommentId`:'e.*';
   const {results:rows}=await db.prepare('SELECT '+fields+' FROM qa_review_events e WHERE '+terms.join(' AND ')+' ORDER BY '+cursorField+' LIMIT ?').bind(...args,limit).all();
   let visible=rows;
@@ -450,7 +494,7 @@ async function read(db,url,path,currentArtifactHash,includeActiveTarget) {
       if(!parent&&sourceId)parents.push({origin:'current',id:sourceId},{origin:'legacy',id:sourceId});
       if(parent?.origin==='legacy'||sourceId)sourceKeys.push(viewSourceKey(row.target));
     }
-    const queue=await activeFeedbackAt(db,release,until,currentArtifactHash,includeActiveTarget,parents,{sourceKeys});
+    const queue=await activeFeedbackAt(db,release,until,currentArtifactHash,includeActiveTarget,parents,{sourceKeys,currentRows:page});
     const keep=await Promise.all(page.map(row=>queue.record(row)));
     const cursors=page.filter((row,i)=>keep[i]).map(row=>row.cursor);
     const projected=pins?"json_object('target',json_extract(data,'$.target'),'anchor',json_extract(data,'$.anchor'))":
