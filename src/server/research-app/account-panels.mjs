@@ -13,7 +13,7 @@ let panelSequence = 0;
 
 /** A product panel, shared by the research app and its QA frame. The adapter
  * selects real or fixture transport; this module never manufactures success. */
-export function mountResearchAccountPanel({id, container, signal, push, adapter, services, onNavigate, onLogout, setUnread, bindToolbarMenu, beforeSwitch, recoveryReview, presentation} = {}) {
+export function mountResearchAccountPanel({id, container, signal, push, adapter, services, onNavigate, onLogout, setUnread, bindToolbarMenu, beforeSwitch, presentation} = {}) {
   if (id==='profile.sessions'&&presentation)return presentation.sessions({container,signal,adapter});
   if (!researchAccountPanelIds.includes(id)) throw TypeError('RESEARCH_ACCOUNT_PANEL_UNSUPPORTED');
   if (!container?.ownerDocument || typeof adapter?.request !== 'function' || (!services && id.startsWith('profile.'))) throw TypeError('RESEARCH_ACCOUNT_PANEL_CONTEXT');
@@ -169,7 +169,11 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
       // Only a trusted click on the current QA registration control may start enrollment.
       // A live member always gets the server-owned registration status.
       const registration={adapter,signal:controller.signal};
-      if(adapter.fixture||adapter.context?.mode==='lab')registration.reviewState=recoveryReview||'ready';
+      if(adapter.fixture||adapter.context?.mode==='lab'){
+        registration.reviewState='ready';
+        if(onNavigate)actions.append(button('간편 비밀번호 설정','research-open-pin',
+          ()=>onNavigate({screen:'profile',state:'recovery-register-ready'})));
+      }
       window.ORDER_REGISTER_RECOVERY_PASSKEY?.(actions,registration);
       if(presentation) {
         const links=node('section', undefined, 'account-connections');
@@ -177,7 +181,14 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
         methods.append(node('h3','간편 로그인','account-section-label'),links);
         root.append(methods);
         mountConnections(links);
-        const devices=button('연결된 기기','research-devices',()=>push?.('profile.sessions','연결된 기기',devices));
+        const devices=button('연결된 기기','research-devices',()=>{
+          if(push)push('profile.sessions','연결된 기기',devices);
+          else onNavigate?.({screen:'account-settings',state:'sessions'});
+        });
+        const arrow=node('span','›','obm-chevron');
+        arrow.setAttribute('aria-hidden','true');
+        devices.className='obm-row';
+        devices.replaceChildren(node('span','연결된 기기','obm-label'),arrow);
         root.append(devices);
       }
       const sessionActions = node('div',undefined,'account-session-actions');
@@ -195,38 +206,61 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
       if (sessionActions.childElementCount) root.append(sessionActions);
       return true;
     }
-    mountReadonlyEmail(current.profile);
-    if(presentation)root.querySelector('.field-help')?.classList.add('sr-only');
+    if(!presentation)mountReadonlyEmail(current.profile);
     const form = node('form'), name = field('이름', 'name', current.profile.name, {max: 80, required: true, autocomplete: 'name'});
-    const phone = field('전화번호', 'phone', current.profile.phone, {type: 'tel', autocomplete: 'tel'});
+    const phone = field(presentation?'전화번호 (선택)':'전화번호', 'phone', current.profile.phone, {type: 'tel', autocomplete: 'tel'});
     form.noValidate = true; form.append(name.element, phone.element); root.append(form);
     const phoneControl = services.mountPhone(phone.input, {required: false}); fields.add(phoneControl);
-    if(presentation)presentation.personal(root,form,current);
     let revision = current.revision, pending = false, retry = null;
-    const save = button('저장', 'research-save-profile', persist, 'primary'); status.textContent = ''; form.append(save, status);
+    const save = button(presentation?'변경사항 저장':'저장', 'research-save-profile', persist, 'primary');
+    const values = () => ({name:name.input.value, phone:phoneControl.get()});
+    let saved = values(), reset;
+    const changed = () => name.input.value.trim() !== saved.name.trim() || phoneControl.get() !== saved.phone;
+    const refresh = () => {
+      save.disabled = pending || Boolean(presentation && !changed());
+      if (reset) reset.disabled = save.disabled;
+    };
+    status.textContent = '';
+    if(presentation){
+      presentation.personal({root,form,current,adapter,signal:controller.signal,name:name.element,phone:phone.element});
+      reset = button('되돌리기','research-reset-profile',()=>{
+        if(pending)return;
+        name.input.value=saved.name;phoneControl.set(saved.phone);
+        U.setFieldError(name.input,'');U.syncField?.(name.input);U.syncField?.(phone.input);
+        status.textContent='';refresh();name.input.focus();
+      });
+      const actions=node('div',undefined,'account-edit-actions');
+      actions.append(reset,save);form.append(actions,status);
+      const edit = () => {if(!pending)status.textContent='';refresh();};
+      listen(name.input,'input',()=>{U.setFieldError(name.input,'');edit();});
+      listen(phone.element,'order-phone-input',edit);
+      listen(phone.element,'input',edit);
+      refresh();
+    }else form.append(save,status);
     listen(form, 'submit', event => {event.preventDefault(); persist();});
     async function persist() {
-      if (!alive() || pending) return;
+      if (!alive() || pending || (presentation&&!changed())) return;
       const nameError = !name.input.value.trim() ? '이름을 입력해 주세요.' : name.input.value.length > 80 ? '이름은 80자 이내로 입력해 주세요.' : '';
       U.setFieldError(name.input, nameError);
       const phoneResult = await phoneControl.commit(); if (!alive() || pending) return;
       if (nameError || !phoneResult.ok) {if (nameError) name.input.focus(); else phone.input.focus(); return;}
       // The DOM primary input is only one segment. Persist the original
       // adapter's full number, never phone.input.value.
-      const submitted = {name: name.input.value, phone: phoneControl.get()}, expectedRevision = revision;
+      const submitted = values(), expectedRevision = revision;
       const signature = JSON.stringify({expectedRevision, profile: submitted});
       if (retry?.signature !== signature) retry = {signature, requestKey: globalThis.crypto.randomUUID()};
-      pending = true; save.disabled = true; status.textContent = '저장 중이에요.';
+      pending = true; refresh(); form.setAttribute('aria-busy','true'); status.textContent = '저장 중이에요.';
       try {
         const result = await adapter.request('/account', {action: 'update', expectedRevision, requestKey: retry.requestKey, profile: submitted}, controller.signal);
         if (!alive()) return;
         if (result?.revision !== expectedRevision + 1 || result.profile?.name !== submitted.name.trim() || result.profile?.phone !== submitted.phone.trim()) throw Error('ACCOUNT_RESPONSE_INVALID');
         revision = result.revision; retry = null;
+        saved = {name:result.profile.name,phone:result.profile.phone};
         const unchanged = name.input.value === submitted.name && phoneControl.get() === submitted.phone;
         if (unchanged) {name.input.value = result.profile.name; phoneControl.set(result.profile.phone); U.syncField?.(name.input); U.syncField?.(phone.input);}
         status.textContent = unchanged ? '저장했어요.' : '앞선 내용을 저장했어요. 새로 입력한 내용은 아직 저장되지 않았어요.';
       } catch (error) {if (alive()) status.textContent = message(error);}
-      finally {pending = false; if (alive()) save.disabled = false;}
+      finally {pending = false; if (alive()) {form.removeAttribute('aria-busy');refresh();}}
     }
     return true;
   }

@@ -1,7 +1,7 @@
 import {installReview,mountReview} from './review-workspace.mjs';
 import {installAvatar} from './avatar-picker.mjs';
 import {mountQuoteCompany} from './company-footer.mjs';
-import {installPin} from './quick-pin.mjs';
+import {mountQuickPin} from './quick-pin.mjs';
 import {mountResearchManagement} from './management.mjs';
 import {readQuotePreview} from './quote-preview-client.mjs';
 import {skeletonReadyState,mountSceneSkeleton} from './scene-skeleton.mjs';
@@ -41,7 +41,7 @@ export async function mountResearchApplication(config, environment) {
   const arrowMotion=mountResearchArrowMotion(doc,{signal});
   mountResearchTouchPress(doc,signal);
   mountResearchSheetViewport(root,signal);
-  installPin(win);installReview(win,signal);installAvatar(win);
+  installReview(win,signal);installAvatar(win);
   const workflowPolish=installResearchWorkflowPolish(win),releasePasses=installResearchPasses(win,environment.bindToolbarMenu);
   let route=researchRoute(config.initial), pageRoute=null, epoch=0, pageDispose=null, sharedDispose=null, workspace=null, priceWorkspace=null, brandMenu=null, authSheet=null, drawerDispose=null, disposed=false,started=false,reviewSelecting=false,fixtureSelecting=false,navigating=0,activeAccountPanel=null,authReturn=null;
   const isQuoteLock=state=>state==='locked'||state==='locked-guest';
@@ -52,7 +52,7 @@ export async function mountResearchApplication(config, environment) {
     &&next.screen==='quote-result'&&isQuoteLock(next.state)&&lockScenario!==fixtureSelecting;
   // A guest following a saved link must sign in before the personal order
   // or evidence editor loads. The adapter still owns access decisions.
-  const requiresSignIn=target=>target?.screen==='account-settings'&&target.state==='withdraw'||target?.screen==='profile'&&target.state==='notification-detail'||['notifications','drawer','proof','signature','delivery-request'].includes(target?.screen)||
+  const requiresSignIn=target=>Boolean(accountRecoveryReview(target))||target?.screen==='account-settings'&&target.state==='withdraw'||target?.screen==='profile'&&target.state==='notification-detail'||['notifications','drawer','proof','signature','delivery-request'].includes(target?.screen)||
     QUOTE_ROUTES.has(target?.screen)&&target.mode==='detailed';
   // History carries only navigation intent. Prices and authorization come from
   // the issued-quote service each time the customer reopens the result.
@@ -143,7 +143,19 @@ export async function mountResearchApplication(config, environment) {
     const stored=quoteId?null:await repository.read(route.mode||'simple',{signal});
     return readQuotePreview(adapter,{quoteId,state:stored?.data,crypto:win.crypto,storage:repository.storageOptions.localStorage,mode:route.mode,signal});
   }
+  const pinEnabled=Boolean(adapter.fixture||adapter.context?.mode==='lab');
+  const pinLookup=target=>target?.screen==='password'&&target.kind==='page';
+  const pinPage=target=>Boolean(accountRecoveryReview(target))||pinLookup(target);
+  let pinParent=null,pinDraft=null;
+  async function leavePin(methods=false){
+    const parent=pinParent||{screen:'onboarding',state:authenticated()?BUYER_HOME_STATE:'guest-4'};
+    const lookup=pinLookup(pageRoute);
+    const left=await navigate(lookup?{screen:'password',state:'request',parent}:{screen:'profile',state:'account',parent},{replace:true});
+    if(left&&lookup&&methods&&route.screen==='password'&&route.kind==='auth')root.querySelector('.auth-account-lookup .lookup-link')?.click();
+    return left;
+  }
   const api={
+    ...(pinEnabled?{openPinLookup:()=>navigate({screen:'password',state:win.ORDER_RECOVERY_DEVICE().mobile?'lookup-pin':'lookup-passkey'})}:{}),
     // Only the isolated review adapter receives the draft. Real runs retain
     // the server's publication, version and failure checks.
     ...(adapter.fixture?{loadPolicy:async id=>(await import('./service-policies.mjs')).reviewPolicy(id)}:{}),
@@ -224,8 +236,7 @@ export async function mountResearchApplication(config, environment) {
   const brandContext={...originalBrandContext,navigate:navigatePanelDestination,onStateChange:accountState,
     renderPanel(args){
       if(researchAccountPanelIds.includes(args.id)||args.id==='profile.sessions'){
-        const review=fixtureSelecting||config.inspect||environment.singlePreview?accountRecoveryReview(route):undefined;
-        return mountResearchAccountPanel({...args,adapter,services,presentation:accountWorkspace,recoveryReview:review,bindToolbarMenu:environment.bindToolbarMenu,beforeSwitch:()=>!doc.querySelector('dialog[open]')&&(!workspace||workspace.canLeave())&&(!priceWorkspace||priceWorkspace.canLeave()&&!priceWorkspace.snapshot().model?.dirty),onNavigate:navigate,onLogout:logout,setUnread:count=>brandMenu?.setUnread(count)});
+        return mountResearchAccountPanel({...args,adapter,services,presentation:accountWorkspace,bindToolbarMenu:environment.bindToolbarMenu,beforeSwitch:()=>!doc.querySelector('dialog[open]')&&(!workspace||workspace.canLeave())&&(!priceWorkspace||priceWorkspace.canLeave()&&!priceWorkspace.snapshot().model?.dirty),onNavigate:navigate,onLogout:logout,setUnread:count=>brandMenu?.setUnread(count)});
       }
       if(args.id==='manage.business')return mountResearchBusinessPanel({...args,adapter,services,onNavigate:navigate,loadModule:environment.loadBusinessModule,initialState:route.screen==='store-settings'?route.state:'list',businessId:reviewSelecting||config.inspect?adapter.fixture?.inspect().data.businesses.find(item=>item.id==='qa-business-01')?.id:undefined});
       const target=panelRoute(args.id);
@@ -272,7 +283,7 @@ export async function mountResearchApplication(config, environment) {
   refreshBrand();await adapter.ready;refreshBrand();
   const headerStyle=doc.createElement('style');headerStyle.dataset.researchBrandCss='';
   headerStyle.textContent=doc.querySelector('[data-order-brand-header-css]').textContent.replaceAll('.order-product-brand','#order-app-header .order-product-brand');doc.head.append(headerStyle);
-  const back=header.querySelector('[data-app-back]');back.onclick=()=>{if(route.screen==='account-settings'&&route.state==='withdraw')return returnToAccount();if(route.screen==='business'&&quoteVerification)return returnToLockedQuote();if(workspace&&route.kind==='quote'&&workspace.back())return;if(!route.parent&&win.history.state?.hasAppPrevious){win.history.back();return;}return route.kind==='quote'&&/^q[2-4]$/.test(route.screen)?navigate({screen:'q'+(Number(route.screen.slice(1))-1),mode:route.mode}):navigate(route.parent||{screen:'onboarding',state:authenticated()?'member-4':'guest-4'});};
+  const back=header.querySelector('[data-app-back]');back.onclick=()=>{if(pinPage(route))return leavePin(pinLookup(route));if(route.screen==='account-settings'&&route.state==='withdraw')return returnToAccount();if(route.screen==='business'&&quoteVerification)return returnToLockedQuote();if(workspace&&route.kind==='quote'&&workspace.back())return;if(!route.parent&&win.history.state?.hasAppPrevious){win.history.back();return;}return route.kind==='quote'&&/^q[2-4]$/.test(route.screen)?navigate({screen:'q'+(Number(route.screen.slice(1))-1),mode:route.mode}):navigate(route.parent||{screen:'onboarding',state:authenticated()?'member-4':'guest-4'});};
   authSheet=win.ORDER_AUTH_SHEET?.attach(root,api,{getState:()=>pageRoute?.screen==='onboarding'&&/^(guest|member)-[1-4]$/.test(pageRoute.state)?pageRoute.state:authenticated()?'member-4':'guest-4'});
   function navigatePanelDestination(destination){
     if(destination==='profile.logout')return logout();
@@ -331,6 +342,13 @@ export async function mountResearchApplication(config, environment) {
           businessId:fixtureSelecting||config.inspect||environment.singlePreview?adapter.fixture?.inspect().data.businesses[0]?.id:undefined,
           loadModule:environment.loadBusinessModule,push:(id,title)=>brandMenu?.open(id,{title})});
       }else pageDispose=mountResearchManagement({container:page,screen:next.screen,adapter,navigate,signal});
+      page.dataset.researchSceneConnection='connected';pageRoute=next;return;
+    }
+    if(pinPage(next)){
+      clearPage();page.hidden=false;quote.hidden=true;pricing.hidden=true;
+      const review=fixtureSelecting||config.inspect||environment.singlePreview;
+      pageDispose=mountQuickPin(page,{lookup:pinLookup(next),onReturn:leavePin,
+        reviewState:review?(pinLookup(next)?next.state:accountRecoveryReview(next)):undefined,offline:adapter.context?.mode==='lab'});
       page.dataset.researchSceneConnection='connected';pageRoute=next;return;
     }
     if(next.screen==='admin-evidence'){
@@ -434,7 +452,18 @@ export async function mountResearchApplication(config, environment) {
     // Returning to an existing workspace resumes its own menu and draft. A
     // review scenario remains an explicit, guarded request for another state.
     const resumePrice=!scenario&&priceWorkspace&&['price-workspace','pricing-r3'].includes(requested.screen)&&(!requested.state||requested.state==='default');
-    const next=researchRoute(resumePrice?{...requested,state:priceWorkspace.snapshot().state}:requested,route,scenario?null:context), sequence=++epoch;notify('');
+    let next=researchRoute(resumePrice?{...requested,state:priceWorkspace.snapshot().state}:requested,route,scenario?null:context);
+    // Keep published review URLs. On mobile the primary lookup still uses
+    // the OS prompt, with an explicit alternative for the account PIN.
+    if(!pinEnabled&&accountRecoveryReview(next))next=researchRoute({screen:'profile',state:'account'},route,context);
+    const lookupOutcome=(scenario||config.inspect||environment.singlePreview)&&['lookup-passkey-success','lookup-passkey-failed'].includes(next.state);
+    if(pinEnabled&&next.screen==='password'&&(next.state==='lookup-pin'||(next.state==='lookup-passkey'||lookupOutcome)&&!win.ORDER_RECOVERY_DEVICE().mobile)){
+      next={...next,kind:'page',parent:null};
+    }
+    if(pinPage(pageRoute)&&next.parent?.screen===pageRoute.screen&&next.parent.state===pageRoute.state){
+      next.parent=pinParent||{screen:'onboarding',state:authenticated()?BUYER_HOME_STATE:'guest-4'};
+    }
+    const sequence=++epoch;notify('');
     if(next.screen==='onboarding'&&next.state==='member-3'){
       // Fetch the adjacent sealed scene with this page. A failed prefetch is
       // evicted by loadScene and can be retried by the actual navigation.
@@ -488,7 +517,7 @@ export async function mountResearchApplication(config, environment) {
       const outcome=environment.endSession?.(next);
       if(outcome==='redirect')return true;
       if(outcome!=='guest'||authenticated()){notify('로그아웃하지 못했어요. 다시 시도해 주세요.');return false;}
-      activeAccountPanel=authReturn=quoteVerification=withdrawalParent=null;
+      activeAccountPanel=authReturn=quoteVerification=withdrawalParent=pinParent=pinDraft=null;
       workspace?.dispose();workspace=null;priceWorkspace?.dispose();priceWorkspace=null;
       refreshBrand();
     }
@@ -509,12 +538,18 @@ export async function mountResearchApplication(config, environment) {
       authReturn=next;
       return await navigate({screen:'login',state:'empty',parent:pageRoute||{screen:'onboarding',state:'guest-4',variant:'email',mode:next.mode}},{replace,history});
     }
+    // Keep only the unfinished recovery form in memory for one round trip.
+    // The PIN, email and provider response never enter a URL or history entry.
+    if(pinLookup(next)&&!scenario&&route.kind==='auth'&&route.screen==='password'){
+      const sheet=root.querySelector('.product-auth-sheet');
+      pinDraft={email:sheet?.querySelector('[name=email]')?.value,method:sheet?.querySelector('[name=recovery-method]:checked')?.value};
+    }else if(!pinLookup(pageRoute)||scenario||next.kind!=='auth'||next.screen!=='password')pinDraft=null;
     page.dispatchEvent(new win.CustomEvent('order:research-leave'));
     quote.dispatchEvent(new win.CustomEvent('order:research-leave'));
     drawerDispose?.();drawerDispose=null;
     if(['auth','account','sheet'].includes(next.kind)){
       const parent=researchRoute(next.parent||{},route);
-      if(!pageRoute||pageRoute.screen==='account-settings'&&pageRoute.state==='withdraw'&&next.screen==='profile')await mountPage(parent,sequence);
+      if(!pageRoute||pinPage(pageRoute)||pageRoute.screen==='account-settings'&&pageRoute.state==='withdraw'&&next.screen==='profile')await mountPage(parent,sequence);
       if(sequence!==epoch)return false;
       route=next;
       if(next.kind==='auth'){
@@ -522,13 +557,23 @@ export async function mountResearchApplication(config, environment) {
           const state=next.screen==='password'?'request':next.screen==='terms'?'required':'empty';
           if(!authSheet?.select(next.screen,state))throw Error('AUTH_SHEET_MISSING');route={...next,state};
         }
+        if(pinDraft){
+          const sheet=root.querySelector('.product-auth-sheet'),email=sheet?.querySelector('[name=email]');
+          if(email&&pinDraft.email){
+            email.value=pinDraft.email;
+            email.dispatchEvent(new win.Event('input',{bubbles:true}));
+          }
+          const method=[...sheet?.querySelectorAll('[name=recovery-method]')||[]].find(control=>control.value===pinDraft.method);
+          if(method){method.checked=true;method.dispatchEvent(new win.Event('change',{bubbles:true}));}
+          pinDraft=null;
+        }
       }
       else if(next.kind==='account'){
         authSheet?.close?.({immediate:true});
         const workingAccount=config.accountRun&&(next.screen==='profile'&&next.state==='restricted'||next.screen==='account-settings'&&next.state==='normal');
         const panel=next.screen==='account-settings'&&['sessions','normal','notifications'].includes(next.state)?next.state==='sessions'?'profile.sessions':next.state==='normal'?'profile.account':'notifications':workingAccount?'profile.account':input.panel||(next.screen==='profile'?next.panel:next.screen==='account-settings'&&next.state==='edit'?'profile.personal':['account-settings','saved-quote','delivery-schedule'].includes(next.screen)?(next.screen==='account-settings'?'profile':'manage')+'.research.'+next.screen+'.'+next.state:next.panel);
         if(!authenticated())return await navigate({screen:'login',state:'empty',parent});
-        activeAccountPanel=panel||'root';brandMenu?.open?.(panel,{title:panel==='profile.sessions'?'연결된 기기':panel==='profile.connections'?'간편 로그인':next.screen==='saved-quote'&&next.state==='expired'?'만료된 오더 패스':accountRecoveryReview(next)?accountPanelStates.account[1]:accountPanelStates[next.state]?.[1]||panelTitles[next.screen]||null,parents:true});
+        activeAccountPanel=panel||'root';brandMenu?.open?.(panel,{title:panel==='profile.sessions'?'연결된 기기':panel==='profile.connections'?'간편 로그인':next.screen==='saved-quote'&&next.state==='expired'?'만료된 오더 패스':accountPanelStates[next.state]?.[1]||panelTitles[next.screen]||null,parents:true});
       }else{
         authSheet?.close?.({immediate:true});brandMenu?.close?.({immediate:true});
         // Both entry paths open the same working booking controller. Keep the
@@ -549,13 +594,14 @@ export async function mountResearchApplication(config, environment) {
       authSheet?.close?.({immediate:true});brandMenu?.close?.({immediate:true});
       const retained=!(reloadPurchase&&next.screen==='store-purchase')&&!resumeIssued&&!scenario&&!restartQuote&&pageRoute&&['screen','state','variant','mode'].every(key=>next[key]===pageRoute[key])
         &&!(route.screen==='quote-result'&&switchesLockSource(next));
+      if(pinPage(next)&&!retained)pinParent=!scenario&&['account','auth'].includes(route.kind)&&!pinPage(route.parent)?route.parent:null;
       if(next.screen==='account-settings'&&next.state==='withdraw')withdrawalParent=route.kind==='account'?route.parent:null;
       const previousRoute=route;route=next;
       if((!retained||next.screen==='profile'&&next.state==='notification-detail')&&await mountPage(next,sequence,{restartQuote,introScene,priceSelected,quoteFixtureScope,resumeIssued})===false){route=previousRoute;if(!history)updateLocation(true);return false;}
     }
     if(sequence!==epoch||disposed)return false;
-    if(route.kind!=='auth')authReturn=null;
-    if(route.kind!=='auth'&&route.screen!=='business')quoteVerification=null;
+    if(route.kind!=='auth'&&!pinLookup(route))authReturn=null;
+    if(route.kind!=='auth'&&!pinLookup(route)&&route.screen!=='business')quoteVerification=null;
     syncHeader(route);
     if(history)updateLocation(replace,requested.screen==='simple-r3'?'simple':requested.screen==='detailed-r3'?'detailed':null);
     emit();return true;
@@ -565,6 +611,8 @@ export async function mountResearchApplication(config, environment) {
     back.hidden=hideHeaderBack(current);header.dataset.appRoute=current.screen;
   }
   function hideHeaderBack(current){
+    // The full notification reader owns its single return to the filtered inbox.
+    if(pageRoute?.screen==='profile'&&pageRoute.state==='notification-detail')return true;
     if(current.screen==='saved-quote'&&pageRoute)current=pageRoute;
     return current.screen==='account-settings'&&current.state==='closed'||current.kind==='quote'||['onboarding','quote-result'].includes(current.screen)||
       current.screen==='quote-wait'&&['entry','comparing','delayed','fast-response','slow-response'].includes(current.state);
@@ -602,7 +650,7 @@ export async function mountResearchApplication(config, environment) {
     if(['simple-r3','detailed-r3','product-r3','businesses-r3','roles-r3','pricing-r3'].includes(view)){event.preventDefault();navigate({screen:view==='product-r3'?href.searchParams.get('screen'):view==='businesses-r3'?'store-settings':view==='roles-r3'?'role-'+(href.searchParams.get('menu')||'consult'):view,state:href.searchParams.get('state')});}
   },{signal});
   win.addEventListener('popstate',async event=>{
-    const viewer=route.screen==='password'&&root.querySelector('dialog.document-viewer');
+    const viewer=root.querySelector('dialog.document-viewer[open]')||root.querySelector('dialog.document-viewer');
     if(viewer&&!viewer.dispatchEvent(new win.CustomEvent('r3-recovery-history',{cancelable:true,detail:event.state})))return;
     const p=new URL(win.location.href).searchParams;
     const target=researchRoute(event.state?.route||Object.fromEntries(['screen','state','variant','mode'].map(key=>[key,p.get(key)])));
@@ -617,7 +665,7 @@ export async function mountResearchApplication(config, environment) {
     get priceWorkspace(){return priceWorkspace;},
     snapshot:()=>({instance,build:config.build,route:{...route},pageRoute:{...pageRoute},quote:workspace?.snapshot?.()||null,price:priceWorkspace?.snapshot?.()||null,environment:environment.kind||'injected',headerOwners:header.querySelectorAll('[data-order-brand-source]').length}),
     async inspectRoute(next){reviewSelecting=true;try{return await navigate(next,{replace:true,scenario:true});}finally{reviewSelecting=false;}},
-    dispose(){if(disposed)return;disposed=true;epoch++;controller.abort();observer.disconnect();arrowMotion();drawerDispose?.();authSheet?.dispose();brandMenu?.destroy();orderMenu?.destroy();brandListeners.clear();workspace?.dispose();priceWorkspace?.dispose();repository.dispose();clearPage();workflowPolish.destroy();releasePasses.destroy();for(const field of fields.values())field.dispose();fields.clear();headerStyle.remove();releaseRegular();services.dispose();environment.dispose?.();delete root.__researchApplication;}
+    dispose(){if(disposed)return;disposed=true;pinDraft=null;epoch++;controller.abort();observer.disconnect();arrowMotion();drawerDispose?.();authSheet?.dispose();brandMenu?.destroy();orderMenu?.destroy();brandListeners.clear();workspace?.dispose();priceWorkspace?.dispose();repository.dispose();clearPage();workflowPolish.destroy();releasePasses.destroy();for(const field of fields.values())field.dispose();fields.clear();headerStyle.remove();releaseRegular();services.dispose();environment.dispose?.();delete root.__researchApplication;}
   };
   root.__researchApplication=app;win.ORDER_RESEARCH_APP=app;
   win.addEventListener('pagehide',()=>app.dispose(),{once:true,signal});

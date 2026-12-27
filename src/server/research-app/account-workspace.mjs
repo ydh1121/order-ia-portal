@@ -11,6 +11,8 @@ function element(parent,tag,className='',text){
 function icon(parent,name){
   const paths={
     phone:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1M10 19h4',
+    reveal:'M2 12Q12 -4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
+    conceal:'M3 3l18 18M9 5q7-2 13 7l-3 4M5 8l-3 4q6 9 13 7M9 10q-1 6 5 5',
     desktop:'M2 4h20v13H2zM12 17v4M8 21h8',
     clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2',
     done:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12l3 3 5-6',
@@ -62,24 +64,30 @@ function sessions({container,signal,adapter}){
         /Chrome|CriOS/.test(agent)?'Chrome':/Safari/.test(agent)?'Safari':'웹 브라우저';
       const card=element(root,'article','account-device');
       card.append(icon(root,/iPhone|iPad|Android/.test(platform)?'phone':'desktop'),
-        element(root,'strong','',platform),element(root,'small','',browser),element(root,'span','','사용 중'));
-      root.replaceChildren(card,element(root,'p','','지금 로그인한 브라우저의 연결 정보예요.'));
+        element(root,'strong','',platform),element(root,'small','',browser),element(root,'span','','이 기기'));
+      root.replaceChildren(card);
     }catch{if(!owner.signal.aborted)status.textContent='기기 정보를 불러올 수 없어요. 잠시 후 다시 시도해 주세요.';}
   })();
   return dispose;
 }
 
 function identity({root,identity,current,signal,adapter}){
-  const holder=element(root,'div','account-avatar');
   const box=element(root,'header','account-identity');
-  identity.before(box);box.append(holder,identity);
+  identity.before(box);box.append(identity);
+  mountAvatar(root,box,current,signal,adapter);
+}
+
+function mountAvatar(root,box,current,signal,adapter){
+  const holder=element(root,'div','account-avatar');
+  box.prepend(holder);
   const win=root.ownerDocument.defaultView;
   // A local picture is scoped to this browser tab, lab actor and profile.
   const key=JSON.stringify(['order:avatar',adapter.context?.mode,adapter.context?.runId,adapter.context?.actor?.id,current.profile.email]);
   const read=()=>{try{return win.sessionStorage.getItem(key)||'';}catch{return '';}};
   const message=element(root,'small','account-avatar-note');
-  message.setAttribute('role','status');box.after(message);
-  if(win.ORDER_AVATAR_PICKER)win.ORDER_AVATAR_PICKER(holder,{src:read(),label:'프로필 사진',signal,
+  message.setAttribute('role','status');
+  if(box.classList.contains('account-identity'))box.after(message);else holder.after(message);
+  if(win.ORDER_AVATAR_PICKER)win.ORDER_AVATAR_PICKER(holder,{src:read(),label:'프로필 사진',profile:true,signal,
     onChange(src){
       if(signal.aborted)return;
       try{
@@ -104,34 +112,57 @@ function provider(card,key,link,profile){
   card.prepend(mark,body);
 }
 
-function personal(root,form){
-  const email=root.querySelector('input[name=email]')?.closest('.field');
-  if(email)email.before(element(root,'h3','account-section-label','로그인 정보'));
-  form.prepend(element(root,'h3','account-section-label','기본 정보'));
+function personal({root,form,current,adapter,signal,name,phone}){
+  form.className='account-personal-form';
+  const group=title=>{
+    const section=element(root,'fieldset','account-personal-section');
+    section.append(element(root,'legend','',title));form.append(section);
+    return section;
+  };
+  const basic=group('기본 정보'),picture=element(root,'div','account-picture');
+  mountAvatar(root,picture,current,signal,adapter);
+  if(picture.querySelector('button'))basic.append(picture);
+  basic.append(name);
+  const contact=group('연락처');
+  const row=element(root,'div','account-email-row'),summary=element(root,'dl','account-login-summary');
+  const label=current.capabilities?.emailLogin===false?'연락 이메일':'로그인 이메일';
+  const email=String(current.profile.email||'').trim();
+  const value=element(root,'dd','','미등록');
+  summary.append(element(root,'dt','',label),value);row.append(summary);
+  if(email){
+    const toggle=element(root,'button','account-email-toggle');
+    toggle.type='button';
+    const concealed=Array.from(email.split('@')[0]).slice(0,1).join('')+'•••@•••••';
+    const show=visible=>{
+      value.textContent=visible?email:concealed;
+      toggle.setAttribute('aria-label',label+(visible?' 숨기기':' 보기'));
+      toggle.replaceChildren(icon(root,visible?'conceal':'reveal'));
+    };
+    show(false);
+    toggle.onclick=()=>{if(!signal.aborted)show(value.textContent!==email);};
+    row.append(toggle);
+  }
+  contact.append(row,phone);
 }
 
-function preview({el,button,target,navigate,kind,count,rows}){
+function preview({el,button,target,open,kind,count,rows}){
   const delivery=kind==='delivery';
   const label=({delivery:'예정된 납품',payments:'결제 대기',settlements:'정산 검토 대기'})[kind];
   target.className='account-preview';target.dataset.kind=kind;
   const heading=el('header');
-  const open=button(count+'건',async()=>{
-    if(!navigate)return;
-    const doc=target.ownerDocument;
-    const moved=await navigate(delivery?{screen:'delivery-schedule',state:'detail'}:{screen:'payment-settlements',state:'list'});
-    if(moved===false)return;
-    const part=doc.querySelectorAll('#order-app-page .mgmt-page>section')[kind==='settlements'?1:0];
-    if(part){part.tabIndex=-1;part.focus({preventScroll:true});part.scrollIntoView?.({block:'start'});}
-  });
-  open.setAttribute('aria-label',label+' '+count+'건 보기');
-  heading.append(el('h3',label),open);target.append(heading);
+  const total=button(count+'건',()=>open(kind));total.className='account-count-link';
+  total.setAttribute('aria-label',label+' '+count+'건 보기');
+  heading.append(el('h3',label),total);target.append(heading);
   if(!count){
     const empty=el('p',delivery?'예정된 납품이 없어요.':kind==='payments'?'결제를 기다리는 주문이 없어요.':'검토를 기다리는 정산이 없어요.');
     if(delivery)empty.prepend(icon(target,'clock'));
     target.append(empty);
   }
-  for(const [title,meta] of rows.slice(0,2)){
-    const row=el('article');row.append(el('strong',title),el('span',meta));target.append(row);
+  for(const [title,meta,key,depth] of rows.slice(0,2)){
+    const row=el('article'),link=button('',()=>open(kind,key,depth));
+    link.className='account-record-link';
+    link.append(el('strong',title),el('span',meta));
+    row.append(link);target.append(row);
   }
 }
 

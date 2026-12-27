@@ -234,7 +234,11 @@ def check_signature_flow(page, frame, *, open_proof, open_signature=None, fail_f
     assert drawn > 30, drawn
     expect(frame.locator('.wf-signature [data-workflow-error]')).to_be_hidden()
     frame_click(page, frame.locator('.research-evidence-pages canvas'))
-    frame_click(page, frame.get_by_role('button', name='파일 변경', exact=True))
+    viewer = frame.locator('dialog.document-viewer[open]')
+    expect(viewer).to_be_visible()
+    if viewer.locator('.document-guide').is_visible():
+        frame_click(page, viewer.get_by_role('button', name='알겠어요'))
+    frame_click(page, viewer.get_by_role('button', name='파일 변경', exact=True))
     frame_click(page, frame.get_by_role('button', name='다음', exact=True))
     assert canvas.evaluate(ink) == drawn
     frame_click(page, frame.get_by_role('button', name='다시 하기', exact=True))

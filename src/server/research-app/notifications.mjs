@@ -258,14 +258,18 @@ export function mountResearchNotifications({container, adapter, signal, bindTool
       operation.pending = false; if (alive() && selected === item.id) content.querySelector('[data-notification-detail]')?.removeAttribute('aria-busy');
     }
   }
+  const articlePage = mode === 'full' && typeof onReturn === 'function';
   async function load() {
     if (!alive() || loading) return false; loading = true; const sequence = ++loadSequence;
-    clearView(); status.textContent = '알림을 불러오는 중이에요.'; content.append(status);
+    clearView();
+    // Keep the list exit available while waiting, on failure and on retry.
+    if (articlePage) returnToList();
+    status.textContent = '알림을 불러오는 중이에요.'; content.append(status);
     try {
       const response = await adapter.request('/notifications', null, controller.signal);
       if (!alive() || sequence !== loadSequence) return false;
       items = notificationItems(response); announce();
-      if(detailOnly||selectedId||sampleDetail){
+      if(articlePage||detailOnly||selectedId||sampleDetail){
         const item=items.find(row=>row.id===selectedId)||(sampleDetail&&!selectedId?items[0]:null);
         clearView();
         if(item){selected=item.id;renderDetail(item);if(item.id===selectedId)void markRead(item);}

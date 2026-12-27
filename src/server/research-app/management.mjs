@@ -5,13 +5,23 @@ const methodName = method => ({cash:'계좌이체',card:'카드'}[method] || '�
 const money = amount => Number.isFinite(amount) ? new Intl.NumberFormat('ko-KR').format(amount)+'원' : '미확인';
 const dayOf = raw => /^\d{4}-\d{2}-\d{2}/.test(raw || '') ? raw.slice(0,10) : '';
 const dateLabel = date => date ? date.replaceAll('-','.') : '납품일 미정';
+// A summary may only address records returned by its own account's body.
+// Keep the selection out of the URL, browser history and HTML attributes.
+const managementBodies=new WeakMap();
 
 function ordersForDelivery(purchases) {
   const appointments = [];
   for (const order of purchases) {
     if(order.status === 'CANCELLED') continue;
     const lines=order.lines?.length ? order.lines : [order];
-    for(const line of lines) appointments.push({order,product:line.productName || line.product || order.product,quantity:line.quantity ?? line.deliveryQty ?? order.quantity,day:dayOf(line.serviceDate || order.serviceDate)});
+    const occurrences=new Map();
+    for(const line of lines){
+      const product=line.productName || line.product || order.product;
+      const quantity=line.quantity ?? line.deliveryQty ?? order.quantity,day=dayOf(line.serviceDate || order.serviceDate);
+      const identity=JSON.stringify([order.id,day,line.lineId ?? line.id ?? [product,quantity]]);
+      const index=occurrences.get(identity)||0;occurrences.set(identity,index+1);
+      appointments.push({order,product,quantity,day,key:identity+':'+index});
+    }
   }
   appointments.sort((a,b)=>(a.day || '9999').localeCompare(b.day || '9999') || a.order.id.localeCompare(b.order.id));
   return appointments;
@@ -39,12 +49,52 @@ function mount({container,screen,adapter,navigate,signal,preview},compact) {
   const {el,button,status,facts,record}=ui(doc);
   const root=el('section',undefined,compact?'mgmt-summary':'mgmt-page');root.setAttribute('aria-label',screenTitles[screen]);container.replaceChildren(root);
   const isDelivery=screen==='delivery-schedule';
-  const dispose=()=>{life.abort();signal?.removeEventListener('abort',dispose);root.remove();};
+  const dispose=()=>{
+    if(managementBodies.get(adapter)?.root===root)managementBodies.delete(adapter);
+    life.abort();signal?.removeEventListener('abort',dispose);root.remove();
+  };
   if(signal?.aborted){dispose();return dispose;}signal?.addEventListener('abort',dispose,{once:true});
   if(!compact)root.append(el('h1',screenTitles[screen]));
   const payments=el('section'),cases=el('section');
   root.append(payments);if(!isDelivery)root.append(cases);
   const alive=()=>!life.signal.aborted && root.parentNode===container;
+  const recordKeys=new WeakMap();
+  let nextCases=null,focusedKind=null;
+  async function open(kind,key,depth=1){
+    if(!alive()||!navigate)return;
+    const prior=managementBodies.get(adapter);
+    if(await navigate({screen,state:isDelivery?'detail':'list'})===false)return;
+    const body=managementBodies.get(adapter);
+    if(body?.screen===screen&&body.root.ownerDocument===doc)await body.reveal(kind,key,body===prior,depth);
+  }
+  async function reveal(kind,key,retained,depth){
+    const section=kind==='settlements'?cases:payments;
+    const active=()=>alive()&&managementBodies.get(adapter)?.root===root;
+    if(!active())return;
+    let target=section;
+    if(key!=null){
+      focusedKind=kind;
+      await (section===cases?casesReady:ordersReady);
+      if(!active())return;
+      // A retained page may predate the panel. Re-read through the scoped
+      // adapter before choosing a row, including after an account change.
+      if(retained)await (section===cases?loadCases():loadPurchases());
+      if(!active())return;
+      const match=()=>[...section.querySelectorAll('details')].find(row=>recordKeys.get(row)===key);
+      // A removed record should not force a scan of the whole account.
+      for(let page=1;section===cases&&page<depth&&!match()&&nextCases;page++){
+        await nextCases();
+        if(!active())return;
+      }
+      const selected=match();
+      for(const row of root.querySelectorAll('details'))row.open=row===selected;
+      if(selected)target=selected.querySelector('summary');
+      else if(!section.querySelector('[role=status]'))section.append(status('선택한 내역을 찾을 수 없어요.'));
+    }
+    if(target===section)target.tabIndex=-1;
+    target.focus({preventScroll:true});
+    target.scrollIntoView?.({block:'start',behavior:'instant'});
+  }
   function addOrderLink(row,order) {
     if(!navigate)return;
     const actions=el('div',undefined,'mgmt-actions');
@@ -65,8 +115,8 @@ function mount({container,screen,adapter,navigate,signal,preview},compact) {
         if(compact){
           const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
           const upcoming=dated.filter(d=>d.day>=today && d.order.status!=='RECEIVED');
-          if(preview)return preview({el,button,target:payments,navigate,kind:'delivery',count:upcoming.length,
-            rows:upcoming.slice(0,2).map(d=>[dateLabel(d.day),d.product||'주문 상품'])});
+          if(preview)return preview({el,button,target:payments,open,kind:'delivery',count:upcoming.length,
+            rows:upcoming.slice(0,2).map(d=>[dateLabel(d.day),d.product||'주문 상품',d.key])});
           if(upcoming.length){const next=upcoming[0];payments.append(el('strong',dateLabel(next.day)),el('p',next.product||'주문 상품'));}
           else payments.append(status('예정된 납품이 없어요.'));
           return;
@@ -75,18 +125,20 @@ function mount({container,screen,adapter,navigate,signal,preview},compact) {
         for(const [index,entry] of dated.entries()){
           if(entry.day!==lastDay){payments.append(el('h3',dateLabel(entry.day),'mgmt-date'));lastDay=entry.day;}
           const row=record(entry.product||'주문 상품',purchaseStates[entry.order.status]||'상태 미확인',index===0);
+          recordKeys.set(row,entry.key);
           row.append(facts([['주문 번호',entry.order.id],['수량',entry.quantity],['출고처',entry.order.shipmentOrigin],['운송장',entry.order.tracking]]));
           addOrderLink(row,entry.order);payments.append(row);
         }
         if(!dated.length)payments.append(status('등록된 납품 일정이 없어요.'));
       }else if(compact){
         const waiting=orders.filter(o=>['AWAITING_CASH','AWAITING_CARD'].includes(o.status));
-        if(preview)return preview({el,button,target:payments,navigate,kind:'payments',count:waiting.length,
-          rows:waiting.slice(0,2).map(o=>[o.product||'주문 상품',money(o.total)])});
+        if(preview)return preview({el,button,target:payments,open,kind:'payments',count:waiting.length,
+          rows:waiting.slice(0,2).map(o=>[o.product||'주문 상품',money(o.total),o.id])});
         payments.append(facts([['결제 대기',waiting.length+'건']]));
       }else{
         for(const [index,order] of orders.entries()){
-          const row=record(order.product||'주문 상품',purchaseStates[order.status]||'상태 미확인',index===0);
+          const row=record(order.product||'주문 상품',purchaseStates[order.status]||'상태 미확인',index===0&&focusedKind!=='settlements');
+          recordKeys.set(row,order.id);
           row.append(facts([['주문 번호',order.id],['결제 수단',methodName(order.paymentMethod)],['주문 금액',money(order.total)],['결제 금액',money(order.paid)],...(order.refunded ? [['환불 금액',money(order.refunded)]] : [])]));
           addOrderLink(row,order);payments.append(row);
         }
@@ -95,7 +147,7 @@ function mount({container,screen,adapter,navigate,signal,preview},compact) {
     }catch(error){if(alive()){loading.remove();failure(payments,loadPurchases,error);}}
   }
   async function loadCases(cursor='',seen=new Set()) {
-    if(!cursor){cases.replaceChildren();if(!compact)cases.append(el('h2','정산 검토'));}
+    if(!cursor){nextCases=null;cases.replaceChildren();if(!compact)cases.append(el('h2','정산 검토'));}
     const loading=status('불러오는 중이에요.');cases.append(loading);
     try{
       if(compact){
@@ -103,7 +155,7 @@ function mount({container,screen,adapter,navigate,signal,preview},compact) {
         if(!alive())return;loading.remove();
         const count=Number.isSafeInteger(data.pending)?data.pending:(data.cases || []).filter(item=>item.kind==='delivery' && item.state==='SETTLEMENT_REVIEW').length;
         if(preview){
-          const rows=[],seen=new Set();let page=data;
+          const rows=[],seen=new Set();let page=data,depth=1;
           // The summary endpoint owns the count. Pull only enough member-scoped
           // pages to show two pending items, never re-counting completed reviews.
           while(rows.length<Math.min(count,2)){
@@ -111,14 +163,14 @@ function mount({container,screen,adapter,navigate,signal,preview},compact) {
             if(!alive())return;
             for(const entry of page.cases||[]){
               if(entry.kind!=='delivery'||entry.state!=='SETTLEMENT_REVIEW'||seen.has(entry.id))continue;
-              seen.add(entry.id);rows.push([entry.businessName||entry.site_id||'정산 내역',dayOf(entry.updated_at)||entry.settlement_id||entry.id]);
+              seen.add(entry.id);rows.push([entry.businessName||entry.site_id||'정산 내역',dayOf(entry.updated_at)||entry.settlement_id||entry.id,entry.id,depth]);
               if(rows.length>=2)break;
             }
             if(!page.next||seen.has('after:'+page.next)||rows.length>=Math.min(count,2))break;
-            seen.add('after:'+page.next);
+            seen.add('after:'+page.next);depth++;
             page=await adapter.roleRequest('?settlements=1&context=1&after='+encodeURIComponent(page.next),null,life.signal);
           }
-          if(alive())return preview({el,button,target:cases,navigate,kind:'settlements',count,rows});
+          if(alive())return preview({el,button,target:cases,open,kind:'settlements',count,rows});
           return;
         }
         cases.append(facts([['정산 검토 대기',count+'건'+(!Number.isSafeInteger(data.pending)&&data.next?' 이상':'')]]));return;
@@ -129,14 +181,18 @@ function mount({container,screen,adapter,navigate,signal,preview},compact) {
         if(item.kind!=='delivery' || !settlementStates[item.state] || seen.has(item.id))continue;
         seen.add(item.id);
         const row=record(item.businessName || item.site_id || '정산 내역',settlementStates[item.state],false);
+        recordKeys.set(row,item.id);
         row.append(facts([['검토 번호',item.settlement_id || item.id],['주문 번호',item.order_id],['갱신일',dayOf(item.updated_at)]]));cases.append(row);
       }
       if(data.next && data.next>cursor){
-        const more=button('정산 내역 더 보기',()=>{more.remove();void loadCases(data.next,seen);});cases.append(more);
+        const more=button('정산 내역 더 보기',()=>nextCases?.());cases.append(more);
+        nextCases=()=>{nextCases=null;more.remove();return loadCases(data.next,seen);};
       }else if(!seen.size)cases.append(status('정산 검토 내역이 없어요.'));
     }catch(error){if(alive()){loading.remove();failure(cases,()=>loadCases(cursor,seen),error);}}
   }
-  dispose.ready=Promise.all([loadPurchases(),...(isDelivery?[]:[loadCases()])]);
+  const ordersReady=loadPurchases(),casesReady=isDelivery?null:loadCases();
+  if(!compact)managementBodies.set(adapter,{root,screen,reveal});
+  dispose.ready=Promise.all(isDelivery?[ordersReady]:[ordersReady,casesReady]);
   return dispose;
 }
 export function mountResearchManagement(options) {return mount(options,false);}

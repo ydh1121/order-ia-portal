@@ -310,9 +310,28 @@ test('member account keeps settings in its panel and opens the selected full-boa
   assert.equal(detail().querySelector('.research-notification-body').textContent,selected.body);
   assert.equal(f.doc.querySelector('.obm-panel [data-notification-detail]'),null);
   assert.equal(full.isConnected,false);
+  assert.equal(header.querySelector('[data-app-back]').hidden,true);
+  assert.equal(f.doc.querySelectorAll('[data-action=research-notification-back]').length,1);
   f.doc.querySelector('[data-action=research-notification-back]').click();await settle();
+  assert.equal(f.app.snapshot().route.screen,'notifications');
+  assert.equal(header.querySelector('[data-app-back]').hidden,false);
+  assert.equal(f.doc.querySelector('[data-action=research-notification-back]'),null);
   const readState=f.doc.querySelectorAll('#order-app-page [data-notification-id]');
   assert.equal(readState[0].dataset.read,firstRead);assert.equal(readState[1].dataset.read,'true');
+  assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+
+test('direct notification detail offers one exit to the full inbox',async()=>{
+ const f=await setup({screen:'profile',state:'notification-detail'});try{
+  await waitFor(()=>f.doc.querySelector('[data-notification-detail]'));
+  assert.equal(f.doc.querySelector('[data-app-back]').hidden,true);
+  const buttons=f.doc.querySelectorAll('[data-action=research-notification-back]');
+  assert.equal(buttons.length,1);buttons[0].click();await settle();
+  assert.equal(f.app.snapshot().route.screen,'notifications');
+  assert.equal(f.app.snapshot().route.state,'list');
+  assert.equal(f.doc.querySelector('[data-app-back]').hidden,false);
+  assert.equal(f.doc.querySelector('[data-action=research-notification-back]'),null);
   assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
@@ -839,6 +858,55 @@ test('email withdrawal runs on the main page, can be cancelled and waits for a c
   assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
+test('PIN management is a protected page and returns to the originating account panel',async()=>{
+ const f=await setup({screen:'onboarding',state:'guest-3'});try{
+   const query=selector=>f.doc.querySelector(selector);
+   await f.app.navigate({screen:'profile',state:'recovery-register-entry'});await settle();
+   assert.equal(f.app.snapshot().route.screen,'login');
+   assert.equal(f.win.history.state.authReturn.state,'recovery-register-entry');
+   assert.equal(query('.quick-pin'),null);
+   await f.app.inspectRoute({screen:'profile',state:'account'});await settle();
+   const button='[data-action=research-open-pin]';
+   assert.equal(query('.quick-pin'),null);
+   query(button).click();
+   await waitFor(()=>query('#order-app-page .quick-pin'));
+   assert.equal(f.app.snapshot().route.kind,'page');
+   assert.equal(query('.obm-panel .quick-pin,.product-auth-sheet .quick-pin'),null);
+   query('[data-app-back]').click();await waitFor(()=>query(button));await settle();
+   assert.equal(f.app.snapshot().route.panel,'profile.account');
+   assert.equal(query('.quick-pin'),null);
+   for(const state of ['entry','confirm','mismatch','change','delete','ready','pending','registered','failed','unavailable']){
+     await f.app.inspectRoute({screen:'profile',state:'recovery-register-'+state});await settle();
+     assert.equal(f.app.snapshot().route.kind,'page',state);
+     assert.equal(f.app.snapshot().route.panel,null);
+     assert.equal(f.doc.querySelectorAll('#order-app-page .quick-pin').length,1);
+     assert.equal(query('.obm-panel .quick-pin,.product-auth-sheet .quick-pin'),null);
+   }
+   assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+
+test('recovery returns to the password form without recording email or PIN in navigation',async()=>{
+ const f=await setup({screen:'password',state:'request'});try{
+   const query=selector=>f.doc.querySelector(selector);
+   const address='return@example.invalid',input=query('.product-auth-sheet [name=email]');
+   input.value=address;input.dispatchEvent(new f.win.Event('input',{bubbles:true}));
+   query('input[value=send-login-code]').click();
+   query('.lookup-link').click();query('[data-choose=passkey]').click();
+   await waitFor(()=>query('#order-app-page .quick-pin'));await settle();
+   assert.equal(f.app.snapshot().route.kind,'page');
+   assert.equal(query('dialog[open],.product-auth-sheet .quick-pin'),null);
+   assert.doesNotMatch(query('.quick-pin').textContent,/비밀번호 등록|변경|삭제/);
+   assert.equal(JSON.stringify(f.win.history.state).includes(address),false);
+   assert.equal(f.win.location.href.includes('return%40'),false);
+   query('[data-app-back]').click();await waitFor(()=>query('.order-recovery[open]'));await settle();
+   assert.equal(query('.quick-pin'),null);
+   assert.equal(query('.product-auth-sheet [name=email]').value,address);
+   assert.equal(query('input[value=send-login-code]').checked,true);
+   assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+
 test('an active order blocks withdrawal and preserves the current account',async()=>{
  const f=await setup({screen:'profile',state:'account'});try{
   f.doc.querySelector('[data-action=research-withdraw]').click();await waitFor(()=>f.doc.querySelector('[data-withdraw-form]'));await settle();
@@ -897,13 +965,21 @@ test('the notification preview has no category picker and opens the exact post i
   assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
-test('current device is reached through the account with an authenticated session',async()=>{
- const f=await reviewAccount();try{
-  f.doc.querySelector('[data-action=research-devices]').click();await settle();
-  assert.equal(f.app.snapshot().route.state,'sessions');
-  assert.match(f.doc.querySelector('.account-device').textContent,/사용 중/);
-  assert.deepEqual(f.failures,[]);
- }finally{await f.close();}
+test('an authenticated session shows the same current device from the account and the direct QA route',async()=>{
+ for(const direct of [false,true]){
+  const f=direct?await setup({screen:'account-settings',state:'sessions',variant:'email',inspect:'1',
+   channel:'11111111-1111-4111-8111-111111111111',artifact:await researchArtifactHash({id:'account-settings/sessions/email'},390)}):await reviewAccount();
+  try{
+   if(!direct)f.doc.querySelector('[data-action=research-devices]').click();
+   await waitFor(()=>f.doc.querySelector('.account-device'));
+   assert.equal(f.app.snapshot().route.state,'sessions');
+   assert.equal(f.doc.querySelector('.account-device span').textContent,'이 기기');
+   assert.ok(f.doc.querySelector('.account-device strong').textContent);
+   assert.ok(f.doc.querySelector('.account-device small').textContent);
+   assert.equal(f.doc.querySelector('.account-devices p'),null);
+   assert.deepEqual(f.failures,[]);
+  }finally{await f.close();}
+ }
 });
 test('management hides unavailable actions after a role switch, and opens business management in the body',async()=>{
  const f=await reviewAccount('manage');try{

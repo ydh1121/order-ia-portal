@@ -9,7 +9,7 @@ export function mountResearchQuickTools({root,api,loadScene,authenticated,signal
   }
   async function sync({detail:route}){
     const current=++epoch;
-    if(signal.aborted||!authenticated()||route.screen==='onboarding'||route.screen==='account-settings'&&route.state==='withdraw'||root.querySelector('.ob .ob-quick')||
+    if(signal.aborted||!authenticated()||route.screen==='onboarding'||root.querySelector('#order-app-page .quick-pin')||route.screen==='account-settings'&&route.state==='withdraw'||root.querySelector('.ob .ob-quick')||
       ['auth','sheet'].includes(route.kind)||!win.ORDER_ADMIN_MOTION?.mountGooey){clear();return;}
     const next=api.applicationHeader.menu;
     const nextKey=api.adapter?.context?.persona;

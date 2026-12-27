@@ -155,13 +155,21 @@ def verify_signup_and_terms(context, origin):
           return labels.map(label => {
             const arrow = label.nextElementSibling;
             const box = arrow.getBoundingClientRect();
-            return {mark:center(label.querySelector('.order-choice-mark')),copy:center(label.querySelector('span')),
+            const copy = label.querySelector('span:not(.order-choice-mark)');
+            const style = getComputedStyle(copy);
+            return {mark:center(label.querySelector('.order-choice-mark')),copy:center(copy),
+              size:style.fontSize,line:style.lineHeight,height:copy.getBoundingClientRect().height,
               arrow:center(arrow.querySelector('svg')),target:Math.min(box.width,box.height)};
           });
         }""")
         assert len(rows) == 3, rows
         pitch = rows[1]['mark']['y'] - rows[0]['mark']['y']
         for i, row in enumerate(rows):
+            # Evidence settings use larger text than these consent controls.
+            assert row['size'] == ('12px' if width == 320 else '13px'), rows
+            assert row['line'] == '20px', rows
+            if width == 390:
+                assert row['height'] <= 20, rows
             assert row['target'] >= 44 and pitch >= 44, rows
             assert abs(row['mark']['y'] - row['copy']['y']) < 0.6, rows
             assert abs(row['mark']['y'] - row['arrow']['y']) < 0.6, rows
@@ -286,6 +294,7 @@ def verify_signup_and_terms(context, origin):
         expect(account_terms).to_contain_text('제15조제1항제4호')
         expect(account_terms).to_contain_text('비밀번호 검증값')
         expect(sheet.locator('.terms-page > .check-row')).to_have_count(1)
+        expect(sheet.locator('.terms-page > .check-row')).to_have_css('font-size', '13px')
         toggle = sheet.locator('.policy-toggle')
         expect(toggle.locator('.t-learn-chevron')).to_have_count(0)
         expect(toggle.locator('.policy-caret')).to_have_attribute('aria-hidden', 'true')

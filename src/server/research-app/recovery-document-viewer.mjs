@@ -1,5 +1,5 @@
 // The business editor owns the only raster and its destructive masking tool.
-// Account recovery moves that canvas between a thumbnail and a native dialog.
+// All attachment flows move that same canvas between the thumbnail and the dialog.
 export const recoveryDocumentCss=String.raw`
 .ds .product-auth-sheet .order-recovery .research-evidence-pages{display:flex;justify-content:center;margin:4px 0 8px}
 .ds .product-auth-sheet .order-recovery .research-evidence-pages:not(:has(.document-preview)),.ds .product-auth-sheet .order-recovery .research-evidence-pages>section:not(:has(.document-preview)){display:none}
@@ -13,23 +13,29 @@ export const recoveryDocumentCss=String.raw`
 .document-viewer::backdrop{background:#151922}
 .document-viewer .document-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;font-size:16px;font-weight:600}
 .document-viewer .document-tools{display:flex;gap:12px;justify-content:center;padding:10px 0 20px}
-.ds .product-auth-sheet .document-viewer button.document-icon{display:grid;place-items:center;padding:0;width:46px;min-width:46px;height:46px;min-height:46px;flex:none;border:0;border-radius:50%;background:#303643;color:white!important;cursor:pointer}
+.ds .research-evidence-viewer.document-viewer button.document-icon{display:grid;place-items:center;padding:0;width:46px;min-width:46px;height:46px;min-height:46px;flex:none;border:0;border-radius:50%;background:#303643;color:white!important;cursor:pointer}
+.document-viewer [hidden]{display:none!important}
+.document-viewer .document-nav{display:flex;align-items:center;gap:6px}
+.document-viewer .document-nav output{min-width:44px;text-align:center;font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;color:white}
+.document-viewer .document-title{flex:1;text-align:center;font-size:16px;color:white}
 .document-viewer .document-icon svg{width:23px;height:23px}
-.ds .product-auth-sheet .document-viewer button.document-icon[aria-pressed=true]{background:#315de6}
+.ds .research-evidence-viewer.document-viewer button.document-icon[aria-pressed=true]{background:#315de6}
 .document-viewer .document-icon:disabled{opacity:.42;cursor:default}
 .document-viewer .document-icon:active{transform:scale(.95)}
 @media(hover:hover){.document-viewer .document-icon:enabled:hover{filter:brightness(1.25)}}
-.document-viewer .research-evidence-viewport{flex:1;min-height:0;max-height:none;overflow:hidden;touch-action:none;cursor:grab}
+.document-viewer .research-evidence-viewport{position:relative;flex:1;min-height:0;max-height:none;overflow:hidden;touch-action:none;cursor:grab}
 .document-viewer .research-evidence-viewport:active{cursor:grabbing}
-.document-viewer .research-evidence-viewport canvas{position:absolute;top:0;left:0;transform-origin:top left;max-height:none;cursor:inherit}
+.document-viewer .research-evidence-viewport canvas{position:absolute;top:0;left:0;transform-origin:top left;max-height:none;max-width:none!important;height:auto!important;border:0!important;cursor:inherit}
+.document-viewer[data-editing=true] :is(canvas,.research-evidence-viewport){cursor:crosshair}
 .document-viewer .document-mode{padding:10px 8px 0;font-size:13px;color:#e1e6ed;text-align:center;line-height:20px}
 .document-viewer .document-guide{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:12px 14px calc(90px + env(safe-area-inset-bottom));background:#000a}
 .document-viewer:has(.document-guide:not([hidden])) .document-mode{visibility:hidden}
 .document-viewer:has(.document-guide:not([hidden])) .document-tools{position:relative;z-index:2;pointer-events:none}
 .document-viewer .document-bubble{position:relative;box-sizing:border-box;width:min(300px,100%);background:white;color:#191f28;border-radius:18px;padding:17px 18px;box-shadow:0 6px 20px #0002;line-height:1.5;font-size:14px;word-break:keep-all}
 .document-viewer .document-bubble::after{content:"";position:absolute;bottom:-6px;left:calc(50% + 51px);width:14px;height:14px;border-radius:2px;background:white;transform:rotate(45deg)}
+.document-viewer:has(.document-tools>button:nth-child(4)) .document-bubble::after{left:calc(50% + 80px)}
 .document-viewer .document-bubble strong{display:block;font-size:16px;margin-bottom:4px}
-.document-viewer .document-bubble button{border:0;background:#315de6;color:white;font-size:14px;font-weight:600;margin-top:14px;width:100%}
+.document-viewer .document-bubble button{min-height:44px;border-radius:12px;border:0;background:#315de6;color:white;font-size:14px;font-weight:600;margin-top:14px;width:100%}
 @media(max-height:440px){.document-viewer .document-bar{padding-block:4px}.document-viewer .document-tools{padding-block:6px}.document-viewer .document-guide{padding-bottom:calc(68px + env(safe-area-inset-bottom));overflow:auto;justify-content:safe flex-end}.document-viewer .document-bubble{padding-block:10px}.document-viewer .document-bubble button{margin-top:6px}}
 @media(forced-colors:none){.ds .document-viewer button:focus-visible{outline:none;box-shadow:none}}
 @media(forced-colors:active){.document-viewer button{outline:1px solid ButtonText}.document-viewer [aria-pressed=true]{outline:3px solid Highlight}}
@@ -39,6 +45,8 @@ const tutorialKey='order.research.recovery.mask-guide.v1';
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 const magnifier='<circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6"/>';
 const paths={
+  previous:'<path d="m15 5-7 7 7 7"/>',next:'<path d="m9 5 7 7-7 7"/>',
+  replace:'<path d="M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6M21 14a9 9 0 0 1-16 4l-2-3m0 6v-6h6"/>',
   plus:magnifier+'<path d="M10 7v6"/>',minus:magnifier,
   mask:'<path d="M3 8V4h4m10 0h4v4m0 8v4h-4M7 20H3v-4"/><rect x="5" y="9" width="14" height="6" rx="1.5" fill="currentColor" stroke="none"/>',
   done:'<path d="m4 12 5 5L20 6"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',
@@ -49,7 +57,7 @@ function setIcon(button,label,name){
   button.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';
 }
 
-export function mountRecoveryDocumentViewer({win,container,file,pages,save,onError,el,on}){
+export function mountDocumentViewer({win,container,file,pages,save,onError,el,on,gallery}){
   const viewer=el('dialog',undefined,'research-evidence-viewer document-viewer');
   const header=el('div',undefined,'document-bar'),stage=el('div',undefined,'research-evidence-viewport');
   const tools=el('div',undefined,'document-tools'),mode=el('div',undefined,'document-mode');
@@ -64,7 +72,14 @@ export function mountRecoveryDocumentViewer({win,container,file,pages,save,onErr
   const confirm=el('button','알겠어요');confirm.type='button';
   preview.type='button';preview.setAttribute('aria-haspopup','dialog');
   const caption=el('span');setIcon(caption,'크게 보기','plus');caption.append('크게 보기');preview.append(caption);
-  header.append(help,el('strong','사업자등록증'),dismiss);tools.append(minus,plus,edit);
+  const title=el('strong',gallery?.title||'사업자등록증','document-title');
+  const nav=el('div',undefined,'document-nav'),count=el('output');
+  nav.append(button('previous','이전',()=>move(-1)),count,button('next','다음',()=>move(1)));
+  nav.hidden=true;count.setAttribute('aria-live','polite');
+  header.append(help,title,nav,dismiss);
+  if(gallery?.replace)tools.append(button('replace','파일 변경',()=>{close();gallery.replace();}));
+  tools.append(minus,plus,edit);
+  nav.setAttribute('aria-label',title.textContent);
   mode.setAttribute('role','status');rect.setAttribute('aria-hidden','true');
   bubble.append(el('strong','개인정보 가리기'),'두 손가락을 벌리거나 휠을 굴려 확대하고, 문서를 끌어 이동하세요. 오른쪽 가림 버튼을 누른 뒤 가릴 부분을 드래그하세요.',confirm);
   bubble.id='document-mask-instructions';confirm.setAttribute('aria-describedby',bubble.id);
@@ -80,7 +95,7 @@ export function mountRecoveryDocumentViewer({win,container,file,pages,save,onErr
     else{
       seen=true;
       try{win.localStorage.setItem(tutorialKey,'1');}catch{}
-      edit.focus();
+      (edit.hidden?dismiss:edit).focus();
     }
   }
   const pointers=new Map();
@@ -89,7 +104,7 @@ export function mountRecoveryDocumentViewer({win,container,file,pages,save,onErr
     maskStart=null;rect.remove();
   }
   function setEditing(value){
-    cancelMask();pointers.clear();editing=value;
+    cancelMask();pointers.clear();swipe=null;editing=value&&!edit.hidden;
     viewer.dataset.editing=String(value);edit.setAttribute('aria-pressed',String(value));
     setIcon(edit,value?'가림 편집 완료':'가림 편집',value?'done':'mask');
     mode.textContent=value?'가릴 부분을 드래그한 뒤 체크를 누르세요.':'문서를 끌어 이동할 수 있어요.';
@@ -113,40 +128,77 @@ export function mountRecoveryDocumentViewer({win,container,file,pages,save,onErr
     x=cx+dx-(cx-x)*next/scale;y=cy+dy-(cy-y)*next/scale;
     scale=next;position();
   }
+  let section=null,swipe=null;
+  function restore(){
+    cancelMask();pointers.clear();swipe=null;
+    if(!canvas)return;
+    for(const key of ['transform','width'])canvas.style.removeProperty(key);
+    if(gallery){
+      if(section?.isConnected)section.prepend(canvas);else canvas.remove();
+    }else if(preview.isConnected)preview.before(canvas);
+  }
+  function select(target,startEditing=false){
+    if(!target?.isConnected||target.parentElement.inert)return;
+    const source=target.querySelector('canvas');
+    if(!source?.width||!source.height||source.getAttribute('aria-disabled')==='true')return;
+    if(viewer.open)restore();
+    section=target;canvas=source;
+    const list=gallery.sections();
+    count.textContent=(list.indexOf(section)+1)+' / '+list.length;
+    nav.hidden=list.length<=1;title.hidden=!nav.hidden;
+    edit.hidden=gallery.readOnly||section.dataset.editable!=='true';
+    open(startEditing);
+  }
+  function move(delta){
+    if(!gallery||nav.hidden||!guide.hidden)return;
+    const list=gallery.sections();
+    if(list.length>1)select(list[(list.indexOf(section)+delta+list.length)%list.length]);
+  }
+  on(viewer,'keydown',e=>{
+    if(nav.hidden||!guide.hidden||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+    e.preventDefault();move(e.key==='ArrowLeft'?-1:1);
+  });
   // Back must return the same edited canvas to its thumbnail without letting
-  // the application router remount the password sheet. History only carries
+  // the application router remount the host screen. History only carries
   // a marker. The raster and the selected file stay in this editor.
   let entry=null,inViewer=false;
   on(viewer,'r3-recovery-history',event=>{
     const target=event.detail;
-    if(!entry||win.location.href!==entry.url||target?.route?.screen!=='password')return;
+    if(!entry||win.location.href!==entry.url||target?.route?.screen!==entry.screen)return;
     const forward=!inViewer&&target.recoveryViewer===entry.id;
     const back=inViewer&&!target.recoveryViewer;
     if(!forward&&!back)return;
     event.preventDefault();
     inViewer=forward;
-    if(forward)open();else close();
+    if(forward){if(gallery)select(section);else open();}else close();
   });
-  function open(){
-    if(!canvas||viewer.open)return;
-    stage.append(canvas);setEditing(false);viewer.showModal();fit();
-    if(!seen)showGuide(true);else{guide.hidden=true;dismiss.focus();}
+  function open(startEditing=false){
+    if(!canvas?.width)return;
+    const wasOpen=viewer.open;
+    stage.append(canvas);setEditing(startEditing===true&&!edit.hidden);
+    if(!wasOpen)viewer.showModal();
+    fit();
+    if(wasOpen)return;
+    if(!seen&&!editing&&!edit.hidden)showGuide(true);
+    else{
+      guide.hidden=true;
+      for(const n of [header,stage,mode,tools])n.inert=false;
+      dismiss.focus({preventScroll:true});
+    }
     const current=win.history.state;
-    if(!inViewer&&current?.research&&current.route?.screen==='password'){
+    if(!inViewer&&current?.research&&current.route?.screen&&!current.recoveryViewer){
       const id=win.crypto.randomUUID();
       try{
         win.history.pushState({...current,recoveryViewer:id},'');
-        entry={id,url:win.location.href};inViewer=true;
+        entry={id,url:win.location.href,screen:current.route.screen};inViewer=true;
       }catch{entry=null;} // A restricted frame can still use Close and Escape.
     }
   }
   function close(){
     cancelMask();pointers.clear();
     if(!viewer.open)return;
-    if(canvas&&preview.isConnected){
-      canvas.style.removeProperty('transform');canvas.style.removeProperty('width');preview.before(canvas);
-    }
-    viewer.close();preview.focus({preventScroll:true});
+    restore();
+    viewer.close();(gallery?canvas:preview)?.focus({preventScroll:true});
     if(inViewer&&win.history.state?.recoveryViewer===entry.id)win.history.back();
   }
   on(preview,'click',open);
@@ -167,6 +219,7 @@ export function mountRecoveryDocumentViewer({win,container,file,pages,save,onErr
   on(stage,'pointerdown',e=>{
     if(e.button!==0||pointers.size>=2){e.stopPropagation();return;}
     pointers.set(e.pointerId,local(e));
+    swipe=!editing&&scale===1&&pointers.size===1&&!nav.hidden?local(e):null;
     if(editing&&pointers.size===1&&e.target===canvas){maskStart=local(e);return;}
     cancelMask();e.stopPropagation();stage.setPointerCapture(e.pointerId);
   },capture);
@@ -185,9 +238,26 @@ export function mountRecoveryDocumentViewer({win,container,file,pages,save,onErr
   },capture);
   for(const type of ['pointerup','pointercancel','lostpointercapture'])on(stage,type,e=>{
     if(!pointers.delete(e.pointerId))return;
-    if(maskStart&&type==='pointerup'){maskStart=null;rect.remove();return;}
+    if(maskStart&&type==='pointerup'){
+      const end=local(e);
+      if(Math.abs(end.x-maskStart.x)<1||Math.abs(end.y-maskStart.y)<1)cancelMask();
+      else{maskStart=null;rect.remove();gallery?.edited();}
+      return;
+    }
+    if(swipe&&type==='pointerup'){
+      const end=local(e),dx=end.x-swipe.x,dy=end.y-swipe.y;
+      if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.5)move(dx<0?1:-1);
+    }
+    swipe=null;
     cancelMask();e.stopPropagation();
   },capture);
+
+  function dispose(){
+    resize?.disconnect();inViewer=false;close();viewer.remove();canvas=null;section=null;
+  }
+  if(gallery)return {viewer,select,close,dispose,
+    get active(){return viewer.open?canvas:null;},
+    get owner(){return viewer.open?section:null;}};
 
   // The business editor disables its submit control until every PDF page is
   // decoded. Wait for that signal so no partial or extra page is accepted.
@@ -208,5 +278,5 @@ export function mountRecoveryDocumentViewer({win,container,file,pages,save,onErr
   }
   on(file,'change',()=>{close();canvas=null;},capture);
   const observer=new win.MutationObserver(ready);observer.observe(save,{attributes:true,attributeFilter:['disabled']});
-  return ()=>{observer.disconnect();resize?.disconnect();inViewer=false;close();viewer.remove();canvas=null;};
+  return ()=>{observer.disconnect();dispose();};
 }

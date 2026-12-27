@@ -177,12 +177,12 @@ test('live evidence controls reuse shared button paint while memo count, preview
   }
   assert.equal(typed,null);assert.equal(button(v.root,'크게 보기'),undefined);assert.equal(clear.parentElement.classList.contains('signature-label'),true);assert.equal(canvas.width,342);assert.equal(canvas.height,190);
   preview.click();assert.equal(v.root.querySelector('.research-evidence-viewer').open,true);
-  button(v.root.querySelector('.research-evidence-viewer'),'닫기').click();assert.equal(v.root.querySelector('.research-evidence-viewer').open,false);
+  v.root.querySelector('.document-guide button').click();v.root.querySelector('.document-viewer [aria-label="닫기"]').click();assert.equal(v.root.querySelector('.research-evidence-viewer').open,false);
   assert.equal(pad.hidden,true);button(v.root,'다음').click();assert.equal(pad.hidden,false);assert.equal(v.root.querySelector('.research-evidence-page').dataset.evidenceStep,'signature');
   v.root.querySelector('[data-evidence-submit]').click();assert.equal(pad.getAttribute('aria-invalid'),'true');assert.match(pad.querySelector('[data-workflow-error]').textContent,/서명/);assert.equal(v.adapter.fixture.inspect().calls.filter(call=>call.method==='POST').length,0);
   drawSignature(v.w,canvas);assert.equal(pad.dataset.ink,'true');clear.click();
   assert.equal(pad.dataset.ink,'false');assert.equal(pad.querySelector('canvas'),canvas);
-  assert.equal(button(v.root,'자료 수정'),undefined);preview.click();button(v.root,'파일 변경').click();assert.equal(v.root.querySelector('.research-evidence-page').dataset.evidenceStep,'proof');assert.equal(pad.hidden,true);assert.equal(v.root.querySelector('[name=document-memo]'),memo);assert.equal(memo.value,'계란 🥚');assert.equal(progress.value,3);
+  assert.equal(button(v.root,'자료 수정'),undefined);preview.click();v.root.querySelector('.document-viewer [aria-label="파일 변경"]').click();assert.equal(v.root.querySelector('.research-evidence-page').dataset.evidenceStep,'proof');assert.equal(pad.hidden,true);assert.equal(v.root.querySelector('[name=document-memo]'),memo);assert.equal(memo.value,'계란 🥚');assert.equal(progress.value,3);
   assert.equal(v.root.querySelector('.research-evidence-pages canvas'),preview.parentElement.querySelector('canvas'));assert.equal(v.root.querySelector('.wf-signature canvas'),canvas);
   assert.equal(v.adapter.fixture.inspect().calls.filter(call=>call.method==='POST').length,0);
 });
@@ -286,7 +286,15 @@ test('real evidence canvases become editable gallery pages and are zeroed on dis
   const v=await setup(t),errors=[];let uploads=0;const dispose=v.w.ORDER_EVIDENCE_EDITOR({container:v.root,caseId:'qa-reprice-case',kind:'reprice',csrf:'qa',onError:message=>errors.push(message),onReceipt:()=>true,fetcher:()=>{uploads++;assert.fail('preview does not upload');}});v.owned.push(dispose);
   const file=v.root.querySelector('input[type=file]'),bytes=Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,4,0,0,0,4]);
   Object.defineProperty(file,'files',{value:[{size:24,type:'image/png',name:'safe.png',arrayBuffer:async()=>bytes.buffer}],configurable:true});file.dispatchEvent(new v.w.Event('change',{bubbles:true}));await until(()=>v.root.querySelector('.research-evidence-pages canvas'));
-  const canvas=v.root.querySelector('.research-evidence-pages canvas'),section=canvas.parentElement;assert.equal(v.root.querySelectorAll('canvas').length,2,'one document canvas and one signature canvas only');canvas.click();const dialog=v.root.querySelector('dialog');assert.equal(dialog.open,true);assert.equal(dialog.querySelector('canvas'),canvas);button(dialog,'가림 편집').click();assert.equal(dialog.dataset.editing,'true');assert.equal(dialog.querySelector('input[type=number]'),null);assert.match(dialog.querySelector('.research-mask-tip').textContent,/드래그/);button(dialog,'가림 저장').click();button(dialog,'확대').click();assert.equal(dialog.querySelector('.research-evidence-viewport').dataset.zoom,'true');button(dialog,'닫기').click();assert.equal(canvas.parentElement,section);assert.equal(dialog.open,false);
+  const canvas=v.root.querySelector('.research-evidence-pages canvas'),section=canvas.parentElement;assert.equal(v.root.querySelectorAll('canvas').length,2,'one document canvas and one signature canvas only');canvas.click();const dialog=v.root.querySelector('dialog');assert.equal(dialog.open,true);assert.equal(dialog.querySelector('canvas'),canvas);
+  assert.ok(dialog.matches('.document-viewer'));assert.equal(dialog.querySelector('.document-title').textContent,'거래 증빙');
+  const control=name=>dialog.querySelector('[aria-label="'+name+'"]');
+  dialog.querySelector('.document-guide button').click();
+  control('가림 편집').click();assert.equal(dialog.dataset.editing,'true');
+  assert.equal(dialog.querySelector('input[type=number]'),null);assert.match(dialog.querySelector('.document-mode').textContent,/드래그/);
+  control('가림 편집 완료').click();assert.equal(dialog.dataset.editing,'false');
+  control('확대').click();assert.match(canvas.style.transform,/scale\(1.5\)/);
+  control('닫기').click();assert.equal(canvas.parentElement,section);assert.equal(dialog.open,false);
   canvas.click();dispose();assert.equal(canvas.width,0);assert.equal(canvas.height,0);assert.equal(v.root.querySelector('dialog'),null);assert.equal(uploads,0);assert.deepEqual(errors,[]);
 });
 test('evidence headings and completion text follow the actual attach acknowledgement, with preserved upload retry',async t=>{

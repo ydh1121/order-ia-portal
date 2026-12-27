@@ -80,9 +80,18 @@ def dial_positions(page):
                 const paint=()=>new Promise(resolve=>requestAnimationFrame(resolve));
                 await paint();await paint();
                 const samples=[];
+                const result=document.querySelector('#order-app-quote #page-form.active>.form-primary-actions #to-result');
+                const circles=[...el.parentElement.querySelectorAll('.pm-gooey-surface circle')];
+                if(!circles.length||circles.some(c=>getComputedStyle(c).fill!=='rgb(25, 38, 56)'))
+                    throw Error('Incorrect quick menu color');
                 function measure(){
                     const {x,y,width,height}=el.getBoundingClientRect();
                     const hit=document.elementFromPoint(x+width/2,y+height/2);
+                    if(result&&result.offsetWidth){
+                        const r=result.getBoundingClientRect();
+                        if(x-r.right<11||Math.abs(r.y+r.height/2-y-height/2)>1||result.scrollWidth>result.clientWidth+1)
+                            throw Error('The quote action and the dial must share a row without overlap');
+                    }
                     samples.push({viewport:[innerWidth,innerHeight], scroll:scrollY,
                                   rect:[x,y,width,height], clickable:el.contains(hit)});
                 }

@@ -97,9 +97,6 @@ export const evidencePresentationCss=String.raw`
 .ds .site-card .site-identity>.site-wordmark{font-weight:900;letter-spacing:-.7px;color:#191f28;font-size:17px}
 .ds .research-evidence-viewer::backdrop{background:rgba(22,31,48,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 html:has(.research-evidence-viewer[open],dialog.research-site-choice[open]){overflow:hidden}
-.ds .research-evidence-page .research-evidence-settings .research-evidence-viewer .research-viewer-toolbar{flex-wrap:wrap}
-.ds .research-evidence-viewer[data-single=true] .research-viewer-toolbar{flex-wrap:wrap}
-@media(max-width:420px){.ds .research-evidence-viewer .research-viewer-toolbar button{padding-inline:8px;font-size:14px}}
 
 .ds .research-site-choice .site-batch{margin-top:8px;background:var(--blue,#315de6);color:white}
 .ds dialog.research-site-choice:not([open]){display:none}
@@ -116,7 +113,7 @@ html:has(.research-evidence-viewer[open],dialog.research-site-choice[open]){over
 .ds .research-evidence-page.signature-page .signature-label>h3{font-size:18px;line-height:1.5}
 .ds .research-evidence-page.signature-page .research-signature-pad>.wf-sign-placeholder{font-size:15px;white-space:nowrap;word-break:keep-all}
 .ds .research-evidence-page.signature-page .research-signature[disabled]{opacity:.6;pointer-events:none}
-.ds .research-evidence-page .research-evidence-settings>label.check-row,.ds .product-auth-sheet .auth-sheet .terms-page>.check-row,.ds .product-auth-sheet .auth-sheet .consent-block .check-row{display:flex;align-items:center;gap:8px;font-size:16px;line-height:1.5;letter-spacing:-.3px}
+.ds .research-evidence-page .research-evidence-settings>label.check-row{display:flex;align-items:center;gap:8px;font-size:16px;line-height:1.5;letter-spacing:-.3px}
 .ds .research-evidence-page .research-evidence-settings>label.check-row{padding:6px 0;min-height:44px;margin:8px 0 0;word-break:keep-all}
 .ds .research-evidence-page .research-review-trigger{display:flex;justify-content:center;margin:12px 0 0;min-height:44px;width:100%;background:#edf3ff;color:#244dbb;font-size:15px;font-weight:600}
 .ds .research-evidence-page .research-review-result{padding:8px;margin:0;color:#4e5968}

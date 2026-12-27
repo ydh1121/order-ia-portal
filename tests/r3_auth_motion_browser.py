@@ -229,16 +229,16 @@ def check_lookup_prompt(dialog):
         });
         window.ORDER_QA_DEVICE=()=>({
             getStatus:async()=>({registered:el.registered}),
-            registerPasskey:async opts=>{const result=await run('register',opts);el.registered=result.registered;return result},
+            registerPasskey(){throw Error('Enrollment is forbidden in recovery')},
             recoverPasskey:opts=>run('recover',opts)
         });
     }""")
     try:
         choose = dialog.locator("[data-choose=passkey]")
         choose.press("Enter")
-        enroll = dialog.locator("[data-qa-register]")
         pending = dialog.locator("[data-check]")
-        expect(enroll).to_be_enabled()
+        expect(dialog.locator("[data-qa-register]")).to_have_count(0)
+        expect(dialog.locator("[data-step=passkey] .lookup-note")).to_contain_text("다른 방법")
         expect(pending).to_be_hidden()
         assert dialog.evaluate("""el=>{
             const box=sel=>el.querySelector(sel).getBoundingClientRect();
@@ -246,22 +246,21 @@ def check_lookup_prompt(dialog):
             const icon=box('[data-step=passkey] .lookup-symbol'),text=box('[data-step=passkey] .lookup-title');
             const info=box('[data-step=passkey] .lookup-note');
             return !el.attempts.length && icon.top-header.bottom>=16 && info.top>=text.bottom
-                && box('[data-qa-register]').top-info.bottom>=8 && close.width>=40 &&
+                && box('[data-back]').top>=info.bottom && close.width>=40 &&
                 Math.abs(title.top+title.height/2-close.top-close.height/2)<1;
         }""")
-        enroll.press("Enter")
-        expect(enroll).to_be_disabled()
-        assert dialog.evaluate("el=>el.attempts.length===1 && el.attempts[0].action==='register'")
-        dialog.evaluate("el=>el.attempts[0].resolve({registered:true})")
+        dialog.locator("[data-back]").press("Enter")
+        dialog.evaluate("el=>{el.registered=true}")
+        choose.press("Enter")
         expect(pending).to_be_visible()
         pending.press("Enter")
         expect(pending).to_be_disabled()
-        assert dialog.evaluate("el=>el.attempts[1].action==='recover'")
-        dialog.evaluate("el=>el.attempts[1].reject(new DOMException('Canceled','NotAllowedError'))")
+        assert dialog.evaluate("el=>el.attempts[0].action==='recover'")
+        dialog.evaluate("el=>el.attempts[0].reject(new DOMException('Canceled','NotAllowedError'))")
         dialog.locator("[data-step=failed] button").press("Enter")
         pending.press("Enter")
         expect(pending).to_be_disabled()
-        dialog.evaluate("el=>el.attempts[2].resolve({maskedEmail:'qa***@example.com'})")
+        dialog.evaluate("el=>el.attempts[1].resolve({maskedEmail:'qa***@example.com'})")
         address = dialog.locator(".lookup-address")
         expect(address).to_have_text("qa***@example.com")
         assert address.evaluate("""el=>parseFloat(getComputedStyle(el).fontSize)>=20 &&
@@ -271,8 +270,8 @@ def check_lookup_prompt(dialog):
         choose.press("Enter")
         pending.press("Enter")
         back.press("Enter")
-        assert dialog.evaluate("el=>el.attempts.length===4 && el.attempts[3].signal.aborted")
-        dialog.evaluate("el=>el.attempts[3].resolve({maskedEmail:'qa***@example.com'})")
+        assert dialog.evaluate("el=>el.attempts.length===3 && el.attempts[2].signal.aborted")
+        dialog.evaluate("el=>el.attempts[2].resolve({maskedEmail:'qa***@example.com'})")
         dialog.locator("[data-choose=social]").press("Enter")
         assert dialog.locator("[data-step=social]").evaluate("""el=>{
             const buttons=[...el.querySelectorAll('[data-provider]')].map(b=>b.getBoundingClientRect());
@@ -323,20 +322,35 @@ def check_login_recovery(page, screens):
     # Desktop uses an account PIN. Keep the platform credential ceremony on
     # mobile and exercise its cancellation path in a fresh auth sheet.
     pin = dialog.get_by_role("button", name="간편 비밀번호로 찾기")
-    pin.press("Enter")
-    box = dialog.locator(".quick-pin")
-    expect(box).to_be_visible()
-    box.get_by_role("button",name="간편 비밀번호 등록").click()
-    box.locator("input").fill("804216")
-    box.get_by_role("button",name="다음").click()
-    expect(box).to_have_attribute("data-pin-state","confirm")
-    box.locator("input").fill("804217")
-    box.get_by_role("button",name="확인").click()
-    expect(box.get_by_role("alert")).to_contain_text("일치하지 않아요")
-    dialog.locator("[data-back]").click()
-    pin.press("Escape")
-    expect(dialog).to_be_hidden()
-    expect(lookup).to_be_focused()
+    # Stub the isolated status endpoint only. No active reviewer PIN is ever
+    # read or mutated in this browser test, including after a regression.
+    dialog.evaluate("""el=>{
+        const saved=window.fetch;
+        window.__restorePinFetch=()=>{window.fetch=saved;delete window.__restorePinFetch};
+        window.fetch=async (path,opts)=>{
+            if(path==='/api/ia/qa-device/status')return Response.json({csrf:'local-only'});
+            if(path==='/api/ia/qa-device/pin'){
+                if(JSON.parse(opts.body).action!=='status')throw Error('Unexpected PIN operation');
+                return Response.json({registered:false});
+            }
+            return saved.call(window,path,opts);
+        };
+    }""")
+    try:
+        pin.press("Enter")
+        box = frame.locator("#order-app-page .quick-pin")
+        expect(box).to_have_attribute("data-pin-state", "missing")
+        expect(frame.locator("dialog[open],.product-auth-sheet .quick-pin,.obm-panel .quick-pin")).to_have_count(0)
+        expect(box.locator("input")).to_have_count(0)
+        expect(box.get_by_role("button", name="간편 비밀번호 등록")).to_have_count(0)
+        box.get_by_role("button", name="다른 방법 선택").press("Enter")
+        expect(box).to_have_count(0)
+        expect(pin).to_be_visible()
+        pin.press("Escape")
+        expect(dialog).to_be_hidden()
+        expect(lookup).to_be_focused()
+    finally:
+        frame.locator("body").evaluate("()=>window.__restorePinFetch?.()")
     frame = screens.screen("login","limited")
     sheet = frame.locator(".product-auth-sheet")
     sheet.evaluate("()=>{const orig=window.ORDER_RECOVERY_DEVICE;window.ORDER_RECOVERY_DEVICE=()=>({...orig(),mobile:true,label:'Face ID',by:'Face ID로'})}")
