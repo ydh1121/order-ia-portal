@@ -265,11 +265,41 @@ test('a hidden price is never presented as checked, and evidence follow-up stays
     assert.equal(get('tbody tr:first-child').cells[3].textContent,'미확인');
     await h.click('tbody tr:first-child button');
     assert.ok(get('[data-action=approve-price]').disabled);
-    await h.navigate({screen:'admin-negotiations',state:'detail'});
+    await h.navigate({screen:'admin-negotiations',state:'list'});
+    await h.click('tbody tr:first-child [data-action=detail]');
     await h.click('.ops-decision-options button');await h.click('[data-action=save-negotiation]');
     assert.equal(h.route().state,'detail');assert.match(get('.aw-message').textContent,/조정을 저장할 수 없어요/);
     await h.click('.ops-decision-options button:last-child');await h.click('[data-action=save-negotiation]');
-    assert.match(get('.aw-history').textContent,/증빙 보완/);
+    assert.match(get('.aw-history').textContent,/N-1117-04 · 증빙 보완/);
+  }finally{h.close();}
+});
+
+test('standalone negotiation previews require a request before accepting a decision',async()=>{
+  const h=setup(),screen='admin-negotiations',get=s=>h.page.querySelector(s);
+  try{
+    for(const state of ['detail','approved','alternative','unchanged','more']){
+      await h.navigate({screen,state});
+      assert.equal(get('[data-action=save-negotiation]'),null);
+      assert.ok(get('[name=memo]').disabled);
+      assert.match(get('.aw-message').textContent,/접수 건을 선택/);
+      await h.click('.ops-actions [data-action=list]');
+      assert.equal(h.route().state,'list');assert.equal(get('.aw-history'),null);
+      assert.equal(get('tbody tr:first-child .ops-badge').textContent,'검토 대기');
+    }
+    await h.click('tbody tr:last-child [data-action=detail]');
+    const id=get('.ops-facts dd');
+    assert.equal(id.textContent,'N-1116-02');
+    assert.doesNotMatch(get('.ops-facts').textContent,/200판|서울 마포구/);
+    assert.match(get('.ops-document-row').textContent,/첨부 내역 미확인/);
+    await h.click('.ops-decision-options button:last-child');
+    id.textContent='N-1117-04';await h.click('[data-action=save-negotiation]');
+    assert.equal(h.route().state,'detail');assert.match(get('.aw-message[data-error]').textContent,/접수번호/);
+    id.textContent='N-1116-02';await h.click('[data-action=save-negotiation]');
+    assert.match(get('.aw-history').textContent,/N-1116-02 · 증빙 보완/);
+    assert.equal(get('tbody tr:first-child .ops-badge').textContent,'검토 대기');
+    await h.click('tbody tr:first-child [data-action=detail]');
+    assert.equal(get('.ops-facts dd').textContent,'N-1117-04');
+    assert.match(get('.ops-document-row').textContent,/거래명세서/);
   }finally{h.close();}
 });
 
@@ -465,6 +495,27 @@ test('missing or changed proposal identity cannot create a review or overwrite a
     for(const state of ['self-approval','conflict','expired']){
       await h.navigate({screen,state});assert.ok(get(approve).disabled);
     }
+  }finally{h.close();}
+});
+
+test('a masked refund explains the currency, invalid amount and review-only fallback',async()=>{
+  const h=setup(),get=s=>h.page.querySelector(s),confirm='[data-action=confirm-payment]';
+  try{
+    await h.navigate({screen:'admin-payments',state:'refund'});
+    const amount=get('[name=refundAmount]');
+    assert.match(get('#'+amount.getAttribute('aria-labelledby')).textContent,/금액\(원\)/);
+    assert.match(get('#'+amount.id+'-scope').textContent,/입금액 미확인/);
+    assert.equal(get('#'+amount.id+'-message').textContent,'');
+    await h.click('[name=payment-check]');
+    amount.value='0';await h.click(confirm);
+    assert.match(get('.aw-message[data-error]').textContent,/1원 이상/);
+    amount.value='1';await h.click(confirm);
+    assert.match(get('.aw-message[data-error]').textContent,/입금액을 확인할 수 없어/);
+    assert.equal(get('tbody .ops-badge').textContent,'환불 검토');
+    amount.value='';await h.click(confirm);
+    assert.equal(get('tbody .ops-badge').textContent,'환불 검토 요청');
+    assert.ok(get(confirm).disabled);
+    assert.equal(h.page.ownerDocument.activeElement,get('.aw-message'));
   }finally{h.close();}
 });
 

@@ -152,9 +152,9 @@ export function researchDeliveryPassSource(source){
 }
 
 export function researchPassesSource(source){
-  // Direct links can mount the deck before the introduction installs its controls.
+  // The introduction can install an older swipe handler. Keep the deck on its own build’s controls.
   source=once(source,'const layout=stage&&w.ORDER_CUSTOMER_CONTROLS?.deckLayout(stage,{signal});',
-    'const controls=w.ORDER_CUSTOMER_CONTROLS||('+browserFunction(createCustomerControls)+')();const layout=stage&&controls.deckLayout(stage,{signal});');
+    'const controls=('+browserFunction(createCustomerControls)+')();const layout=stage&&controls.deckLayout(stage,{signal});');
   source=once(source,'if(stage)w.ORDER_CUSTOMER_CONTROLS?.swipeDeck(stage,{', 'if(stage)controls.swipeDeck(stage,{');
   source=once(source,'function passCard(p,index){','const passMarks='+browserFunction(passMarks)+';\nfunction passCard(p,index){');
   source=once(source,'</strong><div class="pass-perforation">','</strong>${passMarks(p.id)}<div class="pass-perforation">');

@@ -51,9 +51,11 @@ export const adminStyle=`
 #order-app-page[data-admin-workspace=admin-simulation] .ops-form-grid.four .float-caption{display:none}
 #order-app-page[data-admin-workspace=admin-simulation] .ops-form-grid.four input{padding-block:0;height:100%;font-size:16px}
 #order-app-page[data-admin-workspace=receipt] .wf-panel :is(p,.wf-status){word-break:keep-all;overflow-wrap:anywhere}
+#order-app-page[data-admin-workspace=admin-payments] .ops-panel .aw-period{margin:0 0 8px;line-height:1.5;word-break:keep-all}
 #order-app-page[data-admin-workspace=admin-billing] .wf-panel{padding:24px;margin-block:16px}
 #order-app-page[data-admin-workspace=admin-billing] .wf-panel p{margin:8px 0 16px;font-size:15px;word-break:keep-all;overflow-wrap:anywhere}
 #order-app-page[data-admin-workspace=admin-billing] .wf-field{gap:8px}
+#order-app-page[data-admin-workspace=admin-billing] .wf-form>.wf-status{margin:0}
 #order-app-page[data-admin-workspace=admin-billing] .wf-actions{gap:8px;margin-block:16px}
 #order-app-page[data-admin-workspace=admin-billing] .wf-amount{min-height:44px}
 #order-app-page[data-admin-workspace=admin-billing] .wf-amount::after{content:'원';margin-left:4px;font-size:16px}
@@ -65,6 +67,12 @@ export const adminStyle=`
 #order-app-page[data-admin-workspace] :is(.ops-tabs,.ops-day-options,.ops-decision-options){display:flex;flex-wrap:wrap;gap:8px;overflow:visible;height:auto}
 #order-app-page[data-admin-workspace] :is(.ops-tabs,.ops-day-options,.ops-decision-options) button{height:auto;min-height:40px;border-radius:10px;font-weight:600;font-size:13px;padding:8px 12px;color:#55677c}
 #order-app-page[data-admin-workspace] :is(.ops-tabs,.ops-day-options,.ops-decision-options) button[aria-pressed=true]{background:#233144;color:white;border-color:#233144}
+#order-app-page[data-admin-workspace=admin-negotiations] .ops-decision-options{margin-bottom:16px}
+#order-app-page[data-admin-workspace=admin-negotiations] .ops-decision-options button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:44px}
+#order-app-page[data-admin-workspace=admin-negotiations] .field:has([name=memo]:disabled){display:none}
+@media(max-width:383px){
+ #order-app-page[data-admin-workspace=admin-negotiations] .ops-decision-options{display:grid;grid-template-columns:1fr 1fr}
+}
 #order-app-page[data-admin-workspace] :is(.qa-list-tools,.ops-list-tools){display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;padding:0;margin:0 0 16px}
 #order-app-page[data-admin-workspace] :is(.qa-list-tools,.ops-list-tools)>:first-child{flex:1 1 210px;width:auto;min-width:0}
 #order-app-page[data-admin-workspace] :is(.qa-list-tools,.ops-list-tools)>:last-child{min-width:135px}
@@ -144,6 +152,9 @@ export const adminStyle=`
 }
 @media(max-width:580px){
  #order-app-page[data-admin-workspace] .aw-dialog{padding:16px}
+ #order-app-page[data-admin-workspace] .aw-dialog dl{display:block;margin:0}
+ #order-app-page[data-admin-workspace] .aw-dialog dl>div{gap:16px}
+ #order-app-page[data-admin-workspace] .aw-dialog dd{min-width:0;word-break:keep-all}
  #order-app-page[data-admin-workspace] .aw-grid{grid-template-columns:minmax(0,1fr)}
  #order-app-page[data-admin-workspace] .aw-grid button{min-height:44px}
  #order-app-page[data-admin-workspace] .ops-day-options button{min-width:32px;padding:6px}

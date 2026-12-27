@@ -82,6 +82,31 @@ test('actual research pass runtime loads the current adapter, retains cards acro
   v.adapter.fixture.configure({requests:{'product POST /purchases':{scenario:'loading'}}});confirm.click();await until(()=>v.adapter.fixture.inspect().pending===1);assert.equal(confirm.disabled,true);assert.equal(v.root.querySelectorAll('.ticket-received').length,0);v.adapter.fixture.releasePending({requests:{}});await until(()=>v.root.querySelector('.ticket-received'));assert.equal(v.adapter.fixture.inspect().data.purchases.find(row=>row.id==='qa-order-shipped').status,'RECEIVED');assert.equal(stage.lastElementChild.dataset.passId,'qa-order-shipped');
   const writes=v.writes.filter(call=>call.path==='/purchases');assert.equal(writes.length,2);assert.equal(writes[0].body.action,'receive');assert.equal(writes[0].body.id,'qa-order-shipped');assert.equal(writes[0].body.expectedRevision,1);assert.ok(writes[0].body.requestKey);assert.deepEqual(writes[0].body,writes[1].body);mount();v.mount();await until(()=>v.root.dataset.passDataState==='ready'&&v.root.querySelector('.ticket-received'));assert.equal(v.root.querySelector('[data-pass-id="qa-order-shipped"] .pass-state').textContent,'수령 확인');
 });
+test('the first tap after a touch swipe opens the front order even when onboarding ran first',async t=>{
+  const v=await setup(t,'passes','deck');
+  v.w.eval((await researchScene('onboarding','guest-1','email')).mount);
+  const previous=v.w.ORDER_CUSTOMER_CONTROLS;
+  assert.equal(typeof previous?.swipeDeck,'function');
+  await v.mount().ready;
+  const front=()=>[...v.root.querySelectorAll('.pass-stage [data-pass-id]')].find(card=>!card.inert);
+  const pointer=(target,type,x,id)=>{
+    const event=new v.w.MouseEvent(type,{bubbles:true,button:0,clientX:x,clientY:100});
+    Object.defineProperties(event,{isPrimary:{value:true},pointerType:{value:'touch'},pointerId:{value:id}});
+    target.dispatchEvent(event);
+  };
+  const first=front();
+  pointer(first,'pointerdown',230,1);pointer(first,'pointermove',110,1);pointer(first,'pointerup',90,1);
+  const order=front(),open=order.querySelector('.pass-open'),area=v.root.querySelector('.expanded-pass');
+  assert.notEqual(order,first);assert.equal(order.dataset.passId,'qa-order-cash');assert.ok(area.hidden);
+  // A browser that pans the touch does not dispatch a click for the swipe.
+  pointer(open,'pointerdown',200,2);pointer(open,'pointerup',200,2);
+  open.dispatchEvent(new v.w.MouseEvent('click',{bubbles:true,cancelable:true,detail:1}));
+  assert.equal(area.hidden,false);assert.match(area.textContent,/30판/);
+  area.querySelector('[data-action=close-ticket]').click();
+  assert.equal(front(),order);assert.equal(v.w.document.activeElement,order);
+  assert.equal(v.w.ORDER_CUSTOMER_CONTROLS,previous);assert.equal(v.writes.length,0);
+});
+
 test('a direct deck sorts immediately, binds delivery to the selected purchase and restores only that purchase',async t=>{
   const v=await setup(t,'passes','deck'),find=key=>v.root.querySelector('[data-action="'+key+'"]');
   let dispose=v.mount();await dispose.ready;

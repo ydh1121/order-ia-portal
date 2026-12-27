@@ -37,13 +37,14 @@ export function mountAdminRecords(ctx){
   const reconciliation=screen==='admin-payments',documents=screen==='admin-documents',team=screen==='admin-team';
   const proposal=fixture&&(screen==='admin-price-approval'||screen==='admin-offers');
   const buyers=fixture&&screen==='admin-buyers';
+  const negotiation=fixture&&screen==='admin-negotiations';
   const ledger=fixture&&screen==='admin-settlements';
   const contracts=fixture&&screen==='admin-contracts',amendment=contracts&&state==='changed';
   const scope=reconciliation?screen+'/'+state:screen;
   if(!store.has(scope))store.set(scope,defaultSession());
   const session=store.get(scope),list=state===home[1];
   if(scenario){session.selected=null;session.search='';session.filter='';session.start='';session.tab=0;}
-  if(proposal&&list)session.selected=null;
+  if((proposal&&list)||(negotiation&&state!=='detail'))session.selected=null;
   const field=name=>one('[name="'+name+'"]');
   const setValue=(name,value)=>{
     const input=field(name);if(!input||value==null)return;
@@ -62,6 +63,7 @@ export function mountAdminRecords(ctx){
     }
     box.toggleAttribute('data-error',!!input);box.textContent=value;
     if(input){input.focus();input.setAttribute('aria-invalid','true');}
+    return box;
   }
   if(session.notice){message(session.notice);session.notice='';}
   on(page,'input',e=>{if(e.target.getAttribute('aria-invalid')==='true')e.target.setAttribute('aria-invalid','false');});
@@ -222,6 +224,25 @@ export function mountAdminRecords(ctx){
     // Registration checks in the authored example belong only to that business.
     for(const dt of all('.ops-facts dt'))if(['등록증','국세청 조회'].includes(dt.textContent))dt.parentElement.remove();
     facts('매장 관리자',cells[2]);
+  }
+  if(negotiation&&!list){
+    const save=one('[data-action=save-negotiation]');
+    if(!selected.key||!cells[0]||cells[0]==='—'){
+      // The example has no request ID. A shop name alone cannot identify one.
+      message('검토 결과 예시입니다. 저장하려면 목록에서 접수 건을 선택해 주세요.');
+      if(save){text(save,'목록에서 접수 선택');save.dataset.action='list';}
+      if(field('memo'))field('memo').disabled=true;
+    }else{
+      const id=element('div');id.append(element('dt','접수번호'),element('dd',cells[0]));
+      one('.ops-facts')?.prepend(id);
+      if(heading?.textContent.trim()!==cells[1]){
+        // Do not attribute the example shop’s document and terms to another shop.
+        for(const label of ['규격','1회 수량','납품지역','승인 가능 가격'])facts(label,'미확인');
+        text(one('.ops-document-row strong'),'구매 증빙');
+        text(one('.ops-document-row small'),'첨부 내역 미확인');
+        text(one('.ops-document-row button'),'접수 정보');
+      }
+    }
   }
   if(fixture&&cells.length&&!list){
     for(const [i,name] of (mappedFacts[screen]||[]).entries())if(name)facts(name,cells[i]);
@@ -395,6 +416,7 @@ export function mountAdminRecords(ctx){
   const maskedPrice=value=>!value||!/[0-9]/.test(value);
   const reviewOnly=proposal&&one('.ops-price-hero')&&maskedPrice(one('.ops-price-hero strong')?.textContent);
   const amountSlots=proposal?'.ops-price-hero strong,.ops-table tbody td:nth-child(4)':
+    negotiation?'.ops-table tbody td:nth-child(3),.ops-table tbody td:nth-child(4),.ops-facts dd':
     ledger?'.ops-metric strong,.ops-table tbody td:nth-child(4),.ops-facts dd':
     fixture&&screen==='admin-quotes'?'.qa-amount-cell,.qa-drawer-total':'';
   if(amountSlots)for(const slot of all(amountSlots)){
@@ -570,6 +592,19 @@ export function mountAdminRecords(ctx){
     }
   }
   syncPaymentActions();
+  if(fixture&&reconciliation&&state==='refund'){
+    const amount=field('refundAmount'),wrap=amount?.closest('label');
+    if(wrap){
+      const label='환불 검토 금액(원)';
+      for(const slot of wrap.querySelectorAll(':scope > .sr-only:not([data-field-message]),.float-name,.float-hint'))text(slot,label);
+      amount.placeholder=label;
+      const help=element('p',maskedPrice(cells[3])
+        ?'입금액 미확인 · 전체를 선택하고 금액을 비우면 환불 검토를 요청할 수 있어요.'
+        :'전체는 입금액과 같은 금액, 일부는 입금액보다 적은 금액을 입력해 주세요.','aw-period');
+      help.id=amount.id+'-scope';wrap.before(help);
+      amount.setAttribute('aria-describedby',[help.id,amount.getAttribute('aria-describedby')].filter(Boolean).join(' '));
+    }
+  }
   function paymentMatches(){
     // A masked amount is unknown, never zero. Only the isolated review row
     // for this order can be reconciled; a refund is a separate review.
@@ -614,7 +649,8 @@ export function mountAdminRecords(ctx){
       const numeric=input.type==='number';
       if(!input.checkValidity()||input.required&&!input.value.trim()||
         numeric&&input.value&&(!Number.isSafeInteger(+input.value)||+input.value<(input.name==='capacity'?0:1))){
-        message(numeric?'수량을 올바르게 입력해 주세요.':'필수 항목과 입력 형식을 확인해 주세요.',input);return false;
+        message(input.name==='refundAmount'?'환불 금액은 1원 이상, 원 단위로 입력해 주세요.':
+          numeric?'수량을 올바르게 입력해 주세요.':'필수 항목과 입력 형식을 확인해 주세요.',input);return false;
       }
     }
     const checked=['review-approve','approve-price','confirm-payment'].includes(action);
@@ -622,7 +658,8 @@ export function mountAdminRecords(ctx){
     if(missing){message('검토 항목을 모두 확인해 주세요.',missing);return false;}
     if(reconciliation&&action==='confirm-payment'&&(!one('input[name=payment-check]:enabled:checked')||!paymentMatches())){
       if(state==='refund'){
-        message('입금액과 환불 범위를 확인해 주세요. 전체는 입금액과 같아야 하고, 일부는 입금액보다 적어야 해요.',field('refundAmount'));return false;
+        message(maskedPrice(cells[3])?'입금액을 확인할 수 없어 금액을 지정할 수 없어요. 입금 내역을 먼저 확인해 주세요.':
+          '입금액과 환불 범위를 확인해 주세요. 전체는 입금액과 같아야 하고, 일부는 입금액보다 적어야 해요.',field('refundAmount'));return false;
       }
       message('주문과 입금 내역을 대조할 수 없어요. 확인을 보류하고 주문 금액, 입금 금액, 미확인 금액을 확인해 주세요.',b);return false;
     }
@@ -630,6 +667,9 @@ export function mountAdminRecords(ctx){
     if(required&&field(required)&&!field(required).value.trim()){message('내용을 입력해 주세요.',field(required));return false;}
     if(action==='submit-capacity'&&Number(field('capacity').value)<reserved[session.day]){
       message('공급 가능량은 예약 물량보다 적을 수 없어요.',field('capacity'));return false;
+    }
+    if(action==='save-negotiation'&&(!selected.key||fact('접수번호')!==cells[0]||heading?.textContent.trim()!==cells[1])){
+      message('접수번호와 매장을 확인할 수 없어요. 목록에서 다시 선택해 주세요.',b);return false;
     }
     if(action==='save-negotiation'&&!choices.some(b=>b.getAttribute('aria-pressed')==='true')){
       message('검토 결과를 선택해 주세요.',choices[0]);return false;
@@ -704,8 +744,11 @@ export function mountAdminRecords(ctx){
       go(screen,next);
     }else{
       for(const [tr,row] of records)paint(tr,row);
-      message(notice);
+      const result=message(notice);
       if(action!=='save-draft')b.disabled=true;
+      if(reconciliation){
+        result.tabIndex=-1;result.focus({preventScroll:true});result.scrollIntoView?.({block:'nearest'});
+      }
     }
   }
   if(fixture&&choices.length&&values.decision){

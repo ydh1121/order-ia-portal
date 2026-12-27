@@ -163,6 +163,11 @@ export function createAdminWorkspace(){
     if(screen==='admin-simulation'&&state==='error'){
       one('.ops-error-state button')?.before(element('p','비교 조건을 불러오지 못했어요. 다시 시도해 주세요.'));
     }
+    if(screen==='admin-billing'&&state==='draft'){
+      // Keep the single live status near the controls that trigger it.
+      const status=one('.wf-panel>.wf-status');
+      if(status)one('.wf-form>.wf-actions')?.before(status);
+    }
     if(screen==='admin-access'&&state==='expired'){
       const title=one('h1');
       if(title)title.textContent='로그인 시간이 만료됐어요';

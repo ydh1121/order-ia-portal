@@ -343,6 +343,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve the R23 review pack and both catalogs before the administrator follow-up.
+  ['9abe6dbf583475d4dccda6a266e1547b4f5b9a08b6263594fdcdcdbeaa6a4ad5',{
+   pack:'82d3bb210c6be0020b6e381bf10ab69feba6c95311b0d633b937f2a64e803511',
+   simple:'bd9bde87fcbabd55a37b7d8c0c274d5d3a4aa87cc8fa19c2bcc0fe28fbff9a24',detailed:'7693be61be53138d35d25904dd8108002c02ed6785a48c5fbb7071a2e63eba2e'
+  }],
   // Earlier R23 review pack with the original catalog detail and receipt preview.
   ['efcceaf9490b4bae981ca3eb84184f56fe43e202815d2898de1dffd3b0085be0',{
    pack:'5eb748893d24b4d31123c0cee23061bcbffcb679308daab2216b320bf653a3d1',
