@@ -49,6 +49,73 @@ def intro(page):
     expect(page.locator('.obm-panel .passes-page')).to_be_visible(timeout=12000)
 
 
+def dial_positions(page):
+    """The member-4 bell is the reference for every buyer page at that viewport."""
+    sizes = [(390, 844), (320, 568), (768, 1024), (1440, 900), (390, 844)]
+    routes = [
+        ('onboarding', 'member-4', '.ob.member .ob-mode-grid'),
+        ('onboarding', 'member-1', '.ob.member .ob-main.step-1'),
+        ('onboarding', 'member-2', '.ob.member .ob-main.step-2'),
+        ('onboarding', 'member-3', '.ob.member .ob-main.step-3'),
+        ('q1', 'before', '#order-app-quote'),
+        ('store-purchase', 'select', '.sale-preview'),
+        ('signature', 'empty', '.wf-signature canvas'),
+        ('business', 'empty', '.opening-date>button'),
+    ]
+    baseline = {}
+    scrolled = set()
+    bell = page.locator('[data-product-gooey] > .pm-gooey-trigger')
+    for screen, state, ready in routes:
+        inspect(page, screen, state)
+        expect(page.locator(ready)).to_be_visible(timeout=15000)
+        expect(bell).to_have_count(1)
+        expect(bell).to_be_visible()
+        expect(bell).to_be_enabled()
+        for width, height in sizes:
+            page.set_viewport_size({'width': width, 'height': height})
+            # Measure the actual hit target, including the first painted frame
+            # after each scroll and the settled position after scrollend.
+            samples = bell.evaluate("""async el=>{
+                await document.fonts.ready;
+                const paint=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+                await paint();await paint();
+                const samples=[];
+                function measure(){
+                    const {x,y,width,height}=el.getBoundingClientRect();
+                    const hit=document.elementFromPoint(x+width/2,y+height/2);
+                    samples.push({viewport:[innerWidth,innerHeight], scroll:scrollY,
+                                  rect:[x,y,width,height], clickable:el.contains(hit)});
+                }
+                measure();
+                const end=Math.max(0,document.scrollingElement.scrollHeight-innerHeight);
+                for(const top of end?[0,Math.round(end/2),end,0]:[0]){
+                    window.scrollTo({top,behavior:'instant'});
+                    await paint();measure();
+                    await paint();await paint();measure();
+                }
+                return samples;
+            }""")
+            size = (width, height)
+            if size not in baseline:
+                assert (screen, state) == ('onboarding', 'member-4')
+                baseline[size] = samples[0]['rect']
+                # This browser has no hardware safe-area inset. Keep the
+                # original 46px bell and 25px bottom gap as the reference.
+                x, y, w, h = baseline[size]
+                assert (w, h, height - y - h) == (46, 46, 25), (size, baseline[size])
+                assert width / 2 < x < width - w, (size, baseline[size])
+            for sample in samples:
+                assert sample['viewport'] == [width, height], (screen, state, sample)
+                assert sample['rect'] == baseline[size], (screen, state, baseline[size], sample)
+                assert sample['clickable'], (screen, state, sample)
+                if sample['scroll'] > 0:
+                    scrolled.add(screen)
+    # An all-zero scroll trace would otherwise let a document-positioned
+    # button pass on a page that was never really scrolled.
+    assert {'store-purchase', 'signature', 'business'} <= scrolled, scrolled
+    print('PASS member-4 dial coordinates after resize and scroll', baseline, flush=True)
+
+
 def purchase(page):
     for state, phase in [('qa-loading','loading'),('qa-empty','empty'),('qa-error','error')]:
         inspect(page, 'store-purchase', state)
@@ -110,6 +177,7 @@ def main():
             page.locator('input[name=password]').fill(config['pass'])
             page.locator('#submit').click()
             expect(page.locator('.ob-login')).to_be_visible(timeout=15000)
+            dial_positions(page)
             intro(page)
             purchase(page)
             assert not errors, errors

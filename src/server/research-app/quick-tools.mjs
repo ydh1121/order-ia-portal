@@ -24,35 +24,6 @@ export function mountResearchQuickTools({root,api,loadScene,authenticated,signal
     menu=doc.createElement('nav');menu.className='research-quick';menu.setAttribute('aria-label','빠른 메뉴');
     root.append(menu);root.dataset.memberTools='';
     win.ORDER_MOUNT_RESEARCH_DIAL(root,menu,api,life);
-    // Prefer the lower right. At rest, place above a submit bar, a form
-    // control, or a price rather than stealing the user's tap. The open
-    // fan never moves, even if another section expands underneath it.
-    const localMenu=menu;
-    function place(){
-      if(localMenu!==menu||menu.dataset.open==='true'||menu.inert)return;
-      let bottom=win.innerHeight-24;
-      const x=win.innerWidth-76;
-      const avoid='button,a[href],summary,select,.field,.sale-summary,.sale-bill,.sale-preview,[data-purchase-detail],.check-row';
-      const blockers=[...root.querySelectorAll(avoid)]
-        .filter(el=>!menu.contains(el)&&!el.closest('[hidden]'))
-        .map(el=>el.getBoundingClientRect())
-        .filter(r=>r.right>x&&r.width&&r.height&&r.bottom>96&&r.top<bottom)
-        .sort((a,b)=>b.bottom-a.bottom);
-      for(const rect of blockers){
-        if(rect.top<bottom+8&&rect.bottom>bottom-54)bottom=rect.top-8;
-      }
-      const lift=bottom>152?Math.max(0,Math.ceil(win.innerHeight-24-bottom)):0;
-      menu.style.setProperty('--bar-lift',lift+'px');
-    }
-    place();
-    const options={signal:life.signal};
-    win.addEventListener('resize',place,options);
-    win.addEventListener('scrollend',place,options);
-    if(win.ResizeObserver){
-      const resize=new win.ResizeObserver(place);
-      resize.observe(root);
-      life.signal.addEventListener('abort',()=>resize.disconnect(),{once:true});
-    }
   }
   win.addEventListener('order:research-route',sync,{signal});
   signal.addEventListener('abort',clear,{once:true});

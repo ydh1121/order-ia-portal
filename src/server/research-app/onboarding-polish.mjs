@@ -526,7 +526,6 @@ ${dialDiscs(dialPress)}{fill:#204399}
   #order-app-page .pm-gooey-menu :is(.pm-gooey-trigger,.pm-gooey-action)${dialPress}>:is(.ob-notice-icon,.pm-gooey-icon){scale:var(--action-press-scale)}
 }
 #order-app-page .ob.member .pm-gooey-menu[inert] .pm-gooey-action{visibility:hidden!important}
-#order-app-page .ob.member[data-intro-step="4"] .pm-gooey-menu{bottom:max(25px,env(safe-area-inset-bottom,0px))}
 /* The last slide's default 525px stage extends past a 568px phone below
    the 78px header. Keep 195px below the cards for the fan and safe area. */
 @media(max-height:620px){
@@ -541,8 +540,16 @@ ${dialDiscs(dialPress)}{fill:#204399}
   #order-app-page .ob.member .ob-art{min-height:0}
   #order-app-page .ob.member .ob-art-caption{flex:none}
 }
+/* Mirror the right gutter of the centered, 640px-wide intro on every route.
+   Reserve scroll room below content. Nothing in the document can move the bell. */
+#order-app-page .ob.member .ob-quick.pm-gooey-menu,
+#order-single .research-quick{
+  position:fixed;top:auto;left:auto;
+  right:max(env(safe-area-inset-right,0px),clamp(18px,6.4%,40px),calc(50% - 280px));
+  bottom:max(25px,env(safe-area-inset-bottom,0px));z-index:12
+}
 #order-single[data-member-tools]::after{content:"";display:block;height:calc(80px + env(safe-area-inset-bottom,0px))}
-#order-single .research-quick{position:fixed;right:max(24px,env(safe-area-inset-right,0px));bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + var(--bar-lift,0px));z-index:12;--pm-gooey-ink:white}
+#order-single .research-quick{--pm-gooey-ink:white}
 #order-single .research-quick .pm-gooey-surface{fill:#315de6}
 #order-single .research-quick .pm-gooey-surface>g{filter:none}
 #order-single .research-quick>.pm-gooey-trigger{display:grid;place-items:center;position:relative;width:46px;height:46px;padding:0;border:0;border-radius:50%;color:white;background:none}
