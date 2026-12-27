@@ -822,10 +822,19 @@ function startWithdrawal(f){
  const fill=(name,value)=>{const field=byName(name);field.value=value;field.dispatchEvent(new f.win.Event('input',{bubbles:true}));};
  const start=f.doc.querySelector('#order-app-page [data-withdraw-start]');
  assert.ok(start);assert.equal(f.doc.querySelector('.obm-panel [data-withdraw-form]'),null);
+ assert.deepEqual([...f.doc.querySelectorAll('.withdrawal-impact li strong')].map(el=>el.textContent),['저장한 견적과 주문 내역','진행 중인 주문']);
+ const note=byName('note'),label=note.closest('label');
+ assert.equal(note.required,false);assert.equal(label.querySelector('b'),null);
+ assert.equal(label.querySelector('.sr-only').textContent,'남기실 의견 선택');
+ assert.equal(byName('reason').required,true);assert.equal(byName('phrase').required,true);
  assert.equal(start.disabled,true);fill('reason','privacy');fill('phrase','회원탈퇴 ');assert.equal(start.disabled,true);
- fill('phrase','회원탈퇴');assert.equal(start.disabled,true);
- fill('note','  ');assert.equal(start.disabled,true);fill('note','서비스 개선 요청');assert.equal(start.disabled,false);start.click();
+ fill('phrase','회원탈퇴');assert.equal(start.disabled,false);
+ assert.equal(note.value,'');start.click();
  assert.equal(f.doc.querySelector('[data-withdraw-dialog]').hidden,false);
+ const dialog=f.doc.querySelector('[data-withdraw-dialog] [role=dialog]');
+ assert.equal(f.doc.getElementById(dialog.getAttribute('aria-labelledby')),dialog.querySelector('h2'));
+ assert.equal(f.doc.getElementById(dialog.getAttribute('aria-describedby')).textContent,'탈퇴하면 이 계정으로 다시 로그인할 수 없어요.');
+ assert.equal(dialog.querySelector('[data-withdraw-cancel]').textContent,'계정 유지');
 }
 test('email withdrawal runs on the main page, can be cancelled and waits for a confirmed operation',async()=>{
  const f=await reviewAccount();try{
@@ -849,12 +858,47 @@ test('email withdrawal runs on the main page, can be cancelled and waits for a c
   assert.equal(f.doc.querySelector('#order-app-header svg'),brand);
   assert.equal(f.app.adapter.fixture.inspect().data.account.state,'WITHDRAWN');
   assert.equal(f.app.adapter.context.actor.authenticated,false);
+  const message=f.doc.querySelector('#order-app-page .account-message-illustrated');
+  assert.equal(message.querySelector('h1').textContent,'회원탈퇴가 완료됐어요');
+  assert.equal(message.querySelector('p').textContent,'그동안 오더를 이용해 주셔서 감사합니다.');
+  assert.doesNotMatch(message.textContent,/로그아웃/);
+  await waitFor(()=>message.querySelector('.account-message-art img'));
+  const artwork=message.querySelector('img');assert.equal(artwork.alt,'');
   f.doc.querySelector('[data-mf-go="onboarding/guest-1"]').click();
   await waitFor(()=>f.app.snapshot().route.state==='guest-1');await settle();
+  await waitFor(()=>f.doc.querySelector('#order-app-page img[data-intro-art]'));
+  assert.equal(artwork.src,f.doc.querySelector('#order-app-page img[data-intro-art]').src);
   assert.equal(f.doc.querySelectorAll('#order-single').length,1);assert.equal(f.doc.querySelectorAll('.brand').length,1);
   await f.app.inspectRoute({screen:'onboarding',state:'member-4'});await settle();
   assert.equal(f.app.adapter.fixture.inspect().data.account.state,'ACTIVE');
   assert.ok(f.app.adapter.fixture.inspect().data.purchases.length);
+  assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+test('only the custom reason requires text and the optional feedback draft stays separate',async()=>{
+ const f=await setup({screen:'account-settings',state:'withdraw',variant:'email',inspect:'1',
+  channel:'11111111-1111-4111-8111-111111111111',artifact:await researchArtifactHash({id:'account-settings/withdraw/email'},390)});
+ try{
+  const field=name=>f.doc.querySelector('[name=withdraw-'+name+']');
+  const fill=(name,value)=>{field(name).value=value;field(name).dispatchEvent(new f.win.Event('input',{bubbles:true}));};
+  const start=f.doc.querySelector('[data-withdraw-start]'),note=field('note'),label=note.closest('label');
+  fill('phrase','회원탈퇴');assert.equal(start.disabled,true);
+  for(const reason of ['service','price','privacy']){
+   fill('reason',reason);assert.equal(note.required,false);assert.equal(start.disabled,false);
+  }
+  fill('note','선택 의견');fill('reason','other');
+  assert.equal(note.required,true);assert.equal(note.value,'');assert.equal(start.disabled,true);
+  assert.equal(label.querySelector('.sr-only').textContent,'탈퇴 사유 직접 작성 필수');
+  assert.equal(label.querySelectorAll('.float-caption b[aria-hidden=true]').length,2);
+  fill('note','  ');assert.equal(start.disabled,true);
+  fill('note','매장 이전');assert.equal(start.disabled,false);
+  fill('reason','service');assert.equal(note.value,'선택 의견');assert.equal(note.required,false);
+  assert.equal(label.querySelector('b'),null);assert.equal(label.querySelector('.sr-only').textContent,'남기실 의견 선택');
+  fill('reason','other');assert.equal(note.value,'매장 이전');assert.equal(start.disabled,false);
+  start.click();assert.equal(f.doc.querySelector('[data-withdraw-dialog]').hidden,false);
+  f.doc.querySelector('[data-withdraw-confirm]').click();
+  await waitFor(()=>f.app.snapshot().route.state==='closed');
+  assert.equal(f.app.adapter.fixture.inspect().data.account.state,'WITHDRAWN');
   assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
@@ -1015,11 +1059,20 @@ test('management summaries distinguish scheduled and empty deliveries, limit pre
 });
 test('guest access messages have one clear path back to login',async()=>{
  const f=await reviewAccount('menu');try{
-  for(const state of ['expired','signed-out','oauth-cancel']){
+  const markers=new Set();
+  for(const [state,title,action] of [['expired','로그인 시간이 만료됐어요','다시 로그인'],['signed-out','로그아웃했어요','다시 로그인'],['oauth-cancel','간편 로그인을 취소했어요','로그인 방법 선택']]){
    await f.app.inspectRoute({screen:'session-access',state});await settle();
    assert.equal(f.doc.querySelector('[data-app-auth]').hidden,false);
    assert.ok(f.doc.querySelector('#order-app-page .account-message [data-mf-go="login/empty"]'));
+   const message=f.doc.querySelector('.account-message');
+   await waitFor(()=>message.querySelector('.account-message-art img'));
+   assert.equal(message.querySelector('h1').textContent,title);
+   if(state==='expired')assert.equal(message.querySelector('p').textContent,'계속하려면 다시 로그인해 주세요.');
+   assert.equal(message.querySelector('.btn.primary').textContent,action);
+   assert.equal(message.querySelector('.account-message-art').getAttribute('aria-hidden'),'true');
+   markers.add(message.querySelector('.account-message-art svg path').getAttribute('d'));
   }
+  assert.equal(markers.size,3);
   f.doc.querySelector('.account-message [data-mf-go="login/empty"]').click();await settle();
   assert.equal(f.app.snapshot().route.screen,'login');assert.deepEqual(f.failures,[]);
  }finally{await f.close();}

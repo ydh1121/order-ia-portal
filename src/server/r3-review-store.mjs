@@ -428,9 +428,10 @@ async function read(db,url,path,currentArtifactHash,includeActiveTarget) {
     const bound=await db.prepare('SELECT coalesce(max(cursor),0) AS n FROM qa_review_events WHERE release=?').bind(release).first();
     until=pageNumber(q.get('until'),bound.n,0,bound.n);if(until===null||since>until)return invalid();
     if(scope==='active'&&(view||search)&&until!==bound.n)return json({error:'REVIEW_SNAPSHOT_CHANGED'},409);
-    // A visible pin request is already bounded at the latest cursor. Keep its
-    // snapshot check but favor the view+since index over a release-wide range.
-    const upperCursor=includePrior?'+e.cursor':cursorField;
+    // Seek the view + lower bound for every single-screen projection.
+    // Keep the upper snapshot boundary as a filter. Both bounds participate
+    // in the ordinary release-wide index for incremental reads.
+    const upperCursor=viewKey?'+e.cursor':cursorField;
     terms.push(upperCursor+'<=?','NOT EXISTS (SELECT 1 FROM qa_review_events n WHERE n.release=e.release AND n.kind=e.kind AND n.id=e.id AND n.revision>e.revision AND n.cursor<=?)');args.push(until,until);
   }
   if(q.get('unresolved')==='1')terms.push(path==='/events'?"e.kind='comment' AND e.action NOT IN ('resolve','delete')":"e.kind='comment'");

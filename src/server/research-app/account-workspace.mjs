@@ -14,6 +14,7 @@ function icon(parent,name){
     reveal:'M2 12Q12 -4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
     conceal:'M3 3l18 18M9 5q7-2 13 7l-3 4M5 8l-3 4q6 9 13 7M9 10q-1 6 5 5',
     desktop:'M2 4h20v13H2zM12 17v4M8 21h8',
+    document:'M5 3h10l4 4v14H5zM14 3v5h5M9 12h6M9 16h4',
     clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2',
     done:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12l3 3 5-6',
     logout:'M10 4H4v16h6M9 12h12m-5-5 5 5-5 5',
@@ -183,10 +184,10 @@ export const accountWorkspace={
   }
 };
 
-export function mountSessionMessage(page,route,navigate){
+export function mountSessionMessage(page,route,navigate,loadIntroduction){
   const closed=route.screen==='account-settings';
   const messages={
-    closed:['done','회원탈퇴가 완료됐어요','이 계정에서 로그아웃했어요. 그동안 오더를 이용해 주셔서 감사합니다.'],
+    closed:['done','회원탈퇴가 완료됐어요','그동안 오더를 이용해 주셔서 감사합니다.'],
     expired:['clock','로그인 시간이 만료됐어요','계속하려면 다시 로그인해 주세요.'],
     'signed-out':['logout','로그아웃했어요','다시 로그인하면 계정의 견적과 주문을 확인할 수 있어요.'],
     'oauth-cancel':['retry','간편 로그인을 취소했어요','다시 시도하거나 이메일로 로그인할 수 있어요.'],
@@ -195,7 +196,24 @@ export function mountSessionMessage(page,route,navigate){
   };
   const [mark,title,copy]=messages[closed?'closed':route.state]||['retry','이 화면을 열 수 없어요','홈에서 이용할 수 있는 메뉴를 선택해 주세요.'];
   const root=element(page,'section','account-message'),actions=element(root,'div','mf-actions');
-  root.append(icon(page,mark),element(root,'h1','',title),element(root,'p','',copy),actions);
+  if(closed||['expired','signed-out','oauth-cancel'].includes(route.state)){
+    root.classList.add('account-message-illustrated');
+    const visual=element(root,'div','account-message-art');
+    visual.setAttribute('aria-hidden','true');root.append(visual);
+    // Reuse the sealed introduction artwork without mounting the carousel.
+    // The message and home action remain available if the scene cannot load.
+    const fallback=()=>{if(root.parentNode===page)visual.replaceChildren(icon(root,mark));};
+    Promise.resolve().then(loadIntroduction).then(scene=>{
+      if(root.parentNode!==page)return;
+      const template=element(root,'template');template.innerHTML=scene?.html||'';
+      const source=template.content.querySelector('img[data-intro-art]')?.getAttribute('src');
+      if(!source?.startsWith('data:image/webp;base64,'))return fallback();
+      const art=element(root,'img');art.alt='';art.width=287;art.height=226;
+      art.onerror=fallback;art.src=source;visual.append(art);
+      if(!closed)visual.append(icon(root,mark));
+    }).catch(fallback);
+  }else root.append(icon(page,mark));
+  root.append(element(root,'h1','',title),element(root,'p','',copy),actions);
   const action=(label,screen,state,kind)=>{
     const button=element(root,'button','btn '+kind,label);
     button.type='button';button.dataset.mfGo=screen+'/'+state;
@@ -219,12 +237,23 @@ export function prepareWithdrawal(page,bindMenu){
   const {signal}=owner;
   const reason=form.querySelector('[name=withdraw-reason]'),note=form.querySelector('[name=withdraw-note]'),phrase=form.querySelector('[name=withdraw-phrase]');
   const box=page.querySelector('.mf-withdraw-box');
-  const intro=element(form,'section','withdrawal-impact');
-  intro.append(element(form,'h2','','탈퇴 전 확인해 주세요'));
-  for(const [mark,text] of [['logout','저장한 견적과 주문 내역을 볼 수 없어요.'],['clock','진행 중인 주문은 먼저 완료해 주세요.']]){
-    const line=element(form,'p','',text);line.prepend(icon(form,mark));intro.append(line);
+  const intro=element(form,'section','withdrawal-impact'),list=element(form,'ul');
+  list.setAttribute('role','list');
+  intro.append(element(form,'h2','','탈퇴 전 확인해 주세요'),list);
+  for(const [mark,title,text] of [
+    ['document','저장한 견적과 주문 내역','탈퇴하면 다시 볼 수 없어요.'],
+    ['clock','진행 중인 주문','탈퇴 전 모두 완료해 주세요.']
+  ]){
+    const item=element(form,'li');
+    item.append(icon(form,mark),element(form,'strong','',title),element(form,'p','',text));list.append(item);
   }
   box.after(intro);
+  const dialog=page.querySelector('[data-withdraw-dialog] [role=dialog]');
+  const heading=dialog.querySelector('.sheet-title h2'),warning=dialog.querySelector('.sheet-title + p');
+  heading.id='withdraw-confirm-title';warning.id='withdraw-confirm-impact';
+  dialog.setAttribute('aria-labelledby',heading.id);dialog.setAttribute('aria-describedby',warning.id);
+  warning.replaceChildren('탈퇴하면 이 계정으로 ',element(form,'strong','','다시 로그인할 수 없어요.'));
+  dialog.querySelector('[data-withdraw-cancel]').textContent='계정 유지';
   const label=reason.closest('label');
   label.querySelector('span').classList.add('sr-only');
   reason.setAttribute('aria-label','탈퇴 사유');
@@ -232,27 +261,41 @@ export function prepareWithdrawal(page,bindMenu){
   const release=mountToolbarSelect(reason,bindMenu,'account-withdraw-reason','spring');
   const trigger=label.querySelector('[role=combobox]');
   if(trigger)trigger.setAttribute('aria-required','true');
-  const setRequired=(field,text)=>{
+  const captionFor=(field,text,required)=>{
     const container=field.closest('label'),hint=container.querySelector('.float-hint'),name=container.querySelector('.float-name');
     for(const caption of [hint,name]){
       caption.textContent=text;
-      const star=element(field,'b','','*');star.setAttribute('aria-hidden','true');caption.append(star);
+      if(required){
+        const star=element(field,'b','','*');star.setAttribute('aria-hidden','true');caption.append(star);
+      }
     }
-    container.querySelector('.sr-only').textContent=text+' 필수';
-    field.required=true;
+    container.querySelector('.sr-only').textContent=text+(required?' 필수':' 선택');
+    field.required=required;
   };
-  setRequired(note,'남기실 의견');setRequired(phrase,'‘회원탈퇴’를 입력해 주세요');
+  captionFor(phrase,'‘회원탈퇴’를 입력해 주세요',true);
   phrase.placeholder='';note.placeholder='';
   // The common long field counts graphemes. The account API separately
   // enforces the absolute UTF-16 length, even for whitespace or emoji.
   bindLongMemo(note,{max:500,signal});
   note.maxLength=2000;
-  const start=form.querySelector('[data-withdraw-start]');
-  const sync=()=>{
+  // The product form requires a written reason only for "직접 작성".
+  // Keep its draft separate so optional feedback never becomes that reason.
+  let writingReason,alternateDraft='';
+  const syncReason=()=>{
     label.dataset.blank=String(!reason.value);
-    note.required=true;
-    if(!reason.value||!note.value.trim()||note.value.length>2000||phrase.value!=='회원탈퇴')start.disabled=true;
+    const direct=reason.value==='other';
+    if(direct===writingReason)return;
+    captionFor(note,direct?'탈퇴 사유 직접 작성':'남기실 의견',direct);
+    if(writingReason!==undefined){
+      [note.value,alternateDraft]=[alternateDraft,note.value];
+      note.dispatchEvent(new win.Event('input',{bubbles:true}));
+    }
+    writingReason=direct;
   };
+  reason.addEventListener('input',syncReason,{signal});reason.addEventListener('change',syncReason,{signal});
+  syncReason();
+  const start=form.querySelector('[data-withdraw-start]');
+  const sync=()=>{if(note.value.length>2000)start.disabled=true;};
   form.addEventListener('input',sync,{signal});form.addEventListener('change',sync,{signal});
   start.addEventListener('click',event=>{
     sync();if(start.disabled)event.stopImmediatePropagation();

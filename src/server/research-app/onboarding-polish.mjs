@@ -383,6 +383,12 @@ export function researchOnboardingSource(source){
   source=once(source,'    if(quick){\n      noticeState(brandMenu?.inspect());',`    const unsubscribeNotice=api.applicationHeader?.subscribe?.(noticeState);
     if(quick){
       noticeState(brandMenu?.inspect());`);
+  // Keep one set of icons, labels and animation timings. Guest-only status
+  // screens replace all member actions before attaching the controller.
+  source=once(source,'quick.disabled=snapshot?.authenticated!==true;',
+    'quick.disabled=!api.loginRequired&&snapshot?.authenticated!==true;');
+  source=once(source,'],{trigger:quick,container:quick.parentElement,signal:ctl.signal,reduced:api.reduced});',
+    '].map(item=>item&&api.loginRequired?{...item,run:api.loginRequired}:item),{trigger:quick,container:quick.parentElement,signal:ctl.signal,reduced:api.reduced});');
   // Lift the original notification controller into a single callable
   // owner. Other member pages use the very same permissions, destinations,
   // badge motion, pass order and chart handlers as the intro.

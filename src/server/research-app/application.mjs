@@ -357,7 +357,7 @@ export async function mountResearchApplication(config, environment) {
     }
     if(next.screen==='session-access'||next.screen==='account-settings'&&next.state==='closed'){
       clearPage();page.hidden=false;quote.hidden=true;pricing.hidden=true;
-      pageDispose=mountSessionMessage(page,next,navigate);
+      pageDispose=mountSessionMessage(page,next,navigate,()=>loadScene(researchRoute({screen:'onboarding',state:'guest-1'})));
       page.dataset.researchSceneConnection='connected';pageRoute=next;return;
     }
     if(next.screen==='notifications'||next.screen==='profile'&&next.state==='notification-detail'){
