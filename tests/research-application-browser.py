@@ -959,15 +959,36 @@ def main():
         page.locator('#catalog-search').fill('admin-campaigns')
         page.locator('#catalog button[data-module="admin-campaigns"]').click()
         ready_review_route(page, frame, 'admin-campaigns', 'normal')
+        campaign = frame.locator('#order-app-page')
+        campaign_actions = campaign.locator('[data-action="approve-performance"],[data-action="more"],[name="campaignProof"]')
+        campaign_status = campaign.locator('.ops-heading .ops-badge')
         for state in campaign_states:
             page.locator('#state-buttons [data-state="' + state + '"]').click()
             ready_review_route(page, frame, 'admin-campaigns', state)
-            expect(frame.locator('#order-app-page')).to_contain_text('공동구매 실적심사')
+            expect(campaign).to_contain_text('공동구매 실적심사')
             if state == 'denied':
-                expect(frame.locator('#order-app-page')).to_contain_text('접근 권한이 없어요')
+                expect(campaign).to_contain_text('접근 권한이 없어요')
+                expect(campaign_actions).to_have_count(0)
+            elif state == 'approved':
+                # Performance approval does not settle the account or finish evidence review.
+                expect(campaign_status).to_have_text('실적 승인')
+                expect(campaign.locator('.ops-facts')).to_contain_text('확인 전')
+                expect(campaign.locator('.ops-document-row')).to_contain_text('검토 중')
+                expect(campaign_actions).to_have_count(0)
+                campaign.locator('.aw-bar').get_by_role('button', name='처음으로').click()
+                ready_review_route(page, frame, 'admin-campaigns', 'normal')
+                expect(campaign_status).to_have_text('실적 승인')
+                expect(campaign_actions).to_have_count(0)
             else:
-                expect(frame.locator('#order-app-page [data-action="approve-performance"]')).to_be_visible()
-        receipt['checks'].append('all five MVP campaign states retain one app and header without rewriting their future-phase metadata')
+                expect(campaign.locator('[data-action="approve-performance"]')).to_be_visible()
+                expect(campaign.locator('[data-action="more"]')).to_be_visible()
+        # Only an explicit QA scenario selection starts a fresh, reviewable example.
+        page.locator('#state-buttons [data-state="normal"]').click()
+        ready_review_route(page, frame, 'admin-campaigns', 'normal')
+        expect(campaign_status).to_have_text('확인 중')
+        expect(campaign.locator('[data-action="approve-performance"]')).to_be_enabled()
+        expect(campaign.locator('[data-action="more"]')).to_be_enabled()
+        receipt['checks'].append('all five campaign states retain one app and header, preserve approved rounds, block denied actions and restore the explicit normal example')
 
         phase = 'qa-pricing-draft'
         page.locator('#catalog-search').fill('price-workspace')

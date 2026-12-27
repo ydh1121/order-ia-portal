@@ -7,6 +7,7 @@ import * as publishedPr35 from './r3-ui/r3-reviewed-pr35-history.gen.mjs';
 import {createPr39Archives,createPr40Archive,createPr44Archive,createFollowupArchive,createSignatureBoardArchive,createPrice59Archive} from '#reviewed-pr39';
 import * as component30Epoch from './r3-ui/r3-library-pr30-history.gen.mjs';
 import * as component31Epoch from './r3-ui/r3-library-pr31-history.gen.mjs';
+import {signatureDigest,signatureGzip} from './r3-ui/signature-library-pr72.mjs';
 import * as release13Epoch from './r3-ui/r3-7da1ad50-history.gen.mjs';
 
 const enc=new TextEncoder();
@@ -16,6 +17,12 @@ async function unpack(packed,expected){
   const text=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   if(await sha(text)!==expected)throw Error('Reviewed epoch integrity mismatch');
   return JSON.parse(text);
+}
+// Only the two signature examples use this renderer. Historical payloads
+// keep the same integrity check as the other reviewed epochs.
+let signatureArchive;
+export function readReviewedSignature(){
+  return signatureArchive??=unpack(signatureGzip,signatureDigest);
 }
 async function unpackKeyIndex(packed,metadata){
   const format='order-reviewed-index-digests/v1';

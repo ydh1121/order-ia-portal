@@ -92,6 +92,7 @@ async function build(){
   const rows=[...product.rows],documents=new Map(product.documents),boards=[['components','공통·파생 컴포넌트'],['logos','헤더·푸터 로고'],['svg','일반·애니메이션 SVG'],['three-d','3D 일반·애니메이션'],['bloub','BLOUB_EGG 상태 조합']];
   const dependencies=sharedCoreScript+'\n'+brandMotionScript+'\n'+commonMotionScript+'\n'+brandAccountScript;
   const standardMount=dependencies+'\n('+qaMvpRuntimeCode+')();';
+  const signatureBoard=(css,runtime)=>({css:qaMvpCss+css+familyBoardCss,mount:standardMount+'\n'+runtime});
   const add=async({screen,state,label,stateLabel,group='공통 자산',role='common',body,mount=standardMount,original,description='',css=qaMvpCss,qaOnly=false,provenance,fixture,sourceFiles,defaultWidth})=>{
     const id=screen+'/'+state+'/email';
     const hashes=Object.fromEntries(await Promise.all(approvedWidths.map(async width=>[width,await sha([id,width,body,cssHash,css,mount].join('|'))])));
@@ -141,7 +142,7 @@ async function build(){
     const boardAssets=assets.filter(asset=>asset.board===state);
     const board=hasSignature?familyBoard(boardAssets,signatureCard):'<p class="muted">미리보기에서 자산을 찾고, 원본 화면에서 입력과 동작을 확인할 수 있어요.</p><div class="qa-asset-grid">'+boardAssets.map(assetCard).join('')+marketIconCard+'</div>';
     const content='<nav class="qa-mvp-toolbar" aria-label="자산 종류">'+nav+'</nav>'+board;
-    await add({...(hasSignature?{css:qaMvpCss+signatureLibraryCss+familyBoardCss,mount:standardMount+'\n'+signatureLibraryRuntime}:{}),screen:'component-library',state,label:'컴포넌트 라이브러리',stateLabel:name,body:page(name,content,{library:true,screen:'component-library'}),description:'보드는 시각적 색인입니다. 각 상세는 컴포넌트 루트·원본 사용 화면·런타임을 연결합니다.'});
+    await add({...(hasSignature?signatureBoard(signatureLibraryCss,signatureLibraryRuntime):{}),screen:'component-library',state,label:'컴포넌트 라이브러리',stateLabel:name,body:page(name,content,{library:true,screen:'component-library'}),description:'보드는 시각적 색인입니다. 각 상세는 컴포넌트 루트·원본 사용 화면·런타임을 연결합니다.'});
   }
   const fallback={login:'account',signup:'account',otp:'account',password:'account',terms:'account',business:'business',proof:'business',signature:'business',onboarding:'member','quote-wait':'member'};
   for(const asset of assets){
@@ -187,5 +188,5 @@ async function build(){
     description:'실제 구매 화면을 QA 더미 응답으로 제어합니다. 상태를 다시 선택하면 초기 자료로 돌아갑니다.'});
   for(const document of await getPriceWorkspaceQaDocuments())await add({...document.row,...document,css:qaMvpCss+document.css,
     screen:document.row.screen,state:document.row.state,label:document.row.label,stateLabel:document.row.stateLabel,qaOnly:true});
-  return {rows,documents,assets};
+  return {rows,documents,assets,signatureBoard};
 }

@@ -17,7 +17,7 @@ import {defaultQaNavigation} from './r3-qa-navigation.mjs';
 import * as supplementalHistory from './r3-ui/supplemental-history.gen.mjs';
 import {isProductLiveTarget} from './product-lab-page.mjs';
 import {qaReviewHash,qaReviewHashes,priorReviewRuntime,withQaReviewRuntime} from './r3-qa-review-runtime.mjs';
-import {isReviewedEpochTarget,readReviewedEpochArtifact,readReviewedEpochBody} from './r3-qa-epoch-history.mjs';
+import {isReviewedEpochTarget,readReviewedEpochArtifact,readReviewedEpochBody,readReviewedSignature} from './r3-qa-epoch-history.mjs';
 import {isResearchRow,isRetiredResearchRow,researchNativeRows,researchArtifactHash,researchArtifact,archivedResearchTarget,archivedResearchArtifact} from './research-app/page.mjs';
 
 const utf8=new TextEncoder();
@@ -36,6 +36,13 @@ export async function resolveR3HistoricalBody(digest){
 }
 let stylesheet,oldStylesheet;
 const styles=version=>version==='previous'?(oldStylesheet??=inflate(previousCssGzip)):(stylesheet??=inflate(cssGzip));
+async function pinnedSignature(row,width,pin){
+  if(!pin||!['common/default/email','component-library/components/email'].includes(row?.id))return;
+  const saved=await readReviewedSignature(),hashes=saved.hashes[row.id],content=hashes[width];
+  if(content&&(pin===content||pin===await qaReviewHash(row,content)||await priorReviewRuntime(row,content,pin))){
+    return {...saved,hashes};
+  }
+}
 export async function isR3ReviewTarget(target,revision=release,env,origin){
   if(revision!==release||!target||!approvedWidths.includes(target.viewport))return false;
   if(Object.hasOwn(target,'mode')&&!['simple','detailed'].includes(target.mode))return false;
@@ -46,6 +53,7 @@ export async function isR3ReviewTarget(target,revision=release,env,origin){
   if(await archivedResearchTarget(target))return true;
   if(mode==='detailed')return false;
   if(await isReviewedEpochTarget(target,revision,env,origin))return true;
+  if(await pinnedSignature(researchRow,target.viewport,target.artifactHash))return true;
   const preserved=supplementalHistory.supplementalHistoryRows[[target.screen,target.state,target.variant].join('/')];
   if(preserved?.hashes[target.viewport]===target.artifactHash)return true;
   const additional=(await getQaSupplemental()).documents.get([target.screen,target.state,target.variant].join('/'));
@@ -152,9 +160,12 @@ export async function serveR3Artifact(request,env){
   }
   // A previous-version pin is an immutable authored page. Supplemental documents
   // can only serve current/recorded requests and are expensive to compose cold.
-  const supplement=['current','recorded'].includes(q.get('version'))?(await getQaSupplemental()).documents.get(q.get('id')):null;
+  let supplement=['current','recorded'].includes(q.get('version'))?(await getQaSupplemental()).documents.get(q.get('id')):null;
   if(supplement&&approvedWidths.includes(Number(q.get('width')))&&['current','recorded'].includes(q.get('version'))&&[...q.keys()].every(k=>['id','width','version','artifactHash'].includes(k))){
-    const width=Number(q.get('width')),artifactHash=supplement.hashes[width],pinned=q.get('artifactHash');
+    const width=Number(q.get('width')),pinned=q.get('artifactHash');
+    const saved=await pinnedSignature(supplement.row,width,pinned);
+    if(saved)supplement={...supplement,hashes:saved.hashes,...(await getQaSupplemental()).signatureBoard(saved.css,saved.runtime)};
+    const artifactHash=supplement.hashes[width];
     const reviewHash=await qaReviewHash(supplement.row,artifactHash);
     const prior=await priorReviewRuntime(supplement.row,artifactHash,pinned);
     if((q.get('version')==='current'&&!pinned)||pinned===artifactHash||pinned===reviewHash||prior){
@@ -167,9 +178,12 @@ export async function serveR3Artifact(request,env){
       return json(!pinned||pinned===reviewHash||prior?await withQaReviewRuntime(result,supplement.row,prior):result);
     }
   }
-  const r=catalog.find(f=>f.id===q.get('id')); const width=Number(q.get('width'));let version=q.get('version');
+  let r=catalog.find(f=>f.id===q.get('id')); const width=Number(q.get('width'));let version=q.get('version');
   if(!r||!approvedWidths.includes(width)||!['current','previous','prior-r3','recorded'].includes(version)||[...q.keys()].some(k=>!['id','width','version','artifactHash'].includes(k)))return json({error:'UNKNOWN_REVIEW_TARGET'},404);
-  const requestedHash=q.get('artifactHash'),currentReviewHash=await qaReviewHash(r,await approvedHash(r,width,'current'));
+  const requestedHash=q.get('artifactHash');
+  const saved=['current','recorded'].includes(version)&&await pinnedSignature(r,width,requestedHash);
+  if(saved)r={...r,hashes:saved.hashes,currentStyleHash:saved.currentStyleHash};
+  const currentReviewHash=await qaReviewHash(r,await approvedHash(r,width,'current'));
   const prior=Boolean(requestedHash)&&['current','recorded'].includes(version)&&
     await priorReviewRuntime(r,await approvedHash(r,width,'current'),requestedHash);
   const useRuntime=(!requestedHash&&version==='current')||requestedHash===currentReviewHash||prior;
@@ -207,11 +221,11 @@ export async function serveR3Artifact(request,env){
   if(archived&&archivedCssHash!==beforeMotion.cssHash)throw Error('ARCHIVED_STYLE_MISMATCH');
   const css=archived&&cssHash!==archivedCssHash?await inflate(beforeMotion.cssGzip):await styles(sourceVersion);
   const libraryPad=!archived&&sourceVersion==='current'&&r.id==='common/default/email'&&body.includes('data-library-signature-slot');
-  const {page,editable}=authoredFrameDocuments({r,width,release,artifactHash,version,bodyDigest,styleDigest:version==='previous'?previousCssHash:archived?archivedCssHash:libraryPad?r.currentStyleHash:cssHash,body,css:libraryPad?css+signatureLibraryCss:css});
+  const {page,editable}=authoredFrameDocuments({r,width,release,artifactHash,version,bodyDigest,styleDigest:version==='previous'?previousCssHash:archived?archivedCssHash:libraryPad?r.currentStyleHash:cssHash,body,css:libraryPad?css+(saved?.css??signatureLibraryCss):css});
   const candidates={login:'account',signup:'account',otp:'account',password:'account',terms:'account',business:'business',proof:'business',signature:'business',onboarding:'member', 'quote-wait':'member'};
   const family=r.runtimeFamily || candidates[r.screen];
   let mount=sourceVersion==='current' && Object.hasOwn(runtimes,family) ? runtimes[family] : null;
-  if(libraryPad)mount=(mount||'')+'\n'+signatureLibraryRuntime;
+  if(libraryPad)mount=(mount||'')+'\n'+(saved?.runtime??signatureLibraryRuntime);
   if(archived){
     mount=null;
     if(archived.script){

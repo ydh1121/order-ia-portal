@@ -167,7 +167,7 @@ export function createAdminWorkspace(){
       const title=one('h1');
       if(title)title.textContent='로그인 시간이 만료됐어요';
     }
-    if(fixture&&screen==='admin-analytics'&&one('.ops-funnel')&&state!=='loading'){
+    if(fixture&&screen==='admin-analytics'&&one('.ops-funnel')){
       // The projected sample only includes this time window. The dashboard
       // endpoint contains sales totals, not conversion counts by period.
       const period=one('select[name=period]');
