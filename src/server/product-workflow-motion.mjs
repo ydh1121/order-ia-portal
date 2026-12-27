@@ -93,15 +93,22 @@ export function installProductWorkflowMotion(win=window){
   const request=(path,body=null,signal=ctl.signal)=>{if(!documentOwner)throw Error('업무 연결을 확인해 주세요.');return documentOwner.request(path,body,signal);};
   const result={destroy(){ctl.abort();if(panel.parentNode===target)target.replaceChildren(...kept);instances.delete(root);},handlesAction:a=>['issue-receipt','retry-receipt','save-receipt','submit-billing','new-billing','billing-back','clear-amount'].includes(a)};instances.set(root,result);signal?.addEventListener('abort',result.destroy,{once:true});
   if(screen==='receipt'){
-   panel.append(node('h2','영수증 발급'),node('p','결제 내역을 선택해 영수증을 발급하고, 같은 발급번호로 다시 열 수 있어요.'));
+   panel.append(node('h2','영수증 발급'),node('p',preview?'미리보기에서는 실제 영수증이 발급되거나 저장되지 않아요.':'결제 내역을 선택해 영수증을 발급하고, 같은 발급번호로 다시 열 수 있어요.'));
    const form=node('div',undefined,'wf-form'),purchase=field('결제 내역','select'),model=field('발급 주체','select'),recipient=field('받는 곳','select'),issue=button('영수증 발급',true),printed=node('div'),saved=field('발급한 영수증','select'),reopen=button('다시 열기'),print=button('인쇄');let items=[],issued=[],pending=null;
    issue.disabled=true;reopen.disabled=true;print.disabled=true;
+   function resetTarget(){pending=null;if(preview&&status.dataset.error==='true')tell('');}
    function choose(){model.input.replaceChildren();const item=items.find(p=>p.id===purchase.input.value);for(const value of item?.models||[]){const option=node('option',value==='supplier-to-site'?'공급사 → 사업장':'오더 → 공급사·사업장');option.value=value;model.input.append(option);}chooseRecipient();}
-   function chooseRecipient(){recipient.input.replaceChildren();for(const value of model.input.value==='supplier-to-site'?['site']:['site','supplier']){const option=node('option',value==='site'?'사업장':'공급사');option.value=value;recipient.input.append(option);}pending=null;issue.disabled=!model.input.value;}
-   const show=item=>{receiptPaper(printed,item,{signal:ctl.signal});print.disabled=false;tell('발급번호 '+item.number+' · 발급 내용을 저장했어요.');};
+   function chooseRecipient(){recipient.input.replaceChildren();for(const value of model.input.value==='supplier-to-site'?['site']:['site','supplier']){const option=node('option',value==='site'?'사업장':'공급사');option.value=value;recipient.input.append(option);}resetTarget();issue.disabled=!model.input.value;}
+   const show=item=>{receiptPaper(printed,item,{signal:ctl.signal});print.disabled=false;tell(preview?'미리보기 번호 '+item.number:'발급번호 '+item.number+' · 발급 내용을 저장했어요.');};
    async function loadSaved(){const data=await request('/receipts');if(ctl.signal.aborted)return;issued=data.items||[];saved.input.replaceChildren();for(const item of issued){const option=node('option',item.number);option.value=item.id;saved.input.append(option);}reopen.disabled=!issued.length;}
-   on(purchase.input,'change',choose);on(model.input,'change',chooseRecipient);on(recipient.input,'change',()=>pending=null);
-   on(issue,'click',async()=>{pending??={action:'issue',purchaseId:purchase.input.value,model:model.input.value,recipient:recipient.input.value,expectedRevision:0,requestKey:win.crypto.randomUUID()};const command={...pending};const result=await run(issue,signal=>request('/receipts',command,signal),{pending:'발급 중',success:'발급 완료',error:'발급 실패'});if(result){show(result.item);pending=null;await loadSaved().catch(()=>{});}});
+   on(purchase.input,'change',choose);on(model.input,'change',chooseRecipient);on(recipient.input,'change',resetTarget);
+   on(issue,'click',async()=>{
+    pending??={action:'issue',purchaseId:purchase.input.value,model:model.input.value,recipient:recipient.input.value,expectedRevision:0,requestKey:win.crypto.randomUUID()};const command={...pending};
+    const labels=preview?{pending:'미리보기 준비 중',success:'미리보기 완료',error:'다시 시도'}:{pending:'발급 중',success:'발급 완료',error:'발급 실패'};
+    const result=await run(issue,signal=>request('/receipts',command,signal),labels);
+    if(result){show(result.item);pending=null;await loadSaved().catch(()=>{});}
+    else if(preview&&state==='error'&&!ctl.signal.aborted&&status.dataset.error==='true')tell('미리보기를 만들지 못했어요. 영수증 발급을 다시 눌러 주세요.',true);
+   });
    on(reopen,'click',async()=>{const result=await run(reopen,signal=>request('/receipts/'+saved.input.value,null,signal),{pending:'불러오는 중',success:'불러왔어요'});if(result)show(result.item);});on(print,'click',()=>win.print());
    form.append(purchase.wrap,model.wrap,recipient.wrap,issue);const actions=node('div',undefined,'wf-actions');actions.append(reopen,print);panel.append(form,status,printed,saved.wrap,actions);
    Promise.all([request('/receipt-options'),loadSaved()]).then(([data])=>{if(ctl.signal.aborted)return;items=data.items||[];purchase.input.replaceChildren();for(const p of items){const option=node('option',(p.product||p.id)+' · '+Number(p.paid).toLocaleString('ko-KR')+'원');option.value=p.id;purchase.input.append(option);}choose();if(!items.length)tell('발급할 결제 완료 내역이 없어요.');else if(preview&&!issue.disabled)issue.click();}).catch(e=>{if(!ctl.signal.aborted)tell(adapter?.message?.(e)||e.message,true);});

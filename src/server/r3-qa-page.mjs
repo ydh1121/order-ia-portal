@@ -17,7 +17,7 @@ import {defaultQaNavigation} from './r3-qa-navigation.mjs';
 import * as supplementalHistory from './r3-ui/supplemental-history.gen.mjs';
 import {isProductLiveTarget} from './product-lab-page.mjs';
 import {qaReviewHash,qaReviewHashes,priorReviewRuntime,withQaReviewRuntime} from './r3-qa-review-runtime.mjs';
-import {isReviewedEpochTarget,readReviewedEpochArtifact,readReviewedEpochBody,readReviewedSignature} from './r3-qa-epoch-history.mjs';
+import {isReviewedEpochTarget,readReviewedEpochArtifact,readReviewedEpochBody,readReviewedSignatures} from './r3-qa-epoch-history.mjs';
 import {isResearchRow,isRetiredResearchRow,researchNativeRows,researchArtifactHash,researchArtifact,archivedResearchTarget,archivedResearchArtifact} from './research-app/page.mjs';
 
 const utf8=new TextEncoder();
@@ -38,9 +38,11 @@ let stylesheet,oldStylesheet;
 const styles=version=>version==='previous'?(oldStylesheet??=inflate(previousCssGzip)):(stylesheet??=inflate(cssGzip));
 async function pinnedSignature(row,width,pin){
   if(!pin||!['common/default/email','component-library/components/email'].includes(row?.id))return;
-  const saved=await readReviewedSignature(),hashes=saved.hashes[row.id],content=hashes[width];
-  if(content&&(pin===content||pin===await qaReviewHash(row,content)||await priorReviewRuntime(row,content,pin))){
-    return {...saved,hashes};
+  for(const saved of await readReviewedSignatures()){
+    const hashes=saved.hashes[row.id],content=hashes[width];
+    if(content&&(pin===content||pin===await qaReviewHash(row,content)||await priorReviewRuntime(row,content,pin))){
+      return {...saved,hashes};
+    }
   }
 }
 export async function isR3ReviewTarget(target,revision=release,env,origin){

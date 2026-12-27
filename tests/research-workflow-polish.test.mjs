@@ -335,6 +335,28 @@ test('evidence headings and completion text follow the actual attach acknowledge
   v.adapter.fixture.configure({requests:{}});save.click();await until(()=>v.root.querySelector('.research-workflow-receipt'));assert.equal(v.root.querySelector('.wf-panel').dataset.success,'true');assert.match(v.root.querySelector('.research-workflow-receipt').textContent,/최대 2영업일 이내/);assert.equal(v.root.querySelector('h2').hidden,true);assert.equal(v.adapter.fixture.inspect().data.cases.find(row=>row.id==='qa-reprice-case').state,'REVIEW');
 });
 
+for(const state of ['info','done'])test('consultation '+state+' uses the shared date field or a clearly labelled review example',async t=>{
+  const v=await setup(t),source=await researchScene('drawer',state,'email');
+  v.w.ORDER_DESIGN_MODULES=[];v.w.eval(source.mount);
+  const module=v.w.ORDER_DESIGN_MODULES.find(item=>item.id==='drawer');
+  v.owned.push(mountResearchDrawer({container:v.root,scene:{state,html:source.html,styles:[]},module,
+    api:{mode:'product',reviewScenario:true,adapter:v.adapter,motion:v.motion,reduced:()=>true,select(){}}}));
+  const sheet=v.root.querySelector('.functional-drawer');
+  if(state==='info'){
+    const dates=sheet.querySelectorAll('[data-action="choose-consult-date"]');
+    assert.equal(dates.length,1);
+    const field=v.w.getComputedStyle(dates[0]);
+    assert.equal(field.width,'100%');assert.equal(field.marginTop,'16px');assert.equal(field.textAlign,'left');
+  }else{
+    const receipt=sheet.querySelector('.consult-complete'),title=receipt.querySelector('h2');
+    assert.equal(receipt.getAttribute('aria-label'),'예약 완료 예시');
+    assert.equal(title.previousElementSibling.textContent,'예약 접수 예시 · 시간 확정 전');
+    assert.equal(title.textContent,'상담을 예약했어요');
+    assert.equal(receipt.querySelector('p').textContent,'예약시간 확정 후 담당자가 연락드릴 예정이에요');
+  }
+  assert.equal(v.adapter.fixture.inspect().data.cases.some(item=>item.kind==='consult'),false);
+});
+
 test('connected consultation keeps actual compound cards and shows the requested receipt only after saving the case',async t=>{
   const v=await setup(t),send=v.adapter.roleRequest,common=createCommonMotion(v.w);
   v.owned.push(()=>common.destroy());
@@ -355,6 +377,7 @@ test('connected consultation keeps actual compound cards and shows the requested
   await until(()=>v.root.querySelector('.consult-complete'));
   const receipt=v.root.querySelector('.consult-complete');
   assert.equal(receipt.querySelector('h2').textContent,'상담을 요청했어요');
+  assert.doesNotMatch(receipt.textContent,/예약 접수 예시/);
   assert.match(receipt.textContent,/상담 시간이 확정되면 담당자가 연락드려요/);
   assert.equal(receipt.querySelector('a').textContent,'접수한 상담 보기');
   const saved=v.adapter.fixture.inspect().data.cases.filter(row=>row.kind==='consult');

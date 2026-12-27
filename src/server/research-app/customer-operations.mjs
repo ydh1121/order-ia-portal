@@ -63,7 +63,6 @@ export function mountDocumentList(shell,{bindToolbarMenu,signal,review,navigate}
     // A slow response to the previous selection must never label this order.
     if(!receipt.hidden&&(!allowed||receipt.querySelector('[data-document-id]').textContent!==select.value))receipt.hidden=true;
     if(receipt.hidden)share.clear();
-    if(!receipt.hidden&&doc.activeElement===open)receipt.scrollIntoView?.({block:'nearest'});
   };
   // A retry or a new selection must not retain the prior read's alert or paper.
   const resetRead=()=>{
@@ -72,7 +71,12 @@ export function mountDocumentList(shell,{bindToolbarMenu,signal,review,navigate}
       status.textContent='';status.classList.remove('field-error');status.setAttribute('role','status');
     }
   };
-  const observer=new win.MutationObserver(sync);
+  const observer=new win.MutationObserver(changes=>{
+    sync();
+    // The reader disables its button while loading. Never scroll a stale result or interrupt another field.
+    if(!receipt.hidden&&changes.some(change=>change.target===receipt)&&
+      (doc.activeElement===open||doc.activeElement===doc.body))receipt.scrollIntoView?.({block:'nearest'});
+  });
   open.addEventListener('click',resetRead,{signal});
   ops.addEventListener('change',()=>{resetRead();sync();},{signal});
   observer.observe(open,{attributes:true,attributeFilter:['disabled']});
@@ -82,10 +86,16 @@ export function mountDocumentList(shell,{bindToolbarMenu,signal,review,navigate}
   signal.addEventListener('abort',()=>{observer.disconnect();release?.();},{once:true});
   return orders=>{
     items=orders;
-    for(const [index,item] of orders.entries()){
-      // Keep each native value. Status distinguishes otherwise identical orders.
+    const counts=new Map();
+    const summaries=orders.map(item=>{
       const state=item.status==='PAID'?'결제 완료':labels[orderStates[item.status]];
-      select.options[index].textContent=[dayLabel(item.createdAt||item.serviceDate,true),(item.quantity??item.trays)+'판',money(item.total),state].filter(Boolean).join(' · ');
+      const label=[dayLabel(item.createdAt||item.serviceDate,true),(item.quantity??item.trays)+'판',money(item.total),state].filter(Boolean).join(' · ');
+      counts.set(label,(counts.get(label)||0)+1);
+      return label;
+    });
+    for(const [index,label] of summaries.entries()){
+      const option=select.options[index];
+      option.textContent=counts.get(label)>1?label+' · '+option.value:label;
     }
   };
 }
@@ -270,7 +280,7 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
       delivered:['납품을 마쳤어요','상품에 문제가 있다면 상담을 신청해 주세요.'],
       cancel:['취소 요청을 확인하고 있어요','판매자 확인 전까지 주문은 유지돼요.'],
       cancelled:['주문이 취소됐어요','주문 내역에서 다른 주문을 확인할 수 있어요.'],
-      refunded:[money(item.refunded),'환불 내역은 결제 수단에서 확인해 주세요.']
+      refunded:[money(item.refunded),sample&&inspect?'환불 예시예요. 주문 내역에는 원래 결제 상태가 표시돼요.':'환불 내역은 결제 수단에서 확인해 주세요.']
     })[key]||[money(item.total),'주문 내역을 확인해 주세요.'];
     const info=hero(stage>=2?'van':ended?'clock':'wallet',
       label+(['payment','partial'].includes(key)?' · 남은 금액':''),value,body,key==='delivered'?'cu-done':'');

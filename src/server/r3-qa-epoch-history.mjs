@@ -8,6 +8,8 @@ import {createPr39Archives,createPr40Archive,createPr44Archive,createFollowupArc
 import * as component30Epoch from './r3-ui/r3-library-pr30-history.gen.mjs';
 import * as component31Epoch from './r3-ui/r3-library-pr31-history.gen.mjs';
 import {signatureDigest,signatureGzip} from './r3-ui/signature-library-pr72.mjs';
+import * as signature73 from './r3-ui/signature-library-pr73.mjs';
+import {restoreRuntime} from './r3-qa-review-runtime.mjs';
 import * as release13Epoch from './r3-ui/r3-7da1ad50-history.gen.mjs';
 
 const enc=new TextEncoder();
@@ -21,8 +23,16 @@ async function unpack(packed,expected){
 // Only the two signature examples use this renderer. Historical payloads
 // keep the same integrity check as the other reviewed epochs.
 let signatureArchive;
-export function readReviewedSignature(){
-  return signatureArchive??=unpack(signatureGzip,signatureDigest);
+async function signatureVersions(){
+  const base=await unpack(signatureGzip,signatureDigest);
+  const {hashes,currentStyleHash,edits}=await unpack(signature73.deltaGzip,signature73.deltaDigest);
+  const [css,runtime]=restoreRuntime([base.css,base.runtime],edits);
+  const saved={hashes,currentStyleHash,css,runtime};
+  if(await sha(JSON.stringify(saved))!==signature73.signatureDigest)throw Error('Archived signature integrity mismatch');
+  return [saved,base];
+}
+export function readReviewedSignatures(){
+  return signatureArchive??=signatureVersions();
 }
 async function unpackKeyIndex(packed,metadata){
   const format='order-reviewed-index-digests/v1';

@@ -107,6 +107,7 @@ ${scope}.cu-library .page-title+.cu-note{margin-top:-16px}
 ${scope}.cu-library [data-purchase-operations]{display:flex;flex-direction:column;border:0;padding:0;margin:0;gap:24px;box-shadow:none}
 ${scope}.cu-library [data-order-form]{display:flex;flex-direction:column;gap:var(--cu-section-gap)}
 ${scope}.cu-library .order-toolbar-trigger{min-height:56px;height:auto;width:100%;padding:12px 16px;border-radius:14px;text-align:left}
+#customer-order-documents{font-family:var(--font,Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif)}
 ${scope}.cu-library .ui-quantity-label,#customer-order-documents [role=option]>span{min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:keep-all;line-height:20px}
 ${scope}.cu-library [data-order-form] .mf-actions{margin:0}
 ${scope}.cu-library [data-order-documents]{background:#f4f7fb;padding:16px;border-radius:16px;display:grid;gap:var(--cu-section-gap)}

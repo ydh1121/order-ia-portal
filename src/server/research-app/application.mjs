@@ -71,7 +71,10 @@ export async function mountResearchApplication(config, environment) {
   }
   const entry=win.history.state;
   if(entry?.research&&entry.route?.screen===route.screen&&entry.route.state===route.state){
-    route=researchRoute(entry.route);restoreHistoryIntents(route,entry);
+    // Catalog choices belong to the previous document's fixture session.
+    route=entry.catalogEntry&&route.screen==='admin-catalog'
+      ?researchRoute({screen:route.screen,state:'list'}):researchRoute(entry.route);
+    restoreHistoryIntents(route,entry);
   }
   const notify=text=>{status.textContent=String(text||'');status.hidden=!text;};
   const assetUrl=path=>config.assetBase+path;
@@ -105,7 +108,8 @@ export async function mountResearchApplication(config, environment) {
     }
     const url=researchRouteUrl(route,win.location.href);
     const hasAppPrevious=replace?prior?.hasAppPrevious===true:prior?.research===true&&Boolean(prior.route);
-    win.history[replace?'replaceState':'pushState']({research:true,hasAppPrevious,route,...(quoteVerification?{quoteVerification}:{}),...(authReturn?{authReturn}:{})},'',url);
+    const catalogEntry=mountAdmin.catalogEntry(adapter,route);
+    win.history[replace?'replaceState':'pushState']({research:true,hasAppPrevious,route,...(catalogEntry?{catalogEntry}:{}),...(quoteVerification?{quoteVerification}:{}),...(authReturn?{authReturn}:{})},'',url);
   }
   function localState(state){if(typeof state!=='string'||state===route.state)return;route={...route,state};updateLocation(true);emit();}
   async function performAction(action,detail={}){
@@ -481,7 +485,7 @@ export async function mountResearchApplication(config, environment) {
     pageRoute=next;
     if(!module&&!entryDispose&&!linksDispose)notify('이 화면의 동작은 아직 서비스에 연결되지 않았어요.');
   }
-  async function navigate(input,{replace=false,history=true,scenario=false,reloadPurchase=false,restartQuote=false,quoteFixtureScope=false,resumeIssued=false,endSession=false}={}){
+  async function navigate(input,{replace=false,history=true,scenario=false,reloadPage=false,restartQuote=false,quoteFixtureScope=false,resumeIssued=false,endSession=false}={}){
     const requested=typeof input==='string'?{screen:input}:input;
     // Returning to an existing workspace resumes its own menu and draft. A
     // review scenario remains an explicit, guarded request for another state.
@@ -626,7 +630,9 @@ export async function mountResearchApplication(config, environment) {
       }
     }else{
       authSheet?.close?.({immediate:true});brandMenu?.close?.({immediate:true});
-      const retained=!(reloadPurchase&&next.screen==='store-purchase')&&!resumeIssued&&!scenario&&!restartQuote&&pageRoute&&['screen','state','variant','mode'].every(key=>next[key]===pageRoute[key])
+      // A purchase retry or another record on the same admin detail route
+      // needs fresh content without resetting the current session or filters.
+      const retained=!(reloadPage&&next.screen===requested.screen)&&!resumeIssued&&!scenario&&!restartQuote&&pageRoute&&['screen','state','variant','mode'].every(key=>next[key]===pageRoute[key])
         &&!(route.screen==='quote-result'&&switchesLockSource(next));
       if(pinPage(next)&&!retained)pinParent=!scenario&&['account','auth'].includes(route.kind)&&!pinPage(route.parent)?route.parent:null;
       if(next.screen==='account-settings'&&next.state==='withdraw')withdrawalParent=route.kind==='account'?route.parent:null;
@@ -695,6 +701,10 @@ export async function mountResearchApplication(config, environment) {
     const p=new URL(win.location.href).searchParams;
     const target=researchRoute(event.state?.route||Object.fromEntries(['screen','state','variant','mode'].map(key=>[key,p.get(key)])));
     const returnMode=route.kind==='quote'&&target.screen==='onboarding'&&event.state?.quoteReturnMode;
+    if(event.state?.catalogEntry&&target.screen==='admin-catalog'&&!mountAdmin.restoreCatalogEntry(adapter,target,event.state.catalogEntry)){
+      await navigate({screen:target.screen,state:'list'},{replace:true});
+      return;
+    }
     restoreHistoryIntents(target,event.state);
     if(!await navigate(target,{history:false})||disposed||route.screen!==target.screen||route.state!==target.state)return;
     if(returnMode==='simple'||returnMode==='detailed'){

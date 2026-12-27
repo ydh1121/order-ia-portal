@@ -20,7 +20,7 @@ export function mountResearchPurchase(page,route,{adapter,navigate,bindToolbarMe
   const count=value=>Number(value).toLocaleString('ko-KR')+'판';
   const receiptLink=()=>navigate({screen:'customer-orders',state:'list'});
   const retry=()=>navigate({screen:'store-purchase',state:form?'select':route.state},
-    {replace:true,reloadPurchase:true,scenario:route.state.startsWith('qa-')});
+    {replace:true,reloadPage:true,scenario:route.state.startsWith('qa-')});
   shell.classList.add('store-sale');
   const heading=find('.page-title');
   const historyLink=button('주문 내역',receiptLink,'text');
@@ -70,7 +70,7 @@ export function mountResearchPurchase(page,route,{adapter,navigate,bindToolbarMe
   // account-scoped offers only after the adapter reports authentication.
   win.addEventListener('order:research-route',event=>{
     if(event.detail?.screen==='store-purchase'&&phase==='guest'&&adapter.context?.actor?.authenticated===true)
-      queueMicrotask(()=>{if(!signal.aborted)navigate({screen:'store-purchase',state:'select'},{replace:true,reloadPurchase:true});});
+      queueMicrotask(()=>{if(!signal.aborted)navigate({screen:'store-purchase',state:'select'},{replace:true,reloadPage:true});});
   },{signal});
   const alert=()=>status.getAttribute('role')==='alert';
   const observer=new win.MutationObserver(()=>{

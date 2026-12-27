@@ -203,3 +203,48 @@ test('a financial review URL cannot issue against an adapter without the isolate
   assert.deepEqual(writes,[]);
   assert.equal(v.root.querySelector('.wf-paper'),null);
 });
+
+test('receipt preview retries the same selection, clears stale errors on change and reopens the same example',async t=>{
+  for(const change of [false,true]){
+    const v=await setup(t,{api:{reviewDocumentState:'error'}}),fixture=v.adapter.fixture;
+    const preview=fixture.createDocumentPreview('receipt','error'),writes=[];
+    fixture.createDocumentPreview=(screen,state)=>{
+      assert.deepEqual([screen,state],['receipt','error']);
+      return {request(path,body,signal){
+        if(body)writes.push({...body});
+        return preview.request(path,body,signal);
+      }};
+    };
+    v.mount('error');
+    const issue=v.root.querySelector('.wf-form button'),status=v.root.querySelector('.wf-status');
+    const reopen=byText(v.root,'다시 열기'),list=byLabel(v.root,'발급한 영수증');
+    await until(()=>status.dataset.error==='true'&&!issue.disabled,'preview failure can be retried');
+    assert.match(v.root.textContent,/실제 영수증이 발급되거나 저장되지 않아요/);
+    assert.equal(status.textContent,'미리보기를 만들지 못했어요. 영수증 발급을 다시 눌러 주세요.');
+    assert.equal(issue.getAttribute('aria-label'),'다시 시도');
+    assert.equal(reopen.disabled,true);assert.equal(list.options.length,0);
+    if(change){
+      v.set(byLabel(v.root,'받는 곳'),'supplier');
+      assert.equal(status.dataset.error,'false');assert.equal(status.textContent,'');
+    }
+    await until(()=>!issue.dataset.asyncPhase,'preview action settles');
+    assert.equal(issue.dataset.label,'영수증 발급');
+    assert.equal(issue.textContent,'영수증 발급');
+    assert.equal(status.dataset.error,String(!change));
+    assert.equal(v.root.querySelectorAll('.wf-form button').length,1);
+    issue.click();issue.click();
+    await until(()=>!reopen.disabled&&list.options.length===1,'one preview receipt');
+    assert.equal(writes.length,2);
+    if(change){
+      assert.notEqual(writes[1].requestKey,writes[0].requestKey);
+      assert.equal(writes[1].recipient,'supplier');
+    }else assert.deepEqual(writes[1],writes[0]);
+    const first=v.root.querySelector('.wf-paper'),number=list.selectedOptions[0].textContent;
+    assert.equal(status.textContent,'미리보기 번호 '+number);assert.equal(status.dataset.error,'false');
+    reopen.click();
+    await until(()=>v.root.querySelector('.wf-paper')!==first,'same preview reopened');
+    assert.equal(status.textContent,'미리보기 번호 '+number);
+    assert.equal(list.options.length,1);assert.equal(writes.length,2);
+    assert.equal(fixture.inspect().data.receipts.length,0);assert.equal(v.requests.filter(r=>r.body).length,0);
+  }
+});

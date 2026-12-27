@@ -69,6 +69,46 @@ test('changing a second entity preserves the first, restores filters and renders
   }finally{h.close();}
 });
 
+test('catalog regions belong to the authored spec and supplier, not the open panel or an edited name',async()=>{
+  const h=setup(),get=s=>h.page.querySelector(s);
+  const region=()=>[...h.page.querySelectorAll('.ops-facts dt')].find(dt=>dt.textContent==='선택 가능한 지역').nextElementSibling.textContent;
+  try{
+    await h.navigate({screen:'admin-catalog',state:'list'});
+    assert.equal(get('.ops-panel-heading h2').textContent,'상품 규격 목록');
+    for(const [i,name,status] of [[1,'2번 특란 30구','승인'],[3,'1번 왕란 20구','판매 중지'],[2,'2번 대란 30구','검토 중']]){
+      await h.click('tbody tr:nth-child('+i+') [data-action=detail]');
+      assert.equal(get('.ops-panel:last-child h2').textContent,name);
+      assert.equal(get('.ops-panel:last-child .ops-panel-heading .ops-badge').textContent,status);
+      assert.equal(region(),i===1?'서울 마포구, 송파구':'미확인');
+      await h.click('[data-action=edit]');
+      assert.equal(get('[name=name]').value,name);
+      assert.equal(get('[name=entityStatus]').value,status);
+      assert.equal(get('[name=entityStatus]').getAttribute('aria-label'),'변경할 상태');
+      assert.equal(get('.ops-panel:last-child .ops-panel-heading .ops-badge').textContent,'현재 '+status);
+    }
+    // The second row shares the supplier. A rename must not give it the first row's region.
+    get('[name=name]').value='2번 특란 30구';
+    await h.click('[data-action=submit-entity]');
+    assert.equal(region(),'미확인');
+    await h.click('tbody tr [data-action=detail]');
+    assert.equal(region(),'서울 마포구, 송파구');
+    await h.navigate({screen:'admin-catalog',state:'empty'});
+    assert.equal(get('tbody tr,.ops-facts,[data-action=edit],.ops-panel-heading .ops-badge'),null);
+  }finally{h.close();}
+});
+
+test('an approved-only catalog keeps its title and a different supplier cannot inherit the authored region',async()=>{
+  const h=setup(true,page=>{
+    for(const badge of page.querySelectorAll('tbody .ops-badge'))badge.textContent='승인';
+    page.querySelector('tbody tr').cells[1].textContent='다른 공급처';
+  });
+  try{
+    await h.navigate({screen:'admin-catalog',state:'detail'});
+    assert.equal(h.page.querySelector('.ops-panel-heading h2').textContent,'승인된 규격');
+    assert.match(h.page.querySelector('.ops-facts').textContent,/공급처다른 공급처.*선택 가능한 지역미확인/);
+  }finally{h.close();}
+});
+
 test('review work is scoped to a fixture and the originating case',async()=>{
   const h=setup(),get=s=>h.page.querySelector(s);
   try{
@@ -193,6 +233,24 @@ test('completed contracts stay closed, edited orders identify the existing custo
   }finally{h.close();}
 });
 
+test('a masked offer stays a review request in the list, history and reopened detail',async()=>{
+  const h=setup(),get=s=>h.page.querySelector(s),request='[data-action=submit-price-review]';
+  try{
+    await h.navigate({screen:'admin-offers',state:'detail'});
+    assert.equal(get(request).textContent,'승인 검토 요청');
+    await h.click(request);
+    assert.match(get('.aw-history').textContent,/O-1117-03 · 승인 검토 요청 · 납품가 미확인/);
+    assert.equal(get('tbody tr:first-child .ops-badge').textContent,'승인 검토 요청');
+    assert.equal(get('tbody tr:last-child .ops-badge').textContent,'조건 보완');
+    await h.click('tbody tr:first-child button');
+    assert.equal(get(request).textContent,'승인 검토 요청 기록됨');
+    assert.ok(get(request).disabled);
+    await h.click('[data-action=needs-info]');
+    get('[name=correction]').value='납품가 확인';await h.click(request);
+    assert.equal(get('tbody tr:first-child .ops-badge').textContent,'보완 요청');
+  }finally{h.close();}
+});
+
 test('a hidden price is never presented as checked, and evidence follow-up stays available',async()=>{
   const h=setup(),get=s=>h.page.querySelector(s);
   try{
@@ -215,6 +273,35 @@ test('a hidden price is never presented as checked, and evidence follow-up stays
   }finally{h.close();}
 });
 
+test('a quote drawer follows its selected row and acknowledging an expired quote preserves expiry',async()=>{
+  const h=setup(true,page=>{page.querySelector('.qa-amount-cell').textContent='1,234원';});
+  const get=s=>h.page.querySelector(s),ack='[data-qa-action=mark-quote]';
+  try{
+    await h.navigate({screen:'admin-quotes',state:'list'});
+    for(const index of [2,5,1]){
+      const row='.qa-quote-table tbody tr:nth-child('+index+')';
+      const expected=[...get(row).cells].map(td=>td.textContent.trim());
+      await h.click(row+' button');
+      assert.equal(get('.qa-detail-drawer .qa-status-tag').textContent,expected[4]);
+      assert.equal(get('.qa-drawer-total').textContent,expected[3]);
+      assert.ok(get('.qa-detail-drawer').textContent.includes(expected[0]));
+      assert.ok(!get(ack).disabled);
+      await h.click(ack);
+      const after=index===5?'견적 만료':'확인 완료';
+      assert.equal(get(row+' .qa-status-tag').textContent,after);
+      const history=get('.aw-history').textContent;
+      assert.ok(history.includes(expected[0]+' · 확인 완료'));
+      await h.click(row+' button');
+      assert.equal(get('.qa-detail-drawer .qa-status-tag').textContent,after);
+      assert.ok(get(ack).disabled);
+      await h.click(ack);
+      assert.equal(h.route().state,'detail');
+      await h.navigate({screen:'admin-quotes',state:'list'});
+      assert.equal(get('.aw-history').textContent,history);
+    }
+  }finally{h.close();}
+});
+
 test('quote exports use only the displayed amount, preserving both visible and masked values',async()=>{
   const h=setup(true,page=>{page.querySelector('.qa-amount-cell').textContent='1,234원';});
   try{
@@ -233,6 +320,30 @@ test('quote exports use only the displayed amount, preserving both visible and m
     const output=new win.DOMParser().parseFromString(html,'text/html');
     const index=h.page.querySelector('.qa-amount-cell').cellIndex;
     assert.deepEqual([...output.querySelectorAll('tr')].slice(1).map(r=>r.cells[index].textContent),visible);
+  }finally{h.close();}
+});
+
+test('settlement disputes retain their visible period and trader, including direct examples',async()=>{
+  const screen='admin-settlements',submit='[data-action=submit-dispute]',open='[data-action=dispute]';
+  const h=setup(),get=s=>h.page.querySelector(s);
+  try{
+    await h.navigate({screen,state:'dispute'});
+    await h.click(submit);
+    assert.match(get('.aw-history').textContent,/2026\.11\.01–11\.15 · 해온농장 · 이의 접수/);
+    // In this isolated mount no period filter is applied. An ambiguous list needs a row first.
+    await h.click(open);
+    assert.equal(h.route().state,'summary');
+    assert.match(get('.aw-message').textContent,/거래처/);
+    get('tbody tr:last-child').hidden=true;
+    await h.click(open);
+    assert.equal(h.route().state,'dispute');
+    const partner=[...h.page.querySelectorAll('dt')].find(el=>el.textContent==='거래처').nextElementSibling;
+    partner.textContent='다른 거래처';await h.click(submit);
+    assert.equal(h.route().state,'dispute');
+    assert.match(get('.aw-message').textContent,/거래처/);
+    partner.textContent='해온농장';await h.click(submit);
+    assert.equal(h.page.querySelectorAll('.aw-history p').length,2);
+    assert.match(get('.aw-history p').textContent,/11\.01–11\.15 · 해온농장 · 이의 접수/);
   }finally{h.close();}
 });
 
@@ -260,6 +371,10 @@ test('settlement review preserves a hold and never reopens a completed period',a
     assert.equal(get('tbody tr:last-child .ops-badge').textContent,'정산 완료');
     await h.click('[data-action=dispute]');
     assert.match(get('.ops-facts').textContent,/10.16–10.31/);
+    await h.click('[data-action=submit-dispute]');
+    assert.match(get('.aw-history p').textContent,/10\.16–10\.31 · 해온농장 · 이의 접수/);
+    assert.equal(get('[name=period]').selectedIndex,1);
+    assert.equal(get('tbody tr:last-child .ops-badge').textContent,'정산 완료');
   }finally{h.close();}
 });
 

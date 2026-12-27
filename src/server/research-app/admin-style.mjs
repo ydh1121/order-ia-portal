@@ -50,6 +50,7 @@ export const adminStyle=`
 #order-app-page[data-admin-workspace=admin-simulation] .ops-form-grid.four :is(select,.input-shell){height:56px;min-height:56px;width:100%;box-sizing:border-box;margin:0}
 #order-app-page[data-admin-workspace=admin-simulation] .ops-form-grid.four .float-caption{display:none}
 #order-app-page[data-admin-workspace=admin-simulation] .ops-form-grid.four input{padding-block:0;height:100%;font-size:16px}
+#order-app-page[data-admin-workspace=receipt] .wf-panel :is(p,.wf-status){word-break:keep-all;overflow-wrap:anywhere}
 #order-app-page[data-admin-workspace=admin-billing] .wf-panel{padding:24px;margin-block:16px}
 #order-app-page[data-admin-workspace=admin-billing] .wf-panel p{margin:8px 0 16px;font-size:15px;word-break:keep-all;overflow-wrap:anywhere}
 #order-app-page[data-admin-workspace=admin-billing] .wf-field{gap:8px}

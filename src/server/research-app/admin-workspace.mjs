@@ -47,7 +47,7 @@ const svgIcon='<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="c
 // localStorage, the URL, an account API or the review record store.
 export function createAdminWorkspace(){
   const sessions=new WeakMap();
-  return function mount(page,route,{adapter,navigate,notify,scenario}){
+  function mount(page,route,{adapter,navigate,notify,scenario}){
     const {screen,state}=route,home=entry(screen);
     if(!home)return;
     // The receipt screen is shared with suppliers. Its document controller
@@ -68,10 +68,10 @@ export function createAdminWorkspace(){
     };
     const stop=e=>{e.preventDefault();e.stopImmediatePropagation();};
     let leaving=false;
-    async function go(to=screen,next=entry(to)?.[1]){
+    async function go(to=screen,next=entry(to)?.[1],options){
       if(leaving||life.signal.aborted||!next)return;
       leaving=true;
-      try{await navigate({screen:to,state:next});}
+      try{await navigate({screen:to,state:next},options);}
       catch{if(!life.signal.aborted)notify('화면을 열지 못했어요. 다시 시도해 주세요.');}
       finally{leaving=false;}
     }
@@ -187,5 +187,21 @@ export function createAdminWorkspace(){
     return ()=>{
       life.abort();openDialog?.close();openDialog?.remove();bar.remove();style.remove();delete page.dataset.adminWorkspace;
     };
+  }
+  // Only an opaque, session-local handle travels with the browser entry.
+  // The table may have been filtered or the original product renamed.
+  const catalog=(adapter,route)=>route.screen==='admin-catalog'&&['detail','edit'].includes(route.state)
+    ?sessions.get(adapter)?.get(route.screen):undefined;
+  mount.catalogEntry=(adapter,route)=>{
+    const row=catalog(adapter,route)?.selected;
+    if(row)return row.visit??=crypto.randomUUID();
   };
+  mount.restoreCatalogEntry=(adapter,route,id)=>{
+    const session=catalog(adapter,route);
+    const row=session&&Array.from(session.rows.values()).find(item=>item.visit===id);
+    if(!row)return false;
+    session.selected=row;
+    return true;
+  };
+  return mount;
 }

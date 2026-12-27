@@ -125,6 +125,37 @@ test('calendar arrow selection, cutoff and schedule changes respect eligibility 
   assert.equal(f.items[1].serviceDate,'2026-11-21');
 });
 
+test('document choices add the existing order number only to identical summaries',async t=>{
+  const f=setup(t),{page,win,adapter,navigate,items}=f;
+  items.push({...items[0],id:'sample-twin'});
+  const source=await getProductApplicationDocument('store-purchase','select');
+  page.innerHTML=source.body;
+  win.eval(researchSceneSource('product',source.mount));
+  const owner=win.ORDER_DESIGN_MODULES.find(item=>item.id==='store-purchase');
+  const customerView=mountMerchantEntry(page,{screen:'trade-documents',state:'list'},{adapter,navigate,review:true});
+  const release=owner.mount(page,'select',{screen:'store-purchase',adapter,customerView});
+  t.after(()=>{release();customerView();});
+  await flush();
+  const select=page.querySelector('[data-order-select]'),options=[...select.options];
+  assert.deepEqual(options.map(o=>o.value),items.map(item=>item.id));
+  const summary='11.19 목 · 30판 · 180,000원 · ';
+  assert.deepEqual(options.map(o=>o.textContent),['입금 대기 · sample-cash','결제 완료','배송 중','입금 대기 · sample-twin'].map(text=>summary+text));
+  const revealed=[];
+  page.querySelector('[data-order-documents]').scrollIntoView=options=>revealed.push(options.block);
+  select.value='sample-twin';select.dispatchEvent(new win.Event('change',{bubbles:true}));
+  find(page,'견적서 보기').click();await flush();
+  assert.equal(page.querySelector('[data-document-id]').textContent,'sample-twin');
+  assert.equal(f.calls.at(-1).path,'/documents/sample-twin');
+  assert.deepEqual(revealed,['nearest']);
+  select.value='sample-cash';select.dispatchEvent(new win.Event('change',{bubbles:true}));
+  const other=page.querySelector('button:not([disabled])');
+  other.focus();assert.equal(win.document.activeElement,other);
+  find(page,'견적서 보기').click();await flush();
+  assert.equal(page.querySelector('[data-document-id]').textContent,'sample-cash');
+  assert.deepEqual(revealed,['nearest']);
+  assert.ok(!f.calls.some(call=>call.body));
+});
+
 test('reissue retains text on failure, no read on denial, no fabricated tax in a lab run',async t=>{
   const f=setup(t);await f.view('trade-documents','denied');assert.deepEqual(f.calls,[]);
   await f.view('trade-documents','tax',{review:false});assert.equal(f.page.querySelector('.cu-paper'),null);
@@ -195,6 +226,18 @@ test('recurring pause and resume produce scoped support requests and no automati
   f.items[1].recurring=true;delete f.items[1].serviceDate;
   await f.view('customer-orders','recurring',{review:false});
   assert.match(f.page.textContent,/담당자에게/);assert.ok(!find(f.page,'재개 요청하기'));
+});
+
+test('only the isolated refund example explains the original list state',async t=>{
+  const f=setup(t),before=structuredClone(f.items);
+  await f.view('order-detail','refunded');
+  assert.match(f.page.textContent,/환불 예시예요.*주문 내역에는 원래 결제 상태가 표시돼요/);
+  assert.deepEqual(f.items,before);
+  assert.ok(!f.calls.some(call=>call.body));
+  Object.assign(f.items[0],{status:'CANCELLED',paid:180000,refunded:180000});
+  await f.view('order-detail','refunded',{review:false});
+  assert.doesNotMatch(f.page.textContent,/환불 예시/);
+  assert.match(f.page.textContent,/환불 내역은 결제 수단에서 확인해 주세요/);
 });
 
 test('refund details distinguish a confirmed zero balance from missing or inconsistent amounts',async t=>{
