@@ -1,4 +1,5 @@
 import {adminStyle} from './admin-style.mjs';
+import {mountAdminComparison} from './admin-comparison.mjs';
 import {mountAdminRecords} from './admin-records.mjs';
 
 // The route is explicit even where two pages share a title. Never select
@@ -156,7 +157,8 @@ export function createAdminWorkspace(){
     const fixture=Boolean(adapter?.fixture);
     if(fixture&&!sessions.has(adapter))sessions.set(adapter,new Map());
     if(!['denied','loading','error'].includes(state)){
-      mountAdminRecords({page,one,all,element,button,on,doc,win,dialog,stop,go,actionOf,screen,state,home,notify,
+      if(screen==='admin-simulation')mountAdminComparison({page,one,element,button,on,go,adapter,signal:life.signal});
+      else mountAdminRecords({page,one,all,element,button,on,doc,win,dialog,stop,go,actionOf,screen,state,home,notify,
         fixture,scenario,store:fixture?sessions.get(adapter):new Map(),signal:life.signal});
     }
     return ()=>{

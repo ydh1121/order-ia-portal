@@ -28,7 +28,7 @@ const actions={
   'submit-policy':['변경안 저장','normal'],'review-policy':['공개 검토','published'],
   'submit-reply':['처리 완료','closed'],'save-draft':['임시저장'],
   'submit-invite':['초대 검토 요청','list'],'revoke-review':['권한 회수 검토','revoked'],
-  'approve-performance':['실적 검토','reviewing'],'run-simulation':['비교 실행']
+  'approve-performance':['실적 검토','reviewing']
 };
 
 export function mountAdminRecords(ctx){
@@ -102,7 +102,7 @@ export function mountAdminRecords(ctx){
     const row=records.get(tr);if(!row)return;
     session.selected=row;
     const status=visibleStatus(tr);
-    if(['admin-simulation','admin-payments'].includes(screen)){
+    if(screen==='admin-payments'){
       const entries=row.cells.map((v,i)=>[headings[i],v]);
       if(screen==='admin-payments')for(const dt of all('dt'))entries.push([dt.textContent,dt.nextElementSibling?.textContent]);
       showFacts(home[2],entries,b);return;
@@ -312,10 +312,6 @@ export function mountAdminRecords(ctx){
     if(action==='save-negotiation'){
       label=choices.find(b=>b.getAttribute('aria-pressed')==='true').textContent.trim();values.decision=label;
     }
-    if(action==='run-simulation'){
-      text(one('.ops-metric strong'),Number(values.quantity).toLocaleString('ko-KR')+'판');
-      label=[field('sku')?.value,field('region')?.value,Number(values.quantity).toLocaleString('ko-KR')+'판'].join(' · ');
-    }
     if(cells.length&&['pause-order','resume-order','review-approve','approve-price','submit-price-review','save-negotiation','submit-reply','hold-payment','confirm-payment','confirm-ledger','request-signature','issue-document','needs-info','revoke-review'].includes(action)){
       cells[cells.length-1]=action==='revoke-review'?'권한 회수':label;
     }
@@ -327,7 +323,7 @@ export function mountAdminRecords(ctx){
     }else{
       for(const [tr,row] of records)paint(tr,row);
       message(notice);
-      if(!['save-draft','run-simulation'].includes(action))b.disabled=true;
+      if(action!=='save-draft')b.disabled=true;
     }
   }
   if(fixture&&choices.length&&values.decision){

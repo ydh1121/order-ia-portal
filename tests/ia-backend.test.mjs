@@ -337,6 +337,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // The final R22 main release retains the full history, including design galleries.
+  ['feaf02771d552f09fd73f0f6ce08f97e2ac0e252f0c894adcffe045704de6b16',{
+   pack:'688038478770b6318ed73da6962dc63b494591f01504d2846f56a07ba551d02c',
+   simple:'9e13f59e30b5922d436fa7824dce4f39462387e377e2aecc42b56ebda9cf8e59',detailed:'d6ea8b2f1784f172c94407853ec702764228222bb57c53fb706387be5de5d1f3'
+  }],
   // Keep the approved PR70 pack and catalogs before the document and authentication changes.
   ['50539fd3f0f918f49435cf7023baae2c7ced0e65b931fa179e5d0704557a4302',{
    pack:'0b8c7ef8af5249da813cf509344f04a382f9a37531bd3b958fb0befe3e2ebfb8',

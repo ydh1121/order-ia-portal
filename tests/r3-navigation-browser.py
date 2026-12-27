@@ -6,7 +6,7 @@ import shutil
 import subprocess
 
 from playwright.sync_api import expect, sync_playwright
-from r3_feedback_browser_support import PreservedReviewScreens, ReviewScreens, frame_click, frame_pointer_position
+from r3_feedback_browser_support import PreservedReviewScreens, ReviewScreens, frame_click, frame_pointer_position, wait_review_session
 from r3_brand_browser_support import ArchivedBrandScreens, check_current_brand_menu
 from r3_workflow_browser_support import check_consultation_flow, configure, inspect_fixture, release
 
@@ -255,6 +255,12 @@ def check(page, origin, width):
     expect(frame.locator("[data-tag]")).to_have_count(0)
     frame = screen("search", "none")
     expect(frame.locator('#order-app-page')).to_have_attribute('data-pass-data-state', 'ready')
+    # The empty-result route now opens with two mutually exclusive tags.
+    # Verify the initial result, then repeat it manually after clearing.
+    expect(frame.locator('[data-tag]')).to_have_count(2)
+    expect(frame.locator('.quote-search-row')).to_have_count(0)
+    frame_click(page, frame.get_by_role("button",name="태그 지우기"))
+    expect(frame.locator('.quote-search-row')).to_have_count(len(expected_ids))
     expect(frame.locator('[data-suggestion="공동구매"]')).to_have_count(1)
     field = frame.locator('.tag-field input')
     for term in ['공동구매', '예시 매장']:
@@ -348,7 +354,8 @@ def check(page, origin, width):
     frame_click(page, skeleton.locator("summary"))
     frame_click(page, skeleton.locator('[data-mf-go="passes"][data-mf-state="loading"]'))
     frame = page.frame_locator("#frame")
-    expect(frame.locator(".r3-geometry-skeleton i").first).to_be_visible()
+    wait_review_session(page, 'passes', 'loading')
+    expect(frame.locator(".r3-geometry-skeleton i").first).to_be_visible(timeout=15000)
     assert inspect_fixture(frame)['pending'] == 1
     release(frame)
     expect(frame.locator('[data-pass-data-state="ready"]')).to_be_visible()

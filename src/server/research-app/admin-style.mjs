@@ -39,7 +39,7 @@ export const adminStyle=`
 #order-app-page[data-admin-workspace] :is(.qa-list-tools,.ops-list-tools){display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;padding:0;margin:0 0 18px}
 #order-app-page[data-admin-workspace] :is(.qa-list-tools,.ops-list-tools)>:first-child{flex:1 1 210px;width:auto;min-width:0}
 #order-app-page[data-admin-workspace] :is(.qa-list-tools,.ops-list-tools)>:last-child{min-width:135px}
-#order-app-page[data-admin-workspace] :is(.qa-list-tools,.ops-list-tools) :is(.order-toolbar-trigger,.order-toolbar-choice,.input-shell,.order-toolbar-field){height:56px;min-height:56px;margin-block:0;border-radius:12px}
+#order-app-page[data-admin-workspace] :is(.qa-list-tools,.ops-list-tools) :is(.order-toolbar-trigger,.order-toolbar-choice,.input-shell,.order-toolbar-field){height:44px;min-height:44px;margin-block:0;border-radius:12px}
 #order-app-page[data-admin-workspace] :is(.qa-list-tools,.ops-list-tools) input{min-width:0;height:100%}
 #order-app-page[data-admin-workspace] :is(.ops-table,.qa-quote-table) :is(td,th){font-size:13px;vertical-align:middle;overflow-wrap:anywhere}
 #order-app-page[data-admin-workspace] :is(.ops-table,.qa-quote-table) th{font-size:12px;color:#52647b}

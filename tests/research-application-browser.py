@@ -1025,11 +1025,26 @@ def main():
         assert frame.locator('#order-single').evaluate("() => ORDER_RESEARCH_APP.navigate({screen:'admin-campaigns',state:'normal'})")
         ready_review_route(page, frame, 'admin-campaigns', 'normal')
         expect(price_root).to_be_hidden()
+
+        def price_writes():
+            return price_root.evaluate("""() => ORDER_RESEARCH_APP.priceWorkspace.transport.inspect().calls
+                .filter(call=>call.method==='POST').map(call=>call.path)""")
+
+        assert price_writes() == []
         frame.locator('#order-app-page [data-action="more"]').click()
         ready_review_route(page, frame, 'admin-campaigns', 'more')
         frame.locator('#order-app-page [data-action="approve-performance"]').click()
-        expect(frame.locator('#order-app-status')).to_contain_text('연결된 서비스의 응답을 확인하지 못했어요')
-        ready_review_route(page, frame, 'admin-campaigns', 'more')
+        # The isolated operator fixture records a review, never a live
+        # approval. Its own status and route must agree, with no write to
+        # either the retained price transport or an operating service.
+        ready_review_route(page, frame, 'admin-campaigns', 'reviewing')
+        notice = frame.locator('#order-app-page .aw-message[role=status]')
+        expect(notice).to_be_visible()
+        expect(notice).to_have_text('실적 검토 검토용 예시에 반영했어요. 실제 요청은 전송되지 않아요.')
+        expect(frame.locator('#order-app-status')).to_be_hidden()
+        assert not operating_writes and not price_api_requests
+        assert price_writes() == [] and price_snapshot(frame)['pendingWrites'] == 0
+        assert price_snapshot(frame)['document'] == draft['document']
         assert frame.locator('#order-single').evaluate("() => ORDER_RESEARCH_APP.navigate({screen:'price-workspace',state:'classification'})")
         ready_review_route(page, frame, 'price-workspace', 'classification')
         expect(price_root).to_be_visible()
@@ -1079,8 +1094,10 @@ def main():
         page.locator('#close-drawer').click()
         expect(page.locator('#drawer')).to_be_hidden()
 
+        assert price_writes() == []
         frame.locator('#price-workspace-app [data-action="draft"]').click()
         expect(frame.locator('#pw-notice')).to_contain_text('임시저장했습니다')
+        assert price_writes() == ['/workspace']
         saved = price_snapshot(frame)
         assert saved['model']['dirty'] is False and saved['model']['revision'] == initial_price_revision + 1
         assert saved['transportMode'] == 'qa-memory' and saved['pendingWrites'] == 0
@@ -1109,7 +1126,14 @@ def main():
                 expect(frame.locator('[data-sales-product]')).to_have_count(160)
                 if state == 'empty':
                     assert frame.locator('[data-product-price]').evaluate_all("nodes => nodes.every(node => node.value==='')")
-            assert price_snapshot(frame)['transportMode'] == 'qa-memory'
+            scenario = price_snapshot(frame)
+            assert scenario['transportMode'] == 'qa-memory'
+            if state in ('error', 'guest'):
+                assert scenario['error'] == ('ACCESS_REQUIRED' if state == 'guest' else 'SERVICE_UNAVAILABLE')
+                assert scenario['ready'] is False and scenario['document'] is None
+                expect(frame.locator('#pw-notice')).to_have_attribute('data-error', 'true')
+                expect(frame.locator('#price-workspace-app [data-action="draft"], #price-workspace-app [data-action="save"]')).to_have_count(0)
+            assert scenario['pendingWrites'] == 0 and price_writes() == ['/workspace']
         receipt['checks'].append('all nine price QA scenarios keep the same app document and header with local canonical transport')
         receipt['productScope'] = {'campaignStates': campaign_states, 'campaignPhase': 'future',
                                   'priceStates': price_states, 'sameApplicationDocument': True,

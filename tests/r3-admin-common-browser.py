@@ -185,7 +185,7 @@ try:
             frame=screens.screen('common','default')
             doc=frame.locator('#order-single')
             expect(doc).to_have_attribute('data-motion-runtime','admin-common')
-            doc.evaluate("""el=>{window.__steps=[];el.addEventListener('r3:async-state',e=>window.__steps.push({...e.detail,t:performance.now()}));}""")
+            doc.evaluate("""el=>{window.__steps=[];el.addEventListener('r3:async-state',e=>window.__steps.push({...e.detail,t:performance.now(),action:e.target.dataset.action,rendered:e.target.dataset.asyncPhase,label:e.target.querySelector('.r3-motion-word')?.textContent}));}""")
             def scenario(mode,navigates=False):
                 page.locator('#points').click()
                 detail=page.locator('#motion-review')
@@ -202,7 +202,16 @@ try:
             save.press('Enter')
             assert doc.evaluate("el=>window.__steps.filter(e=>e.phase==='pending').length")==1
             scenario('complete')
-            expect(save).to_have_attribute('data-async-phase','success')
+            # The transient success face resets 1450ms after completion. Record
+            # its rendered state synchronously, before closing the review pane.
+            doc.evaluate('''async el=>{
+              const done=()=>window.__steps.some(s=>s.action==='save-demo'&&s.phase==='success'&&s.rendered==='success'&&s.label==='완료');
+              if(!done())await new Promise((resolve,reject)=>{
+                const timer=setTimeout(()=>reject(Error('No rendered save completion')),5000);
+                const onState=()=>{if(done()){clearTimeout(timer);el.removeEventListener('r3:async-state',onState);resolve();}};
+                el.addEventListener('r3:async-state',onState);
+              });
+            }''')
             scenario('error')
             load=frame.locator('[data-action=load-demo]')
             frame_click(page,load)
