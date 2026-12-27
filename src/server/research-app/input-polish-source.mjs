@@ -1,3 +1,4 @@
+import {researchEvidencePageSource} from './evidence-fixture-source.mjs';
 /** Preserve the shared input/IME owner. The mirror uses the native line's
  * fractional advances and floating-field baseline instead of rounded offsets. */
 export function researchInputMotionSource(source){
@@ -105,5 +106,5 @@ export function researchInputMotionSource(source){
   replace('const x=from.x-span.offsetLeft,y=from.y-span.offsetTop;','const current=glyphPosition(record,span),x=from.x-current.x,y=from.y-current.y;');
   replace("media?.addEventListener?.('change',stopAll,{signal:controller.signal});",`media?.addEventListener?.('change',stopAll,{signal:controller.signal});doc.fonts?.addEventListener?.('loadingdone',stopAll,{signal:controller.signal});
   if(touchInput)for(const event of ['resize','scroll'])win.visualViewport?.addEventListener(event,stopAll,{signal:controller.signal});`);
-  return source;
+  return source.includes('async function addFile(f,gen){')?researchEvidencePageSource(source):source;
 }

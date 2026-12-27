@@ -186,10 +186,10 @@ test('public entry remains nonconfidential and private releases are confined to 
   expected.items=expected.items.filter(row=>row.id!=='saved-quote/detail/email'&&row.id!=='saved-quote/previous/email');
   expected.navigationDefaults.assignments['admin-icon-library']='future';
   expected.navigationDefaults.assignments['payment-settlements']='mvp';
+  expected.navigationDefaults.assignments['admin-evidence']='mvp';
   const member=previous.items.find(row=>row.id==='quote-result/locked/email');
   const guest={...member,id:'quote-result/locked-guest/email',state:'locked-guest',stateLabel:'비회원 잠금',authoredChange:false,supplemental:true};
   const iconLibrary={...guest,id:'admin-icon-library/list/email',screen:'admin-icon-library',state:'list',group:'관리자 · 공통 자산',label:'아이콘 라이브러리',stateLabel:'사용처',role:'admin',description:'',routeIds:[]};
-  const nativeIds=new Set([guest.id,iconLibrary.id]);
   const prices=current.items.filter(row=>row.screen==='price-workspace').map(row=>[row.id,row.contentHashes]).sort(([a],[b])=>a<b?-1:a>b?1:0);
   assert.equal(prices.length,9);
   for(const [id,hashes] of prices)assert.deepEqual(hashes,priceSourceHashes.get(id),'current price catalog must match its authored renderer at every width');
@@ -208,13 +208,23 @@ test('public entry remains nonconfidential and private releases are confined to 
    ['profile-menu','프로필'],['account','계정'],['personal','개인정보'],['connections','연결된 계정'],
    ['notification-detail','알림 상세'],['device','이 기기 알림'],['manage','관리'],
    ['delivery-summary','납품일정'],['payment-summary','결제 및 정산'],
-   ['recovery-register-ready','복구 인증 등록 전'],['recovery-register-pending','복구 인증 등록 중'],
-   ['recovery-register-registered','복구 인증 등록 완료'],['recovery-register-failed','복구 인증 등록 실패·취소'],
-   ['recovery-register-unavailable','복구 인증 지원 불가']
+   ['recovery-register-entry','간편 비밀번호 입력'],['recovery-register-confirm','간편 비밀번호 재입력'],
+   ['recovery-register-mismatch','간편 비밀번호 불일치'],['recovery-register-change','간편 비밀번호 변경'],
+   ['recovery-register-delete','간편 비밀번호 삭제'],['recovery-register-ready','간편 비밀번호 설정'],
+   ['recovery-register-pending','버튼 처리 중'],['recovery-register-registered','간편 비밀번호 등록 완료'],
+   ['recovery-register-failed','간편 비밀번호 확인 실패'],['recovery-register-unavailable','간편 비밀번호 재시도']
   ];
   const accountRows=panelStates.map(([state,stateLabel])=>({...notifications,id:'profile/'+state+'/email',
    screen:'profile',state,label:'프로필·알림·관리',stateLabel,description:profile.description,routeIds:profile.routeIds}));
   const settlements={...notifications,id:'payment-settlements/list/email',screen:'payment-settlements',label:'결제 및 정산',stateLabel:'결제 내역'};
+  const store=previous.items.find(row=>row.id==='store-settings/list/email');
+  const modifyStore={...notifications,id:'store-settings/modify/email',screen:'store-settings',state:'modify',
+    label:'사업장 정보',stateLabel:'매장 정보 수정',description:store.description,routeIds:store.routeIds};
+  const evidence={...iconLibrary,id:'admin-evidence/list/email',screen:'admin-evidence',group:'관리자 · 사업장',
+    label:'사업장 서류 검토',stateLabel:'검토 및 사용량'};
+  const nativeIds=new Set([guest.id,iconLibrary.id,evidence.id]);
+  const guestSpec={...previous.items.find(row=>row.id==='q1/before/email'),id:'q1/guest/email',state:'guest',
+    stateLabel:'비회원 · 선택 전',supplemental:true};
   const signupFilled=previous.items.find(row=>row.id==='signup/filled/email');
   const notices={...signupFilled,id:'signup/notices/email',state:'notices',stateLabel:'선택 소식 안내',supplemental:true};
   const resent={...signupOtp,id:'otp/resent/email',state:'resent',stateLabel:'재전송 완료',supplemental:true};
@@ -228,7 +238,11 @@ test('public entry remains nonconfidential and private releases are confined to 
   const documentPreviews=[['document-upload','등록증 첨부'],['document-mask','등록증 가림 편집'],['document-sites','사업장별 등록증']].map(([state,stateLabel])=>({
    ...documentSource,id:'business/'+state+'/email',state,stateLabel,supplemental:true
   }));
-  expected.items.splice(notificationIndex,0,...documentPreviews,resent,notices,...consents,...accountRows);
+  const proofSource=previous.items.find(row=>row.id==='proof/blocked/email');
+  const blockedProofs=[['blocked-single','파일 1개 차단'],['blocked-multiple','파일 2개 차단']].map(([state,stateLabel])=>({
+   ...proofSource,id:'proof/'+state+'/email',state,stateLabel,supplemental:true
+  }));
+  expected.items.splice(notificationIndex,0,...documentPreviews,...blockedProofs,resent,notices,...consents,...accountRows);
   // Q3 previews reuse the open site's authored source, but each mode and
   // viewport gets a distinct review identity. Earlier catalogs stay byte-exact.
   const siteSource=previous.items.find(row=>row.id==='q3/open/email');
@@ -240,21 +254,40 @@ test('public entry remains nonconfidential and private releases are confined to 
   const orderDialog={...previous.items.find(row=>row.id==='q4/missing/email'),
    id:'q4/missing-dialog/email',state:'missing-dialog',stateLabel:'미설정 팝업',supplemental:true};
   const recovery=[['lookup','가입 이메일 찾기 팝업'],['sent-code','로그인 코드 발송 안내'],['sent-temporary','임시 비밀번호 발송 안내'],
-  ['lookup-passkey','패스키로 찾기'],['lookup-passkey-success','패스키 확인 성공'],['lookup-passkey-failed','패스키 확인 실패'],['lookup-social','소셜 로그인으로 찾기'],['lookup-document','사업자등록증으로 찾기']].map(([state,stateLabel])=>({
+  ['lookup-passkey','간편 비밀번호 및 기기 인증'],['lookup-passkey-success','본인 확인 성공'],['lookup-passkey-failed','본인 확인 실패'],['lookup-social','소셜 로그인으로 찾기'],['lookup-document','사업자등록증으로 찾기']].map(([state,stateLabel])=>({
     ...previous.items.find(row=>row.id===(state.startsWith('lookup')?'password/request/email':'password/sent/email')),
     id:'password/'+state+'/email',state,stateLabel,supplemental:true
   }));
   const otpMotion={...resent,id:'otp/motion/email',state:'motion',stateLabel:'인증 완료 애니메이션'};
-  expected.items.push(settlements,guest,iconLibrary,loginCode,...sitePreviews,orderDialog,...recovery,otpMotion,
+  expected.items.push(settlements,modifyStore,evidence,guest,iconLibrary,loginCode,guestSpec,...sitePreviews,orderDialog,...recovery,otpMotion,
     {...previous.items.find(row=>row.id==='login/error/email'),id:'login/unregistered/email',state:'unregistered',stateLabel:'미등록 이메일',supplemental:true});
+  // Retain prior review IDs and hashes while offering one active owner.
+  const accountMenu=expected.items.findIndex(r=>r.id==='profile/menu/email');
+  expected.items.splice(expected.items.findIndex(r=>r.screen==='profile'),0,...expected.items.splice(accountMenu,1));
+  for(const item of expected.items){
+    if(item.screen==='profile')item.label='프로필·알림 설정';
+    const pair=item.screen+'/'+item.state;
+    if(['store-settings/detail','profile/recovery-register-pending','profile/recovery-register-unavailable',
+      'profile/restricted','profile/connections','profile/device','profile/personal','account-settings/normal',
+      'account-settings/edit','account-settings/notifications','session-access/denied','session-access/unverified',
+      'session-access/draft'].includes(pair))item.qaModes=[];
+    item.stateLabel=({'profile/menu':'기본','profile/default':'개인정보','profile/profile-menu':'프로필 메뉴',
+      'profile/notification':'알림','profile/notification-detail':'알림 게시물','account-settings/sessions':'연결된 기기',
+      'account-settings/withdraw':'회원탈퇴'})[pair]||item.stateLabel;
+  }
   // Mode-specific menu visibility must not remove or rename any old pin route.
   for(const [id,allowed] of [
-   ['q2/unknown/email','simple'],['q2/single/email','detailed'],
+   ['q1/guest/email','simple'],['q2/unknown/email','simple'],['q2/single/email','detailed'],
    ['q2/mixed/email','detailed'],['q3/guest/email','simple'],
    ['q3/new-site-save/email','detailed'],['q3/duplicate-site/email','detailed'],['q3/no-sites/email','detailed'],
    ['q4/mixed/email','detailed'],['q4/missing-dialog/email','detailed']
   ])expected.items.find(row=>row.id===id).qaModes=[allowed];
   for(const row of expected.items){
+   if(row.id==='store-settings/edit/email')row.stateLabel='사업장 정보 입력됨';
+   if(row.id==='store-settings/detail/email')row.stateLabel='사업장 목록';
+   if(row.id==='store-settings/add/email')row.stateLabel='사업장 추가';
+   if(row.id==='proof/checking/email')row.stateLabel='업로드 중';
+   if(row.id==='proof/ready/email')row.stateLabel='업로드 완료 · 서명';
    if(row.screen==='login')row.description='이메일과 비밀번호 입력, 간편 로그인, 오류와 시도 제한을 확인합니다.';
    if(row.screen==='signup'&&row.state==='mismatch')row.stateLabel='비밀번호 길이 오류';
    if(row.screen==='login'&&row.state==='error')row.stateLabel='비밀번호 오류';
@@ -304,6 +337,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve PR68 before the account and business review.
+  ['d1e9ce1afdb67440a2ab647b2823af7ba96caf7ea3553da0c273e977487c26ba',{
+   pack:'ebf428c50614cfa78b2c5f4c7db5bfa2299b87f294d3709ea586d4e7d3545a90',
+   simple:'edff9ec3ab11fe379bbea27c1d880b27069eab49729f5ba378967938335e7306',detailed:'679b484f97d9c1a87f4435cd68df54fad7d16bc040101118f222f51255a1fab3'
+  }],
   // Preserve PR67 before the QA enrollment and bottom sheet update.
   ['454bfce0f347ef669203ee6b244ff9358f89a7b9265fafd80858d500d8f4908a',{
    pack:'0bd63cd0126b1d3279206383ad810ecaeea72c86d5763e316fd8e2ec113666ee',

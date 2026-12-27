@@ -2,7 +2,7 @@ import {createCommonControlPaint} from '../r3-common-motion.mjs';
 
 /** Keep the native select as the business value. The regular quantity-menu
  * controller owns opening, viewport placement, keyboard selection and focus. */
-export function mountToolbarSelect(select, bindMenu, id, motion = '') {
+export function mountToolbarSelect(select, bindMenu, id, motion = 'spring') {
   if (!select) return () => {};
   const doc = select.ownerDocument, fieldLabel = select.labels?.[0];
   const label = select.getAttribute('aria-label') || fieldLabel?.firstChild?.textContent?.trim() || '선택';

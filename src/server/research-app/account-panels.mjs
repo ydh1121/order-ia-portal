@@ -13,7 +13,8 @@ let panelSequence = 0;
 
 /** A product panel, shared by the research app and its QA frame. The adapter
  * selects real or fixture transport; this module never manufactures success. */
-export function mountResearchAccountPanel({id, container, signal, push, adapter, services, onNavigate, onLogout, setUnread, bindToolbarMenu, beforeSwitch, recoveryReview} = {}) {
+export function mountResearchAccountPanel({id, container, signal, push, adapter, services, onNavigate, onLogout, setUnread, bindToolbarMenu, beforeSwitch, recoveryReview, presentation} = {}) {
+  if (id==='profile.sessions'&&presentation)return presentation.sessions({container,signal,adapter});
   if (!researchAccountPanelIds.includes(id)) throw TypeError('RESEARCH_ACCOUNT_PANEL_UNSUPPORTED');
   if (!container?.ownerDocument || typeof adapter?.request !== 'function' || (!services && id.startsWith('profile.'))) throw TypeError('RESEARCH_ACCOUNT_PANEL_CONTEXT');
   if(id==='notifications.device')return mountNotificationPush({container,adapter,signal,standalone:true});
@@ -21,6 +22,7 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
     return mountResearchNotifications({container,adapter,signal,setUnread,bindToolbarMenu,showPreferences:id==='notifications',
       detailOnly:id==='notifications.detail',selectedId:selectedNotifications.get(adapter),sampleDetail:id==='notifications.detail'&&Boolean(adapter.fixture),
       onRequestDetail:push?item=>openAccountNotification(adapter,item.id,push):undefined,
+      ...(presentation?.notificationPreview(adapter,onNavigate)||{}),
       onOpenAll:typeof onNavigate==='function'?()=>onNavigate({screen:'notifications',state:'list'}):undefined});
   }
   if(id==='manage.delivery'||id==='manage.payments'){
@@ -28,7 +30,7 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
     const delivery=id==='manage.delivery',screen=delivery?'delivery-schedule':'payment-settlements';
     cta.type='button';cta.className='btn secondary';cta.textContent=delivery?'납품일정 상세 보기':'결제 및 정산 상세 보기';
     cta.onclick=()=>onNavigate?.({screen,state:delivery?'detail':'list'});container.replaceChildren(summary,cta);
-    const dispose=mountManagementSummary({container:summary,adapter,screen,signal});
+    const dispose=mountManagementSummary({container:summary,adapter,screen,signal,preview:presentation?.preview,navigate:onNavigate});
     return ()=>{dispose?.();cta.onclick=null;cta.remove();summary.remove();};
   }
   const document = container.ownerDocument, window = document.defaultView, U = window.QAUI;
@@ -94,14 +96,14 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
     const current = await adapter.request('/account', null, controller.signal); if (!alive()) return false;
     if (!Number.isSafeInteger(current?.revision) || current.revision < 0 || !current.profile || typeof current.profile !== 'object') throw Error('ACCOUNT_RESPONSE_INVALID');
     root.replaceChildren();
-    if (id === 'profile.connections') {
+    function mountConnections(host) {
       const labels = {google: 'Google', kakao: '카카오', naver: '네이버', apple: 'Apple'};
       const providerOf = link => typeof link === 'string' ? link : link?.provider;
       let pending = false;
       function renderLinks(account, notice = '') {
         const links = Array.isArray(account.profile.connections) ? account.profile.connections.filter(link => providerOf(link) !== 'email') : [];
-        root.replaceChildren();
-        if (!links.length) root.append(node('p', '연결된 간편 로그인 계정이 없어요.', 'muted'));
+        host.replaceChildren();
+        if (!links.length) host.append(node('p', '연결된 간편 로그인 계정이 없어요.', 'muted'));
         const actions = [];
         for (const link of links) {
           const provider = providerOf(link);
@@ -110,7 +112,8 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
           const card = node('article', undefined, 'ops-panel account-provider');
           card.append(node('strong', title));
           if (typeof link?.email === 'string') card.append(node('p', link.email, 'muted'));
-          root.append(card);
+          presentation?.provider(card,provider,link,account.profile);
+          host.append(card);
           if (account.capabilities?.lastLogin?.includes(provider)) {
             card.append(node('p','유일한 로그인 방법이에요. 다른 방법을 등록한 후 해제해 주세요.','muted'));
           }
@@ -149,16 +152,18 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
           });
           controls.append(cancel,confirm); confirmation.append(controls); card.append(ask,confirmation);
         }
-        status.tabIndex = -1; status.textContent = notice; root.append(status);
+        status.tabIndex = -1; status.textContent = notice; host.append(status);
       }
       renderLinks(current);
       return true;
     }
+    if (id === 'profile.connections') return mountConnections(root);
     if (id === 'profile.account') {
       const identity=node('dl',undefined,'account-login-summary');identity.append(node('dt',current.capabilities?.emailLogin===false?'연락 이메일':'로그인 이메일'),node('dd',current.profile.email||'—'));root.append(identity);
+      presentation?.identity({root,identity,current,signal:controller.signal,adapter});
       adapter.mountAccountSwitcher?.(root,current,controller.signal,beforeSwitch);
       const actions = node('div', undefined, 'mf-actions');
-      actions.append(button('개인정보', 'research-open-personal', () => navigate('profile.personal', '개인정보')),
+      if(!presentation)actions.append(button('개인정보', 'research-open-personal', () => navigate('profile.personal', '개인정보')),
         button('간편 로그인', 'research-open-connections', () => navigate('profile.connections', '간편 로그인')));
       root.append(actions);
       // Only a trusted click on the current QA registration control may start enrollment.
@@ -166,8 +171,17 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
       const registration={adapter,signal:controller.signal};
       if(adapter.fixture||adapter.context?.mode==='lab')registration.reviewState=recoveryReview||'ready';
       window.ORDER_REGISTER_RECOVERY_PASSKEY?.(actions,registration);
+      if(presentation) {
+        const links=node('section', undefined, 'account-connections');
+        const methods=node('section',undefined,'account-methods');
+        methods.append(node('h3','간편 로그인','account-section-label'),links);
+        root.append(methods);
+        mountConnections(links);
+        const devices=button('연결된 기기','research-devices',()=>push?.('profile.sessions','연결된 기기',devices));
+        root.append(devices);
+      }
       const sessionActions = node('div',undefined,'account-session-actions');
-      if (typeof onLogout === 'function') {
+      if (!presentation && typeof onLogout === 'function') {
         const logout = button('로그아웃','research-logout',async()=>{
           logout.disabled = true;
           try {await onLogout();}
@@ -182,10 +196,12 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
       return true;
     }
     mountReadonlyEmail(current.profile);
+    if(presentation)root.querySelector('.field-help')?.classList.add('sr-only');
     const form = node('form'), name = field('이름', 'name', current.profile.name, {max: 80, required: true, autocomplete: 'name'});
     const phone = field('전화번호', 'phone', current.profile.phone, {type: 'tel', autocomplete: 'tel'});
     form.noValidate = true; form.append(name.element, phone.element); root.append(form);
     const phoneControl = services.mountPhone(phone.input, {required: false}); fields.add(phoneControl);
+    if(presentation)presentation.personal(root,form,current);
     let revision = current.revision, pending = false, retry = null;
     const save = button('저장', 'research-save-profile', persist, 'primary'); status.textContent = ''; form.append(save, status);
     listen(form, 'submit', event => {event.preventDefault(); persist();});

@@ -157,7 +157,7 @@ test('research dial staggers along one arc, retraces reversals and leaves no clo
   const angles=arc.map(([dx,dy])=>Math.atan2(-dy,-dx)*180/Math.PI);
   for(const [i,angle] of angles.entries()){
    assert.ok(Math.abs(angle-(count===3?30:40)*(i+1))<.01,'same angular step throughout the fan');
-   assert.ok(Math.abs(distance()[i]-(count===3?112:94))<.01,'single radius from trigger center');
+   assert.ok(Math.abs(distance()[i]-(count===3?96:76))<.01,'single radius from trigger center');
   }
   for(let i=1;i<count;i++)assert.ok(Math.hypot(arc[i][0]-arc[i-1][0],arc[i][1]-arc[i-1][1])>49);
   assert.equal(frame,null);

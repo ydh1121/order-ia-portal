@@ -82,7 +82,23 @@ export async function serveR3Artifact(request,env){
     }),...supplemental.filter(row=>row.screen!=='admin-analytics')];
     const authoredIds=new Set(authoredInventory.map(row=>row.id));
     const inventory=[...authoredInventory,...researchNativeRows.filter(row=>!authoredIds.has(row.id))];
-    const currentInventory=inventory.filter(row=>!isRetiredResearchRow(row));
+    // Keep superseded account IDs in the review index for their original
+    // threads. The active menu only offers one owner for each action.
+    const inactiveAccountExamples=new Set(['store-settings/detail','profile/recovery-register-pending','profile/recovery-register-unavailable','profile/restricted','profile/connections','profile/device','profile/personal',
+      'account-settings/normal','account-settings/edit','account-settings/notifications',
+      'session-access/denied','session-access/unverified','session-access/draft']);
+    const accountLabels={'proof/checking':'업로드 중','proof/ready':'업로드 완료 · 서명',
+      'store-settings/edit':'사업장 정보 입력됨','store-settings/detail':'사업장 목록','store-settings/add':'사업장 추가','profile/menu':'기본','profile/default':'개인정보','profile/profile-menu':'프로필 메뉴',
+      'profile/notification':'알림','profile/notification-detail':'알림 게시물','account-settings/sessions':'연결된 기기',
+      'account-settings/withdraw':'회원탈퇴'};
+    const currentInventory=inventory.filter(row=>!isRetiredResearchRow(row)).map(row=>{
+      const name=accountLabels[row.screen+'/'+row.state];
+      return name||row.screen==='profile'?{...row,stateLabel:name||row.stateLabel,
+        ...(row.screen==='profile'?{label:'프로필·알림 설정'}:{})}:row;
+    });
+    const first=currentInventory.findIndex(r=>r.screen==='profile');
+    const menu=currentInventory.findIndex(r=>r.screen==='profile'&&r.state==='menu');
+    if(menu>first&&first!==-1)currentInventory.splice(first,0,...currentInventory.splice(menu,1));
     const items=await Promise.all((mode==='detailed'?currentInventory.filter(isResearchRow):currentInventory).map(async row=>{
       const {id,screen,state,variant,group,label,stateLabel,defaultWidth,phase,role,authoredChange,supplemental}=row;
       const reference=approvedRegistry[screen];
@@ -93,11 +109,11 @@ export async function serveR3Artifact(request,env){
       contentHashes??=hashes;
       // The catalog carries both modes so an existing pinned review remains
       // addressable even when its example is no longer offered in that mode.
-      const simpleOnly=screen==='q2'&&state==='unknown'||screen==='q3'&&state==='guest';
+      const simpleOnly=screen==='q2'&&state==='unknown'||['q1','q3'].includes(screen)&&state==='guest';
       const detailedOnly=screen==='q2'&&['single','mixed'].includes(state)
         ||screen==='q3'&&['new-site-save','duplicate-site','no-sites'].includes(state)
         ||screen==='q4'&&['mixed','missing-dialog'].includes(state);
-      const qaModes=simpleOnly?['simple']:detailedOnly?['detailed']:null;
+      const qaModes=inactiveAccountExamples.has(screen+'/'+state)?[]:simpleOnly?['simple']:detailedOnly?['detailed']:null;
       return {hashes,contentHashes,application,id,screen,state,variant,group,label:screen==='admin-analytics'?'매출 현황':screen==='q2'?'Q2 구매량·현재 가격':label,stateLabel:screen==='signup'&&state==='mismatch'?'비밀번호 길이 오류':screen==='login'&&state==='error'?'비밀번호 오류':screen==='login'&&state==='email-error'?'이메일 형식 오류':screen==='password'&&state==='sent'?'재설정 링크 발송 안내':screen==='otp'&&state==='sending'?'재전송 대기':stateLabel,defaultWidth,phase,role,...(qaModes?{qaModes}:{}),
         description:screen==='login'?'이메일과 비밀번호 입력, 간편 로그인, 오류와 시도 제한을 확인합니다.':row.description||reference?.description||'',
         routeIds:reference?.routeIds||[],variantLabel:reference?.variants?.[variant]||variant,
@@ -186,7 +202,10 @@ export async function serveR3Artifact(request,env){
   const brandArchive=archived&&archived===beforeBrand.archivedRows[r.id];
   const logoCorrectionArchive=archived&&archived===beforeLogoCorrection.archivedRows[r.id];
   const archivedCssHash=logoCorrectionArchive?beforeLogoCorrection.cssHash:brandArchive?beforeBrand.cssHash:interactionArchive?beforeInteraction.cssHash:beforeMotion.cssHash;
-  const css=archived&&cssHash!==archivedCssHash?await inflate(logoCorrectionArchive?beforeLogoCorrection.cssGzip:brandArchive?beforeBrand.cssGzip:interactionArchive?beforeInteraction.cssGzip:beforeMotion.cssGzip):await styles(sourceVersion);
+  // Four frozen epochs have exactly the same CSS. Keep a single copy in
+  // the Worker bundle. The archive test checks all four compressed sources.
+  if(archived&&archivedCssHash!==beforeMotion.cssHash)throw Error('ARCHIVED_STYLE_MISMATCH');
+  const css=archived&&cssHash!==archivedCssHash?await inflate(beforeMotion.cssGzip):await styles(sourceVersion);
   const libraryPad=!archived&&sourceVersion==='current'&&r.id==='common/default/email'&&body.includes('data-library-signature-slot');
   const {page,editable}=authoredFrameDocuments({r,width,release,artifactHash,version,bodyDigest,styleDigest:version==='previous'?previousCssHash:archived?archivedCssHash:libraryPad?r.currentStyleHash:cssHash,body,css:libraryPad?css+signatureLibraryCss:css});
   const candidates={login:'account',signup:'account',otp:'account',password:'account',terms:'account',business:'business',proof:'business',signature:'business',onboarding:'member', 'quote-wait':'member'};

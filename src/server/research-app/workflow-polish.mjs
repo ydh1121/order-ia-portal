@@ -1,3 +1,5 @@
+import {industrySearch} from './business-picker.mjs';
+import {bindLongMemo,enablePageRail,evidencePresentationCss,fileUpIcon,isolatedSiteEditor,mountReviewTrigger,pickSite,siteCard} from './evidence-presentation.mjs';
 import {mountRecoveryDocumentViewer,recoveryDocumentCss} from './recovery-document-viewer.mjs';
 import {signatureReceiptMarkup} from './signature-receipt.mjs';
 /** Presentation for the existing business/evidence contracts. The original
@@ -23,18 +25,12 @@ export const researchWorkflowPolishCss=String.raw`
 .research-evidence-settings>.wf-signature.research-signature{display:grid;gap:8px;border:0;padding:0;margin:2px 0 0}.research-signature>legend{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
 .ds .research-workflow .research-signature>.signature-label{margin:0;display:flex;align-items:center;justify-content:space-between;gap:12px}.research-signature .signature-label h3{margin:0;font-size:16px;font-weight:650}.research-signature .signature-label>.btn{margin:0;padding-inline:0}
 .research-signature-pad{position:relative;height:190px;border-radius:16px;background:#f2f4f6;overflow:hidden}.research-evidence-settings .research-signature-pad canvas{width:100%;height:190px;max-width:100%;border:0;border-radius:16px;background:#f2f4f6}.research-signature-pad>.wf-sign-placeholder{inset:0;display:grid;place-items:center;font-size:14px;text-align:center}
-.research-signature-alternative{font-size:13px;color:var(--muted,#6b7684)}.research-signature-alternative>summary{cursor:pointer;min-height:32px;display:flex;align-items:center}.research-signature-alternative>.wf-field{margin-top:8px;color:var(--ink,#20272a)}
-.signature-page .research-evidence-pages{gap:8px}.signature-page .research-evidence-pages>section{width:108px;padding:8px;border:0;border-radius:10px;background:var(--surface,#f2f4f6)}.signature-page .research-evidence-pages h3{font-size:12px;margin:0 0 6px}.signature-page .research-evidence-pages canvas{max-height:92px}
 .ds .research-workflow .wf-panel.signature-page>h2{margin:8px 0 28px;font-weight:750;color:#191f28}.signature-page>h2>span{display:block}
 .signature-page .research-evidence-editor>.research-evidence-settings{gap:0}
 .signature-page .research-evidence-settings>.research-signature-summary{margin:0 0 28px;padding:20px;display:grid;gap:0;background:#f2f4f6;border-radius:20px;color:#191f28}
 .research-signature-summary>.row{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:15px;line-height:23.25px}.research-signature-summary .muted{display:flex;align-items:center;gap:5px;white-space:nowrap}.research-signature-summary .divider{height:1px;background:#dbe0e5;margin:20px 0}
-.signature-page .research-signature-documents{min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:6px}.research-signature-summary .research-summary-edit{border:0;background:none;color:#4e5968;font:inherit;font-size:12px;cursor:pointer;padding:10.375px 2px;margin-block:-10.375px;min-height:44px;line-height:23.25px;touch-action:manipulation}.research-signature-documents strong{white-space:nowrap}
-.signature-page .research-signature-documents>.research-evidence-pages{display:flex;flex-wrap:nowrap;max-width:75px;overflow-x:auto;gap:3px;margin:0}.signature-page .research-signature-documents .research-evidence-pages>section{background:none;padding:0;flex:0 0 24px;width:24px}.signature-page .research-signature-documents .research-evidence-pages canvas{display:block;width:24px;height:24px;border-radius:4px;object-fit:cover}.signature-page .research-signature-documents .research-evidence-pages h3,.signature-page .research-signature-documents .research-evidence-pages button{display:none}
 .signature-page .research-evidence-settings>.wf-signature.research-signature{position:relative;gap:8px;margin:0}.signature-page .signature-label h3{font-size:20px;line-height:28px;font-weight:700}.signature-page .signature-label>.btn{min-height:44px;padding-inline:10px}
 .signature-page .research-signature-pad,.signature-page .research-signature-pad canvas{border-radius:18px}.research-signature-pad canvas{touch-action:none}.research-signature-pad>.wf-sign-placeholder{pointer-events:none}.wf-signature[data-ink=true] .research-signature-pad>.wf-sign-placeholder{visibility:hidden}
-.signature-page .research-signature-alternative:not([open]){position:absolute;inset:0 0 auto;height:0;pointer-events:none}.signature-page .research-signature-alternative>summary{pointer-events:auto}.signature-page .research-signature-alternative>summary{position:absolute;top:0;right:84px;min-height:44px}.signature-page .research-signature-alternative[open]>.wf-field{margin:0}
-.ds .signature-page .research-evidence-settings>label.check-row{box-sizing:border-box;min-height:48px;margin:16px 0 0;padding:8px 0;align-items:center;gap:11px;font-size:13px}
 .signature-page .research-evidence-editor{position:relative}.signature-page .research-evidence-settings{padding-bottom:96px}
 .ds .signature-page .research-evidence-settings>button[data-evidence-submit]{position:absolute;inset:auto 0 20px;margin:0}
 .research-evidence-page .research-workflow-receipt{flex:1;min-height:0;width:100%;box-sizing:border-box}
@@ -68,8 +64,6 @@ const evidenceScreenCss=String.raw`
 .research-evidence-page>.wf-status[data-error=true]>svg{width:18px;height:18px;flex:none}
 .research-evidence-page .research-file-drop:has([aria-invalid=true]){border-color:var(--danger,#d33443);background:#fff5f6}
 .research-evidence-page [hidden],.research-workflow [data-action=verify-business][hidden],.research-workflow [data-action=business-next][hidden],.research-workflow .document-section[hidden],.research-workflow .business-fields[hidden],.research-business-number-mask[hidden],.business-fields .shows-message .research-business-number-mask{display:none!important}
-.ds .business-page .research-evidence-settings>label.check-row{font-size:12px;line-height:1.5;color:var(--ink,#191f28);min-height:48px;align-items:center;gap:6px}
-@container(max-width:350px){.ds .business-page .research-evidence-settings>label.check-row{font-size:11px}}
 .research-evidence-viewer{box-sizing:border-box;width:min(920px,calc(100vw - 24px));max-height:calc(100dvh - 32px);border:1px solid #d9e0eb;border-radius:22px;padding:20px;background:white;color:#202b3c}.research-evidence-viewer::backdrop{background:#14233b70}.research-evidence-viewer .research-viewer-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}.research-evidence-viewer output{margin-right:auto}.research-evidence-viewer button{font:inherit;min-height:40px;border:1px solid #d6dce5;border-radius:12px;background:#f5f7fa;padding:8px 12px}.research-evidence-viewport{max-height:65dvh;overflow:auto;touch-action:pan-y}.research-evidence-viewport canvas{max-width:none!important;width:100%;height:auto!important;border:0!important}.research-evidence-viewport[data-zoom=true] canvas{width:180%}.research-evidence-viewer[data-editing=true] :is(canvas,.research-evidence-viewport){cursor:crosshair;touch-action:none}
 .research-evidence-viewer[data-single=true] .research-viewer-toolbar{display:flex;justify-content:flex-end}
 .research-evidence-viewer .research-viewer-toolbar .research-mask-toggle{border-color:transparent;color:white;background:var(--blue,#315de6)}
@@ -84,9 +78,9 @@ export function createDocumentSignaturePad(win,makePad,options={}){
   if(element.classList.contains('research-signature'))return pad;
   const make=(tag,className,text)=>{const node=win.document.createElement(tag);if(className)node.className=className;if(text)node.textContent=text;return node;};
   const canvas=element.querySelector('canvas'),placeholder=element.querySelector('.wf-sign-placeholder'),typed=element.querySelector('.wf-field'),clear=element.querySelector('button');
-  const head=make('div','signature-label row between'),box=make('div','research-signature-pad'),alternative=make('details','research-signature-alternative');
+  const head=make('div','signature-label row between'),box=make('div','research-signature-pad');
   element.classList.add('research-signature');clear.className='btn text';head.append(make('h3',null,'서명'),clear);
-  box.append(canvas,placeholder);alternative.append(make('summary',null,'이름으로 서명'),typed);element.append(head,box,alternative);
+  typed.remove();box.append(canvas,placeholder);element.append(head,box);
   return pad;
 }
 
@@ -94,7 +88,7 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
   if(win.ORDER_RESEARCH_WORKFLOW_POLISH)return win.ORDER_RESEARCH_WORKFLOW_POLISH;
   const doc=win.document,workflow=win.ORDER_WORKFLOW_MOTION,editor=win.ORDER_EVIDENCE_EDITOR;
   if(!workflow||typeof editor!=='function'||typeof win.QAUI?.icon!=='function'||typeof win.QAUI?.field!=='function')throw Error('RESEARCH_WORKFLOW_DEPENDENCY_MISSING');
-  const originals={mountBusiness:workflow.mountBusiness,mountEvidence:workflow.mountEvidence,signaturePad:workflow.signaturePad},active=new Set(),signaturePads=new WeakMap();
+  const originals={mountBusiness:workflow.mountBusiness,mountEvidence:workflow.mountEvidence,signaturePad:workflow.signaturePad},active=new Set(),signaturePads=new WeakMap(),evidenceContexts=new WeakMap(),exampleFiles=new WeakSet();
   const businessClasses={sectors:[],industries:[],rows:[]};let classesPromise;
   function loadBusinessClasses(){
     if(classesPromise)return classesPromise;
@@ -109,7 +103,7 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       const mealSectors=['숙박 및 음식점업','제조업','도매 및 소매업','농업, 임업 및 어업','교육서비스업','보건업 및 사회복지 서비스업'];
       const sectorRank=value=>{const index=mealSectors.indexOf(value);return index<0?mealSectors.length:index;};
       const industryRank=value=>/제과점업/.test(value)?0:/한식 일반 음식점업/.test(value)?1:/빵류 제조업/.test(value)?2:/달걀|계란|조란|기타 비가공 식품 도매/.test(value)?3:/음식점|식료품|급식|빵류/.test(value)?4:5;
-      businessClasses.rows=data.rows;
+      businessClasses.rows=data.rows;businessClasses.suggest=industrySearch(data.rows);
       const sectors=[...new Set(data.rows.map(row=>row[1]))].sort((a,b)=>sectorRank(a)-sectorRank(b));
       const industries=[...new Set(data.rows.map(row=>row[2]))].sort((a,b)=>industryRank(a)-industryRank(b));
       businessClasses.sectors.splice(0,businessClasses.sectors.length,...sectors);
@@ -117,9 +111,9 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       return businessClasses;
     })().catch(error=>{classesPromise=null;throw error;});return classesPromise;
   }
-  const style=doc.createElement('style');style.dataset.researchWorkflowPolish='';style.textContent=researchWorkflowPolishCss+evidenceScreenCss+recoveryDocumentCss;doc.head.append(style);
+  const style=doc.createElement('style');style.dataset.researchWorkflowPolish='';style.textContent=researchWorkflowPolishCss+evidenceScreenCss+recoveryDocumentCss+evidencePresentationCss;doc.head.append(style);
   const el=(tag,text,className)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
-  const icon=(type)=>{if(type==='alert'){const holder=doc.createElement('span');holder.innerHTML=win.QAUI.icon('alert',18);return holder.firstElementChild;}const n=doc.createElementNS('http://www.w3.org/2000/svg','svg');n.setAttribute('viewBox','0 0 24 24');n.setAttribute('fill','none');n.setAttribute('stroke','currentColor');n.setAttribute('stroke-width','1.8');n.setAttribute('aria-hidden','true');n.innerHTML=type==='upload'?'<path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/>':'<circle cx="12" cy="12" r="10"/><path d="m7 12 3 3 7-7"/>';return n;};
+  const icon=(type)=>{if(type==='alert'){const holder=doc.createElement('span');holder.innerHTML=win.QAUI.icon('alert',18);return holder.firstElementChild;}const n=doc.createElementNS('http://www.w3.org/2000/svg','svg');n.setAttribute('viewBox','0 0 24 24');n.setAttribute('fill','none');n.setAttribute('stroke','currentColor');n.setAttribute('stroke-width','1.8');n.setAttribute('aria-hidden','true');n.innerHTML=type==='store'?'<path d="M3 10v11h18V10M2 9l2-6h16l2 6a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0Zm7 12v-6h6v6"/>' : type==='upload'?'<path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/>':'<circle cx="12" cy="12" r="10"/><path d="m7 12 3 3 7-7"/>';return n;};
   const lifecycle=(signal)=>{const controller=new win.AbortController();let done=false;const work=[];const dispose=()=>{if(done)return;done=true;controller.abort();signal?.removeEventListener('abort',dispose);for(const fn of work.reverse())fn();active.delete(dispose);};active.add(dispose);signal?.addEventListener('abort',dispose,{once:true});if(signal?.aborted)dispose();return {signal:controller.signal,add:fn=>work.push(fn),dispose};};
   // A confirmed operation can replace the entire form. Keep its terminal face
   // visible through the real width/check animations, never an artificial timer.
@@ -166,31 +160,39 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     if(upload){upload.hidden=true;for(const input of upload.querySelectorAll('input'))input.disabled=true;}
     if(next)next.hidden=true;
     const fixture=adapter?.fixture,reviewBusiness=api.reviewScenario===true&&fixture?.inspect().source.kind==='dummy';
+    if(reviewBusiness&&options.state==='filled'&&fields){
+      for(const [key,value] of Object.entries({'business-number':'123-45-67890','business-name':'오더 베이커리','owner-name':'김하늘','business-sector':'숙박 및 음식점업','business-type':'제과점업'})){
+        const input=fields.querySelector('[name="'+key+'"]');
+        if(input){input.value=value;win.QAUI?.syncField?.(input);}
+      }
+      fields.querySelector('.opening-date output').textContent='2022/04/18';
+    }
     if(reviewBusiness&&['document','verified','document-upload','document-mask','document-sites'].includes(options.state)){
-      const showDocument=(site=null)=>{
-        const multi=options.state==='document-sites';
-        const id=multi?'qa-review-business-document-'+site.key:'qa-review-business-document';
-        const record={id,kind:'business',org_id:'qa-store',site_id:multi?site.key:'qa-site',
-          context:{businessName:multi?site.name:'오더 종로점'},revision:1,state:'EVIDENCE_REQUIRED',evidenceId:null,actions:['attach']};
-        const cases=fixture.inspect().data.cases,existing=cases.find(item=>item.id===id);
-        if(!existing){
-          fixture.configure({data:{cases:[...cases,record]}});
-          life.add(()=>{const snapshot=fixture.inspect();if(!snapshot.disposed)fixture.configure({data:{cases:snapshot.data.cases.filter(item=>item.id!==id)}});});
+      const sites=[{name:'오더 종로점',key:'qa-site'},{name:'오더 성수점',key:'qa-site-seongsu'}].map(site=>({
+        id:'qa-review-business-document-'+site.key,kind:'business',org_id:'qa-store',site_id:site.key,
+        context:{businessName:site.name},revision:1,state:'EVIDENCE_REQUIRED',evidenceId:null,actions:['attach']
+      }));
+      const showDocument=(chosen=sites[0],batch=false)=>{
+        const multi=batch||['document-upload','document-mask'].includes(options.state);
+        const records=multi?sites:[chosen],cases=fixture.inspect().data.cases;
+        if(records.some(record=>cases.some(item=>item.id===record.id&&(item.site_id!==record.site_id||item.org_id!==record.org_id||item.kind!=='business'))))return;
+        const added=records.filter(record=>!cases.some(item=>item.id===record.id));
+        if(added.length){
+          fixture.configure({data:{cases:[...cases,...added]}});
+          life.add(()=>{const snapshot=fixture.inspect();if(!snapshot.disposed)fixture.configure({data:{cases:snapshot.data.cases.filter(item=>!added.some(record=>record.id===item.id))}});});
         }
-        const target=existing||record;
-        if(target.site_id!==record.site_id||target.org_id!==record.org_id||target.kind!=='business')return;
-        const evidence=workflow.mountEvidence(root,{api,kind:'business',state:options.state,caseRecord:target,signal:life.signal});life.add(()=>evidence.destroy());
+        const target=cases.find(item=>item.id===chosen.id)||chosen;
+        const evidence=workflow.mountEvidence(root,{api,kind:'business',state:options.state,caseRecord:target,sites:multi?records:undefined,signal:life.signal});life.add(()=>evidence.destroy());
       };
       if(options.state==='document-sites'){
-        // This chooser belongs only to the isolated reviewer. The operational
-        // editor continues to receive the scope from the verified case.
         const chooser=el('section',undefined,'page business-page research-site-choice');
-        chooser.append(el('h2','등록증을 제출할 사업장'));
-        for(const site of [{name:'오더 종로점',key:'qa-site'},{name:'오더 성수점',key:'qa-site-seongsu'}]){
-          const choice=el('button',site.name,'btn secondary');choice.type='button';
-          choice.addEventListener('click',()=>showDocument(site),{signal:life.signal});
-          chooser.append(choice);
+        chooser.append(el('h2','등록증을 제출할 사업장'),el('p','한 곳을 선택하거나 여러 사업장의 등록증을 한 번에 올리세요.'));
+        for(const site of sites){
+          const choice=siteCard(el,icon,site);
+          choice.addEventListener('click',()=>showDocument(site),{signal:life.signal});chooser.append(choice);
         }
+        const batch=el('button','여러 사업장 한 번에 등록','btn primary site-batch');batch.type='button';
+        batch.addEventListener('click',()=>showDocument(sites[0],true),{signal:life.signal});chooser.append(batch);
         root.replaceChildren(chooser);
       }else if(['document-upload','document-mask'].includes(options.state))showDocument();
       else if(options.state==='document'){
@@ -209,8 +211,8 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       else{
         if(fields){fields.hidden=true;fields.inert=true;}
         root.querySelector('[data-action=open-case-business]')?.remove();
-        const mark=root.querySelector('.verification-mark');if(mark){mark.dataset.businessConfirmed='';mark.classList.add('research-business-verified');mark.append(el('span','사업자 정보를 확인했어요. 등록증을 제출해 주세요.'));}
-        if(next){next.hidden=false;next.textContent='사업자등록증 제출';next.addEventListener('click',showDocument,{once:true,signal:life.signal});}
+        const mark=root.querySelector('.verification-mark');if(mark){mark.closest('.business-page')?.classList.add('business-outcome');mark.dataset.businessConfirmed='';mark.classList.add('research-business-verified');mark.append(el('span','사업자 정보를 확인했어요. 등록증을 제출해 주세요.'));}
+        if(next){next.hidden=false;next.textContent='사업자등록증 제출';next.addEventListener('click',()=>showDocument(),{once:true,signal:life.signal});}
       }
       return {destroy:life.dispose};
     }
@@ -223,11 +225,12 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     const number=fields?.querySelector('[name=business-number]');
     if(number){
       const shell=number.closest('.input-shell')||number.parentElement,mask=el('span',undefined,'research-business-number-mask'),entered=el('span'),remaining=el('span');entered.dataset.entered='';mask.setAttribute('aria-hidden','true');mask.append(entered,remaining);mask.hidden=true;shell.append(mask);const placeholder=number.placeholder;
-      const sync=()=>{const focused=doc.activeElement===number&&!number.disabled;mask.hidden=!focused;number.placeholder=focused?'':placeholder;if(!focused)return;const css=win.getComputedStyle(number);for(const key of ['fontFamily','fontSize','fontWeight','fontVariantNumeric','lineHeight','letterSpacing','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'])mask.style[key]=css[key];mask.style.borderStyle='solid';mask.style.borderColor='transparent';const digits=number.value.replace(/\D/g,'').slice(0,10),slots=digits.padEnd(10,'□'),formatted=slots.slice(0,3)+'-'+slots.slice(3,5)+'-'+slots.slice(5);entered.textContent=number.value;remaining.textContent=formatted.slice(number.value.length);};
+      const sync=()=>{const focused=doc.activeElement===number&&!number.disabled;mask.hidden=!focused;number.placeholder=focused?'':placeholder;if(!focused)return;const css=win.getComputedStyle(number);for(const key of ['fontFamily','fontSize','fontWeight','fontVariantNumeric','lineHeight','letterSpacing','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'])mask.style[key]=css[key];mask.style.borderStyle='solid';mask.style.borderColor='transparent';const digits=number.value.replace(/\D/g,'').slice(0,10),slots=digits.padEnd(10,'0'),formatted=slots.slice(0,3)+'-'+slots.slice(3,5)+'-'+slots.slice(5);entered.textContent=number.value;remaining.textContent=formatted.slice(number.value.length);};
       for(const type of ['focus','blur','input','compositionend'])number.addEventListener(type,event=>{if(event.isComposing){mask.hidden=true;return;}sync();},{signal:life.signal});win.addEventListener('resize',sync,{signal:life.signal});life.add(()=>mask.remove());
     }
     if(!fields){
-      const text=root.querySelector('.business-message.info>span');if(text)text.textContent='사업자 조회에 연결하지 못했어요.\n잠시 후 다시 시도해 주세요.';
+      root.querySelector('.business-page')?.classList.add('business-outcome','retry-outcome');
+      const text=root.querySelector('.business-message.info>span');if(text)text.textContent='사업자 정보를 조회할 수 없어요.\n입력한 내용은 유지돼요. 잠시 후 다시 시도해 주세요.';
       root.querySelector('[data-action=open-case-business]')?.remove();
       const actions=root.querySelector('.bottom-actions');if(actions&&typeof api.select==='function'){const retry=el('button','다시 시도','btn primary');retry.type='button';retry.addEventListener('click',()=>api.select('business','empty'),{signal:life.signal});actions.append(retry);}
     }
@@ -235,7 +238,13 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       let note=input.closest('.business-combobox,.field')?.querySelector('[data-business-classification]');if(!note){note=el('small','국세청 업종 목록을 불러오는 중이에요.');note.dataset.businessClassification='';input.closest('.business-combobox,.field')?.append(note);}
       loadBusinessClasses().then(()=>{if(life.signal.aborted)return;note.remove();if(doc.activeElement===input&&!input.disabled)input.dispatchEvent(new win.Event('input',{bubbles:true}));}).catch(()=>{if(!life.signal.aborted)note.textContent='업종 목록을 불러오지 못했어요. 등록증에 적힌 명칭을 직접 입력해 주세요.';});
     },{once:true,signal:life.signal});
-    const proxy=Object.create(adapter||null);proxy.request=async(...args)=>{try{const result=await adapter.request(...args);if(args[0]==='/business-verifications')outcome=result.item?.verified?'verified':'mismatch';return result;}catch(e){if(args[0]==='/business-verifications'){diagnostic=e.data?.businessVerification;outcome=['BUSINESS_PROVIDER_UNAVAILABLE','BUSINESS_PROVIDER_RESPONSE_INVALID'].includes(e.message)?'provider':e.message==='BUSINESS_INFORMATION_MISMATCH'?'mismatch':'application';}throw e;}};
+    let business;
+    const proxy=Object.create(adapter||null);proxy.request=async(...args)=>{
+      if(args[0]==='/business-verifications'){
+        const {number,name,owner,openingDate}=args[1];
+        business={registrationNumber:number,name,representative:owner,openedAt:openingDate};
+      }
+      try{const result=await adapter.request(...args);if(args[0]==='/business-verifications')outcome=result.item?.verified?'verified':'mismatch';return result;}catch(e){if(args[0]==='/business-verifications'){diagnostic=e.data?.businessVerification;outcome=['BUSINESS_PROVIDER_UNAVAILABLE','BUSINESS_PROVIDER_RESPONSE_INVALID'].includes(e.message)?'provider':e.message==='BUSINESS_INFORMATION_MISMATCH'?'mismatch':'application';}throw e;}};
     if(verify)verify.addEventListener('click',e=>{
       for(const field of fields?.querySelectorAll('input')||[])clearError(field);
       const invalid=[['business-number','사업자등록번호를 확인해 주세요',v=>v.replace(/\D/g,'').length===10],['business-name','상호를 입력해 주세요.'],['owner-name','대표자명을 입력해 주세요.'],['business-sector','업태를 입력해 주세요.'],['business-type','업종을 입력해 주세요.']].filter(([name,,check])=>{const field=root.querySelector('[name="'+name+'"]');return field&&!(check?check(field.value):field.value.trim());});
@@ -248,7 +257,7 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     }).finally(()=>finishFace(button));
     const base=originals.mountBusiness.call(this,root,{...options,signal:life.signal,api:{...api,adapter:proxy,...(motion?{motion}:{})}});
     let evidencePolish;
-    root.querySelector('[data-action=business-next]')?.addEventListener('click',()=>win.queueMicrotask(()=>{if(root.querySelector('.wf-panel')){root.__orderSelectedFiles=[];evidencePolish??=polishEvidence(root,{kind:'business',api});}}),{signal:life.signal});
+    root.querySelector('[data-action=business-next]')?.addEventListener('click',()=>win.queueMicrotask(()=>{if(root.querySelector('.wf-panel')){root.__orderSelectedFiles=[];evidencePolish??=polishEvidence(root,{kind:'business',api,business});}}),{signal:life.signal});
     const observer=new win.MutationObserver(()=>{
       // The evidence editor replaces the verified form inside this same root.
       if (!fields || !root.contains(fields)) { observer.disconnect(); return; }
@@ -278,7 +287,7 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     if(reviewOnly){receipt.dataset.reviewOnly='true';receipt.setAttribute('aria-label','검토용 접수 예시');if(status)status.hidden=true;}else if(status)receipt.append(status);panel.append(receipt);
   }
   function isEvidenceReview(options){
-    const {api,state}=options,screen=api?.screen,allowed=screen==='signature'?['empty','drawn','missing','processing','done']:screen==='proof'?['empty','selected','oversize','format','checking','blocked','error','ready']:screen==='business'?['document-upload','document-mask']:[];
+    const {api,state}=options,screen=api?.screen,allowed=screen==='signature'?['empty','drawn','missing','processing','done']:screen==='proof'?['empty','selected','oversize','format','checking','blocked','blocked-single','blocked-multiple','error','ready']:screen==='business'?['document-upload','document-mask']:[];
     // Only an explicitly selected review scenario may supply synthetic state.
     // No upload, attach, receipt or case mutation is used to draw these examples.
     return api?.reviewScenario===true&&allowed.includes(state)&&api.adapter?.fixture?.source?.kind==='dummy';
@@ -314,15 +323,16 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
         finish();
       },{once:true,signal:life.signal});
       sample.toBlob(blob=>{
-        if(life.signal.aborted||!blob||!win.DataTransfer)return;
-        const transfer=new win.DataTransfer();transfer.items.add(new win.File([blob],'사업자등록증 예시.png',{type:'image/png'}));
+        if(life.signal.aborted||!blob||!win.DataTransfer||file.dataset.customerSelection)return;
+        const transfer=new win.DataTransfer(),sampleFile=new win.File([blob],'사업자등록증 예시.png',{type:'image/png'});exampleFiles.add(file);transfer.items.add(sampleFile);
         file.files=transfer.files;file.dispatchEvent(new win.Event('change',{bubbles:true}));
       },'image/png');
       return true;
     }
     if(screen==='proof'&&state==='empty'){finish();return true;}
-    if(screen==='proof'&&['blocked','error'].includes(state)){
-      status.textContent=state==='blocked'?'이 파일은 차단됐어요. 다른 파일을 다시 올려주세요.':'파일을 올리지 못했어요. 다시 올려주세요.';status.dataset.error='true';file.setAttribute('aria-invalid','true');file.addEventListener('change',()=>file.removeAttribute('aria-invalid'),{once:true,signal:life.signal});finish();return true;
+    if(screen==='proof'&&['blocked','blocked-single','blocked-multiple','error'].includes(state)){
+      const names=state==='blocked-multiple'?['거래명세서.pdf','매입내역.png']:['거래명세서.pdf'];
+      status.textContent=state==='error'?'파일을 올리지 못했어요. 다시 올려주세요.':names.join(' · ')+'\n'+names.length+'개 파일이 차단됐어요. 다른 파일을 다시 올려주세요.';status.dataset.error='true';file.setAttribute('aria-invalid','true');file.addEventListener('change',()=>file.removeAttribute('aria-invalid'),{once:true,signal:life.signal});finish();return true;
     }
     const pending=label=>{
       const control=screen==='proof'?settings.querySelector('.research-proof-next'):save;if(!control)return;
@@ -342,13 +352,13 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
           const consent=settings.querySelector(':scope > label>input[type=checkbox]');if(consent)consent.checked=true;
         }
         if(state==='processing')pending('자료와 서명 제출 중');
-      }else if(state==='checking'){status.textContent='파일을 안전하게 확인하고 있어요.';status.dataset.error='false';pending('파일 확인 중');}
+      }else if(state==='checking'){status.textContent='파일을 올리고 있어요.';status.dataset.error='false';pending('파일 업로드 중');}
       finish();
     },{once:true,signal:life.signal});
     const bytes=state==='oversize'?new Uint8Array(10_000_001):state==='format'?new Uint8Array([81,65]):Uint8Array.from(win.atob('iVBORw0KGgoAAAANSUhEUgAAAMAAAACQCAIAAADRMPOnAAACbklEQVR4nO3SsU0DURREUddJFVRDHcRUQEMIiQQCEkS2jHaMx+fohT9Yzd7L2/uHc3++y9W/wN30CchFJyAXnYBcdAJy0QnIRScgF52AXHQCctEJyEUnIBedgFx0hwN6eHxy33f1n/cfTkACEpCABHSLd/Wf9x9OQALqBuTczxOQi05ALjoBuegE5KITkItOQC46AbnoBOSiE5CLTkAuOgG56C6fEBAQEQERERARAREREBEBEREQEQERERARAREREBEBEREQkWMBPb+8unu4EwM69H7b6hoCKlldQ0Alq2sIqGR1DQGVrK4hoJLVNQRUsrqGgEpW1xBQyeoaAipZXUNAJatrCKhkdQ0BlayuIaCS1TUEVLK6hoBKVtcQUMnqGgIqWV1DQCWrawioZHUNAZWsriGgktU1BFSyusa5Abl7uBMDOvR+2+oaAipZXUNAJatrCKhkdQ0BlayuIaCS1TUEVLK6hoBKVtcQUMnqGgIqWV1DQCWrawioZHUNAZWsriGgktU1BFSyuoaASlbXEFDJ6hoCKlldQ0Alq2sIqGR1DQGVrK4hoJLVNQRUsrrGuQG5e7gTAzr0ftvqGgIqWV1DQCWrawioZHUNAZWsriGgktU1BFSyuoaASlbXEFDJ6hoCKlldQ0Alq2sIqGR1DQGVrK4hoJLVNQRUsrqGgEpW1xBQyeoaAipZXUNAJatrCKhkdQ0BlayuIaCS1TUEVLK6xrkBuXu4swKCXwREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEBEREQEQERERARAREREBEvgDfXHnfLUcT/gAAAABJRU5ErkJggg=='),char=>char.charCodeAt(0));
     const sample=new win.File([bytes],state==='format'?'검토용 형식 오류.txt':'검토용 거래명세서.png',{type:state==='format'?'text/plain':'image/png'});
     if(typeof sample.arrayBuffer!=='function')Object.defineProperty(sample,'arrayBuffer',{value:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)});
-    let restore;
+    exampleFiles.add(file);let restore;
     if(typeof win.DataTransfer==='function'){const transfer=new win.DataTransfer();transfer.items.add(sample);file.files=transfer.files;}
     else{const before=Object.getOwnPropertyDescriptor(file,'files');Object.defineProperty(file,'files',{value:[sample],configurable:true});restore=()=>before?Object.defineProperty(file,'files',before):delete file.files;}
     file.dispatchEvent(new win.Event('change',{bubbles:true}));restore?.();
@@ -360,8 +370,9 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
   function polishEvidence(root,options){
     root.classList.add('research-workflow');const panel=root.querySelector('.wf-panel'),heading=panel?.querySelector('h2');if(!panel)return ()=>{};
     panel.classList.add('page','research-evidence-page',options.kind==='business'?'business-page':options.api?.screen==='signature'?'signature-page':'proof-page');
-    if(heading&&options.kind==='business'&&options.caseRecord?.context?.businessName){
-      const name=el('p',options.caseRecord.context.businessName,'research-document-site');heading.after(name);
+    evidenceContexts.set(panel,{...options,assignments:[]});
+    if(heading&&options.kind==='business'&&(options.caseRecord?.context?.businessName||options.business?.name)){
+      const name=el('p',options.sites&&options.state==='document-sites'?'여러 사업장 등록':options.caseRecord?.context?.businessName||options.business.name,'research-document-site');name.prepend(icon('store'));heading.after(name);
     }
     if(heading&&options.kind!=='business')heading.textContent=options.api?.screen==='signature'?'서명이 필요해요':'거래내역 증빙';
     const select=panel.querySelector(':scope > .wf-field select'),start=panel.querySelector(':scope > .wf-button'),life=lifecycle(options.signal);let opened=false,reviewApplied=false,presentation,showingReceipt=false;
@@ -370,18 +381,20 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       const settings=panel.querySelector('.research-evidence-settings'),upload=settings?.querySelector('.research-file-drop'),pages=settings?.querySelector('.research-evidence-pages'),signature=settings?.querySelector('.wf-signature'),consent=settings?.querySelector(':scope > label>input[type=checkbox]')?.parentElement,save=settings?.querySelector('[data-evidence-submit]');
       if(!settings||!upload||!signature||!consent||!save)return;
       restoreMemoField(panel.querySelector('[name=document-memo]'));
-      const purpose=panel.querySelector('.proof-purpose'),memo=panel.querySelector('[name=document-memo]')?.closest('.wf-field'),meter=panel.querySelector('.memo-meter'),hint=settings.querySelector(':scope > p'),galleryHead=el('section',undefined,'research-signature-summary'),edit=el('button','자료 수정','research-summary-edit'),next=el('button','다음','btn primary research-proof-next');
-      settings.parentElement.classList.add('research-evidence-editor');save.textContent='제출하기';save.classList.add('btn','primary');edit.type=next.type='button';
+      bindLongMemo(panel.querySelector('[name=document-memo]'),{max:500,signal:life.signal,meter:panel.querySelector('.memo-meter')});
+      for(const item of panel.querySelectorAll('.proof-purpose li'))item.prepend(icon('check'));
+      const purpose=panel.querySelector('.proof-purpose'),memo=panel.querySelector('[name=document-memo]')?.closest('.wf-field'),meter=panel.querySelector('.memo-meter'),hint=settings.querySelector(':scope > p'),galleryHead=el('section',undefined,'research-signature-summary'),next=el('button','다음','btn primary research-proof-next');
+      settings.parentElement.classList.add('research-evidence-editor');save.textContent='제출하기';save.classList.add('btn','primary');next.type='button';
       const filesRow=el('div',undefined,'row'),filesLabel=el('span','제출 자료','muted'),documents=el('div',undefined,'research-signature-documents'),count=el('strong'),siteRow=el('div',undefined,'row'),site=el('strong');
-      filesLabel.append(doc.createTextNode(' '),edit);documents.append(count);filesRow.append(filesLabel,documents);siteRow.append(el('span','사업장','muted'),site);galleryHead.append(filesRow,el('div',undefined,'divider'),siteRow);pages.before(galleryHead);
+      filesRow.append(filesLabel,count);siteRow.append(el('span','사업장','muted'),site);galleryHead.append(siteRow,filesRow,documents);pages.before(galleryHead);
       for(const node of consent.childNodes)if(node.nodeType===3)node.textContent='제출 자료와 서명 내용을 확인했어요.';
       if(memo)signature.before(memo);if(meter)signature.before(meter);settings.append(next);
       let step=options.api?.screen==='signature'?'signature':'proof',hasDocuments=Boolean(pages.querySelector('canvas')),fileCount=0;
       const render=()=>{
         if(pages.querySelector('canvas'))hasDocuments=true;const signing=step==='signature';
-        panel.classList.toggle('signature-page',signing);panel.classList.toggle('proof-page',!signing);panel.dataset.evidenceStep=step;const title=signing?'서명이 필요해요':'거래내역 증빙';if(signing){if(!heading.querySelector('span'))heading.replaceChildren(el('span','서명이 '),doc.createTextNode('필요해요'));}else if(heading.textContent!==title)heading.textContent=title;
+        panel.classList.toggle('signature-page',signing);panel.classList.toggle('proof-page',!signing);panel.dataset.evidenceStep=step;const title=signing?'서명이 필요해요':'거래내역 증빙';if(heading.textContent!==title)heading.textContent=title;
         if(signing&&pages.parentElement!==documents)documents.prepend(pages);else if(!signing&&pages.parentElement!==settings)galleryHead.after(pages);
-        const summary='거래명세서 '+fileCount+'개',business=panel.dataset.evidenceBusiness||'사업장 이름 미등록';if(count.textContent!==summary)count.textContent=summary;if(site.textContent!==business)site.textContent=business;
+        const summary='파일 '+fileCount+'개',business=panel.dataset.evidenceBusiness||'사업장 이름 미등록';if(count.textContent!==summary)count.textContent=summary;if(site.textContent!==business)site.textContent=business;
         for(const node of [purpose,memo,meter])if(node)node.hidden=signing;
         upload.hidden=signing&&hasDocuments;if(hint)hint.hidden=signing;galleryHead.hidden=!signing||!hasDocuments;signature.hidden=consent.hidden=save.hidden=!signing;next.hidden=signing;
       };
@@ -398,7 +411,23 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
         if(save.disabled)return;
         step='signature';render();heading.focus({preventScroll:true});panel.scrollIntoView?.({block:'start',behavior:'auto'});
       },{signal:life.signal});
-      edit.addEventListener('click',()=>{if(file.disabled)return;step='proof';render();file.focus();},{signal:life.signal});
+      panel.addEventListener('research-evidence-return',()=>{if(file.disabled)return;step='proof';render();file.focus();},{signal:life.signal});
+      panel.addEventListener('research-evidence-ready',event=>{
+        if(step!=='proof'||event.detail.example&&options.state!=='ready')return;
+        next.click();
+      },{signal:life.signal});
+      const lock=()=>{
+        const disabled=file.disabled||save.getAttribute('aria-busy')==='true';
+        if(signature.disabled!==disabled)signature.disabled=disabled;
+        signature.inert=pages.inert=disabled;pages.toggleAttribute('data-locked',disabled);
+        const reset=signature.querySelector('button');if(reset)reset.disabled=disabled;
+        for(const canvas of settings.querySelectorAll('canvas')){
+          canvas.setAttribute('aria-disabled',String(disabled));canvas.tabIndex=disabled?-1:0;
+        }
+      };
+      const busy=new win.MutationObserver(lock);
+      busy.observe(save,{attributes:true,attributeFilter:['aria-busy','disabled']});busy.observe(file,{attributes:true,attributeFilter:['disabled']});
+      life.add(()=>busy.disconnect());lock();
       confirmed.addEventListener('change',()=>clearError(signature),{signal:life.signal});
       save.addEventListener('click',event=>{
         if(file.disabled||save.disabled)return;
@@ -463,14 +492,22 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     const expired=options.readOnly&&options.evidenceId&&fixture?.source?.kind==='dummy'&&
       fixture.hasEvidencePacket?.(options.caseId,options.evidenceId)===false;
     if(expired)options={...options,evidenceId:null};
-    const base=editor({...options,onError:message=>{options.onError?.(selectedProblem||(/파일/.test(message)?message+' 다른 파일을 다시 올려주세요.':message));}});
+    const review=evidenceContexts.get(container.closest('.research-evidence-page'));
+    let batch=[],example=false,sequence=0;
+    const base=editor({...isolatedSiteEditor(win,options,review,signal),onError:message=>{
+      const failed=batch[Number(file?.dataset.failedFile)];
+      const names=batch.filter(item=>!item.size||item.size>10_000_000||!['application/pdf','image/png','image/jpeg'].includes(item.type));
+      const blocked=(names.length?names:failed?[failed]:[]).map(item=>item.name).filter(Boolean);
+      options.onError?.((blocked.length?blocked.join(' · ')+'\n':'')+(selectedProblem||(/파일/.test(message)?message+' 다른 파일을 다시 올려주세요.':message)));
+    }});
     container.classList.add('research-workflow');
     const file=container.querySelector('input[type=file]'),settings=container.querySelector('fieldset');
     if(settings){
       settings.classList.add('research-evidence-settings');
       if(expired)settings.append(el('div','검토용 파일과 서명은 새로고침 후에는 열 수 없어요.'));
       const upload=file?.closest('label'),hint=settings.querySelector(':scope > p'),pages=settings.querySelector(':scope > div'),signature=settings.querySelector(':scope > .wf-signature'),consent=settings.querySelector(':scope > label>input[type=checkbox]')?.parentElement,save=[...settings.querySelectorAll(':scope > button')].find(button=>button.textContent==='가림 처리본 제출');
-      if(hint)hint.textContent=options.recovery?'제3자의 개인정보는 범위를 지정해서 가려 주세요.':'제3자의 개인정보는 가릴 영역의 범위를 지정해서 가려 주세요.';
+      if(hint&&!options.recovery)hint.className='research-file-guide';
+      if(hint)hint.textContent=options.recovery?'제3자의 개인정보는 범위를 지정해서 가려 주세요.':'자료를 눌러 제3자의 개인정보를 가려 주세요.';
       const status=container.closest('.research-evidence-page')?.querySelector('.wf-status');
       const clearFailure=()=>{
         if(status?.dataset.error==='true'){status.textContent='';status.dataset.error='false';}
@@ -489,7 +526,11 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
         on(file,'change',()=>{selected=false;clearFailure();check?.removeAttribute('aria-invalid');},{capture:true});
         if(check)on(check,'change',()=>{if(check.getAttribute('aria-invalid')==='true'){check.removeAttribute('aria-invalid');clearFailure();}});
         on(save,'click',event=>{
-          if(save.disabled||file.disabled||selected&&check?.checked)return;
+          if(save.disabled||file.disabled)return;
+          if(selected&&review?.sites&&review.assignments.some(site=>!site)){
+            event.preventDefault();event.stopImmediatePropagation();status.textContent='각 등록증의 사업장을 골라 주세요.';status.dataset.error='true';settings.querySelector('[data-missing]')?.focus();return;
+          }
+          if(selected&&check?.checked)return;
           event.preventDefault();event.stopImmediatePropagation();
           const target=selected?check:file;
           if(selected||status.dataset.error!=='true'){
@@ -501,18 +542,28 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       }
       pages?.classList.add('research-evidence-pages');
       for(const item of [upload,hint,pages,signature,consent,save])if(item)settings.append(item);
+      if(!options.recovery&&pages){
+        enablePageRail(pages,on);
+        if(file&&save&&consent)mountReviewTrigger({win,el,on,settings,options,review,signal,file,pages,save,consent});
+      }
       const legend=signature?.querySelector('legend');if(legend)legend.textContent='서명';const clear=signature?.querySelector(':scope > .wf-button');if(clear){clear.classList.remove('wf-button');clear.classList.add('btn','text');}
     }
     if(file){
       const label=file.closest('label');
       label.classList.add('research-file-drop');file.classList.add('research-file-input');
       for(const node of [...label.childNodes])if(node.nodeType===3)node.remove();
-      label.prepend(icon('upload'),el('strong',options.kind==='business'?'사업자등록증을 선택해 주세요':'증빙 파일을 선택해 주세요'));
-      const limit=options.recovery?'PDF, JPG, PNG 한 장, 최대 10MB':file.multiple?'PDF, JPG, PNG 파일당 10MB, 최대 8쪽':'PDF, JPG, PNG 파일당 10MB';
+      if(options.recovery)label.prepend(icon('upload'),el('strong','사업자등록증을 선택해 주세요'));
+      else{
+        file.multiple=true;
+        const illustration=el('span',undefined,'file-illustration');illustration.innerHTML=fileUpIcon;
+        label.prepend(illustration,el('strong',options.kind==='business'?'사업자등록증 올리기':'거래 증빙 올리기'));
+      }
+      const limit=options.recovery?'PDF, JPG, PNG 한 장, 최대 10MB':'PDF, JPG, PNG · 파일당 10MB · 최대 '+(options.kind==='business'?8:7)+'장';
       label.append(el('small',limit),el('small','파일을 이곳에 끌어놓을 수도 있어요.','research-drop-desktop'));
       on(file,'change',()=>{
         if(!options.recovery)close(true);
-        const files=[...file.files||[]];
+        const files=[...file.files||[]];batch=files;example=exampleFiles.has(file);exampleFiles.delete(file);if(!example)file.dataset.customerSelection='true';
+        delete file.dataset.failedFile;if(review)review.assignments.length=0;
         selectedProblem=files.some(f=>!f.size||f.size>10_000_000)?'파일당 10MB 이하로 줄여 다시 올려주세요.':
           files.some(f=>!['application/pdf','image/png','image/jpeg'].includes(f.type))?'PDF, JPG 또는 PNG 파일을 다시 올려주세요.':'';
       },{capture:true});
@@ -531,10 +582,26 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
         pages:settings.querySelector('.research-evidence-pages'),save:settings.querySelector('[data-evidence-submit]')}));
       return life.dispose;
     }
+    if(file){
+      const change=file.onchange;
+      file.onchange=async event=>{
+        const generation=++sequence;
+        const submit=settings.querySelector('[data-evidence-submit]');
+        await change.call(file,event);
+        if(signal.aborted||generation!==sequence)return;
+        const count=settings.querySelectorAll('.research-evidence-pages section').length;
+        if(options.kind==='reprice'&&count>7){
+          options.onError?.('서명과 함께 제출할 수 있는 자료는 최대 7장이에요.');submit.disabled=true;
+        }else if(count&&!submit.disabled){
+          settings.dispatchEvent(new win.CustomEvent('research-evidence-ready',{bubbles:true,detail:{example}}));
+        }
+        batch=[];
+      };
+    }
     const viewer=el('dialog',undefined,'research-evidence-viewer t-modal'),toolbar=el('div',undefined,'research-viewer-toolbar'),count=el('output'),viewport=el('div',undefined,'research-evidence-viewport'),controls=el('div');viewer.setAttribute('aria-label','첨부 자료 크게 보기');viewer.append(toolbar,viewport,controls);container.append(viewer);
     const button=(text,fn)=>{const b=el('button',text);b.type='button';on(b,'click',fn);return b;};
     const sections=()=>[...settings?.querySelectorAll('.research-evidence-pages > section')||[]].filter(section=>section.querySelector('canvas')||section===current?.section);
-    function restore(){if(!current)return;current.section.insertBefore(current.canvas,current.section.querySelector(':scope > button'));clearDrag();current=null;viewport.replaceChildren();controls.replaceChildren();}
+    function restore(){if(!current)return;current.section.prepend(current.canvas);clearDrag();current=null;viewport.replaceChildren();controls.replaceChildren();}
     function close(immediate=false){if(!viewer.open)return;win.clearTimeout(closing);viewer.classList.remove('is-open');viewer.classList.add('is-closing');const finish=()=>{restore();viewer.classList.remove('is-closing');if(viewer.close)viewer.close();else viewer.removeAttribute('open');};if(immediate||win.matchMedia?.('(prefers-reduced-motion: reduce)').matches)finish();else closing=win.setTimeout(finish,150);}
     const guide=el('div',undefined,'research-mask-preview');
     guide.setAttribute('aria-hidden','true');let drag=null;
@@ -542,7 +609,7 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     function show(index){
       const list=sections();if(!list.length)return;
       win.clearTimeout(closing);clearDrag();restore();position=(index+list.length)%list.length;
-      const section=list[position],canvas=section.querySelector('canvas'),details=section.querySelector('details');
+      const section=list[position],canvas=section.querySelector('canvas'),details=section.dataset.editable==='true';
       if(!canvas?.width)return;
       current={section,canvas,details};editing=false;zoom=false;viewer.dataset.editing='false';viewport.dataset.zoom='false';viewport.append(canvas);
       zoomButton.textContent='확대';controls.hidden=true;
@@ -558,7 +625,8 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       controls.textContent='마우스나 손가락으로 가릴 부분을 드래그해 주세요.';
       edit.textContent=editing?'가림 저장':'가림 편집';edit.setAttribute('aria-pressed',String(editing));
     }),dismiss=button('닫기',()=>close());
-    controls.className='research-mask-tip';edit.className='research-mask-toggle';toolbar.append(count,previous,next,zoomButton,edit,dismiss);
+    const replace=button('파일 변경',()=>{close(true);container.dispatchEvent(new win.CustomEvent('research-evidence-return',{bubbles:true}));});
+    controls.className='research-mask-tip';edit.className='research-mask-toggle';toolbar.append(count,previous,next);if(options.kind==='reprice'&&!options.readOnly)toolbar.append(replace);toolbar.append(zoomButton,edit,dismiss);
     // Draw the transient guide in CSS. Only the existing editor paints the
     // final redaction. No extra page pixels, coordinates or files are stored.
     on(viewport,'pointerdown',event=>{
@@ -572,11 +640,56 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       Object.assign(guide.style,{left:Math.min(drag.x,x)-drag.bounds.left+viewport.scrollLeft+'px',top:Math.min(drag.y,y)-drag.bounds.top+viewport.scrollTop+'px',width:Math.abs(x-drag.x)+'px',height:Math.abs(y-drag.y)+'px'});
       if(!guide.isConnected)viewport.append(guide);
     });
+    on(viewport,'pointerup',event=>{
+      if(!editing||!drag||event.pointerId!==drag.id)return;
+      if(Math.abs(event.clientX-drag.x)<1||Math.abs(event.clientY-drag.y)<1)return;
+      const check=settings.querySelector('input[type=checkbox]');if(check)check.checked=false;
+      const pad=signaturePads.get(settings.querySelector('.wf-signature'));pad?.reset();
+      settings.dispatchEvent(new win.CustomEvent('research-evidence-edited'));
+    });
     for(const event of ['pointerup','pointercancel','lostpointercapture'])on(viewport,event,clearDrag);
     on(viewer,'cancel',e=>{e.preventDefault();close();});on(viewer,'click',e=>{if(e.target===viewer)close();});on(viewer,'keydown',e=>{if(editing||/INPUT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='ArrowLeft'){e.preventDefault();show(position-1);}if(e.key==='ArrowRight'){e.preventDefault();show(position+1);}});
     let swipe;
     on(viewport,'pointerdown',e=>{if(editing)return;e.stopPropagation();swipe={x:e.clientX,y:e.clientY};},{capture:true});on(viewport,'pointerup',e=>{if(editing)return;e.stopPropagation();if(swipe&&Math.abs(e.clientX-swipe.x)>48&&Math.abs(e.clientY-swipe.y)<32)show(position+(e.clientX<swipe.x?1:-1));swipe=null;},{capture:true});
-    function enhance(){for(const section of sections()){const canvas=section.querySelector('canvas');if(!canvas||canvas.dataset.researchPreview!==undefined)continue;canvas.dataset.researchPreview='';const coordinates=section.querySelector('details');if(coordinates)coordinates.hidden=true;canvas.tabIndex=0;canvas.setAttribute('role','button');canvas.setAttribute('aria-haspopup','dialog');section.parentElement.classList.add('research-evidence-pages');const open=()=>show(sections().indexOf(section));on(canvas,'pointerdown',e=>{if(current?.canvas===canvas)return;e.preventDefault();e.stopImmediatePropagation();},{capture:true});on(canvas,'pointerup',e=>{if(current?.canvas===canvas)return;e.stopImmediatePropagation();},{capture:true});on(canvas,'click',()=>{if(current?.canvas!==canvas)open();});on(canvas,'keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});const preview=button('크게 보기',open);preview.className='btn text';section.append(preview);container.dispatchEvent(new win.CustomEvent('research-evidence-loaded',{bubbles:true}));}if(current&&(!current.canvas.width||!current.section.isConnected))close(true);}
+    function enhance(){
+      const list=sections();
+      for(const [index,section] of list.entries()){
+        const canvas=section.querySelector('canvas');if(!canvas||canvas.dataset.researchPreview!==undefined)continue;
+        canvas.dataset.researchPreview='';const coordinates=section.querySelector('details');
+        section.dataset.editable=String(Boolean(coordinates));coordinates?.remove();section.querySelector('h3')?.remove();
+        canvas.tabIndex=0;canvas.setAttribute('role','button');canvas.setAttribute('aria-haspopup','dialog');
+        const source=batch[Number(canvas.dataset.fileIndex??index)],page=Number(canvas.dataset.pageIndex??0)+1;
+        const multiple=Number(canvas.dataset.pageCount)>1;
+        const positionLabel=multiple?page+'/'+canvas.dataset.pageCount+' · ':'';
+        const caption=positionLabel+(source?.name||'제출 자료 '+(index+1));
+        const name=el('small',caption);section.append(name);name.title=caption;
+        canvas.setAttribute('aria-label',coordinates?(index+1)+'쪽 가림 영역 선택':caption+' 보기');canvas.title=caption;
+        const open=()=>{if(!section.parentElement.inert&&canvas.getAttribute('aria-disabled')!=='true')show(sections().indexOf(section));};
+        for(const type of ['pointerdown','pointerup'])on(canvas,type,event=>{if(current?.canvas!==canvas)event.stopImmediatePropagation();},{capture:true});
+        on(canvas,'click',()=>{if(current?.canvas!==canvas)open();});
+        on(canvas,'keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}});
+        if(review?.sites&&!options.readOnly){
+          const match=button('',()=>pickSite({win,el,icon,sites:review.sites,current:review.assignments[index]?.site_id,signal,pick:site=>{
+            assign(site);settings.querySelector('input[type=checkbox]').checked=false;
+            const message=container.closest('.research-evidence-page')?.querySelector('.wf-status');
+            if(message?.textContent.includes('각 등록증')){message.textContent='';message.dataset.error='false';}
+            settings.dispatchEvent(new win.CustomEvent('research-evidence-edited'));
+          }}));
+          const assign=site=>{
+            review.assignments[index]=site;
+            const heading=container.closest('.research-evidence-page')?.querySelector('.research-document-site');
+            const owners=[...new Set(review.assignments.filter(Boolean))];
+            if(heading&&heading.lastChild?.nodeType===3){
+              const text=owners.length===1&&!review.assignments.includes(null)?owners[0].context.businessName:'여러 사업장 등록';
+              if(heading.lastChild.textContent!==text)heading.lastChild.textContent=text;
+            }
+            match.textContent=site?.context.businessName||'사업장 선택';match.toggleAttribute('data-missing',!site);match.setAttribute('aria-label',caption+' · '+match.textContent);};
+          match.className='site-match';assign(index===0&&review.state!=='document-sites'?review.sites[0]:null);section.append(match);
+        }
+        container.dispatchEvent(new win.CustomEvent('research-evidence-loaded',{bubbles:true}));
+      }
+      if(current&&(!current.canvas.width||!current.section.isConnected))close(true);
+    }
     const observer=new win.MutationObserver(enhance);observer.observe(container,{subtree:true,childList:true,attributes:true,attributeFilter:['width','height']});enhance();on(container,'click',e=>{if(e.target.closest('button')&&!viewer.contains(e.target))close(true);},{capture:true});
     life.add(()=>{if(disposed)return;disposed=true;observer.disconnect();win.clearTimeout(closing);close(true);viewer.remove();base?.();});return life.dispose;
   };

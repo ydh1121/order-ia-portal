@@ -49,3 +49,18 @@ export function researchEvidenceFixtureSource(source){
     do{evidenceId=nextId('qa-evidence-');}while(data.cases.some(c=>c.evidenceId===evidenceId));`);
   return source;
 }
+
+// Expose just the page-to-file relationship in the research bootstrap. This
+// leaves the original decoder, signature digest and sealed release bytes alone.
+export function researchEvidencePageSource(source){
+  const replace=(before,after)=>{
+    if(source.split(before).length!==2)throw Error('RESEARCH_EVIDENCE_PAGE_SOURCE_CHANGED');
+    source=source.replace(before,after);
+  };
+  replace('async function addFile(f,gen){','async function addFile(f,gen,fileIndex){const offset=working.length;');
+  replace('await addFile(f,gen);',`try{await addFile(f,gen,files.indexOf(f));}
+      catch(error){if(alive(gen))file.dataset.failedFile=String(files.indexOf(f));throw error;}`);
+  const preview='showCanvas(c,working.length+1,true);';
+  if(source.split(preview).length!==3)throw Error('RESEARCH_EVIDENCE_PREVIEW_SOURCE_CHANGED');
+  return source.replaceAll(preview,"{c.dataset.fileIndex=String(fileIndex);c.dataset.pageIndex=String(working.length-offset);c.dataset.pageCount=String(f.type==='application/pdf'?doc.numPages:1);"+preview+"}");
+}

@@ -4,9 +4,15 @@ const icon=(doc,path,className)=>{
   svg.setAttribute('class',className);shape.setAttribute('d',path);svg.append(shape);return svg;
 };
 
+export const simpleBoltPath='m13 3-8 11h6l-1 7 9-12h-6l1-6Z';
 export function createOrderModeIcon(doc,mode){
-  const path=mode==='simple'?'m13 3-8 11h6l-1 7 9-12h-6l1-6Z':'M8 3h8v4H8z M8 5H5v16h14V5h-3 M8 12h8 M8 16h8';
-  return icon(doc,path,'research-order-icon');
+  if(mode==='simple')return icon(doc,simpleBoltPath,'research-order-icon');
+  const page=icon(doc,'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z M14 2v5a1 1 0 0 0 1 1h5','research-order-icon');
+  const lens=doc.createElementNS(page.namespaceURI,'path');
+  lens.setAttribute('d','M14 14.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M13.3 16.3 15 18');
+  lens.setAttribute('data-menu-lens','');
+  page.append(lens);
+  return page;
 }
 
 /** Member quote selector, gated by the existing operator publication flag.
@@ -147,14 +153,19 @@ ${menu} .ui-quantity-selected-mark{${rule('.ui-quantity-selected-mark')}}
 ${menu} [aria-selected=true] .ui-quantity-selected-mark{${rule('.ui-quantity-menu [aria-selected="true"] .ui-quantity-selected-mark')}}
 .order-toolbar-origin{${rule('.ui-fixed-origin')}}
 ${keyframes('qaDropdown')}
-/* Pass sort uses the requested spring entrance. Anchor and final hit regions
-   stay put while the surface overshoots once and its three rows settle. */
+/* Same spring for the wordmark, list pickers and pass sort. No new
+   positioning context or dimensions for the menu or its options. */
 @media(prefers-reduced-motion:no-preference){
-  [data-order-toolbar-menu="spring"].ui-quantity-menu{animation:order-sort-spring 330ms ease-out both}
-  [data-order-toolbar-menu="spring"]>[role=option]{animation:order-sort-row 225ms ease-out both}
-  [data-order-toolbar-menu="spring"]>[role=option]:nth-child(2){animation-delay:26ms}
-  [data-order-toolbar-menu="spring"]>[role=option]:nth-child(3){animation-delay:52ms}
+  :is([data-order-toolbar-menu].ui-quantity-menu,#order-single .research-order-stack){animation:order-sort-spring 330ms ease-out both}
+  #order-single .research-order-stack{transform-origin:top left}
+  :is([data-order-toolbar-menu],#order-single .research-order-stack)>:is([role=option],[role=menuitem]){animation:order-sort-row 225ms ease-out both}
+  :is([data-order-toolbar-menu],#order-single .research-order-stack)>:nth-child(2){animation-delay:26ms}
+  :is([data-order-toolbar-menu],#order-single .research-order-stack)>:nth-child(n+3){animation-delay:52ms}
+  #order-single .research-order-stack:not([hidden]) [data-menu-lens]{animation:order-menu-lens 800ms 160ms ease-in-out}
+  #order-single .research-order-stack:not([hidden]) [data-order-mode=simple] path{animation:order-menu-charge 640ms 160ms ease-in-out}
 }
+@keyframes order-menu-lens{0%,100%{transform:translate(0)}25%{transform:translate(-1.4px,.3px)}50%{transform:translate(-.4px,-1.3px)}75%{transform:translate(.7px,-.4px)}}
+@keyframes order-menu-charge{0%,100%{transform:translate(0)}35%{transform:translate(1.2px,-2px)}55%{transform:translate(-1px,1.6px)}75%{transform:translate(.3px,-.5px)}}
 @keyframes order-sort-spring{0%{opacity:0;transform:scaleY(.91)}60%{opacity:1;transform:scaleY(1.025)}83%{transform:scaleY(.997)}100%{opacity:1;transform:scaleY(1)}}
 @keyframes order-sort-row{from{opacity:0;translate:0 -4px}to{opacity:1;translate:0 0}}
 @media(prefers-reduced-motion:reduce){${menu}{animation:none}}

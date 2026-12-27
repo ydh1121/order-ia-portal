@@ -55,6 +55,17 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .recovery-enrolment>p,.ds .recovery-enrolment>button,.ds .recovery-enrolment>small{grid-column:1/-1;margin:0}
 .ds .recovery-enrolment>p,.ds .recovery-enrolment>small{font-size:14px;line-height:1.5;color:#526475;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 .ds .recovery-enrolment>small{font-size:12px;text-align:center}
+.ds .quick-pin{margin:16px 0;padding:18px 16px;background:#f6f8fc;border-radius:18px;text-align:left;color:#1c263b;min-width:0;width:100%;box-sizing:border-box}
+.ds .quick-pin :is(.pin-row,.pin-actions,.pin-cells){display:flex;align-items:center;gap:10px}
+.ds .quick-pin .pin-art{display:grid;place-items:center;flex:none;width:40px;height:40px;color:#365ce6;background:white;border-radius:14px}.ds .pin-art svg{width:24px;height:24px}
+.ds .quick-pin strong{display:block;font-size:16px;line-height:1.45;letter-spacing:-.4px}
+.ds .quick-pin p{font-size:13px;color:#596983;line-height:1.55;margin:4px 0 0;word-break:keep-all}
+.ds .quick-pin .pin-actions{margin-top:16px}.ds .quick-pin .btn{min-width:0;flex:1;min-height:44px;font-size:15px;border-radius:12px}
+.ds .quick-pin .pin-group{display:block;position:relative}.ds .quick-pin .pin-cells{margin-top:14px;gap:5px}
+.ds .quick-pin .pin-cells span{display:grid;place-items:center;flex:1;min-width:0;height:46px;background:white;border:1px solid #dce1ec;border-radius:10px;font-size:13px}
+.ds .quick-pin .pin-input{position:absolute;inset:auto 0 0;width:100%;height:46px;opacity:0;font-size:16px}
+.ds .quick-pin .pin-group:focus-within .current{border-color:#395dea;box-shadow:0 0 0 1px #395dea}
+.ds .pin-feedback[role=alert]{color:#c33645}.ds .pin-spin{display:inline-block;height:19px;width:19px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:pin-spin .8s linear infinite}@keyframes pin-spin{to{transform:rotate(360deg)}}
 .ds .recovery-enrolment[data-recovery-registration=failed]>p{color:#bf323f}
 .ds .recovery-enrolment[data-recovery-registration=registered]>p{color:#224aca}
 .ds .recovery-enrolment>button{font:inherit;font-size:15px;font-weight:650;min-height:46px;margin-top:6px;border:0;border-radius:14px;color:white;background:#315de6;cursor:pointer}
@@ -296,7 +307,9 @@ export function installResearchAuthPolish(win=window){
     const doc=lookup.ownerDocument;
     // The shared heading already says "가입 이메일 찾기". Keep the full
     // accessible name without squeezing a repeated suffix into each tile.
-    const device=win.ORDER_RECOVERY_DEVICE();
+    const platform=win.ORDER_RECOVERY_DEVICE();
+    const pins=win.ORDER_QUICK_PIN&&(api.reviewScenario===true||api.adapter?.fixture||api.adapter?.context?.mode==='lab');
+    const device=pins&&!platform.mobile?{label:'간편 비밀번호',by:'간편 비밀번호로'}:platform;
     for(const [method,label] of [['passkey',device.label],['social','소셜 로그인'],['document','사업자등록증']]){
       const tile=get('[data-choose='+method+']');
       tile.setAttribute('aria-label',method==='passkey'?device.by+' 찾기':tile.textContent.trim());
@@ -343,7 +356,7 @@ export function installResearchAuthPolish(win=window){
       show(found);
     }
     headline(passkey,device.by+' 본인 확인',null,'key');
-    const info=note('QA 계정에서 사용할 인증 수단을 등록해 주세요.');
+    const info=note('인증 수단을 등록해 주세요.');
     info.setAttribute('role','status');
     const enroll=button(device.label+' 등록',e=>run(e,'register'),'primary');
     const confirm=button(device.label+' 사용',e=>run(e,'recover'),'primary');
@@ -351,6 +364,21 @@ export function installResearchAuthPolish(win=window){
     passkey.append(info,enroll,confirm);
     headline(failed,device.label+' 확인을 마치지 못했어요',null,'error');
     failed.append(button('다시 시도하기',()=>{show(passkey);refresh();},'primary'));
+    let releasePin;
+    const usePin=()=>{
+      cancelPrompt();
+      releasePin=win.ORDER_QUICK_PIN(passkey,{onVerified:result,signal,offline:api.adapter?.context?.mode==='lab'});
+      show(passkey);
+    };
+    if(pins&&platform.mobile){
+      const alt=button('간편 비밀번호 사용',usePin);alt.dataset.choosePin='';
+      chooseKey.parentNode.after(alt);
+      const sync=()=>{const hidden=!!chooseKey.closest('[hidden]');if(alt.hidden!==hidden)alt.hidden=hidden;};
+      const watch=new win.MutationObserver(sync);watch.observe(dialog,{subtree:true,attributes:true,attributeFilter:['hidden']});
+      signal.addEventListener('abort',()=>watch.disconnect(),{once:true});
+      sync();
+    }
+    if(pins&&!platform.mobile){confirm.hidden=true;passkey.replaceChildren(confirm);}
     let pendingKey,registered=false;
     function paint(message,busy=false){
       info.textContent=message;
@@ -361,10 +389,11 @@ export function installResearchAuthPolish(win=window){
       passkey.setAttribute('aria-busy',String(busy));
     }
     function cancelPrompt(){
-      pendingKey?.abort();pendingKey=null;
+      releasePin?.();releasePin=null;pendingKey?.abort();pendingKey=null;
       enroll.disabled=confirm.disabled=false;
     }
     async function refresh(){
+      if(pins&&!platform.mobile)return usePin();
       cancelPrompt();registered=false;
       passkey.querySelector('.lookup-title').focus({preventScroll:true});
       await run(null,'status');
@@ -372,7 +401,7 @@ export function installResearchAuthPolish(win=window){
     async function run(event,action){
       if((action!=='status'&&!event?.isTrusted)||pendingKey||!dialog.open||passkey.hidden||signal.aborted)return;
       const client=win.ORDER_QA_DEVICE?.();
-      if(!client){paint('최신 QA랩에서 등록할 수 있어요.',true);passkey.setAttribute('aria-busy','false');return;}
+      if(!client){paint('지금은 등록할 수 없어요.',true);passkey.setAttribute('aria-busy','false');return;}
       const own=pendingKey=new win.AbortController(),opts={signal:own.signal};
       paint(action==='status'?'등록 여부를 확인하고 있어요.':'기기에서 본인 확인을 완료해 주세요.',true);
       try{
@@ -386,7 +415,7 @@ export function installResearchAuthPolish(win=window){
           if(own!==pendingKey)return;
           if(action==='register'&&status.registered!==true)throw Error('QA_DEVICE_UNAVAILABLE');
           registered=status.registered===true;
-          paint(registered?(action==='register'?'QA 계정에 등록했어요. 이제 본인 확인을 할 수 있어요.':'QA 계정에 등록한 인증 수단으로 확인해 주세요.'):'이 기기에 QA 계정용 인증 수단을 먼저 등록해 주세요.');
+          paint(registered?(action==='register'?'등록했어요. 이제 본인 확인을 할 수 있어요.':'등록한 인증 수단으로 확인해 주세요.'):'이 기기에 인증 수단을 먼저 등록해 주세요.');
           if(action==='register')confirm.focus({preventScroll:true});
         }
       }catch(error){

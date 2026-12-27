@@ -158,7 +158,7 @@ const researchBridge=Object.freeze({
     const useExamples=!payload&&!simpleMode&&screen==='q4';
     if(!candidate){
       candidate={...blank(),allocationRevision:0,open:screen};
-      const noSpec=screen==='q1'&&['before','error'].includes(state)||screen==='q2'&&state==='empty';
+      const noSpec=screen==='q1'&&['before','guest','error'].includes(state)||screen==='q2'&&state==='empty';
       if(!noSpec){
         const line={...empty(),housing:'1',size:'대란',pack:'30',qty:screen==='q2'&&state==='error'?'':'100',price:screen==='q2'&&state==='error'?'':'5000',qtyUnit:'tray'};
         // The mixed review example is one known SKU. A fresh UUID on each

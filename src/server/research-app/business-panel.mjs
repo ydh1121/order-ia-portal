@@ -1,9 +1,10 @@
+import {mountToolbarSelect} from './toolbar-select.mjs';
 const ASSET_PREFIX = '/ia/research-assets/';
 let sequence = 0;
 
 /** Existing business directory, with regular field controllers at its I/O
  * boundary. The same adapter supplies this panel and the Q3 saved picker. */
-export function mountResearchBusinessPanel({container, adapter, services, signal, push, onNavigate, ask, loadModule, initialState = 'list', businessId, body = false} = {}) {
+export function mountResearchBusinessPanel({container, adapter, services, signal, push, onNavigate, ask, loadModule, initialState = 'list', businessId, bindMenu, body = false} = {}) {
   if (!container?.ownerDocument || typeof adapter?.roleRequest !== 'function' || !services) throw TypeError('RESEARCH_BUSINESS_CONTEXT');
   const document = container.ownerDocument, window = document.defaultView, U = window.QAUI;
   const controller = new window.AbortController(), owned = new Set(), cleanup = [], instance = ++sequence;
@@ -71,6 +72,12 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
         element.setAttribute(attribute, element.getAttribute(attribute).split(' ').map(value => ids.get(value) ?? value).join(' '));
     const $ = id => root.querySelector('[data-business-ref="' + id + '"]'), form = $('business-form');
     const names = ['name', 'road', 'postal', 'detail', 'contactName', 'contactPhone', 'storePhone', 'email', 'dropoff'];
+    let logo='',editingId;
+    const holder=document.createElement('div');
+    if(body)$('business-title').after(holder);
+    const scope=adapter.context?.actor?.id||adapter.context?.id||(adapter.fixture?'sample':instance);
+    const logoKey=id=>'order:store-logo:'+scope+':'+id;
+    const readLogo=id=>{try{return window.sessionStorage.getItem(logoKey(id))||'';}catch{return '';}};
     const phones = new Map();
     for (const name of ['contactPhone', 'storePhone']) {
       const input = $('business-' + name); input.setAttribute('aria-label', input.closest('label').firstElementChild.textContent);
@@ -86,18 +93,31 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
     owned.add(address);
     tools.append(button('주소 검색', 'research-business-address-search', () => address.search()), button('주소 지우기', 'research-business-address-clear', () => address.clear()));
     const get = name => phones.has(name) ? phones.get(name).get() : name === 'email' ? email.get() : $('business-' + name).value;
-    if(body)folders=mountBusinessFolders({root,$,form,adapter,signal:controller.signal,alive});
+    if(body)folders=mountBusinessFolders({root,$,form,adapter,signal:controller.signal,alive,readLogo});
+    const scoped={...adapter};
+    scoped.roleRequest=async(path,data,...args)=>{
+      const snapshot=logo;
+      const result=await adapter.roleRequest(path,data,...args);
+      if(body&&path==='/businesses'&&data?.id&&data.id===editingId&&result?.id===editingId){
+        try{if(snapshot&&!data.deleted)window.sessionStorage.setItem(logoKey(data.id),snapshot);else window.sessionStorage.removeItem(logoKey(data.id));}
+        catch{$('business-status').textContent='이 기기에 로고를 저장할 수 없어요.';}
+      }
+      return result;
+    };
     const fingerprint = ({regions = false} = {}) => JSON.stringify({fields: Object.fromEntries(names.map(name => [name, get(name).trim()])),
-      address: address.get(), ...(folders ? {folder:folders.value()} : {}), ...(regions ? {regions: [$('region-root').value, $('region-leaf').value]} : {})});
+      logo,address: address.get(), ...(folders ? {folder:folders.value()} : {}), ...(regions ? {regions: [$('region-root').value, $('region-leaf').value]} : {})});
     let baseline = fingerprint();
     const fieldBridge = {
       get,
       directory:rows=>folders?.paint(rows),
-      restore(profile) {
+      restore(profile,id) {
+        editingId=id;logo=body?readLogo(id):'';
+        if(body)window.ORDER_AVATAR_PICKER?.(holder,{src:logo,label:'사업장 로고',signal:controller.signal,onChange:value=>{if(id===editingId)logo=value;}});
         if (!alive()) return;
         for (const name of names) if (!phones.has(name) && name !== 'email') $('business-' + name).value = profile[name] ?? '';
         for (const [name, phone] of phones) phone.set(profile[name] ?? '');
         folders?.restore(profile);
+        if(body&&bindMenu)window.queueMicrotask(()=>{if(alive())for(const select of form.querySelectorAll('select'))select.dispatchEvent(new window.Event('change'));});
         email.set(profile.email ?? '', {validate: false}); address.set(profile); baseline = fingerprint();
         for (const input of form.querySelectorAll('input')) U?.syncField?.(input);
       },
@@ -136,7 +156,7 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
       }
     };
     const presentation=body?module.prepareBusinessBody(root,()=>runtime?.cancelEdit()):{};
-    runtime = module.bootResearchBusinessDirectory(() => {}, regions, {root, adapter, signal: controller.signal, ask: confirm, fieldBridge, ...presentation});
+    runtime = module.bootResearchBusinessDirectory(() => {}, regions, {root, adapter:scoped, signal: controller.signal, ask: confirm, fieldBridge, ...presentation});
     shared = U?.sharedMount?.(root, {mode: 'product', reduced: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false});
     // Membership data is read from the same adapter; directory saves do not
     // create membership, identity verification or commercial permissions.
@@ -149,10 +169,25 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
     }).catch(() => {});
     await runtime.ready;
     if (!alive()) return false;
+    if(body&&bindMenu){
+      for(const [i,select] of [...root.querySelectorAll('select')].entries()){
+        const hidden=select.hidden;
+        const release=mountToolbarSelect(select,bindMenu,'site-choice-'+instance+'-'+i);
+        const host=select.closest('.order-toolbar-field');host.hidden=hidden;
+        const sync=()=>select.dispatchEvent(new window.Event('change'));
+        const watch=new window.MutationObserver(sync);watch.observe(select,{childList:true});
+        cleanup.push(()=>{watch.disconnect();release();});
+      }
+    }
+    if(body&&initialState==='unverified')$('business-status').textContent='사업자 정보를 확인하면 매장에 구성원을 초대할 수 있어요.';
     if (initialState === 'add') $('business-add').click();
-    else if (['detail', 'edit'].includes(initialState)) {
+    else if (['modify','edit',...(body?[]:['detail'])].includes(initialState)) {
       const selected = typeof businessId === 'string' ? [...$('business-list').querySelectorAll('[data-business-id]')].find(button => button.dataset.businessId === businessId) : null;
-      if (selected) selected.click();
+      if (selected) {
+        selected.click();
+        if(body&&initialState==='edit')$('business-title').textContent='사업장 정보';
+        if(body)for(const select of form.querySelectorAll('select'))select.dispatchEvent(new window.Event('change'));
+      }
       else $('business-status').textContent = businessId ? '선택한 사업장을 찾지 못했어요. 목록에서 다시 선택해 주세요.' : '목록에서 확인하거나 수정할 사업장을 선택해 주세요.';
     }
     return alive();
@@ -165,7 +200,7 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
 // Membership lives on the saved-business revision, so it has the existing
 // actor boundary, conflict guard and replay key. A folder starts with its
 // first site and disappears when its last site is moved or removed.
-function mountBusinessFolders({root,$,form,adapter,signal,alive}){
+function mountBusinessFolders({root,$,form,adapter,signal,alive,readLogo}){
   const doc=root.ownerDocument,section=root.querySelector('.business-layout aside');
   const list=$('business-list'),tools=section.querySelector('.business-tools'),status=$('business-status');
   const el=(tag,cls,text)=>{
@@ -241,7 +276,7 @@ function mountBusinessFolders({root,$,form,adapter,signal,alive}){
     hint.hidden=!!record;
     which.replaceChildren(...records.map(row=>opt(row.id,(nameOf(row)||'미분류')+' / '+row.profile.name)));
     which.value=record?.id||records.find(r=>filter.value==='f:'+nameOf(r))?.id||records[0].id;
-    dest.restore(nameOf(record),!record);dest.select.hidden=!record;
+    dest.restore(nameOf(record),!record);const menu=dest.select.closest('.order-toolbar-field');if(menu)menu.hidden=!record;else dest.select.hidden=!record;
     tools.hidden=bar.hidden=list.hidden=true;move.hidden=false;
     if(record)dest.select.focus();else dest.input.focus();
   }
@@ -291,6 +326,11 @@ function mountBusinessFolders({root,$,form,adapter,signal,alive}){
     const groups=options(records).map(name=>[name,records.filter(row=>nameOf(row)===name).length]).filter(([,n])=>n);
     filter.replaceChildren(opt('*','전체 폴더 ('+records.length+')'),...groups.map(([name,n])=>opt('f:'+name,(name||'미분류')+' ('+n+')')));
     if([...filter.options].some(o=>o.value===previous))filter.value=previous;
+    if(!records.length){
+      list.replaceChildren();
+      const empty=el('div','store-empty');empty.append(el('strong','','아직 등록한 사업장이 없어요'),el('p','','매장 주소를 저장하면 다음 견적부터 바로 선택할 수 있어요.'));
+      list.append(empty);bar.hidden=true;
+    }else if(move.hidden)bar.hidden=false;
     const buttons=list.querySelectorAll('[data-business-id]');
     const byId=new Map(records.map(r=>[r.id,r]));
     for(const card of buttons){
@@ -300,7 +340,10 @@ function mountBusinessFolders({root,$,form,adapter,signal,alive}){
       const path=el('span','directory-location',nameOf(record)||'미분류');
       const action=button('이동','directory-move-action');action.setAttribute('aria-label',record.profile.name+' 폴더 이동');
       action.onclick=()=>open(record,action);
-      card.before(row);card.prepend(path);row.append(card,action);
+      const mark=el('span','site-sign',record.profile.name.trim()[0]||'O');
+      const image=readLogo(record.id);
+      if(/^data:image\/jpeg;base64,/.test(image)){const img=el('img');img.src=image;img.alt='';mark.replaceChildren(img);}
+      mark.setAttribute('aria-hidden','true');card.before(row);card.prepend(mark,path);row.append(card,action);
     }
     filtered();
     // Rerender the list only. A refresh must not reset the editor or its

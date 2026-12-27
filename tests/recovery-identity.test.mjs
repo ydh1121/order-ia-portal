@@ -177,7 +177,7 @@ export async function qaDeviceFixture(t){
   const {env,sql:members}=fixture(),lab=new DatabaseSync(':memory:');
   t.after(()=>{members.close();lab.close();});
   members.exec(readFileSync(new URL('../migrations/0013_owner_session_revocations.sql',import.meta.url),'utf8'));
-  for(const name of ['0001_lab_registry','0002_qa_device'])lab.exec(readFileSync(new URL('../migrations/lab/'+name+'.sql',import.meta.url),'utf8'));
+  for(const name of ['0001_lab_registry','0002_qa_device','0003_qa_review'])lab.exec(readFileSync(new URL('../migrations/lab/'+name+'.sql',import.meta.url),'utf8'));
   const key=()=>randomBytes(32).toString('base64url');
   Object.assign(env,{
     IA_OWNER_LOGIN_ENABLED:'true',IA_OWNER_EMAIL:'owner@example.invalid',IA_OWNER_SESSION_KEY:key(),
@@ -242,4 +242,27 @@ test('QA device limits challenges and scopes them to the session, origin and pur
   assert.equal(limited.status,429);
   assert.equal(limited.response.headers.get('Retry-After'),'900');
   assert.equal((await request(register,{at:seconds+901})).status,200);
+});
+
+test('reviewer PIN survives a new session but never signs in or modifies a member identity',async t=>{
+  const {request,env,lab}=await qaDeviceFixture(t);
+  const code='806124',other='632089',pin=(action,body={},options={})=>request('pin',{body:{action,...body},...options});
+  assert.equal((await pin('status',{}, {session:null})).status,403);
+  assert.equal((await pin('register',{pin:code,confirm:code},{csrf:'wrong'})).status,403);
+  assert.equal((await pin('register',{pin:code,confirm:other})).status,400);
+  const saved=await pin('register',{pin:code,confirm:code});
+  assert.equal(saved.data.registered,true);
+  assert.ok(saved.data.created>0);
+  assert.equal(JSON.stringify(lab.prepare('SELECT * FROM qa_pin').all()).includes(code),false);
+  assert.equal((await pin('register',{pin:other,confirm:other})).status,409);
+  const fresh={agent:'Android',session:await issueSession(env,seconds)};
+  assert.equal((await pin('status',{},fresh)).data.created,saved.data.created);
+  assert.equal((await pin('verify',{pin:code},fresh)).data.maskedEmail,'or***@example.com');
+  assert.equal((await pin('change',{pin:other,confirm:other,previous:'000007'})).status,403);
+  assert.equal((await pin('change',{pin:other,confirm:other,previous:code})).data.registered,true);
+  assert.equal((await pin('delete',{pin:code})).status,403);
+  for(let i=0;i<4;i++)assert.equal((await pin('verify',{pin:code})).status,403);
+  assert.equal((await pin('verify',{pin:other},fresh)).status,429);
+  assert.equal((await pin('delete',{pin:other},{at:seconds+902})).data.registered,false);
+  assert.equal((await pin('status')).data.registered,false);
 });

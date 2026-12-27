@@ -104,10 +104,33 @@ export function researchBrandSource(original) {
   source = once(source,'push(parent);return push(section,null,title);',
     '{constructingParent=true;try{push(parent);}finally{constructingParent=false;}}return push(section,null,title);');
   source = once(source,"'profile.connections':'연결된 계정'","'profile.connections':'간편 로그인'");
+  // Only a buyer can own issued passes. Re-evaluate this on every menu
+  // refresh, alongside the adapter's current dashboard permission.
+  source = once(source,'  function allowed(id){',`  function allowed(id){
+    if(id==='manage.quotes'&&['operator','supplier','campaign'].includes(win.ORDER_APP_ADAPTER?.context?.persona))return false;`);
+  source = once(source,"profile:['profile.account','profile.personal','profile.connections']","profile:['profile.account','profile.personal']");
+  source = once(source,"'manage.business':'사업장 정보'","'manage.business':'사업장 관리'");
   source = once(source,"    return entry;",`
     if(id==='profile'&&options.navigate){
       const logout=button('','profile.logout');logout.append(create('span','obm-label','로그아웃'));
-      logout.onclick=()=>options.navigate('profile.logout');node.querySelector('.obm-panel-content').append(logout);
+      logout.hidden=!allowed('profile.logout');logout.onclick=()=>options.navigate('profile.logout');node.querySelector('.obm-panel-content').append(logout);
+    }
+    const pathsByItem={
+      'profile.account':'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1c0-4 3-6 8-6s8 2 8 6v1',
+      'profile.personal':'M5 3h11l3 3v15H5zM9 9h6M9 13h6M9 17h4',
+      'profile.logout':'M10 4H4v16h6M9 12h12m-5-5 5 5-5 5',
+      'manage.delivery':'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M8 15l3 3 5-5',
+      'manage.payments':'M2 5h20v14H2zM2 10h20M6 15h4',
+      'manage.quotes':'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM15 8v2m0 4v2',
+      'manage.business':'M4 11v10h16V11M3 9l2-6h14l2 6q0 5-6 2-3 3-6 0-6 3-6-2M10 21v-6h4v6'
+    };
+    for(const item of node.querySelectorAll('[data-obm-item]')){
+      const key=item.dataset.obmItem;if(!Object.hasOwn(pathsByItem,key))continue;
+      const ns='http://www.w3.org/2000/svg',mark=doc.createElementNS(ns,'svg'),path=doc.createElementNS(ns,'path');
+      mark.setAttribute('viewBox','0 0 24 24');mark.setAttribute('aria-hidden','true');mark.classList.add('account-symbol');
+      path.setAttribute('d',pathsByItem[key]);mark.append(path);
+      if(key==='manage.business')item.querySelector('.obm-chevron')?.remove();
+      if(key==='profile.logout')item.append(mark);else item.prepend(mark);
     }
     return entry;`);
   // Auth may complete while the sheet owns the background pause. Store

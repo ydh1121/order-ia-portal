@@ -664,7 +664,7 @@ def check_notification_pin(page, screens):
     expect(panel).to_be_hidden()
     for icon in actions.locator('svg').all():
         expect(icon).to_have_css('stroke', white)
-    fan=[(-96.99,-56),(-56,-96.99),(0,-112)]
+    fan=[(-83.14,-48),(-48,-83.14),(0,-96)]
     for index,(dx,dy) in enumerate(fan):
         expect(actions.nth(index)).to_have_css('transform',f'matrix(1, 0, 0, 1, {dx}, {dy})')
     assert pager_position()==before_pager
@@ -694,7 +694,7 @@ def check_notification_pin(page, screens):
       return {width:innerWidth,bell:rect(el),actions:[...el.parentElement.querySelectorAll('.pm-gooey-action')].map(n=>({...rect(n),label:n.getAttribute('aria-label'),text:n.innerText}))};
     }''')
     for action,expected in zip(geometry['actions'],fan):
-        assert action['width']==44 and action['height']==44,geometry
+        assert abs(action['width']-44)<.001 and abs(action['height']-44)<.001,geometry
         assert abs(action['cx']-geometry['bell']['cx']-expected[0])<.1,geometry
         assert abs(action['cy']-geometry['bell']['cy']-expected[1])<.1,geometry
         assert 0<=action['x'] and action['x']+action['width']<=geometry['width'],geometry

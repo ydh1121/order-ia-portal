@@ -186,7 +186,6 @@ def check_signature_flow(page, frame, *, open_proof, open_signature=None, fail_f
     file.set_input_files({'name': 'synthetic-proof.png', 'mimeType': 'image/png', 'buffer': PNG})
     expect(frame.locator('canvas[aria-label="1쪽 가림 영역 선택"]')).to_be_visible()
     original_document = frame.locator('canvas[aria-label="1쪽 가림 영역 선택"]').element_handle()
-    frame_click(page, frame.get_by_role('button', name='다음', exact=True))
     expect(frame.locator('.research-evidence-page')).to_have_attribute('data-evidence-step', 'signature')
     assert original_document.evaluate("canvas=>canvas.isConnected&&document.querySelector('canvas[aria-label=\"1쪽 가림 영역 선택\"]')===canvas")
     confirmation = frame.get_by_label('제출 자료와 서명 내용을 확인했어요.', exact=True)
@@ -234,15 +233,21 @@ def check_signature_flow(page, frame, *, open_proof, open_signature=None, fail_f
     drawn = canvas.evaluate(ink)
     assert drawn > 30, drawn
     expect(frame.locator('.wf-signature [data-workflow-error]')).to_be_hidden()
-    frame_click(page, frame.get_by_role('button', name='자료 수정', exact=True))
+    frame_click(page, frame.locator('.research-evidence-pages canvas'))
+    frame_click(page, frame.get_by_role('button', name='파일 변경', exact=True))
     frame_click(page, frame.get_by_role('button', name='다음', exact=True))
     assert canvas.evaluate(ink) == drawn
     frame_click(page, frame.get_by_role('button', name='다시 하기', exact=True))
     assert canvas.evaluate(ink) == 0
-    frame_click(page, frame.locator('.research-signature-alternative > summary'))
-    frame.get_by_label('또는 이름 입력으로 서명', exact=True).fill('검수용 합성 서명')
-    typed_ink = canvas.evaluate(ink)
-    assert typed_ink > 30, typed_ink
+    expect(frame.locator('.research-signature-alternative')).to_have_count(0)
+    start = frame_pointer_position(page, canvas, {'x': 50, 'y': 70})
+    end = frame_pointer_position(page, canvas, {'x': 140, 'y': 114})
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*end, steps=5)
+    page.mouse.up()
+    final_ink = canvas.evaluate(ink)
+    assert final_ink > 30, final_ink
     if fail_first:
         on_step('signature sealed upload failure and retention')
         configure(frame, {'requests': {'role POST /evidence': {'scenario': 'error', 'status': 503}}})
@@ -298,4 +303,4 @@ def check_signature_flow(page, frame, *, open_proof, open_signature=None, fail_f
         assert saved_pages.last.evaluate(ink) > 0
         assert saved_pages.last.evaluate('c=>[c.width,c.height]') == [360, 100]
         assert len(inspect_fixture(saved)['calls']) >= len(fixture['calls'])
-    return {'scope': 'current proof preparation and signature submission through the same product editor and canonical adapter with frame-memory QA transport', 'drawnInkPixels': drawn, 'typedInkPixelsBeforeSubmission': typed_ink, 'reopenedSignedPacket': bool(open_signature), 'entry': entered, 'observerBeforeAutomaticPreparation': True, 'savedCase': case, 'packets': packets, 'attachments': attachments, 'confirmation': confirmation_state, 'missingSignatureBlocked': True, 'failureRetry': fail_first, 'pendingAwaited': True}
+    return {'scope': 'current proof preparation and signature submission through the same product editor and canonical adapter with frame-memory QA transport', 'drawnInkPixels': drawn, 'drawnInkPixelsBeforeSubmission': final_ink, 'reopenedSignedPacket': bool(open_signature), 'entry': entered, 'observerBeforeAutomaticPreparation': True, 'savedCase': case, 'packets': packets, 'attachments': attachments, 'confirmation': confirmation_state, 'missingSignatureBlocked': True, 'failureRetry': fail_first, 'pendingAwaited': True}

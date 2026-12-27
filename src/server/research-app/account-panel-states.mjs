@@ -9,11 +9,16 @@ export const accountPanelStates=Object.freeze({
 // select a registration result or use its review label as the account title.
 export const researchAccountPanelStates=Object.freeze({
   ...accountPanelStates,
-  'recovery-register-ready':['profile.account','복구 인증 등록 전','ready'],
-  'recovery-register-pending':['profile.account','복구 인증 등록 중','pending'],
-  'recovery-register-registered':['profile.account','복구 인증 등록 완료','registered'],
-  'recovery-register-failed':['profile.account','복구 인증 등록 실패·취소','failed'],
-  'recovery-register-unavailable':['profile.account','복구 인증 지원 불가','unavailable']
+  'recovery-register-entry':['profile.account','간편 비밀번호 입력','entry'],
+  'recovery-register-confirm':['profile.account','간편 비밀번호 재입력','confirm'],
+  'recovery-register-mismatch':['profile.account','간편 비밀번호 불일치','mismatch'],
+  'recovery-register-change':['profile.account','간편 비밀번호 변경','change'],
+  'recovery-register-delete':['profile.account','간편 비밀번호 삭제','delete'],
+  'recovery-register-ready':['profile.account','간편 비밀번호 설정','ready'],
+  'recovery-register-pending':['profile.account','버튼 처리 중','pending'],
+  'recovery-register-registered':['profile.account','간편 비밀번호 등록 완료','registered'],
+  'recovery-register-failed':['profile.account','간편 비밀번호 확인 실패','failed'],
+  'recovery-register-unavailable':['profile.account','간편 비밀번호 재시도','unavailable']
 });
 export function accountRecoveryReview(route){
   if(route?.screen==='profile'&&Object.hasOwn(researchAccountPanelStates,route.state))return researchAccountPanelStates[route.state][2];

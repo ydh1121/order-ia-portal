@@ -132,12 +132,12 @@ def compare(name, original, candidate, drawer, mode):
     # The admin icon library adds one module; only q1–q4 have a second menu entry.
     calculator_modules = {"q1", "q2", "q3", "q4"}
     module_counts = {module:candidate["navModules"].count(module) for module in set(candidate["navModules"])}
-    require(candidate["navCount"]==108 and len(module_counts)==104 and {"price-workspace","notifications","admin-icon-library","payment-settlements"}.issubset(module_counts),"expected the original 107 menu entries and one payment settlements entry")
+    require(candidate["navCount"]==109 and len(module_counts)==105 and {"price-workspace","notifications","admin-icon-library","payment-settlements","admin-evidence"}.issubset(module_counts),"expected the original 107 menu entries and one payment settlements entry")
     require({module for module,count in module_counts.items() if count!=1}==calculator_modules and all(module_counts.get(module)==2 for module in calculator_modules),"only q1–q4 may have the authorized pair of calculator entries")
     # Dec 17. Detailed Q3 has three new directory states and excludes guests.
     # The additional Q4 example is also detailed-only.
     expected_states = {
-        "q1": {"simple":4, "detailed":4},
+        "q1": {"simple":5, "detailed":4},
         "q2": {"simple":4, "detailed":5},
         "q3": {"simple":10,"detailed":12},
         "q4": {"simple":3, "detailed":5},
@@ -155,8 +155,8 @@ def compare(name, original, candidate, drawer, mode):
     require(state_counts.get("saved-quote")==4, "the wallet must retain list, empty, expired and denied")
     # PR58 adds explicit passkey success and failure destinations to account recovery.
     require(state_counts.get("password")==15, f"expected 13 previous recovery states plus both passkey outcomes, got {state_counts.get('password')}")
-    require(state_counts.get("profile")==19, "profile retains 14 account pages and adds five device registration states")
-    require(other_count==553, f"expected 548 non-calculator states plus five registration states, got {other_count}")
+    require(state_counts.get("profile")==18, "profile must expose 18 non-duplicated account and registration states")
+    require(other_count==549, f"expected 549 non-calculator states including the document reviewer, got {other_count}")
     require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and state_counts.get("login")==9,"unexpected change to quote, icon library or login states")
     require(state_counts.get("business")==11,"business must retain all eight previous states and add upload, mask and site selection")
     require(state_counts.get("signup")==8 and state_counts.get("otp")==8 and state_counts.get("terms")==4,"consent variants reuse existing terms while notices and resend add a state")
