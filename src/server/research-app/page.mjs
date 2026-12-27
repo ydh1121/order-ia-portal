@@ -1,3 +1,4 @@
+import {adminControlsCss} from '../product-ui/admin-controls.mjs';
 import {activeCatalogFocusCss} from '../product-ui/selection-controls.mjs';
 import {accountWorkspaceCss} from './account-workspace-style.mjs';
 import {authProviderVectors} from './auth-provider-assets.mjs';
@@ -260,6 +261,8 @@ export async function serveResearchAsset(path,env,origin='https://order-ia-porta
 }
 
 export const researchApplicationCss=String.raw`
+/* Keep the two store metrics aligned when the document action is text. */
+@media(max-width:359px){#order-app-page .mf-metric-row strong{font-size:22px;word-break:keep-all}}
 /* The bitmap-free 78px brand row uses its existing member or guest layout. */
 #order-single #order-app-header[data-app-pending]{visibility:hidden}
 #order-single #order-app-header{--header-gutter:26px}
@@ -343,7 +346,7 @@ function researchFoundation(){return foundation??=(async()=>{
   // shared color/motion tokens still inherit into every application screen.
   const sceneRules=css.replace(/:root(?=\s*\{)/g,':scope').replace(/(^|[{},\s])html(?=[\s,.#[:{>+~])/g,'$1:scope');
   const sceneCss='@scope (html) to ([data-research-quote]){\n'+sceneRules+'\n}\n';
-  return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+researchNotificationsCss+accountWorkspaceCss(authProviderVectors)+savedQuoteCss+managementCss+purchaseCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors)+touchCss+customerColumnCss,
+  return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+adminControlsCss('#order-app-page[data-admin-workspace]')+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+researchNotificationsCss+accountWorkspaceCss(authProviderVectors)+savedQuoteCss+managementCss+purchaseCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors)+touchCss+customerColumnCss,
     script:'('+browserFunction(installTouchViewport)+')();\nwindow.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n' +researchLoginMessageSource(sharedCoreScript)+'\n'+sheetGesture(commonMotionScript)+'\n'+brandMotionScript+'\n'+brandAccountScript+'\n'+researchGooeySource(researchInputMotionSource(ui))+'\n'+shipmentHints(panels.script)+'\n'+researchAuthSheetSource(auth.script)+'\nwindow.ORDER_CREATE_RESEARCH_ENV=config=>('+browserFunction(createResearchEnvironment)+')(config,('+researchEvidenceFixtureSource(researchNotificationFixtureSource(researchAccountFixtureSource(browserFunction(installQaFixtureAdapter))))+'),('+productAccountAdapterSource()+'));'};
 })();}
 

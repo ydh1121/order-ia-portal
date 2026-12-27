@@ -34,8 +34,10 @@ const actions={
 export function mountAdminRecords(ctx){
   const {page,screen,state,home,fixture,scenario,store,go,one,all,element,on,doc,win,button,dialog,notify,stop,actionOf,signal}=ctx;
   if(['admin-icon-library','admin-evidence','admin-billing','receipt','admin-revenue-rules','member-email-templates'].includes(screen))return;
-  if(!store.has(screen))store.set(screen,defaultSession());
-  const session=store.get(screen),list=state===home[1];
+  const reconciliation=screen==='admin-payments';
+  const scope=reconciliation?screen+'/'+state:screen;
+  if(!store.has(scope))store.set(scope,defaultSession());
+  const session=store.get(scope),list=state===home[1];
   if(scenario){session.selected=null;session.search='';session.filter='';session.start='';session.tab=0;}
   const field=name=>one('[name="'+name+'"]');
   const setValue=(name,value)=>{
@@ -58,11 +60,16 @@ export function mountAdminRecords(ctx){
   }
   if(session.notice){message(session.notice);session.notice='';}
   on(page,'input',e=>{if(e.target.getAttribute('aria-invalid')==='true')e.target.setAttribute('aria-invalid','false');});
+  const paymentFact=label=>all('.ops-facts dt').find(n=>n.textContent.trim()===label)?.nextElementSibling?.textContent.trim();
+  const paymentOrder=reconciliation&&paymentFact('원 주문');
   const table=one('.ops-table,.qa-quote-table'),rows=table?Array.from(table.tBodies[0]?.rows||[]):[];
   const records=new Map(),defaultRecord={cells:[],values:session.values};
+  const paymentKey=cells=>JSON.stringify([...cells.slice(0,4),paymentFact('입금 식별'),paymentFact('미확인 금액')]);
   function readRow(tr){
     const cells=[...tr.cells].slice(0,-1).map(td=>td.textContent.trim());
-    const key=JSON.stringify(cells.slice(0,2));
+    // Payment scenarios can share an order and shop. Keep their review
+    // state separate and discard a stale match when either amount changes.
+    const key=reconciliation?paymentKey(cells):JSON.stringify(cells.slice(0,2));
     if(!session.rows.has(key)){
       const record={key,cells,values:{}};
       if(screen==='admin-quotes'){
@@ -85,7 +92,8 @@ export function mountAdminRecords(ctx){
     if(!tr.querySelector('button[data-action=detail],button[data-qa-action=quote-detail]'))continue;
     const rec=readRow(tr);records.set(tr,rec);paint(tr,rec);
   }
-  const selected=session.selected||records.values().next().value||defaultRecord;
+  const matches=reconciliation&&Array.from(records.values()).filter(row=>row.cells[0]===paymentOrder);
+  const selected=reconciliation?(matches.length===1?matches[0]:defaultRecord):session.selected||records.values().next().value||defaultRecord;
   const values=selected.values,cells=selected.cells;
   const fullDate=selected.date||(/^\d\d\.\d\d$/.test(cells[3])?'2026-'+cells[3].replace('.','-'):'');
   const detail=all('.ops-panel').at(-1);
@@ -124,6 +132,9 @@ export function mountAdminRecords(ctx){
   }
   const panelTitle=detail?.querySelector('h2');
   const heading=one('.ops-heading h1');
+  // Capture the authored identity before the selected row replaces its facts.
+  const authoredOrderId=fixture&&screen==='admin-orders'&&!list
+    ?all('.ops-facts dt').find(dt=>dt.textContent.trim()==='주문번호')?.nextElementSibling?.textContent.trim():'';
   if(fixture&&cells.length&&!list){
     for(const [i,name] of (mappedFacts[screen]||[]).entries())if(name)facts(name,cells[i]);
     if(entityScreens.includes(screen)){
@@ -142,9 +153,12 @@ export function mountAdminRecords(ctx){
       }else{
         text(heading,cells[1]+' 주문');text(one('.ops-heading .ops-badge'),cells[4]);
         facts('다음 납품',fullDate?fullDate.replaceAll('-','.'):'—');
-        text(one('.ops-recurring p'),cells[1]);
-        if(cells[0]!=='OR-1117-0042'){
-          facts('원 견적','—');facts('상품','—');facts('납품',cells[4]);
+        text(one('.ops-recurring p'),cells[1]+' · '+cells[2]);
+        if(!authoredOrderId||cells[0]!==authoredOrderId){
+          // Only the authored order owns a seller, quote, product and cadence.
+          for(const dt of all('.ops-facts dt'))if(['원 견적','상품','납품','판매자'].includes(dt.textContent))dt.parentElement.remove();
+          text(one('.ops-recurring strong'),fullDate?fullDate.replaceAll('-','.')+' 납품':'납품일 미정');
+          one('.ops-recurring .ops-badge')?.remove();
         }
       }
     }
@@ -178,6 +192,37 @@ export function mountAdminRecords(ctx){
     }
     if(!scenario&&session.selected&&rows.length&&detail&&!detail.querySelector('table')&&state!=='invite'){
       win.requestAnimationFrame(()=>{if(!signal.aborted&&detail.isConnected)detail.scrollIntoView?.({block:'nearest'});});
+    }
+  }
+  if(screen==='admin-orders'){
+    // Keep the record keys and source cell order used for edits. Reuse the
+    // mounted cells, headings and buttons for the operator's reading order.
+    if(list&&table){
+      for(const tr of table.rows){
+        const [id,shop,qty,date,status,action]=tr.cells;
+        if(!action)continue;
+        if(tr.parentElement===table.tHead){
+          text(qty,'회당 수량');text(date,'다음 납품');
+        }else{
+          id.classList.remove('ops-primary-cell');shop.classList.add('ops-primary-cell');
+          const b=action.querySelector('button[data-action=detail]');
+          const label=({'정기배송':'일정 보기','발주 확인':'발주 보기','일시 중단':'재개 검토'})[visibleStatus(tr)]||'상세 보기';
+          if(b){text(b,label);b.setAttribute('aria-label',[shop.textContent,id.textContent,label].join(' '));}
+        }
+        tr.append(shop,status,qty,date,id,action);
+      }
+    }
+    const factsList=one('.ops-facts');
+    if(factsList){
+      const items=new Map([...factsList.children].map(row=>[row.querySelector('dt')?.textContent,row]));
+      // A direct review has no selected row. Match only the authored active order.
+      if(fixture&&!cells.length&&state==='detail'&&authoredOrderId&&authoredOrderId!=='—'
+        &&one('.ops-recurring .ops-badge')?.textContent==='진행 중')text(one('.ops-heading .ops-badge'),'정기배송');
+      for(const key of ['상품','회당 수량','다음 납품'])if(items.has(key))factsList.prepend(items.get(key));
+    }
+    for(const badge of all('.ops-badge.neutral')){
+      const tone=({'정기배송':'positive','진행 중':'positive','발주 확인':'warning'})[badge.textContent.trim()];
+      if(tone)badge.classList.replace('neutral',tone);
     }
   }
   const tabs=all('.ops-tabs button'),choices=all('.ops-decision-options button');
@@ -255,6 +300,29 @@ export function mountAdminRecords(ctx){
   if(screen==='admin-policy'&&fixture){
     for(const key of ['documentName','effectiveDate','changes'])setValue(key,session.values[key]);
   }
+  function syncPaymentActions(){
+    if(!fixture||!reconciliation)return;
+    const status=cells.at(-1);
+    if(status==='대조 완료'||status==='환불 검토 요청'){
+      for(const control of all('[data-action=confirm-payment],[data-action=hold-payment],input[name=payment-check]'))control.disabled=true;
+    }
+  }
+  syncPaymentActions();
+  function paymentMatches(){
+    // A masked amount is unknown, never zero. Only the isolated review row
+    // for this order can be reconciled; a refund is a separate review.
+    const amount=value=>{
+      if(!/^(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)\s*원?$/.test(value||''))return null;
+      const won=number(value);
+      return Number.isSafeInteger(won)?won:null;
+    };
+    const row=rows.find(tr=>records.get(tr)===selected);
+    if(!row?.isConnected||paymentFact('원 주문')!==paymentOrder||
+      paymentKey(Array.from(row.cells,td=>td.textContent.trim()))!==selected.key)return false;
+    const due=amount(cells[2]),reference=paymentFact('입금 식별');
+    return state==='list'&&paymentOrder&&paymentOrder!=='—'&&reference&&reference!=='—'&&
+      due>0&&due===amount(cells[3])&&amount(paymentFact('미확인 금액'))===0;
+  }
   function validate(b,action){
     const form=b.closest('form')||b.closest('.ops-panel,.ops-staff-login')||page;
     for(const input of form.querySelectorAll('input:enabled,textarea:enabled,select:enabled')){
@@ -267,6 +335,9 @@ export function mountAdminRecords(ctx){
     const checked=['review-approve','approve-price','confirm-payment'].includes(action);
     const missing=checked&&one('.ops-review-checks input:enabled:not(:checked),input[name=payment-check]:enabled:not(:checked),input[name=sameTerms]:enabled:not(:checked),input[name=contract]:enabled:not(:checked)');
     if(missing){message('검토 항목을 모두 확인해 주세요.',missing);return false;}
+    if(reconciliation&&action==='confirm-payment'&&state!=='refund'&&(!one('input[name=payment-check]:enabled:checked')||!paymentMatches())){
+      message('주문과 입금 내역을 대조할 수 없어요. 확인을 보류하고 주문 금액, 입금 금액, 미확인 금액을 확인해 주세요.',b);return false;
+    }
     const required={'save-draft':'reply','submit-reply':'reply','submit-policy':'changes','needs-info':'correction'}[action];
     if(required&&field(required)&&!field(required).value.trim()){message('내용을 입력해 주세요.',field(required));return false;}
     if(action==='submit-capacity'&&Number(field('capacity').value)<reserved[session.day]){
@@ -288,6 +359,11 @@ export function mountAdminRecords(ctx){
   }
   function save(b,action){
     if(!validate(b,action))return;
+    if(reconciliation){
+      const panel=b.closest('.ops-panel');
+      panel?.querySelector('.aw-message[data-error]')?.remove();
+      panel?.querySelector('[data-action=confirm-payment]')?.removeAttribute('aria-invalid');
+    }
     let [label,next]=actions[action]||['보완 요청',home[1]];
     // Keep only the editable values consumed by this screen. In particular,
     // files, operator credentials and recipient addresses are never retained.
@@ -316,6 +392,7 @@ export function mountAdminRecords(ctx){
       cells[cells.length-1]=action==='revoke-review'?'권한 회수':label;
     }
     if(action==='mark-quote'&&cells.length)cells[4]=label;
+    syncPaymentActions();
     const notice=recordChange(action,label,values);
     if(next&&next!==state){
       session.notice=notice;session.tab=0;session.filter='';session.search='';

@@ -6,7 +6,7 @@ import {listResearchRows,researchScene} from '../src/server/research-app/page.mj
 
 const {JSDOM}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
 const links=adminSections.flatMap(([,rows])=>rows);
-function setup(fixture=true){
+function setup(fixture=true,prepare){
   const dom=new JSDOM('<main id="order-app-page"></main>',{pretendToBeVisual:true}),doc=dom.window.document;
   const page=doc.querySelector('main'),mount=createAdminWorkspace(),adapter=fixture?{fixture:{},context:{actor:{authenticated:true},persona:'operator'}}:{};
   const requests=[];
@@ -15,7 +15,7 @@ function setup(fixture=true){
     const scene=await researchScene(next.screen,next.state);
     assert.ok(scene,next.screen+'/'+next.state);
     release?.();
-    page.innerHTML=scene.html;
+    page.innerHTML=scene.html;prepare?.(page,next);
     route=next;release=mount(page,next,{adapter,navigate:request=>{requests.push(request);},notify:()=>{}});
   };
   const click=async selector=>{
@@ -117,5 +117,48 @@ test('a receipt opened outside an operator session has no administrator controls
     await h.navigate({screen:'receipt',state:'before'});
     assert.equal(h.page.querySelector('.aw-bar'),null);
     assert.equal(h.page.hasAttribute('data-admin-workspace'),false);
+  }finally{h.close();}
+});
+
+test('a payment review needs an identified matching deposit with no outstanding amount',async()=>{
+  let sample;
+  const h=setup(true,page=>{
+    if(!sample)return;
+    const cells=page.querySelector('tbody tr').cells;
+    cells[2].textContent=sample[0];cells[3].textContent=sample[1];
+    const fact=label=>[...page.querySelectorAll('.ops-facts dt')].find(dt=>dt.textContent===label).nextElementSibling;
+    fact('미확인 금액').textContent=sample[2];
+    if(sample[3])fact('원 주문').textContent=sample[3];
+  });
+  const screen='admin-payments',check='input[name=payment-check]',confirm='[data-action=confirm-payment]';
+  const status=()=>h.page.querySelector('tbody .ops-badge').textContent;
+  try{
+    await h.navigate({screen,state:'list'});
+    await h.click(confirm);
+    assert.match(h.page.querySelector('.aw-message').textContent,/검토 항목/);
+    for(sample of [null,['0원','0원','0원'],['—','—','0원'],['6,00원','600원','0원'],['-600원','600원','0원'],
+      ['1,200원','600원','600원'],['600원','600원','—'],['600원','600원','10원'],['600원','600원','0원','other']]){
+      await h.navigate({screen,state:'list'});
+      await h.click(check);await h.click(confirm);
+      assert.equal(status(),'확인 대기');assert.match(h.page.querySelector('.aw-message').textContent,/보류/);
+      assert.equal(h.page.querySelector('.aw-history'),null);
+    }
+    sample=['1,200원','1200','0원'];
+    await h.navigate({screen,state:'list'});await h.click(check);
+    h.page.querySelector('tbody tr').cells[3].textContent='—';
+    await h.click(confirm);assert.equal(status(),'확인 대기');
+    await h.navigate({screen,state:'list'});await h.click(check);await h.click(confirm);
+    assert.equal(status(),'대조 완료');assert.ok(h.page.querySelector(confirm).disabled);
+    await h.navigate({screen,state:'list'});
+    assert.ok(h.page.querySelector(confirm).disabled);assert.equal(status(),'대조 완료');assert.match(h.page.querySelector('.aw-history summary').textContent,/1건/);
+    sample=null;await h.navigate({screen,state:'partial'});await h.click(check);await h.click(confirm);
+    assert.equal(status(),'일부 입금');assert.equal(h.page.querySelector('.aw-history'),null);
+    await h.navigate({screen,state:'list'});assert.equal(status(),'확인 대기');
+    await h.click(check);await h.click(confirm);assert.ok(h.page.querySelector('.aw-message[data-error]'));
+    await h.click('[data-action=hold-payment]');assert.equal(status(),'확인 보류');
+    assert.equal(h.page.querySelector('.aw-message[data-error]'),null);
+    await h.navigate({screen,state:'refund'});await h.click(check);await h.click(confirm);assert.equal(status(),'환불 검토 요청');
+    await h.navigate({screen,state:'duplicate'});assert.ok(h.page.querySelector(confirm).disabled);
+    await h.navigate({screen,state:'denied'});assert.equal(h.page.querySelector(confirm),null);
   }finally{h.close();}
 });

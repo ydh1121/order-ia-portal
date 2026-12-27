@@ -554,8 +554,13 @@ export function getResearchQuoteSource(path,source){
      const hasInput=S.lines.length||S.locations.length||S.allocations.length||editing.housing||editing.size||editing.pack
        ||(simpleMode&&JSON.stringify(S.simpleQuote)!==JSON.stringify(blankSimpleQuote()));
      if(hasInput)$('reset-input').click();
-   }
-   if(leaving)researchEnvironment?.notify?.({page:'form',step:S.open,issuedReturn:true});`);
+   }`);
+    // The visible calculator owns this transition. An issued deep link can
+    // already have the local form hash and emit no history event on Edit.
+    source=once(source," if(page==='form')render();",` if(page==='form'){
+   render();
+   if(record&&prior==='result')researchEnvironment?.notify?.({page,step:S.open,resultReturn:true});
+ }`);
 
     // A locked result receives only the server's coarse presentation model.
     source=once(source,"const resultScreen=mountQuoteResult($('receipt'),{",`const resultHost=$('receipt');

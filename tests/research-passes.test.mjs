@@ -82,6 +82,46 @@ test('actual research pass runtime loads the current adapter, retains cards acro
   v.adapter.fixture.configure({requests:{'product POST /purchases':{scenario:'loading'}}});confirm.click();await until(()=>v.adapter.fixture.inspect().pending===1);assert.equal(confirm.disabled,true);assert.equal(v.root.querySelectorAll('.ticket-received').length,0);v.adapter.fixture.releasePending({requests:{}});await until(()=>v.root.querySelector('.ticket-received'));assert.equal(v.adapter.fixture.inspect().data.purchases.find(row=>row.id==='qa-order-shipped').status,'RECEIVED');assert.equal(stage.lastElementChild.dataset.passId,'qa-order-shipped');
   const writes=v.writes.filter(call=>call.path==='/purchases');assert.equal(writes.length,2);assert.equal(writes[0].body.action,'receive');assert.equal(writes[0].body.id,'qa-order-shipped');assert.equal(writes[0].body.expectedRevision,1);assert.ok(writes[0].body.requestKey);assert.deepEqual(writes[0].body,writes[1].body);mount();v.mount();await until(()=>v.root.dataset.passDataState==='ready'&&v.root.querySelector('.ticket-received'));assert.equal(v.root.querySelector('[data-pass-id="qa-order-shipped"] .pass-state').textContent,'수령 확인');
 });
+test('a direct deck sorts immediately, binds delivery to the selected purchase and restores only that purchase',async t=>{
+  const v=await setup(t,'passes','deck'),find=key=>v.root.querySelector('[data-action="'+key+'"]');
+  let dispose=v.mount();await dispose.ready;
+  const front=()=>[...v.root.querySelectorAll('.pass-stage [data-pass-id]')].find(card=>!card.inert);
+  const first=front();
+  const dates=[...v.root.querySelectorAll('.pass-stage time')].map(el=>el.textContent.split(' · ').at(-1));
+  assert.equal(dates[0],dates.toSorted().at(-1));
+  assert.ok(first.dataset.passId.startsWith('quote:'));
+  first.querySelector('.pass-open').click();
+  assert.equal(find('work-delivery'),null);
+  assert.equal(v.w.document.activeElement,find('work-quotes'));
+  find('close-ticket').click();
+  find('deck-next').click();find('deck-next').click();
+  const order=front(),id=order.dataset.passId;
+  assert.ok(!id.startsWith('quote:'));assert.ok(order.querySelector('.pass-branch'));
+  order.querySelector('.pass-open').click();find('work-delivery').click();
+  assert.equal(v.adapter.selectedPurchaseId,id);dispose();
+  dispose=v.mount();await dispose.ready;
+  assert.equal(v.root.querySelector('.expanded-pass').hidden,false);
+  find('close-ticket').click();
+  assert.equal(front().dataset.passId,id);
+  assert.equal(v.w.document.activeElement,front());
+  dispose();await v.mount().ready;
+  assert.equal(v.root.querySelector('.expanded-pass').hidden,true);
+  assert.equal(front().dataset.passId,first.dataset.passId);
+  assert.equal(v.writes.length,0);
+});
+test('an unmatched typed term clears stale search results and can be removed',async t=>{
+  const v=await setup(t);await v.mount().ready;
+  const input=v.root.querySelector('.tag-field input');
+  const term='<img src=x>없는품목';
+  input.value=term;
+  input.dispatchEvent(new v.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  assert.equal(v.root.querySelector('.search-results .quote-search-row'),null);
+  assert.equal(v.root.querySelector('.tag-list img'),null);
+  assert.equal(v.root.querySelector('[data-tag]').dataset.tag,term);
+  v.root.querySelector('[data-action="clear-tags"]').click();
+  assert.ok(v.root.querySelector('.search-results .quote-search-row'));
+  assert.equal(v.writes.length,0);
+});
 test('malformed receipt responses fail inside the motion task before any success or received state',async t=>{
   const expected={id:'qa-order-shipped',status:'RECEIVED',revision:2},cases=[['missing revision',{id:expected.id,status:expected.status}],['string revision',{...expected,revision:'2'}],['future revision',{...expected,revision:99}],['stale revision',{...expected,revision:1}],['fractional revision',{...expected,revision:2.5}],['wrong id',{...expected,id:'another-purchase'}],['wrong status',{...expected,status:'DISPATCHED'}]];
   for(const [label,item] of cases){

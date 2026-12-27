@@ -1,10 +1,11 @@
 import {browserFunction} from '../browser-source.mjs';
+import {createCustomerControls} from '../r3-customer-controls.mjs';
 
 /** A partial tear is only a gesture preview. The stub can leave the ticket
  * only after the existing receipt request validates its acknowledgement. */
 export function mountPassTearMotion(root,{signal,confirm,reduced=()=>false}){
   const document=root.ownerDocument,window=document.defaultView,media=window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const style=document.createElement('style');style.textContent=`.expanded-pass{position:relative}.expanded-pass .pass-perforation:has(.pass-cut){position:relative;display:grid;place-items:center;height:48px;margin-block:14px;border:0}.expanded-pass .pass-perforation:has(.pass-cut)::before{content:"";position:absolute;inset:50% 0 auto;border-top:1px dashed #b7c3d4}.expanded-pass .pass-perforation>.pass-cut{position:relative;width:auto;max-width:calc(100% - 36px);min-height:44px;padding:6px 14px;border-radius:24px;border:1px dashed #8c9db8;background:#f7f9fc;touch-action:pan-y;user-select:none;-webkit-user-select:none}.pass-tear-preview{position:absolute;pointer-events:none;z-index:6;overflow:visible}.pass-tear-preview>.ticket-detail{position:absolute!important;inset:0;margin:0!important;width:100%!important;height:100%!important;box-sizing:border-box;transform-origin:0 50%;pointer-events:none}`;root.prepend(style);
+  const style=document.createElement('style');style.textContent=`.expanded-pass{position:relative}.expanded-pass .pass-perforation:has(.pass-cut){position:relative;display:grid;place-items:center;height:48px;margin-block:14px;border:0}.expanded-pass .pass-perforation:has(.pass-cut)::before{content:"";position:absolute;inset:50% 0 auto;border-top:1px dashed #b7c3d4}.expanded-pass .pass-perforation>.pass-cut{position:relative;width:auto;max-width:calc(100% - 36px);min-height:44px;display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 8px;padding:8px 12px;border-radius:24px;border:1px dashed #8c9db8;background:#f7f9fc;touch-action:pan-y;user-select:none;-webkit-user-select:none}.pass-tear-preview{position:absolute;pointer-events:none;z-index:6;overflow:visible}.pass-tear-preview>.ticket-detail{position:absolute!important;inset:0;margin:0!important;width:100%!important;height:100%!important;box-sizing:border-box;transform-origin:0 50%;pointer-events:none}`;root.prepend(style);
   style.textContent+='.passes-page .site-chips button{display:inline-flex;align-items:baseline;gap:.25em;min-width:0;max-width:100%}.passes-page .pass-site-name,.passes-page .pass-site-hint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.passes-page .pass-site-hint{flex:none;max-width:52%}';
   let area=null,drag=null,preview=null,suppressClick=false;
   const moving=()=>!reduced()&&!media?.matches;
@@ -151,6 +152,10 @@ export function researchDeliveryPassSource(source){
 }
 
 export function researchPassesSource(source){
+  // Direct links can mount the deck before the introduction installs its controls.
+  source=once(source,'const layout=stage&&w.ORDER_CUSTOMER_CONTROLS?.deckLayout(stage,{signal});',
+    'const controls=w.ORDER_CUSTOMER_CONTROLS||('+browserFunction(createCustomerControls)+')();const layout=stage&&controls.deckLayout(stage,{signal});');
+  source=once(source,'if(stage)w.ORDER_CUSTOMER_CONTROLS?.swipeDeck(stage,{', 'if(stage)controls.swipeDeck(stage,{');
   source=once(source,'function passCard(p,index){','const passMarks='+browserFunction(passMarks)+';\nfunction passCard(p,index){');
   source=once(source,'</strong><div class="pass-perforation">','</strong>${passMarks(p.id)}<div class="pass-perforation">');
   source=once(source,'<p>${p.date}</p><div class="pass-perforation">','<p>${p.date}</p>${passMarks(p.id)}<div class="pass-perforation">');
@@ -163,6 +168,10 @@ export function researchPassesSource(source){
   source=once(source,"root.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){const details=root.querySelector('.collection-search');if(details){e.preventDefault();details.open=true;details.querySelector('input').focus();}}",
     '('+browserFunction(mountPassPaletteShortcut)+")(root,signal);\n  root.addEventListener('keydown',e=>{");
   source=once(source,'const passes=[','let passes=[');
+  // Free text and suggested tags share the same escaped, local filter.
+  source=once(source,'if(!dictionary.includes(value)||ids().includes(value))return;', 'if(!value||ids().includes(value))return;');
+  source=once(source,"if(first)add(first);", "add(first||input.value.trim());");
+  source=once(source,"if(b.dataset.action==='run-search'){populate();input.focus();}", "if(b.dataset.action==='run-search'){if(input.value.trim())add(options()[0]||input.value.trim());else populate();input.focus();}");
   source=once(source,'const sites=[...new Set(passes.map(p=>p.site))];',`
 const reviewPasses=passes;
 const keyForSite=pass=>pass.siteKey||JSON.stringify([null,null,pass.site]);
@@ -184,13 +193,20 @@ function siteChoices(){
     return [key,pass.site,hint];
   });
 }
-let sites=siteChoices();`);
+let sites=siteChoices();
+function passSite(p){
+  const hint=sites.find(([key])=>key===keyForSite(p))?.[2];
+  return esc(p.site)+(hint?' <span class="pass-branch">'+esc(hint)+'</span>':'');
+}`);
   source=once(source,"p.site===site","keyForSite(p)===site");
   source=once(source,'const dictionary=[...new Set(passes.flatMap','let dictionary=[...new Set(passes.flatMap');
   source=once(source,'const received=new Set();','const received=new Set(passes.filter(p=>p.received).map(p=>p.id));');
-  source=once(source,'<span class="pass-date">${p.date}</span>${badge(p)}','${badge(p)}<time class="pass-date">${p.date}</time>');
+  source=once(source,'<span class="pass-date">${p.date}</span>${badge(p)}','${badge(p)}<time class="pass-date">${p.purchaseId?"주문":"견적"} · ${p.date}</time>');
+  source=once(source,'<h2>${p.site}</h2><p>${summary(p)}</p>','<h2>${passSite(p)}</h2><p>${summary(p)}</p>');
+  source=once(source,'<h2>${p.site}</h2><p>${p.date}</p>', '<h2>${passSite(p)}</h2><p>${p.date}</p>');
+  source=once(source,'<strong class="pass-quantity">','<strong class="pass-quantity${p.lines[0][1]==="수량 확인"||p.lines.length>1?" pass-note":""}">');
   source=once(source,'<span>오더 패스</span><button class="icon-btn" data-action="pass-detail"', '<button class="pass-open" data-action="pass-detail"');
-  source=once(source,'${p.date} 견적 보기">${icon(\'next\',18)}</button>', '${p.date} 견적 보기"><span>상세 보기</span>${icon(\'next\',18)}</button>');
+  source=once(source,'${p.date} 견적 보기">${icon(\'next\',18)}</button>', '${p.date} ${p.purchaseId?"주문":"견적"} 상세 보기"><span>상세 보기</span>${icon(\'next\',18)}</button>');
   // The old sample literals never contained markup. Service fields do, so
   // encode every interpolated display value before using the same renderer.
   for(const value of ['p.id','p.date','p.site','summary(p)','p.lines[0][1]','sku','qty','mode'])source=source.replaceAll('${'+value+'}','${esc('+value+')}');
@@ -232,8 +248,30 @@ let sites=siteChoices();`);
   const cutStart=source.indexOf('  let cutStart;'),cutEnd=source.indexOf('  function close(){',cutStart);
   if(cutStart<0||cutEnd<0||source.indexOf('  let cutStart;',cutStart+1)!==-1)throw Error('RESEARCH_PASS_TEAR_SOURCE_CHANGED');
   source=source.slice(0,cutStart)+'  const tearMotion=('+browserFunction(mountPassTearMotion)+')(root,{signal,confirm:()=>toggleCut(true),reduced:()=>api.reduced?.()===true});\n'+source.slice(cutEnd);
-  source=once(source,'    area.hidden=false;stage.hidden=true;area.querySelector(\'button\').focus();','    tearMotion.attach(area);area.hidden=false;stage.hidden=true;area.querySelector(\'button\').focus();');
-  source=once(source,'  function close(){const area=root.querySelector(\'.expanded-pass\');','  function close(){tearMotion.reset();const area=root.querySelector(\'.expanded-pass\');');
+  source=once(source,'    area.hidden=false;stage.hidden=true;area.querySelector(\'button\').focus();',`    tearMotion.attach(area);
+    const delivery=area.querySelector('[data-action="work-delivery"]');
+    if(!p.purchaseId)delivery.remove();
+    else delivery.onclick=()=>api.remember?.(p.purchaseId,view,site,sort);
+    area.hidden=false;stage.hidden=true;
+    area.querySelector('[data-action="tear-ticket"],[data-action="work-quotes"]').focus({preventScroll:true});
+    area.querySelector('.ticket-detail').scrollIntoView?.({block:'nearest',behavior:'instant'});`);
+  // Keep the same ordered collection for the first paint and subsequent filters.
+  source=once(source,'  renderStage(false);return()=>controller.abort();',`  if(api.resume){
+    const previous=api.resume;
+    view=previous.view;sort=previous.sort;
+    if(sites.some(([key])=>key===previous.site))site=previous.site;
+    const index=getRows().findIndex(row=>row.purchaseId===previous.id);
+    if(index>=0)current=index;
+  }
+  renderStage(true);
+  if(api.resume)open(api.resume.id);
+  return()=>controller.abort();`);
+  source=once(source,'  function close(){const area=root.querySelector(\'.expanded-pass\');area.hidden=true;stage.hidden=false;stage.querySelector(\'[data-pass-id="\'+selected+\'"]\')?.focus();',`  function close(){
+    tearMotion.reset();
+    root.querySelector('.expanded-pass').hidden=true;
+    stage.hidden=false;
+    const target=view==='deck'?stage.children[current]:[...stage.children].find(card=>card.dataset.passId===selected);
+    target?.focus();`);
   source=once(source,"if(api.mode==='product'){api.onUnavailable?.('confirm-tear');api.toast?.('아직 연결되지 않은 기능이에요.');return;}",`if(api.mode==='product'){
         if(!api.passReceipt){api.onUnavailable?.('confirm-tear');api.toast?.('아직 연결되지 않은 기능이에요.');return;}
         if(b.disabled)return;const pass=passById(selected),area=root.querySelector('.expanded-pass'),dialog=area.querySelector('.tear-confirm');

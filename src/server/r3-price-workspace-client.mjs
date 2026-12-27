@@ -51,6 +51,17 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
     if(window.OrderModalShell)window.OrderModalShell.close(dialog,{immediate,after:()=>dialog.remove()});
     else{dialog.close?.();dialog.remove();}
   }
+  // Let page scrolling pass through untouched fields, including any inputs
+  // the pointer crosses during an already running scroll gesture.
+  function canStep(input,e){
+    if(input.disabled||input.readOnly||state.busy||!e.cancelable||!e.deltaY||
+      input.ownerDocument.activeElement!==input)return false;
+    const rect=input.getBoundingClientRect();
+    if(e.clientX<rect.left||e.clientX>=rect.right||e.clientY<rect.top||e.clientY>=rect.bottom)return false;
+    // Suppress the native one-unit number step, including shift and diagonal gestures.
+    e.preventDefault();
+    return !e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX);
+  }
   function modal(title,body,submit,onSubmit){
     closeModal(activeModal,{immediate:true});const dialog=document.createElement('dialog');dialog.id='pw-workspace-dialog';dialog.className='pw-dialog q4-regular-dialog';dialog.setAttribute('aria-labelledby','pw-dialog-title');
     dialog.innerHTML='<form class="q4-regular-panel"><header class="q4-regular-head"><h2 id="pw-dialog-title">'+esc(title)+'</h2>'+button('닫기','data-close aria-label="창 닫기"')+'</header><div class="pw-dialog-body q4-regular-scroll">'+body+'</div><output class="pw-dialog-error" aria-live="polite"></output><footer class="q4-regular-actions ui-transaction-group">'+button('취소','data-close')+(submit?'<button type="submit" class="pw-primary">'+esc(submit)+'</button>':'')+'</footer></form>';
@@ -65,7 +76,7 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
     const commit=async e=>{e.preventDefault();const go=dialog.querySelector('[type=submit]');if(!go||go.disabled||submitting||!form.reportValidity())return;submitting=true;go.disabled=true;dialog.querySelectorAll('[data-close]').forEach(b=>b.disabled=true);try{const done=await onSubmit(new FormData(form),dialog);if(done!==false)closeModal(dialog);}catch(error){if(dialog.isConnected)dialog.querySelector('.pw-dialog-error').textContent=errors[error.message]||error.message;}finally{submitting=false;go.disabled=false;dialog.querySelectorAll('[data-close]').forEach(b=>b.disabled=false);}};
     form.onsubmit=commit;form.querySelector('[type=submit]')?.addEventListener('click',commit);
     form.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!e.target.matches('input')||['button','submit','reset','checkbox','radio','file','range','color'].includes(e.target.type))return;void commit(e);});
-    dialog.querySelectorAll('input[type=number]').forEach(input=>input.addEventListener('wheel',e=>{e.preventDefault();input.value=String(Math.min(input.max?Number(input.max):Infinity,Math.max(Number(input.min)||0,Math.round(((Number(input.value)||0)+(e.deltaY<0?1:-1)*(Number(input.step)||1))*10000)/10000)));input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));},{passive:false}));
+    dialog.querySelectorAll('input[type=number]').forEach(input=>input.addEventListener('wheel',e=>{if(!canStep(input,e))return;input.value=String(Math.min(input.max?Number(input.max):Infinity,Math.max(Number(input.min)||0,Math.round(((Number(input.value)||0)+(e.deltaY<0?1:-1)*(Number(input.step)||1))*10000)/10000)));input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));},{passive:false}));
     if(shell)shell.open(dialog,{variant:'compact',role:'editor',history:true,returnFocus,initialFocus:()=>dialog.querySelector('input:not([type=hidden]),select,[data-close]')});
     else if(dialog.showModal)dialog.showModal();else dialog.setAttribute('open','');return dialog;
   }
@@ -141,7 +152,7 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
       '<thead><tr><th rowspan="2" class="pw-range-col">주문 판수</th><th rowspan="2">구간 할인율<br>(%)</th>'+
       grades.map(g=>'<th colspan="2">'+esc(g.name)+'</th>').join('')+'<th rowspan="2" class="pw-action-col">관리</th></tr><tr>'+
       grades.map(()=>'<th>원란</th><th>포장</th>').join('')+'</tr></thead><tbody>'+rows().map((r,i)=>costRow(r,i,grades)).join('')+
-      '</tbody></table></div><p class="pw-hint"><span class="pw-wide-label">수량과 금액 위에서 휠을 움직여 증감할 수 있어요. </span>최대 판수를 비우면 그 이상 주문에 적용됩니다.</p>';
+      '</tbody></table></div><p class="pw-hint"><span class="pw-wide-label">수량이나 금액을 선택한 뒤 그 칸 위에서 휠을 위아래로 움직이면 값이 바뀌어요. </span>최대 판수를 비우면 그 이상 주문에 적용됩니다.</p>';
   }
   function packRule(grade,pack){const key=[shell().id,grade,pack].join('/');return state.doc.packaging[key]??={fee:'',fees:{},carriers:[]};}
   function classificationMarkup(){
@@ -237,7 +248,7 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
       input.addEventListener('input',()=>{if(!edited){checkpoint();edited=true;}});
       input.addEventListener('blur',()=>{edited=false;});
     });
-    $$('#pw-main input[type="number"]').forEach(input=>{input.addEventListener('keydown',e=>{if(['e','E','+','-'].includes(e.key))e.preventDefault();});input.addEventListener('wheel',e=>{if(input.disabled||state.busy)return;e.preventDefault();const step=input.dataset.bound?1:input.dataset.discount||input.id==='pw-pg-rate'?Number(input.step)||0.1:state.step;input.value=String(Math.min(input.max?Number(input.max):Infinity,Math.max(Number(input.min)||0,Math.round(((Number(input.value)||0)+(e.deltaY<0?step:-step))*10000)/10000)));input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));},{passive:false});});
+    $$('#pw-main input[type="number"]').forEach(input=>{input.addEventListener('keydown',e=>{if(['e','E','+','-'].includes(e.key))e.preventDefault();});input.addEventListener('wheel',e=>{if(!canStep(input,e))return;const step=input.dataset.bound?1:input.dataset.discount||input.id==='pw-pg-rate'?Number(input.step)||0.1:state.step;input.value=String(Math.min(input.max?Number(input.max):Infinity,Math.max(Number(input.min)||0,Math.round(((Number(input.value)||0)+(e.deltaY<0?step:-step))*10000)/10000)));input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));},{passive:false});});
     $$('[data-cost]').forEach(input=>input.addEventListener('input',safe(()=>{const p=rows().find(r=>r.id===input.dataset.rowId).prices[input.dataset.gradeId];p[input.dataset.cost]=input.value;if(input.dataset.cost==='packing'||p.packing!==''&&!['협의','미판매'].includes(p.packedOverride))p.packedOverride=null;dirty();updateTotals(input);})));
     $$('[data-discount]').forEach(input=>input.addEventListener('input',safe(()=>{rows().find(r=>r.id===input.dataset.discount).discount=input.value||'0';dirty();updateTotals(input);})));
     $$('[data-bound]').forEach(input=>input.addEventListener('change',safe(()=>{

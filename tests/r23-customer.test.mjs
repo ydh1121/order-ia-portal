@@ -107,6 +107,25 @@ test('unavailable consultation requires a new time and valid contact before subm
   assert.match(f.page.querySelector('h1').textContent,/요청했어요/);
 });
 
+test('optional contact uses the shared syntax result after email mounting and restores focus after a request',async t=>{
+  const f=setup(t);await f.view('consultation','filled');
+  const mail=f.page.querySelector('[name=consult-email]'),submit=f.page.querySelector('.cu-request button');
+  mail.type='text';
+  f.win.OrderEmail={parse:value=>({valid:value==='store@example.invalid'})};
+  for(const value of ['@example.invalid','store@.invalid']){
+    mail.value=value;mail.dispatchEvent(new f.win.Event('input'));
+    mail.setAttribute('aria-invalid','false');mail.dispatchEvent(new f.win.Event('research-field-state'));
+    assert.equal(mail.getAttribute('aria-invalid'),'true');assert.ok(submit.disabled);
+  }
+  assert.equal(f.requests.length,0);
+  for(const value of ['store@example.invalid','']){
+    mail.value=value;mail.dispatchEvent(new f.win.Event('input'));
+    assert.equal(mail.getAttribute('aria-invalid'),'false');assert.ok(!submit.disabled);
+  }
+  submit.click();await flush();assert.equal(f.requests.length,1);
+  assert.equal(f.win.document.activeElement,f.page.querySelector('h1'));
+});
+
 test('recurring pause and resume produce scoped support requests and no automatic order writes',async t=>{
   const f=setup(t);await f.view('customer-orders','recurring');
   find(f.page,'일시 중단 신청').click();f.page.querySelector('.cu-picks button').click();

@@ -6,6 +6,13 @@ export const labels={
 };
 export const money=n=>Number.isSafeInteger(n)?n.toLocaleString('ko-KR')+'원':'금액 확인 중';
 export const today=()=>new Date(Date.now()+32400000).toISOString().slice(0,10);
+export const openDeliveryOrders=items=>items.filter(row=>['AWAITING_CASH','AWAITING_CARD','PAID','DISPATCHED'].includes(row.status));
+export function nextDeliveryItem(open,from=today()){
+  return open.flatMap(row=>(row.lines?.length?row.lines:[row]).map(line=>({
+    date:line.serviceDate||row.serviceDate,product:line.productName||row.product
+  }))).filter(line=>/^\d{4}-\d{2}-\d{2}$/.test(line.date)&&line.date>=from)
+    .sort((a,b)=>a.date.localeCompare(b.date))[0];
+}
 export const dayLabel=(day,short=false)=>{
   if(!day)return '일정 미정';
   const d=new Date(day.slice(0,10)+'T00:00:00Z');

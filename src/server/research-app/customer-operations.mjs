@@ -24,8 +24,12 @@ export function mountDocumentList(shell,{bindToolbarMenu,signal,review,navigate}
   const count=el('span','cu-count');
   const heading=box('cu-bar',title,count);
   ops.before(heading);
-  const hint=el('p','cu-note','주문을 선택하면 견적서와 결제가 확인된 영수증을 볼 수 있어요.');
+  const hint=el('p','cu-note','주문을 선택해 견적서와 영수증 발급 상태를 확인하세요.');
   heading.before(hint);
+  const issued=el('dd');
+  issued.setAttribute('role','status');
+  ops.querySelector('[data-order-form] dl').append(el('dt','','영수증'),issued);
+  receipt.querySelector('h2').textContent='견적서';
   open.classList.replace('secondary','primary');
   const print=btn('인쇄하기',()=>win.print());
   const share=enableSharing(receipt);
@@ -33,33 +37,55 @@ export function mountDocumentList(shell,{bindToolbarMenu,signal,review,navigate}
   receipt.append(controls);
   if(review){
     const display=state=>()=>navigate({screen:'trade-documents',state});
-    receipt.append(box('cu-group',el('p','cu-note','문서 예시'),box('cu-actions',btn('거래명세서',display('statement')),btn('계산서',display('tax')))));
+    receipt.append(box('cu-group',el('p','cu-note','열람용 예시 · 증빙으로 사용할 수 없어요.'),box('cu-actions',btn('거래명세서',display('statement')),btn('계산서',display('tax')))));
   }
-  let release;
+  let release,items=[];
   const sync=()=>{
     const loaded=!ops.hidden&&select.options.length>0&&!ops.querySelector('form').inert;
+    const item=loaded&&items.find(order=>order.id===select.value);
+    const allowed=item&&(!Array.isArray(item.actions)||item.actions.includes('documents'));
+    // Only a receipt reference from the order owner confirms issuance.
+    // The document reader remains authoritative for the payment details.
+    const hasReceipt=allowed&&item.receiptId;
+    const label=hasReceipt?'견적서와 영수증 보기':'견적서 보기';
+    if(open.textContent!==label)open.textContent=label;
+    if(!allowed&&!open.disabled)open.disabled=true;
+    const state=!item?'':!allowed?'열람 권한 없음':hasReceipt?'발급 완료':
+      ['AWAITING_CASH','AWAITING_CARD'].includes(item.status)?'결제 확인 후 열람 가능':'문서에서 확인';
+    if(issued.textContent!==state)issued.textContent=state;
     count.textContent=loaded?select.options.length+'건':'';
     heading.hidden=hint.hidden=!loaded;
-    status.classList.toggle('sr-only',loaded&&status.textContent==='저장된 주문 정보입니다.');
+    status.classList.toggle('sr-only',loaded&&(!status.textContent||status.textContent==='저장된 주문 정보입니다.'));
     if(loaded&&!release){
       select.setAttribute('aria-label','주문 선택');
       release=mountToolbarSelect(select,bindToolbarMenu,'customer-order-documents');
     }
     // A slow response to the previous selection must never label this order.
-    if(!receipt.hidden&&receipt.querySelector('[data-document-id]').textContent!==select.value)receipt.hidden=true;
+    if(!receipt.hidden&&(!allowed||receipt.querySelector('[data-document-id]').textContent!==select.value))receipt.hidden=true;
     if(receipt.hidden)share.clear();
     if(!receipt.hidden&&doc.activeElement===open)receipt.scrollIntoView?.({block:'nearest'});
   };
+  // A retry or a new selection must not retain the prior read's alert or paper.
+  const resetRead=()=>{
+    if(!receipt.hidden)receipt.hidden=true;
+    if(status.getAttribute('role')==='alert'){
+      status.textContent='';status.classList.remove('field-error');status.setAttribute('role','status');
+    }
+  };
   const observer=new win.MutationObserver(sync);
+  open.addEventListener('click',resetRead,{signal});
+  ops.addEventListener('change',()=>{resetRead();sync();},{signal});
+  observer.observe(open,{attributes:true,attributeFilter:['disabled']});
   observer.observe(ops,{attributes:true,attributeFilter:['hidden','inert']});
   observer.observe(select,{childList:true});observer.observe(receipt,{attributes:true,attributeFilter:['hidden']});
   observer.observe(status,{childList:true});sync();
   signal.addEventListener('abort',()=>{observer.disconnect();release?.();},{once:true});
   return orders=>{
+    items=orders;
     for(const [index,item] of orders.entries()){
-      // Leave each native value intact. A concise date, quantity and amount
-      // identify an order without presenting a long internal key.
-      select.options[index].textContent=[dayLabel(item.createdAt||item.serviceDate,true),item.product,(item.quantity??item.trays)+'판',money(item.total)].join(' · ');
+      // Keep each native value. Status distinguishes otherwise identical orders.
+      const state=item.status==='PAID'?'결제 완료':labels[orderStates[item.status]];
+      select.options[index].textContent=[dayLabel(item.createdAt||item.serviceDate,true),(item.quantity??item.trays)+'판',money(item.total),state].filter(Boolean).join(' · ');
     }
   };
 }
@@ -84,15 +110,22 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
   const group=(...children)=>box('cu-group',...children);
   const row=(...children)=>box('cu-actions',...children);
   const heading=text=>el('h2','',text);
-  const render=(title,...children)=>{
-    const h=el('h1','',title);
-    root.replaceChildren(h,...children.filter(Boolean));
+  // Detail, change and request results can switch views within one route.
+  const showPage=(...children)=>{
+    const previous=root.querySelector('h1');
+    root.replaceChildren(...children);
+    if(!previous)return;
+    const title=root.querySelector('h1');
+    title.tabIndex=-1;
+    title.focus({preventScroll:true});
+    if(doc.scrollingElement)doc.scrollingElement.scrollTop=0;
   };
+  const render=(title,...children)=>showPage(el('h1','',title),...children.filter(Boolean));
   const hero=(glyph,label,value,body,tone='')=>
     box('cu-hero '+tone,box('cu-hero-top',icon(glyph),el('span','',label)),el('strong','',value),body&&note(body));
   const result=(glyph,title,body,...actions)=>{
     const content=box('cu-result',icon(glyph),el('h1','',title),note(body),...actions);
-    content.setAttribute('role','status');root.replaceChildren(content);
+    content.setAttribute('role','status');showPage(content);
   };
   const denied=()=>result('lock','문서를 볼 권한이 없어요','주문한 사업장으로 전환하거나 담당자에게 권한을 요청해 주세요.',action('내 문서로 돌아가기',documents));
   const empty=()=>screen==='trade-documents'
@@ -179,16 +212,25 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
     else show(state==='paused'?'paused':!inspect&&saved?saved.status:'active');
   }
 
+  const dateChoice=(day,choose)=>{
+    const choice=btn(dayLabel(day,true).replace(/ (.)$/,' ($1)'),choose);
+    choice.setAttribute('aria-label',dayLabel(day));
+    return choice;
+  };
+
   function orderView(item){
     const key=sample&&inspect&&Object.hasOwn(labels,state)?state:
       item.status==='AWAITING_CASH'&&item.paid>0?'partial':item.status==='CANCELLED'&&item.refunded>0?'refunded':orderStates[item.status];
     const due=Number.isSafeInteger(item.total)&&Number.isSafeInteger(item.paid)?Math.max(0,item.total-item.paid):null;
     const label=key==='confirmed'&&item.paymentMethod==='card'?'결제 확인 완료':labels[key]||'상태 확인 중';
     const progress=['payment','confirmed','shipping','delivered'];
-    const stage=Math.max(progress.indexOf(key),0),ended=['cancel','refunded','cancelled'].includes(key);
+    const pending=key==='partial'||key==='checking';
+    const stage=pending?1:Math.max(progress.indexOf(key),0),ended=['cancel','refunded','cancelled'].includes(key);
     const steps=el('ol','cu-progress');
-    if(!ended)for(const [i,name] of ['주문 접수','결제 확인','배송 중','납품 완료'].entries()){
-      const step=el('li',i<=stage?'passed':'',name);
+    steps.setAttribute('aria-label','주문 진행 상태');
+    const paymentStep=key==='partial'?'일부 입금':key==='checking'?'확인 중':'결제 확인';
+    if(!ended)for(const [i,name] of ['주문 접수',paymentStep,'배송 중','납품 완료'].entries()){
+      const step=el('li',i===stage&&pending?'pending':i<=stage?'passed':'',name);
       if(i===stage)step.setAttribute('aria-current','step');
       steps.append(step);
     }
@@ -221,7 +263,7 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
     let primary;
     if(['payment','partial'].includes(key)){
       const reply=request('입금 확인 요청',()=>({subject:'입금 확인 요청',memo:'주문 번호 '+item.id}),'입금 확인을 요청했어요','판매자가 확인하기 전까지 결제 상태는 바뀌지 않아요.',['주문 내역',select(orders)]);
-      primary=reply.form;
+      primary=group(reply.form,note('입금액이 반영되지 않았다면 판매자에게 확인을 요청해 주세요.'));
     }else if(key==='delivered')primary=action('납품 문제 상담',booking);
     else if(['shipping','confirmed'].includes(key))primary=action('납품 일정 보기',select(go('delivery-schedule','calendar')));
     render('주문 상세',id,box('cu-columns',box('cu-stack',info,primary),box('cu-stack',product,shipping,buttons)));
@@ -238,19 +280,19 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
       facts([['공급받는 자',item.target],['출고처',item.shipmentOrigin],['품목',quote.product||item.product],
         ['수량',(quote.quantity??item.quantity)+'판'],['판당 단가',money(quote.unitPrice??item.unitPrice)]]),
       box('cu-sum',el('span','','합계'),el('strong','',money(quote.total??item.total))),
-      note('주문 내역을 바탕으로 만든 예시예요. 실제 발급 문서와 다를 수 있어요.'));
+      note('주문 내역으로 만든 예시예요. 인쇄해도 증빙으로 사용할 수 없어요.'));
     receipt.classList.add('cu-paper');
     const openReissue=()=>{
       const reason=el('textarea','cu-field');reason.required=true;reason.maxLength=300;reason.rows=4;
-      reason.placeholder='수정할 항목과 내용을 적어 주세요.';
+      reason.placeholder='재발급이 필요한 이유를 적어 주세요.';
       const field=el('label','cu-label','재발급 사유 (필수)');field.append(reason);
-      const reply=request('재발급 요청하기',()=>reason.value.trim()&&{subject:kind+' 재발급 요청',memo:item.id+' · '+reason.value.trim()},
-        '재발급을 요청했어요','담당자가 내용을 확인한 뒤 연락드려요.',['문서 목록',documents]);
+      const reply=request('문의 보내기',()=>reason.value.trim()&&{subject:kind+' 재발급 요청',memo:item.id+' · '+reason.value.trim()},
+        '재발급 문의를 접수했어요','담당자가 재발급 가능 여부를 확인한 뒤 연락드려요.',['문서 목록',documents]);
       reason.oninput=reply.sync;
-      render('재발급 요청',box('cu-columns',receipt,box('cu-stack cu-edit',field,reply.form,btn('문서 목록',documents))));
+      render('재발급 문의',box('cu-columns',receipt,box('cu-stack cu-edit',field,reply.form,btn('문서 목록',documents))));
     };
     if(state==='reissue')return openReissue();
-    render('거래 문서',box('cu-columns',receipt,box('cu-group cu-print-actions',row(action('인쇄하기',()=>win.print()),btn('재발급 요청',openReissue)),btn('문서 목록',documents,'plain'))));
+    render('거래 문서',box('cu-columns',receipt,box('cu-group cu-print-actions',row(action('예시 인쇄',()=>win.print()),btn('재발급 문의',openReissue)),btn('문서 목록',documents,'plain'))));
   }
 
   function deliveryView(items){
@@ -263,7 +305,7 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
     const detail=(entry,mode='detail')=>{
       const order=entry.order;
       const permitted=sample&&mode!=='paused'&&mode!=='cutoff'&&entry.day>today()&&!['DISPATCHED','RECEIVED'].includes(order.status);
-      const status=mode==='paused'?'납품 일시 중단':mode==='cutoff'?'변경 마감':labels[orderStates[order.status]]||'일정 확인';
+      const status=mode==='change'&&permitted?'현재 납품일':mode==='paused'?'납품 일시 중단':mode==='cutoff'?'변경 마감':labels[orderStates[order.status]]||'일정 확인';
       const text=mode==='paused'?'중단한 일정에는 상품이 배송되지 않아요. 다시 받으려면 상담을 신청해 주세요.':
         mode==='cutoff'?'출고 준비가 시작돼 날짜를 바꿀 수 없어요. 긴급한 변경은 담당자와 상담해 주세요.':entry.product+' · '+entry.quantity+'판';
       const overview=hero(mode==='paused'?'clock':'van',status,dayLabel(entry.day),text,permitted?'':'cu-muted');
@@ -275,22 +317,25 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
         navigate({screen:'order-detail',state:key==='card'?'payment':key||'payment'});
       };
       if(mode==='change'&&permitted){
-        const picks=box('cu-picks'),summary=note('희망일을 선택하면 판매자에게 변경을 요청할 수 있어요.');
+        const picks=box('cu-picks'),summary=note('변경을 원하는 날짜를 선택해 주세요.');
+        summary.setAttribute('role','status');
         let chosen;
         const reply=request('변경 요청하기',()=>chosen&&{subject:'납품일 변경 요청',memo:order.id+' · '+entry.day+' → '+chosen,desiredDate:chosen},
           '납품일 변경을 요청했어요','판매자가 확정하기 전까지 기존 납품일이 유지돼요.',['기존 일정 보기',list]);
         for(let n=1;picks.childElementCount<3;n++){
           const day=shiftDay(entry.day,n);
           if(new Date(day+'T00:00:00Z').getUTCDay()%6===0)continue;
-          const pick=btn(dayLabel(day,true),()=>{
+          const pick=dateChoice(day,()=>{
             chosen=day;
             for(const item of picks.children)item.setAttribute('aria-pressed',String(item===pick));
-            summary.textContent=dayLabel(entry.day)+' → '+dayLabel(day)+' 변경 요청';
+            summary.textContent=dayLabel(day)+'로 변경을 요청할 수 있어요.';
             reply.sync();
           });
           pick.setAttribute('aria-pressed','false');picks.append(pick);
         }
-        const edit=box('cu-stack cu-edit',heading('변경 희망일'),picks,summary,reply.form,btn('기존 일정 유지',()=>detail(entry)));
+        const edit=box('cu-stack cu-edit',heading('변경 희망일'),picks,
+          group(summary,note('판매자가 확정하기 전까지 기존 납품일이 유지돼요.')),
+          reply.form,btn('기존 일정 유지',()=>detail(entry),'plain'));
         return render('납품일 변경',box('cu-columns',overview,edit));
       }
       const actions=group(permitted?action('납품일 변경 요청',()=>detail(entry,'change')):action('납품 상담 신청',booking),row(btn('월간 일정',list),btn('주문 상세',goOrder)));
@@ -322,7 +367,8 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
           days.append(button);
         }
         const found=monthRows.filter(entry=>entry.day===day);
-        const line=heading(dayLabel(day));line.setAttribute('aria-live','polite');side.replaceChildren(line);
+        const line=heading(dayLabel(day)+(found.length?' · 납품 '+found.length+'건':''));
+        line.setAttribute('aria-live','polite');side.replaceChildren(line);
         if(!found.length){
           const next=rows.find(row=>row.day>day)||rows.at(-1);
           side.append(note('이 날짜에는 납품 일정이 없어요.'),btn(dayLabel(next.day)+' 일정 보기',()=>refresh(next.day,true)));
@@ -333,7 +379,10 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
             note([entry.order.target,labels[orderStates[entry.order.status]]].filter(Boolean).join(' · ')),el('span','cu-link','납품 상세 보기 ›'));
           side.append(card);
         }
-        if(focus)active?.focus({preventScroll:true});
+        if(focus){
+          active?.focus({preventScroll:true});
+          side.querySelector('.cu-shipment')?.scrollIntoView?.({block:'nearest',behavior:'instant'});
+        }
       };
       const move=n=>{
         const d=new Date(selected.slice(0,7)+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);
@@ -347,8 +396,8 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
         if(!offset)return;
         event.preventDefault();refresh(shiftDay(selected,offset),true);
       };
-      const calendar=box('cu-calendar',box('cu-month',prev,title,next),days);
-      render('납품 일정',box('cu-bar',summary,btn('주문 내역',orders,'plain')),box('cu-columns',calendar,side));
+      const calendar=box('cu-calendar',box('cu-month',prev,box('cu-bar',title,summary),next),days);
+      showPage(box('cu-bar',el('h1','','납품 일정'),btn('주문 내역',orders,'plain')),box('cu-columns',calendar,side));
       refresh(initial);
     }
     if(state==='calendar'||state==='default')calendar(focused.day);
@@ -371,7 +420,7 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
     }
     if(state==='confirmed'||state==='cancel')return appointment(state==='cancel');
     const dateChoices=box('cu-picks'),timeChoices=box('cu-picks cu-slots'),summary=note('');
-    timeChoices.setAttribute('aria-live','polite');
+    timeChoices.setAttribute('aria-live','polite');summary.setAttribute('role','status');
     const number=el('input','cu-field'),mail=el('input','cu-field');
     number.type='tel';number.name='consult-phone';number.autocomplete='tel';number.required=true;number.maxLength=15;
     number.placeholder='010-0000-0000';mail.type='email';mail.name='consult-email';mail.autocomplete='email';mail.maxLength=120;
@@ -381,7 +430,10 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
     phoneError.classList.add('cu-error');emailError.classList.add('cu-error');
     phoneField.append(number,phoneError);mailField.append(mail,emailError);
     const validPhone=()=>/^0(?:10\d{8}|[2-6]\d{7,9}|70\d{8}|1[16789]\d{7,8})$/.test(number.value.replace(/[- ]/g,''));
-    const validEmail=()=>!mail.value||mail.validity.valid&&/\..+$/.test(mail.value.split('@')[1]||'');
+    // The shared contact control changes type=email to text. Use its syntax
+    // contract, not a domain proof, for this optional contact detail.
+    const validEmail=()=>!mail.value||(win.OrderEmail?.parse(mail.value).valid??
+      (mail.type==='email'&&mail.validity.valid&&/\..+$/.test(mail.value.split('@')[1]||'')));
     const reply=request('상담 예약 요청',()=>date&&time&&validPhone()&&validEmail()&&{
       subject:'전화 상담 예약',desiredDate:date,desiredTime:time,
       memo:['연락처 '+number.value,mail.value&&'이메일 '+mail.value].filter(Boolean).join('\n')
@@ -390,10 +442,13 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
       phoneError.hidden=validPhone();emailError.hidden=validEmail();
       number.setAttribute('aria-invalid',String(!phoneError.hidden));
       mail.setAttribute('aria-invalid',String(!emailError.hidden));
-      summary.textContent=time?dayLabel(date)+' '+time+' · 전화 상담':'상담할 시간을 선택해 주세요.';
+      summary.textContent=!time?'상담할 시간을 선택해 주세요.':
+        !validPhone()?'연락처를 입력하면 예약을 요청할 수 있어요.':
+        !validEmail()?'이메일을 수정하거나 비워 주세요.':dayLabel(date)+' '+time+' · 전화 상담';
       reply.sync();
     };
     number.oninput=mail.oninput=sync;
+    mail.addEventListener('research-field-state',sync);
     reply.form.prepend(phoneField,mailField,summary);
     const contact=box('cu-stack',reply.form);
     const choose=day=>{
@@ -412,7 +467,7 @@ export function mountCustomerOperations(page,route,{adapter,navigate,signal,revi
       }
       sync();
     };
-    for(const day of days)dateChoices.append(btn(dayLabel(day,true),()=>choose(day)));
+    for(const day of days)dateChoices.append(dateChoice(day,()=>choose(day)));
     choose(date);
     if(state==='filled')timeChoices.children[2].click();
     render('상담 예약',box('cu-columns cu-edit',box('cu-stack',heading('상담 희망일'),dateChoices,heading('희망 시간'),timeChoices),contact));

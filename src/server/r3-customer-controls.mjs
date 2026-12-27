@@ -50,18 +50,23 @@ export function createCustomerControls() {
       drag = null;
     };
     stage.addEventListener('pointerdown', event => {
-      if (!enabled() || !event.isPrimary || event.button !== 0 || event.target.closest('button,a,input,select')) return;
+      if (!event.isPrimary || event.button !== 0) return;
+      suppress = false;
+      if (!enabled() || event.target.closest('button,a,input,select')) return;
       flight?.cancel();
       const card = top();
       if (!card || !card.contains(event.target)) return;
       drag = { card, x: event.clientX, y: event.clientY, id: event.pointerId, started: performance.now(), moved: false };
-      suppress = false;
     }, { signal });
     stage.addEventListener('pointermove', event => {
       if (!drag || event.pointerId !== drag.id) return;
       const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
       if (!drag.moved) {
-        if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx)) { reset(); return; }
+        // Native scrolling and a drag on a single card must not open its detail.
+        if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx) ||
+            stage.childElementCount === 1 && Math.abs(dx) >= 8) {
+          suppress = true; reset(); return;
+        }
         if (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(dy)) return;
         drag.moved = true;
         drag.card.setPointerCapture?.(event.pointerId);
@@ -91,7 +96,8 @@ export function createCustomerControls() {
     stage.addEventListener('pointerup', finish, { signal });
     stage.addEventListener('pointercancel', finish, { signal });
     stage.addEventListener('click', event => {
-      if (suppress) { event.stopImmediatePropagation(); event.preventDefault(); suppress = false; }
+      if (suppress && event.detail !== 0) { event.stopImmediatePropagation(); event.preventDefault(); }
+      suppress = false;
     }, { signal, capture: true });
     const stop = () => { flight?.cancel(); flight = null; reset(); };
     signal.addEventListener('abort', stop, { once: true });

@@ -32,6 +32,29 @@ try:
         page.locator('[data-shell="1"]').click()
         assert page.locator('.pw-main-menu>li>button').all_text_contents()==['단가표','판매 상품','상품 분류','배송수단 및 운임']
         expect(page.locator('[data-cost=raw]').first).to_have_value('5980')
+        # Page scrolling must not silently edit an unfocused price or enable undo.
+        raw=page.locator('[data-cost=raw]').first
+        packing=page.locator('[data-cost=packing]').first
+        costs=page.locator('input[data-cost]')
+        initial=costs.evaluate_all('nodes=>nodes.map(n=>n.value)')
+        raw.hover();page.mouse.wheel(0,120)
+        assert page.evaluate("""async()=>{for(let i=0;i<90;i++){
+            if(scrollY>0 || document.querySelector('.pw-table-wrap')?.scrollTop>0)return true;
+            await new Promise(requestAnimationFrame);
+        }return false;}""")
+        assert costs.evaluate_all('nodes=>nodes.map(n=>n.value)')==initial
+        expect(page.locator('[data-action=undo]').first).to_be_disabled()
+        raw.click();packing.hover();page.mouse.wheel(0,120)
+        raw.hover();page.mouse.wheel(120,0)
+        raw.click();page.mouse.wheel(120,10)
+        for modifier in ('Shift','Alt','Control','Meta'):
+            page.keyboard.down(modifier)
+            try:page.mouse.wheel(0,120)
+            finally:page.keyboard.up(modifier)
+        page.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
+        assert costs.evaluate_all('nodes=>nodes.map(n=>n.value)')==initial
+        raw.click();page.mouse.wheel(0,120);expect(raw).to_have_value('5880')
+        page.mouse.wheel(0,-120);expect(raw).to_have_value('5980')
         wide=page.locator('.pw-cost-table').bounding_box()['width']
         page.locator('[data-grade=king]').click()
         expect(page.locator('[data-cost]')).to_have_count(38)

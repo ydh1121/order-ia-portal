@@ -1,4 +1,4 @@
-import {ui,dayLabel} from './customer-core.mjs';
+import {ui,dayLabel,today,openDeliveryOrders,nextDeliveryItem} from './customer-core.mjs';
 import {mountToolbarSelect} from './toolbar-select.mjs';
 import {serviceStyle} from './service-center-style.mjs';
 
@@ -89,10 +89,7 @@ export function mountServiceCenter(page,route,{adapter,navigate,back,review,bind
         try{
           const {items=[]}=await adapter.request('/purchases',null,signal);
           if(!alive())return;
-          const today=new Date(Date.now()+32400000).toISOString().slice(0,10);
-          const open=items.filter(r=>['AWAITING_CASH','AWAITING_CARD','PAID','DISPATCHED'].includes(r.status));
-          const next=open.flatMap(r=>(r.lines?.length?r.lines:[r]).map(line=>({date:line.serviceDate||r.serviceDate,product:line.productName||r.product})))
-            .filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&r.date>=today).sort((a,b)=>a.date.localeCompare(b.date))[0];
+          const from=today(),open=openDeliveryOrders(items),next=nextDeliveryItem(open,from);
           upcoming.replaceChildren(box('cu-hero-top',icon('calendar'),el('span','','다음 납품')),
             el('strong','',next?dateLabel(next.date):'예정된 납품이 없어요'),
             note([next?.product,'진행 중인 주문 '+open.length+'건'].filter(Boolean).join(' · ')),

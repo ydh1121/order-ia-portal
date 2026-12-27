@@ -67,7 +67,11 @@ def check(page):
     current('admin-orders', 'list')
     expect(main.locator('tbody tr').nth(1)).to_contain_text('265판')
     page.set_viewport_size({'width': 390, 'height': 844})
+    page.evaluate("scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})")
+    assert page.evaluate('scrollY > 0')
     inspect('admin-business-review', 'queue')
+    assert page.evaluate('scrollY') == 0
+    expect(menu).to_be_in_viewport()
     main.locator('.ops-tabs button').nth(2).click()
     expect(main.locator('tbody tr:visible')).to_have_count(1)
     main.locator('tbody tr:visible button').click()

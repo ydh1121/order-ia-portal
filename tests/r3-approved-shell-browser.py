@@ -17,9 +17,12 @@ FIXTURE = ROOT / "tests/fixtures/approved-qa-1.0.html.gz"
 REFERENCE_URL = "http://127.0.0.1:8159/approved.html"
 SOURCE_SHA = "60263fc69f1bb8590c5b8902436d1e62d525eb077a018b0c8d8a1863ebe8993e"
 OUT = ROOT / "artifacts/approved-shell"
+HIDDEN_GALLERIES = {"common": 5, "drawer": 6, "component-library": 30}
+PREVIEW_PATH = "/multi-quote/"
 # Each comparison uses the same browser viewport, document width, screen, state and review tab.
 SCENES = [
     ("phone320", 320, 844, 320, "focus", None),
+    ("phone320-review", 320, 844, 320, "focus", "review"),
     ("phone390", 390, 844, 390, "focus", None),
     ("phone390-navigation", 390, 844, 390, "focus", "navigation"),
     ("phone390-review", 390, 844, 390, "focus", "review"),
@@ -124,15 +127,18 @@ def compare(name, original, candidate, drawer, mode):
         require(original[key]==candidate[key],f"{key}: {original[key]} / {candidate[key]}")
     # The user's 2026-11-20 directive replaces the flat menu with two editable
     # accordions. All existing preview geometry and other shell gates remain.
-    # Nov 25 explicitly retires the 6 independent quote-review states and
-    # the 2 result states new-only-detail/no-current. All other approved
-    # modules and the shell geometry remain protected by this comparison.
-    require(set(original["navModules"])-set(candidate["navModules"])=={"quote-review"},"the exact authorized retired module was not removed, or another approved module was lost")
+    # Quote review was retired. R23 hides galleries in the menu only.
+    # The component library was added after the pinned QA 1.0 reference.
+    removed = set(original["navModules"]) - set(candidate["navModules"])
+    require(removed == {"quote-review", "common", "drawer"}, f"unexpected menu removals: {sorted(removed)}")
+    require(HIDDEN_GALLERIES.keys().isdisjoint(candidate["navModules"]), "resource galleries must stay out of the menu")
     # Nov 27 explicitly separates simple/detailed calculator menu buttons.
     # The admin icon library adds one module; only q1–q4 have a second menu entry.
     calculator_modules = {"q1", "q2", "q3", "q4"}
     module_counts = {module:candidate["navModules"].count(module) for module in set(candidate["navModules"])}
-    require(candidate["navCount"]==109 and len(module_counts)==105 and {"price-workspace","notifications","admin-icon-library","payment-settlements","admin-evidence"}.issubset(module_counts),"expected the original 107 menu entries and one payment settlements entry")
+    require(candidate["navCount"] == 106 and len(module_counts) == 102,
+            f"expected 106 entries for 102 screens, got {candidate['navCount']} for {len(module_counts)}")
+    require({"price-workspace","notifications","admin-icon-library","payment-settlements","admin-evidence"}.issubset(module_counts), "missing product or admin menu entries")
     require({module for module,count in module_counts.items() if count!=1}==calculator_modules and all(module_counts.get(module)==2 for module in calculator_modules),"only q1–q4 may have the authorized pair of calculator entries")
     # Dec 17. Detailed Q3 has three new directory states and excludes guests.
     # The additional Q4 example is also detailed-only.
@@ -156,7 +162,8 @@ def compare(name, original, candidate, drawer, mode):
     # PR58 adds explicit passkey success and failure destinations to account recovery.
     require(state_counts.get("password")==15, f"expected 13 previous recovery states plus both passkey outcomes, got {state_counts.get('password')}")
     require(state_counts.get("profile")==18, "profile must expose 18 non-duplicated account and registration states")
-    require(other_count==549, f"expected 549 non-calculator states including the document reviewer, got {other_count}")
+    require(other_count == 508, f"expected 508 non-calculator states (549 minus 41 hidden), got {other_count}")
+    require(sum(entry["states"] for entry in candidate["navEntries"]) == 556, "expected 556 menu states including both calculator modes")
     require("quote-review" not in state_counts and state_counts.get("quote-result")==10 and state_counts.get("admin-icon-library")==1 and state_counts.get("login")==9,"unexpected change to quote, icon library or login states")
     require(state_counts.get("business")==11,"business must retain all eight previous states and add upload, mask and site selection")
     require(state_counts.get("signup")==8 and state_counts.get("otp")==8 and state_counts.get("terms")==4,"consent variants reuse existing terms while notices and resend add a state")
@@ -194,6 +201,50 @@ def compare(name, original, candidate, drawer, mode):
             require(rail["railPx"]<=1,f"{key} visible rail {rail['railPx']}px")
             require(rail["scrollWorked"],f"{key} scroll not operable")
     return [f"{name}: {e}" for e in errors]
+
+
+def check_preview_link(page, origin):
+    header = page.locator(".lab-drawer-head")
+    link = header.get_by_role("link", name="다품목 견적(미리보기)", exact=True)
+    expect(page.locator(f'a[href="{PREVIEW_PATH}"]')).to_have_count(1)
+    expect(link).to_have_attribute("href", PREVIEW_PATH)
+    expect(link).to_have_attribute("target", "_blank")
+    boxes = header.evaluate("""head => [head, ...head.children].map(el => {
+        const {left,top,right,bottom} = el.getBoundingClientRect();
+        return {left,top,right,bottom};
+    })""")
+    head, title, button, close = boxes
+    assert head["left"] <= title["left"] < title["right"] <= button["left"] < button["right"] <= close["left"] < close["right"] <= head["right"], boxes
+    assert head["top"] <= button["top"] and button["bottom"] <= head["bottom"] and button["bottom"] - button["top"] >= 44, boxes
+    original = page.url
+    with page.expect_popup() as opened:
+        link.click()
+    preview = opened.value
+    try:
+        expect(preview).to_have_url(origin + PREVIEW_PATH)
+        expect(preview.locator('.feed[data-key="egg"]')).to_be_visible()
+        assert preview.evaluate("window.opener === null")
+    finally:
+        preview.close()
+    assert page.url == original
+    expect(page.locator("#drawer")).to_be_visible()
+    return {"path": PREVIEW_PATH, "headerBoxes": boxes}
+
+
+def check_public_preview(browser, origin):
+    page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    requests = []
+    page.on("request", lambda req: requests.append((req.method, req.url)))
+    try:
+        page.goto(origin + PREVIEW_PATH)
+        expect(page).to_have_url(origin + PREVIEW_PATH)
+        page.locator("#plus").click()
+        expect(page.locator('.feed[data-key="leaf"]')).to_be_visible()
+        allowed = {origin + PREVIEW_PATH + suffix for suffix in ("", "preview.js", "preview.css")}
+        allowed.add(origin + "/vendor/fonts/pretendard-variable-9599f12fd42f.woff2")
+        assert set(requests) == {("GET", url) for url in allowed}, requests
+    finally:
+        page.close()
 
 
 def check_stage_wheel(page):
@@ -296,7 +347,7 @@ def verify_review_controls(browser, auth, origin):
         return rows.find(r=>r.kind==='comment' && r.data?.body==='보드 다른 상태의 위치 의견')?.data.target;}""")
     assert saved and saved["screen"]=="login" and saved["state"]==state and saved["viewport"]==390,saved
     # Give only this page one invented legacy opinion at its original width.
-    # The 12 screenshot pairs above remain comparable with empty review data.
+    # The screenshot pairs above remain comparable with empty review data.
     source_key="login/empty/email/390"
     legacy_text="합성 시험용 390px 이전 의견"
     legacy_row={"sourceKey":source_key,"data":{"status":"fix","comments":[
@@ -395,14 +446,23 @@ def main():
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=os.environ.get("R3_BROWSER_BINARY") or shutil.which("chromium"))
             results["chromium"]=browser.version
+            check_public_preview(browser, cfg["url"])
             auth=browser.new_context()
             login=auth.new_page();login.goto(cfg["url"]+"/ia?view=qa-lab")
-            login.locator("input[name=email]").fill(cfg["email"]);login.locator("input[name=password]").fill(cfg["pass"]);login.locator("button[type=submit]").click()
+            login.locator("input[name=email]").fill(cfg["email"]);login.locator("input[name=password]").fill(cfg["pass"])
+            with login.expect_response(cfg["url"] + "/api/ia/r3-qa/artifact") as catalog:
+                login.locator("button[type=submit]").click()
             login.wait_for_url("**/ia?view=qa-lab**")
             expect(login.locator("#lab")).to_be_visible()
             expect(login.locator("#product-lab")).to_have_count(0)
             expect(login.locator(".lab-topbar button[data-mode]")).to_have_count(3)
             login.frame_locator("#frame").locator("#r3-veil").wait_for(state="attached")
+            rows = catalog.value.json()["items"]
+            galleries = {key: len({r["state"] for r in rows if r["screen"] == key}) for key in HIDDEN_GALLERIES}
+            assert galleries == HIDDEN_GALLERIES, galleries
+            menu = login.locator("#catalog button[data-module]").evaluate_all("buttons => buttons.map(b => b.dataset.module)")
+            assert set(menu) == {r["screen"] for r in rows} - HIDDEN_GALLERIES.keys()
+            results["hiddenGalleries"] = galleries
             state=auth.storage_state();auth.close()
             for name,width,height,preview,mode,panel in SCENES:
                 evidence={"scene":name,"viewport":[width,height],"artifactWidth":preview,"mode":mode,"drawer":panel,"screen":"login/empty/email"}
@@ -424,6 +484,8 @@ def main():
                         if current:
                             info=page.evaluate("""async w=>{const u='/api/ia/r3-qa/artifact?id=login%2Fempty%2Femail&version=current&width='+w; const j=await (await fetch(u)).json();return {release:j.release,artifact:j.hash}}""",preview)
                             evidence["identity"]=info
+                            if panel == "review":
+                                evidence["multiQuote"] = check_preview_link(page, cfg["url"])
                     except Exception as exc:
                         results["errors"].append(f"{name}/{key}: {exc}");evidence[key]={}
                     imgs.append(page.screenshot(path=OUT/f"{name}-{key}.png",animations="disabled"))

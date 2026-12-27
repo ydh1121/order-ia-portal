@@ -398,13 +398,27 @@ export async function mountResearchApplication(config, environment) {
       if(workspace&&(workspace.mode!==next.mode||fixtureSelecting||restartQuote||fixtureScope&&!workspace.fixtureScope)){workspace.dispose();workspace=null;quote.replaceChildren();}
       if(!workspace)workspace=await mountResearchQuote(quote,{mode:next.mode,step:next.screen==='quote-review'?'review':next.screen,namespace:environment.namespace||'research',fixtureScope,
         services:{companyApi:api,regular:services,adapter,context,repository,fetcher:environment.quoteFetch||environment.fetcher||win.fetch.bind(win),addressService:services.addressService,quoteProvider:environment.quoteProvider,onAuthRequest:action=>startQuoteVerification(action,'workspace')},
-        onNavigate:change=>{if(change.type==='back')return back.click();if(change.type==='mode')return navigate({screen:'q1',mode:change.mode},{quoteFixtureScope:fixtureScope});if(change.type==='application')return navigate(change);if(change.type==='quote'&&change.page==='home')return navigate({screen:'onboarding',state:authenticated()?'member-4':'guest-4'});if(change.type==='quote'&&change.page==='result'){markWorkspaceResult(route.mode);updateLocation(true);emit();}},
+        onNavigate:change=>{
+          if(change.type==='back')return back.click();
+          if(change.type==='mode')return navigate({screen:'q1',mode:change.mode},{quoteFixtureScope:fixtureScope});
+          if(change.type==='application')return navigate(change);
+          if(change.type!=='quote')return;
+          if(change.page==='home')return navigate({screen:'onboarding',state:authenticated()?'member-4':'guest-4'});
+          if(change.page==='result'){markWorkspaceResult(route.mode);updateLocation(true);emit();}
+        },
         onState:state=>{
-          if(state.issuedReturn&&route.screen==='quote-result'&&route.kind==='quote'){
-            const url=new URL(win.location.href);url.searchParams.delete('quote');
-            win.history.replaceState(win.history.state,'',url);
-            pageRoute=route=researchRoute({screen:state.step,mode:route.mode},route);updateLocation(true);emit();
-          }else if(!navigating&&QUOTE_ROUTES.has(route.screen)&&state.step&&state.step!==route.screen){route=researchRoute({screen:state.step,mode:route.mode},route);updateLocation(true);emit();}
+          if(state.resultReturn&&route.screen==='quote-result'&&route.kind==='quote'){
+            const url=new URL(win.location.href);
+            if(url.searchParams.has('quote')){
+              url.searchParams.delete('quote');
+              win.history.replaceState(win.history.state,'',url);
+            }
+            const screen=QUOTE_ROUTES.has(state.step)?state.step:'q1';
+            pageRoute=route=researchRoute({screen,mode:route.mode},route);
+            syncHeader(route);updateLocation(true);emit();
+          }else if(!navigating&&QUOTE_ROUTES.has(route.screen)&&QUOTE_ROUTES.has(state.step)&&state.step!==route.screen){
+            pageRoute=route=researchRoute({screen:state.step,mode:route.mode},route);syncHeader(route);updateLocation(true);emit();
+          }
         },signal});
       else await workspace.navigate({step:next.screen==='quote-review'?'review':next.screen});
       if(scenarioFixtureScope&&workspace.applyScenario)await workspace.applyScenario({screen:next.screen,state:next.state});
@@ -618,6 +632,12 @@ export async function mountResearchApplication(config, environment) {
       if(next.screen==='account-settings'&&next.state==='withdraw')withdrawalParent=route.kind==='account'?route.parent:null;
       const previousRoute=route;route=next;
       if((!retained||next.screen==='profile'&&next.state==='notification-detail')&&await mountPage(next,sequence,{restartQuote,introScene,priceSelected,quoteFixtureScope,resumeIssued})===false){route=previousRoute;if(!history)updateLocation(true);return false;}
+      // New documents must not inherit the list's scroll offset. Retained tabs,
+      // dialogs, calculator panels and browser history keep their own position.
+      if(history&&!retained&&sequence===epoch&&!disposed&&win.scrollY&&next.kind==='page'&&
+        (page.hasAttribute('data-admin-workspace')||isCustomerSurface(next,true)||usesPurchaseOperations(next)||isServiceCenter(next))){
+        win.scrollTo({top:0,behavior:'instant'});
+      }
     }
     if(sequence!==epoch||disposed)return false;
     if(route.kind!=='auth'&&!pinLookup(route))authReturn=null;

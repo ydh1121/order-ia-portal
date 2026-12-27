@@ -12,13 +12,18 @@ BINARY = os.getenv("R3_BROWSER_BINARY") or shutil.which("chromium") or shutil.wh
 # Loopback only, with no live account, API, remote assets or persisted data.
 SOURCE_HOST = """
 import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {productFontUrl} from './src/server/product-fonts.mjs';
 import {renderResearchApplication,serveResearchAsset} from './src/server/research-app/page.mjs';
 const server=createServer(async(req,res)=>{
   try {
     const host='127.0.0.1:'+server.address().port;
     if(req.headers.host!==host||req.method!=='GET'){res.writeHead(400);res.end();return;}
     const url=new URL(req.url,'http://'+host);
-    if(url.pathname==='/ia'){
+    if(url.pathname===productFontUrl){
+      res.setHeader('Content-Type','font/woff2');
+      res.end(await readFile('public'+productFontUrl));
+    }else if(url.pathname==='/ia'){
       res.setHeader('Content-Type','text/html; charset=utf-8');
       res.end(await renderResearchApplication('local',url.searchParams));
     }else if(url.pathname.startsWith('/ia/research-assets/')){
@@ -88,6 +93,28 @@ def visit(page, screen, state, mode="simple"):
 def check(page, url):
     page.goto(url + "/ia?view=research-r3&screen=onboarding&state=guest-2")
     page.wait_for_function("window.ORDER_RESEARCH_APP && document.documentElement.dataset.productScreen")
+    page.set_viewport_size({"width": 320, "height": 664})
+    visit(page, "store-home", "normal")
+    documents = page.locator('.mf-metric-row [data-mf-go="trade-documents/list"] strong')
+    expect(documents).to_have_text("문서 보기")
+    assert documents.evaluate("""e=>{
+        const r = document.createRange();
+        r.selectNodeContents(e);
+        return r.getClientRects().length === 1 && e.scrollWidth <= e.clientWidth;
+    }""")
+    visit(page, "help-center", "home")
+    row = page.locator(".sc-row").first
+    row.hover()
+    page.mouse.down()
+    assert row.evaluate("""e=>e.matches(':active') && getComputedStyle(e).scale === '1' &&
+        getComputedStyle(e,'::after').translate === '0px'""")
+    page.mouse.move(0, 0)
+    page.mouse.up()
+    page.set_viewport_size({"width": 390, "height": 844})
+    visit(page, "customer-orders", "list")
+    page.locator(".cu-order-open").last.click()
+    expect(page.locator("html")).to_have_attribute("data-product-screen", "order-detail")
+    assert page.evaluate("scrollY") == 0
     for state in ("guest-2", "member-4"):
         visit(page, "onboarding", state)
         for width in (768, 1280, 1366, 1920):

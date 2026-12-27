@@ -1524,6 +1524,13 @@ test('an issued quote deep link and its verification return always read the same
    assert.ok(reads.filter(path=>path==='/quote?id='+id+'&history=graph').length>=2);
    assert.ok(reads.includes('/quote-preview?id='+id));
    assert.ok(reads.every(path=>path==='/quote?id='+id+'&history=graph'||path==='/quote-preview?id='+id));
+   f.doc.querySelector('#order-app-quote #result-edit').click();
+   await waitFor(()=>f.doc.querySelector('#page-form.active'));
+   const editor=new URL(f.win.location.href);
+   assert.equal(editor.searchParams.has('quote'),false);
+   assert.equal(editor.searchParams.get('screen'),'q1');
+   assert.equal(f.app.snapshot().pageRoute.screen,'q1');
+   assert.equal(f.win.history.state.route.screen,'q1');
  }finally{await f.close();}
 });
 

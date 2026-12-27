@@ -23,12 +23,19 @@ export const researchQuoteFormCss=`
 [data-research-quote] .ui-input-control{min-height:48px}
 /* There is no second calculator surface: the original form shares the page. */
 #order-app-quote [data-research-quote] #page-form{width:100%;max-width:none;min-height:0;margin:0;padding:22px 0 0;border:0;border-radius:0;box-shadow:none;background:transparent}
-#order-app-quote [data-research-quote] #page-form>.stack{gap:12px}
+#order-app-quote [data-research-quote] #page-form>.stack{
+  --ui-field-section-gap:24px;--ui-field-nested-gap:16px;--ui-field-control-gap:8px;--ui-action-gap:8px;
+  gap:var(--ui-field-nested-gap)
+}
+#order-single #order-app-quote [data-research-quote] #page-form.form.active>.form-primary-actions{gap:8px}
+#order-app-quote [data-research-quote] #page-form :is(#section-q1,#section-q4) .stage-footer{margin-block-start:var(--ui-field-nested-gap)}
+#order-app-quote [data-research-quote] #section-q3 .add-row{padding-block:var(--ui-field-nested-gap)}
+#order-app-quote [data-research-quote] #q3-sites .q4-check-row{gap:var(--ui-action-gap)}
 /* The regular calculator uses #page-form, not the retained .qa-quote shell.
  * Keep the card state, validation, text field and keyboard navigation intact. */
 #order-app-quote [data-research-quote] .simple-count-field #simple-site-count{width:7ch;min-width:7ch;--ui-egg-min-ch:7}
 #order-app-quote [data-research-quote] #site-editor .ui-input-control{transition-property:background-color;transform:none}
-#order-app-quote [data-research-quote] :is(#err-q2,#err-q3):not([hidden]){display:block;margin:10px 0 0;line-height:1.5;color:var(--ui-danger,#b42332);word-break:keep-all}
+#order-app-quote [data-research-quote] :is(#err-q2,#err-q3):not([hidden]){display:block;margin:8px 0 0;line-height:1.5;color:var(--ui-danger,#b42332);word-break:keep-all}
 @media(forced-colors:none){
   #order-app-quote [data-research-quote] #site-editor .ui-input-control:focus{outline:none;border-color:var(--order-blue,#315de6)}
   #order-app-quote [data-research-quote] #site-editor .ui-input-control[aria-invalid=true]{border-color:var(--order-control-error,#d33443)}
@@ -42,7 +49,7 @@ export const researchQuoteFormCss=`
 #order-app-quote [data-research-quote] #page-form .stage-submit:not(:disabled):active{background-color:var(--action-hover-blue);color:white}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc{border:0;border-radius:14px;background:#fff;box-shadow:0 2px 12px rgb(23 33 47 / 7%),0 1px 3px rgb(23 33 47 / 4%)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-open=true]{box-shadow:0 4px 18px rgb(23 33 47 / 9%),0 1px 4px rgb(23 33 47 / 4%)}
-#order-app-quote [data-research-quote] #page-form>.stack>.t-acc>.accordion-trigger{min-height:var(--stage-header-min,3.25rem);padding:.78rem .9rem;border:0;background:transparent;column-gap:10px}
+#order-app-quote [data-research-quote] #page-form>.stack>.t-acc>.accordion-trigger{min-height:var(--stage-header-min,3.25rem);padding:12px 16px;border:0;background:transparent;gap:var(--ui-action-gap)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc>.accordion-body>.t-acc-panel-inner{padding:0 16px 16px}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-open=false]>.accordion-body>.t-acc-panel-inner{padding-block:0}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc>.accordion-trigger .qcopy strong{color:var(--text-primary,#20272a);font-size:var(--type-label,.9375rem);line-height:1.5}
@@ -55,6 +62,12 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] #section-q1 #sku-editor{border:0;box-shadow:none;background:transparent;padding-inline:0}
 #order-app-quote [data-research-quote] .sku-editor .q1-egg{fill:#bfc7d1;stroke:none}
 #order-app-quote [data-research-quote] .sku-editor .pick[aria-pressed=true] .q1-egg{fill:white;stroke:none}
+/* Five egg sizes keep 44px touch targets even at 320px. */
+#order-app-quote [data-research-quote] #section-q1 #sku-editor>.subheading{margin-block:var(--ui-field-section-gap) var(--ui-field-control-gap)}
+#order-app-quote [data-research-quote] #section-q1 #sku-editor>.subheading:first-of-type{margin-top:var(--ui-field-control-gap)}
+#order-app-quote [data-research-quote] #section-q1 #sku-editor .picks{gap:var(--ui-action-gap);margin-bottom:0}
+#order-app-quote [data-research-quote] #section-q1 #sku-editor .picks.pack{margin-bottom:4px}
+@media(max-width:374px){#order-app-quote [data-research-quote] #section-q1 #sku-editor .picks{gap:4px}}
 /* Paint the individual missing choices while their group remains unframed. */
 #order-app-quote [data-research-quote] .sku-editor .picks[aria-invalid=true]{border:0;outline:0;box-shadow:none}
 #order-app-quote [data-research-quote] .sku-editor .pick[aria-invalid=true]{border:0;background:#fff0f2;color:#b42332;outline-color:var(--ui-danger,#d92d48);box-shadow:none}
@@ -86,8 +99,8 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
  * Large numbers can wrap inside a tag before they overflow the page. */
 #order-app-quote [data-research-quote] #section-q1 #added-lines{display:grid;gap:8px}
 #order-app-quote [data-research-quote] #section-q1 #added-lines>.sku-entry{min-height:68px;margin:0;padding:12px;border:0;border-radius:10px;background:var(--surface-soft,#f5f7fa)}
-#order-app-quote [data-research-quote] #section-q1 .sku-entry-copy{display:grid;align-content:center;gap:6px;min-width:0}
-#order-app-quote [data-research-quote] #section-q1 .sku-entry .saved-quantity-tags{display:flex;flex-wrap:nowrap;gap:6px;align-items:stretch;margin:0;min-width:0}
+#order-app-quote [data-research-quote] #section-q1 .sku-entry-copy{display:grid;align-content:center;gap:var(--ui-action-gap);min-width:0}
+#order-app-quote [data-research-quote] #section-q1 .sku-entry .saved-quantity-tags{display:flex;flex-wrap:nowrap;gap:4px;align-items:stretch;margin:0;min-width:0}
 #order-app-quote [data-research-quote] #section-q1 .saved-quantity-tags>span{display:inline-flex;align-items:center;min-width:0;padding:3px 7px;border-radius:6px;background:#e8edf3;color:var(--text-primary,#20272a);font-size:var(--type-meta,.75rem);font-weight:var(--type-weight-information,400);line-height:1.5;overflow-wrap:anywhere}
 /* The existing overlay action makes the whole stack editable; no visible edit
  * label is added. More/actions and Escape remain available without a swipe. */
@@ -98,7 +111,8 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] #q2-lines{gap:16px}
 #order-app-quote [data-research-quote] #q2-lines>.line-panel{padding:0 0 16px;border-color:var(--line,#e3e8eb);background:transparent}
 #order-app-quote [data-research-quote] #q2-lines>.line-panel:last-child{padding-bottom:0;border-bottom:0}
-#order-app-quote [data-research-quote] #q2-lines>.line-panel>legend{margin-bottom:14px}
+#order-app-quote [data-research-quote] #q2-lines>.line-panel>legend{margin-bottom:var(--ui-field-nested-gap)}
+#order-app-quote [data-research-quote] #q2-lines .line-subtotal{padding-top:12px}
 #order-app-quote [data-research-quote] #q2-aggregate{gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line,#e3e8eb)}
 #order-app-quote [data-research-quote] #q2-lines [data-q2-once]{display:inline-flex;margin-inline-start:8px;padding:2px 6px;border-radius:6px;color:#2344ae;background:#e9efff;font-size:var(--type-meta);white-space:nowrap}
 /* The same line box centers both labels against their visible reel. */
@@ -225,7 +239,7 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] #section-q3 .r3-saved-business-actions[hidden],
 #order-app-quote [data-research-quote] #section-q3 .r3-saved-business-actions>#add-site[hidden]{display:none}
 /* Guests have no business actions row to separate the region and submit controls. */
-#order-app-quote [data-research-quote=simple] #section-q3 .r3-saved-business-actions[hidden]+.stage-footer{padding-block-start:18px}
+#order-app-quote [data-research-quote=simple] #section-q3 .r3-saved-business-actions[hidden]+.stage-footer{padding-block-start:var(--ui-field-nested-gap)}
 #order-app-quote #site-directory-choice[hidden]{display:none}
 #order-app-quote #site-directory-choice{margin-top:8px;font-size:14px;gap:8px;min-height:44px}
 #order-app-quote #site-directory-error{font-size:13px}

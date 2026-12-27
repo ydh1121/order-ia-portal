@@ -343,6 +343,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve the original PR73 R23 pack and both catalogs byte for byte.
+  ['6384a51052bb380263d257231f0d8c8e0478d2c27a9caafbb241d9403d074e4e',{
+   pack:'7a1c008ddb7673aea51a5844091bdbc0ae005d249df4d9a6834eae06691dc303',
+   simple:'36be26f154204d2207b32ceede60a85048b0096ba7fd66cef5bb5d6ab6e5bc68',detailed:'9dcbd98c32780228e76b5f9ca7be012fd7dad1090a0f2fb496344868196aaf92'
+  }],
   // The final R22 main release retains the full history, including design galleries.
   ['feaf02771d552f09fd73f0f6ce08f97e2ac0e252f0c894adcffe045704de6b16',{
    pack:'688038478770b6318ed73da6962dc63b494591f01504d2846f56a07ba551d02c',
