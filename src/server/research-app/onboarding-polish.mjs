@@ -591,7 +591,7 @@ ${dialDiscs(dialPress)}{fill:#204399}
 }
 :is(#order-app-page .ob,#order-single .research-quick) .quick-unread.t-badge{top:-4px;right:-4px;min-width:0;padding:0;border:0;background:transparent;line-height:1}
 #order-app-page .ob .quick-unread[data-badge-reset],#order-app-page .ob .quick-unread[data-badge-reset] .t-badge-dot{animation:none;transition:none}
-:is(#order-app-page .ob,#order-single .research-quick) .quick-unread .t-badge-dot{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;padding:0;border:0;border-radius:999px;font:600 11px/1 system-ui;font-variant-numeric:tabular-nums}
+:is(#order-app-page .ob,#order-single .research-quick) .quick-unread .t-badge-dot{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;padding:0;border:0;border-radius:999px;font:600 11px/1 var(--font,Pretendard);font-variant-numeric:tabular-nums}
 :is(#order-app-page .ob,#order-single .research-quick) .quick-unread .t-badge-dot[data-capped=true]{font-size:9px}
 `;
 

@@ -31,7 +31,9 @@ function harness(t,{budget=50000,extract,nts,naver}={}){
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(new URL('../migrations/lab/0003_qa_review.sql',import.meta.url),'utf8'));
   t.after(()=>sqlite.close());
+  let queries=0;
   const db={prepare(sql){
+    queries++;
     const statement=sqlite.prepare(sql);
     return {bind(...args){return {
       async first(){return statement.get(...args)??null;},
@@ -82,7 +84,7 @@ function harness(t,{budget=50000,extract,nts,naver}={}){
     request.headers.set('content-length',String((await request.clone().arrayBuffer()).byteLength));
     return handleReview({request,db,env,subject:'reviewer-A',now,asJson,fetcher});
   }
-  return {env,bucket,files,calls,run,get,upload,route};
+  return {env,bucket,files,calls,run,get,upload,route,queries:()=>queries};
 }
 
 test('review accepts RGB/RGBA canvases and rejects non-image, embedded, damaged, oversized and invalid scanline payloads',async()=>{
@@ -226,4 +228,85 @@ test('the QA consent action sends masked multipart pages, retains the browser bo
   assert.match(requests[2].headers.get('content-type'),/^multipart\/form-data; boundary=/);
   assert.equal(acknowledged.status,'submitted');assert.equal(h.files.size,1);
   assert.equal((await h.get('list')).items[0].details.caseId,input.caseId);
+});
+
+test('proof compares both parties against this reviewer’s currently approved NTS-matched registrations only',async t=>{
+  let extracted=example,valid='01',clock=now;
+  const h=harness(t,{extract:()=>extracted,nts:(action,body)=>asJson({data:action==='status'?
+    body.b_no.map(b_no=>({b_no,b_stt_cd:'01'})):[{b_no:body.businesses[0].b_no,valid}]})});
+  const upload=async(kind,fields={},subject='reviewer-A')=>{
+    extracted={...example,...fields};
+    const r=await h.upload({kind},undefined,{subject,clock:clock+=60001});
+    assert.equal(r.status,200);return (await r.json()).caseId;
+  };
+  const decide=(id,subject='reviewer-A',state='approved',revision=1)=>
+    h.get('decide',{id,state,memo:'',revision},{subject});
+  const proof=await upload('proof');
+  const read=async()=>(await h.get('list')).items.find(item=>item.id===proof).details.records[0].facts.counterparty;
+  const buyer={supplier:example.buyer,supplierNumber:example.buyerNumber};
+  await decide(await upload('business',{supplier:'타인의 비공개 상호'},'reviewer-B'),'reviewer-B');
+  valid='02';await decide(await upload('business',buyer));valid='01';
+  const sellerId=await upload('business',{supplier:'오더예시농장'});
+  const missing=await read();
+  assert.equal(missing.match(/승인 등록증 없음/g)?.length,2);
+  assert.doesNotMatch(JSON.stringify((await h.get('list')).items),/타인의 비공개 상호/);
+  await decide(sellerId);
+  await decide(await upload('business',buyer));
+  const matched=await read();
+  assert.match(matched,/공급자 번호·상호 일치/);assert.match(matched,/공급받는 자 번호·상호 일치/);
+  assert.match(matched,/실거래 여부는 별도 확인/);
+  const latest=await upload('business',{supplier:'새 상호'});
+  await decide(latest);assert.match(await read(),/공급자 번호 일치, 상호 불일치/);
+  await decide(latest,'reviewer-A','declined',2);
+  assert.equal(await read(),matched);
+  await decide(sellerId,'reviewer-A','supplement',2);
+  assert.match(await read(),/공급자 번호와 일치하는 승인 등록증 없음/);
+  const same=await upload('proof',{supplierNumber:example.buyerNumber,supplier:''});
+  const absent=await upload('proof',{buyerNumber:'',supplierNumber:'000'});
+  const {items}=await h.get('list');
+  const message=id=>items.find(row=>row.id===id).details.records[0].facts.counterparty;
+  assert.match(message(same),/두 사업자번호가 같아요/);assert.match(message(same),/공급자 번호 일치, 상호 미확인/);
+  assert.equal(message(absent).match(/사업자번호 미확인/g)?.length,2);
+  assert.ok(items.filter(item=>item.kind==='business').every(row=>!('counterparty' in row.details.records[0].facts)));
+});
+
+test('listing a full proof page performs a single bounded registration query, including registrations outside the page',async t=>{
+  let id=0;
+  const h=harness(t,{budget:1000000,extract:()=>({
+    ...example,supplierNumber:String(++id).padStart(10,'0'),buyerNumber:String(1000+id).padStart(10,'0')
+  })});
+  const registration=await h.upload({kind:'business'});const {caseId}=await registration.json();
+  await h.get('decide',{id:caseId,state:'approved',memo:'',revision:1});
+  const pages=Array.from({length:6},()=>image()),sites=pages.map((_,i)=>({name:'매장 '+(i+1),pages:[i+1]}));
+  for(let index=1;index<=21;index++){
+    if(index===21)id=0;
+    const result=await h.upload({sites},pages,{clock:now+index*60001});assert.equal(result.status,200);
+  }
+  const before=h.queries(),listed=await h.get('list');
+  assert.ok(h.queries()-before<=4,'meter, completed count, case page and registration lookup');
+  assert.equal(listed.items.length,21);assert.ok(listed.items.every(item=>item.kind==='proof'));
+  assert.equal(listed.items.flatMap(item=>item.details.records).length,126);
+  assert.match(listed.items[0].details.records[0].facts.counterparty,/공급자 번호·상호 일치/);
+  assert.match(listed.items[0].details.records[1].facts.counterparty,/공급자 번호와 일치하는 승인 등록증 없음/);
+  assert.equal(listed.completed,22);
+});
+
+test('completed counts persisted cases across the shared KST month, independent of human decisions, partial failures and site count',async t=>{
+  let fail=false;
+  const h=harness(t,{extract:()=>fail?asJson({},503):example});
+  const rollover=Date.parse('2026-12-31T15:00:00Z');
+  await h.upload({},undefined,{clock:now-1});
+  const sites=[{name:'첫 매장',pages:[1]},{name:'다음 매장',pages:[2]}];
+  const {caseId}=await (await h.upload({sites},[image(),image()],{clock:now})).json();
+  await h.get('decide',{id:caseId,state:'declined',revision:1,memo:''});
+  fail=true;assert.equal((await h.upload({},undefined,{clock:now+1})).status,502);fail=false;
+  await h.upload({kind:'business'},undefined,{subject:'reviewer-B',clock:rollover-1});
+  await h.upload({},undefined,{clock:rollover});
+  const december=await h.get('list',{}, {clock:rollover-1});
+  assert.equal(december.period,'2026-12');assert.equal(december.requests,3);
+  assert.equal(december.used,825);assert.equal(december.completed,2);
+  assert.ok(december.items.every(item=>item.kind==='proof'));
+  const january=await h.get('list',{}, {clock:rollover});
+  assert.equal(january.period,'2027-01');assert.equal(january.completed,1);assert.equal(january.requests,1);
+  assert.equal((await h.get('list',{}, {clock:now-1})).completed,1);
 });

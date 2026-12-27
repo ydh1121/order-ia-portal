@@ -20,7 +20,7 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
   if(id==='notifications.device')return mountNotificationPush({container,adapter,signal,standalone:true});
   if(id==='notifications'||id==='notifications.detail'){
     return mountResearchNotifications({container,adapter,signal,setUnread,bindToolbarMenu,showPreferences:id==='notifications',
-      detailOnly:id==='notifications.detail',selectedId:selectedNotifications.get(adapter),sampleDetail:id==='notifications.detail'&&Boolean(adapter.fixture),
+      detailOnly:id==='notifications.detail',selectedId:id==='notifications.detail'?selectedNotifications.get(adapter):undefined,sampleDetail:id==='notifications.detail'&&Boolean(adapter.fixture),
       onRequestDetail:push?item=>openAccountNotification(adapter,item.id,push):undefined,
       ...(presentation?.notificationPreview(adapter,onNavigate)||{}),
       onOpenAll:typeof onNavigate==='function'?()=>onNavigate({screen:'notifications',state:'list'}):undefined});

@@ -525,6 +525,14 @@ def drag_intro(page, frame, *, forward, expected_step):
         window.__introOverlayBaseline.brand===root.querySelector('#order-app-header .order-product-brand svg')""")
 
 
+def open_market_notifications(page, frame):
+    chart = frame.locator('#egg-market-chart')
+    expect(chart).to_be_visible()
+    # Loading the chart changes the dialog height and moves its footer.
+    expect(chart.get_by_text('시세를 불러오는 중이에요.', exact=True)).to_be_hidden(timeout=15000)
+    frame_click(page, chart.locator('[data-inbox]'))
+
+
 def check_unread_number_changes(page, origin, reduced):
     page.emulate_media(reduced_motion='reduce' if reduced else 'no-preference')
     frame = ReviewScreens(page, origin, 390).screen('onboarding', 'member-1')
@@ -532,13 +540,14 @@ def check_unread_number_changes(page, origin, reduced):
     dot = bell.locator('.quick-unread .t-badge-dot')
     expect(dot).to_have_text('1')
     # Seed only this frame's private inbox. The list load and each read use normal controls.
-    dot.evaluate('''dot=>{
+    probe = dot.evaluate_handle('''async dot=>{
         const fixture=window.ORDER_APP_ADAPTER.fixture, sample=fixture.inspect().data.notifications[0];
         fixture.configure({data:{notifications:Array.from({length:101},(_,i)=>({
             ...sample,id:'badge-notice-'+i,title:'검증 알림 '+i,readAt:null
         }))}});
         const badge=dot.parentElement,bell=badge.closest('[data-action=quick]'),samples=[],starts=[],clicks=[];
-        badge.addEventListener('animationstart',e=>{if(e.target===badge)starts.push(dot.textContent)});
+        const recordStart=e=>{if(e.target===badge)starts.push(dot.textContent);};
+        badge.addEventListener('animationstart',recordStart);
         document.addEventListener('click',e=>{if(e.target.closest('button'))clicks.push(e.isTrusted)},true);
         let raf;
         const observe=()=>{
@@ -546,49 +555,66 @@ def check_unread_number_changes(page, origin, reduced):
             range.selectNodeContents(dot);
             const t=range.getBoundingClientRect(),style=getComputedStyle(dot);
             samples.push({label:dot.textContent,at:performance.now(),opacity:Number(style.opacity),
-                same:dot===badge.firstElementChild&&badge===bell.querySelector('.quick-unread'),
+                same:dot.isConnected&&dot===badge.firstElementChild&&badge===bell.querySelector('.quick-unread'),
                 parent:[b.x,b.y,b.width,b.height],box:[r.width,r.height],textWidth:t.width,
                 textOffset:t.y+t.height/2-r.y-r.height/2,
                 motion:badge.getAnimations({subtree:true}).map(a=>[a.animationName||a.transitionProperty,a.effect.getTiming().duration])});
             raf=requestAnimationFrame(observe);
         };
         observe();
-        dot.finishBadgeProbe=()=>{cancelAnimationFrame(raf);return {samples,starts,clicks};};
+        // An actual detail replaces onboarding. Test its pinned badge through
+        // the account controller first, without detaching its owning page.
+        const menu=document.querySelector('.obm-brand').__orderAccountMenu;
+        const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const nextFrame=()=>new Promise(requestAnimationFrame);
+        async function change(count){
+            menu.setUnread(count);
+            const label=count>99?'99+':String(count),deadline=performance.now()+2000;
+            // Interrupt only after the browser has actually started the pop.
+            do {await nextFrame();}
+            while(!reduced&&!starts.includes(label)&&performance.now()<deadline);
+        }
+        await change(101);
+        const initialLabel=dot.firstChild;
+        menu.setUnread(100);
+        if(dot.textContent!=='99+'||dot.firstChild!==initialLabel)throw Error('The equal capped label was replaced');
+        await nextFrame();
+        await change(99);
+        await change(98);
+        await Promise.allSettled(badge.getAnimations({subtree:true}).map(a=>a.finished));
+        await nextFrame();
+        cancelAnimationFrame(raf);
+        badge.removeEventListener('animationstart',recordStart);
+        return {samples,starts,clicks};
     }''')
+    # Use the live preview and full list to verify actual read requests, the
+    # newly mounted document-level bell, and the return path from each detail.
     frame_click(page, bell)
     frame_click(page, frame.get_by_role('button', name='계란 시세', exact=True))
-    frame_click(page, frame.locator('#egg-market-chart [data-inbox]'))
+    open_market_notifications(page, frame)
     expect(dot).to_have_text('99+')
-    # The first read is 101→100 (still 99+); its text node and motion must survive.
-    dot.evaluate('el=>el.initialLabel=el.firstChild')
+    preview = frame.locator('.obm-panel [data-obm-page="notifications"]')
+    board = frame.locator('#order-app-page .research-notifications')
     for remaining, label in [(100, '99+'), (99, '99'), (98, '98')]:
-        inbox = frame.locator('.obm-panel [data-obm-page="notifications"]')
-        row = inbox.locator('[data-notification-id][data-read=false]').first
+        row = (preview if remaining == 100 else board).locator('[data-notification-id][data-read=false]').first
         opened_id = row.get_attribute('data-notification-id')
         if remaining == 98:
             row.press('Enter')
         else:
             frame_click(page, row)
-        detail = frame.locator('.obm-panel [data-obm-page="notifications.detail"]')
-        record = detail.locator('[data-notification-detail]')
+        record = board.locator('[data-notification-detail]')
         expect(record).to_have_attribute('data-notification-detail', opened_id)
         expect(record).not_to_have_attribute('aria-busy', 'true')
         expect(dot).to_have_text(label)
-        if remaining == 100:
-            assert dot.evaluate('el=>el.firstChild===el.initialLabel')
-        back = detail.locator('.obm-back')
+        assert record.evaluate("()=>ORDER_APP_ADAPTER.fixture.inspect().data.notifications.filter(n=>!n.readAt).length") == remaining
+        back = board.locator('[data-action=research-notification-back]')
         if remaining == 99:
-            # Interrupt with native keyboard input while the preceding number still pops.
-            dot.evaluate('()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
             back.press('Enter')
         else:
             frame_click(page, back)
-        expect(inbox.locator(f'[data-notification-id="{opened_id}"]')).to_have_attribute('data-read', 'true')
-    dot.evaluate('''async el=>{
-        await Promise.allSettled(el.parentElement.getAnimations({subtree:true}).map(a=>a.finished));
-        await new Promise(requestAnimationFrame);
-    }''')
-    report = dot.evaluate('el=>el.finishBadgeProbe()')
+        expect(board.locator(f'[data-notification-id="{opened_id}"]')).to_have_attribute('data-read', 'true')
+    report = probe.json_value()
+    probe.dispose()
     report['reduced'] = reduced
     samples = report['samples']
     output = ROOT / 'artifacts/qa-mvp'
@@ -610,7 +636,7 @@ def check_unread_number_changes(page, origin, reduced):
     assert report['starts'] == ([] if reduced else ['99+', '99', '98']), report['starts']
     if not reduced:
         previous = [s for s in samples if s['label'] == '99'][-1]
-        assert previous['motion'], 'The next native read must interrupt the previous number transition'
+        assert previous['motion'], 'The next count must interrupt the previous number transition'
     assert samples[-1]['box'] == [20, 20] and samples[-1]['opacity'] == 1, samples[-1]
     print('PASS native bell unread number through capped, equal and two-digit counts; reduced:', reduced)
 
@@ -764,8 +790,7 @@ def check_notification_pin(page, screens):
     assert bell.locator('.quick-unread').text_content()==unread
     frame_click(page,bell)
     frame_click(page,actions.nth(1))
-    expect(frame.locator('#egg-market-chart')).to_be_visible()
-    frame_click(page, frame.locator('#egg-market-chart [data-inbox]'))
+    open_market_notifications(page, frame)
     expect(panel).to_be_visible()
     notice = panel.locator('button[data-action="research-open-notification"][data-notification-id="qa-notice-1"]')
     expect(notice).to_be_visible()
@@ -782,8 +807,7 @@ def check_notification_pin(page, screens):
     wait_review_session(page,'onboarding','member-1')
     frame_click(page,bell)
     frame_click(page,actions.nth(1))
-    expect(frame.locator('#egg-market-chart')).to_be_visible()
-    frame_click(page, frame.locator('#egg-market-chart [data-inbox]'))
+    open_market_notifications(page, frame)
     restore_panel_point(page, envelope)
     expect(notice).to_be_focused()
     expect(notice).to_have_attribute('data-read','false')

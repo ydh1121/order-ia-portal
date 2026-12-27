@@ -30,15 +30,15 @@ export function mountReview(page){
   const button=(label,fn)=>{const n=el('button',label);n.type='button';n.onclick=fn;return n;};
   const decisions={pending:'검토 대기',supplement:'보완 요청',approved:'승인',declined:'반려'};
   let seq=0;
-  function card(item,offset){
+  function card(item,offset,limit){
     const {id,state,revision,details,pages}=item;
     const row=el('article'),title=el('h2',(item.kind==='business'?'사업자등록증':'거래 증빙')+' · '+decisions[state]);
-    row.append(title,el('small',new Date(item.created).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' · '+item.tokens.toLocaleString()+' 토큰'));
+    row.append(title,el('small',new Date(item.created).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' · '+item.tokens.toLocaleString()+' 토큰'+(limit?' · 월 한도의 '+(100*item.tokens/limit).toFixed(3)+'%':'')));
     for(const {name,pages:group,facts:f} of details.records){
       const info=el('div');
       info.append(el('strong',(name||f.supplier||'상호 미확인')+' · '+group.join(', ')+'쪽'),el('p',f.summary||'요약 없음'));
       for(const [label,value] of [['공급자',[f.supplier,f.supplierNumber].join(' ').trim()],['공급받는 자',[f.buyer,f.buyerNumber].join(' ').trim()],
-        ['국세청 상태',f.status.map(v=>v.id+' '+v.label).join(' / ')||'미확인'],['진위 확인',f.official],['공개 검색',f.publicMatch],
+        ['국세청 상태',f.status.map(v=>v.id+' '+v.label).join(' / ')||'미확인'],['등록증 진위 확인',item.kind==='business'?f.official:null],['승인 등록증 대조',f.counterparty],['공개 검색',f.publicMatch],
         ['입력 번호',f.registration],['상호',f.company],['대표자',f.representative],['개업일',f.opened]]){
         if(value)info.append(el('p',label+' · '+value));
       }
@@ -76,17 +76,17 @@ export function mountReview(page){
     const ticket=++seq,head=el('h1','사업장 서류 검토'),message=el('p','검토 내역을 불러오고 있어요.');
     section.replaceChildren(head,message,button('새로고침',()=>refresh(offset)));
     try{
-      const {items,ready,period,limit,used,pending,requests}=await call('list',{offset});
+      const {items,ready,period,limit,used,pending,requests,completed=0}=await call('list',{offset});
       if(seq!==ticket||ctl.signal.aborted)return;
       message.textContent=ready?period+' 월간 토큰 한도 · '+limit.toLocaleString():'자동 확인 연결 대기 · API와 월간 토큰 한도 설정이 필요합니다.';
       const stats=el('div');stats.className='meter-tiles';
-      const avg=requests?used/requests:0;
-      for(const [label,v] of [['한도 사용률',limit?(100*used/limit).toFixed(2)+'%':'—'],['요청',requests+'건'],['건당 평균',avg?Math.ceil(avg).toLocaleString()+' 토큰':'—'],['예상 잔여',avg&&limit?Math.floor(Math.max(0,limit-used-pending)/avg)+'건':'—']]){
+      const avg=completed?used/completed:0;
+      for(const [label,v] of [['한도 사용률',limit?(100*used/limit).toFixed(2)+'%':'—'],['요청 / 분석 완료',requests+'건 / '+completed+'건'],['완료 건당 평균',avg?Math.ceil(avg).toLocaleString()+' 토큰':'—'],['예상 잔여',avg&&limit?Math.floor(Math.max(0,limit-used-pending)/avg)+'건':'—']]){
         const cell=el('section');cell.append(el('small',label),el('strong',v));stats.append(cell);
       }
       section.append(stats,el('p','사용 '+used.toLocaleString()+' · 예약 '+pending.toLocaleString()+' 토큰'));
       if(!items.length)section.append(el('h2','아직 검토할 서류가 없습니다.'));
-      for(const item of items.slice(0,20))card(item,offset);
+      for(const item of items.slice(0,20))card(item,offset,limit);
       if(offset)section.append(button('이전',()=>refresh(offset-20)));
       if(items.length>20)section.append(button('다음',()=>refresh(offset+20)));
     }catch{message.textContent='검토 내역에 연결할 수 없습니다. 접근 권한과 연결 상태를 확인해 주세요.';}

@@ -10,7 +10,7 @@ import {installQaFixtureAdapter} from '../src/server/r3-ui/qa-fixture-adapter.mj
 import {researchRoute} from '../src/server/research-app/routes.mjs';
 
 const {JSDOM}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
-const examples=['ready','pending','registered','failed','unavailable'];
+const examples=['entry','confirm','mismatch','change','delete','ready','pending','registered','failed','unavailable'];
 
 function account(source,load=async()=>({revision:3,state:'ACTIVE',profile:{email:'qa@example.invalid'}})){
   const dom=new JSDOM('<main></main>'),win=dom.window,container=win.document.querySelector('main');
@@ -45,7 +45,7 @@ test('registration examples share the account panel without overriding the canon
         assert.equal(options.signal.aborted,false);
         dispose();assert.equal(options.signal.aborted,true);assert.equal(target.isConnected,false);
       }
-      assert.equal(f.calls.length,6);assert.deepEqual(f.reads,Array(6).fill(['/account',null]));
+      assert.equal(f.calls.length,examples.length+1);assert.deepEqual(f.reads,Array(examples.length+1).fill(['/account',null]));
     }finally{f.close();}
   }
 });

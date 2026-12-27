@@ -117,6 +117,42 @@ async function compareBusiness(env,data,expected,kind,fetcher){
   }
   return facts;
 }
+// Derive matches at read time so changing a human decision immediately
+// removes that certificate from consideration. Only the newest eligible
+// certificate per number is returned, even if older approvals still exist.
+async function compareCounterparties(db,subject,items){
+  const proofs=items.filter(row=>row.kind==='proof').flatMap(row=>row.details.records.map(record=>record.facts));
+  if(!proofs.length)return;
+  const ids=[...new Set(proofs.flatMap(f=>[number(f.supplierNumber),number(f.buyerNumber)]).filter(Boolean))];
+  const registered=new Map();
+  if(ids.length){
+    // One JSON parameter avoids D1's bind-variable limit. With 21 cases,
+    // six page groups and two parties per group this yields at most 252 rows.
+    const matches=await db.prepare(`WITH eligible AS (
+      SELECT json_extract(r.value,'$.facts.supplierNumber') AS registration,
+        json_extract(r.value,'$.facts.supplier') AS name,
+        row_number() OVER (PARTITION BY json_extract(r.value,'$.facts.supplierNumber')
+          ORDER BY c.created DESC,c.id DESC,r.key DESC) AS priority
+      FROM qa_review_case AS c, json_each(c.details,'$.records') AS r
+      WHERE c.actor=? AND c.kind='business' AND c.state='approved'
+        AND json_extract(r.value,'$.facts.official')='일치'
+        AND json_extract(r.value,'$.facts.supplierNumber') IN (SELECT value FROM json_each(?))
+    ) SELECT registration,name FROM eligible WHERE priority=1`).bind(subject,JSON.stringify(ids)).all();
+    for(const row of matches.results)registered.set(row.registration,clean(row.name));
+  }
+  const compare=(id,name)=>{
+    if(!id)return '사업자번호 미확인';
+    if(!registered.has(id))return '번호와 일치하는 승인 등록증 없음';
+    const registeredName=registered.get(id);
+    if(!registeredName||!clean(name))return '번호 일치, 상호 미확인';
+    return registeredName.replace(/\s/g,'')===clean(name).replace(/\s/g,'')?'번호·상호 일치':'번호 일치, 상호 불일치';
+  };
+  for(const facts of proofs){
+    const seller=number(facts.supplierNumber),buyer=number(facts.buyerNumber);
+    const same=seller&&seller===buyer?'두 사업자번호가 같아요. ':'';
+    facts.counterparty=same+'공급자 '+compare(seller,facts.supplier)+' / 공급받는 자 '+compare(buyer,facts.buyer)+'. 실거래 여부는 별도 확인이 필요해요.';
+  }
+}
 export async function handleReview({request,db,env,subject,now,asJson,fetcher=fetch}){
   const budget=Number(env.ORDER_REVIEW_MONTHLY_TOKENS),period=new Date(now+32400000).toISOString().slice(0,7);
   const bucket=env.ORDER_LAB_EVIDENCE;
@@ -131,7 +167,13 @@ export async function handleReview({request,db,env,subject,now,asJson,fetcher=fe
       const data={ready,period,limit:ready?budget:0,used:meter?.used||0,pending:meter?.pending||0,requests:meter?.attempts||0};
       if(action==='list'){
         const page=Number.isSafeInteger(offset)&&offset>0?offset:0;
-        data.items=(await db.prepare('SELECT * FROM qa_review_case WHERE actor=? ORDER BY created DESC LIMIT 21 OFFSET ?').bind(subject,page).all()).results.map(({actor,...row})=>({...row,details:JSON.parse(row.details)}));
+        // The monthly meter is shared. Only this aggregate shares its scope.
+        // A case exists after all groups finish, independently of human approval.
+        const [year,month]=period.split('-').map(Number);
+        const start=Date.UTC(year,month-1,1)-32400000,end=Date.UTC(year,month,1)-32400000;
+        data.completed=(await db.prepare('SELECT COUNT(*) AS total FROM qa_review_case WHERE created>=? AND created<?').bind(start,end).first()).total;
+        data.items=(await db.prepare('SELECT * FROM qa_review_case WHERE actor=? ORDER BY created DESC,id DESC LIMIT 21 OFFSET ?').bind(subject,page).all()).results.map(({actor,...row})=>({...row,details:JSON.parse(row.details)}));
+        await compareCounterparties(db,subject,data.items);
       }
       return asJson(data);
     }
