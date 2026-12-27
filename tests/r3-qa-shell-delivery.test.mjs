@@ -21,10 +21,13 @@ test('the approved QA shell renders its original HTML without loading the catalo
   // The host embeds the shared server-backed quote silhouette and lock controller.
   // Its navigation, feedback controls and rendered shell markup stay byte-pinned.
   const markup=html.slice(0,html.indexOf('<script')).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
-  // The phone layout now draws behind the Safari toolbar. Verify that
-  // the viewport addition is the only non-style change in the header.
+  // Keep every other control byte-identical when adding the isolated preview.
+  const {previewLink,previewLinkCss}=await import('../src/server/r3-ui/approved-shell.mjs');
+  assert.ok(markup.includes('<h2>검토 기록</h2>'+previewLink+'<button id="close-drawer"'));
+  assert.match(previewLink,/href="\/multi-quote\/" target="_blank" rel="noopener noreferrer"[^>]*>다품목 견적\(미리보기\)/);
+  assert.equal(markup.split('/multi-quote/').length,2);
   assert.match(markup,/maximum-scale=1,viewport-fit=cover"/);
-  assert.equal(createHash('sha256').update(markup.replace(',viewport-fit=cover','')).digest('hex'),'79f73b27dc9518fcb796c6d89e2dd9b2ea0a37b73f0f0f2e1827cbcd2bae0cb1');
+  assert.equal(createHash('sha256').update(markup.replace(previewLink,'').replace(',viewport-fit=cover','')).digest('hex'),'79f73b27dc9518fcb796c6d89e2dd9b2ea0a37b73f0f0f2e1827cbcd2bae0cb1');
   // Preserve the exact issued QA39 shell as the current script gains calculator-mode navigation.
   const {readVerifiedPart}=await import('../src/server/private-review-part.mjs');
   // Preserve R15 in full. Only the shared lock stylesheet and its public
@@ -73,7 +76,7 @@ test('the approved QA shell renders its original HTML without loading the catalo
   assert.ok(startController>0&&endController>startController);
   const controller=synchronized.slice(startController,endController);
   assert.equal(createHash('sha256').update(controller).digest('hex'),'3909c22d7326ebf26c1f28c1f753539b449874c57555251da64ce84361750182');
-  assert.equal(html,synchronized.replace(controller,()=>browserFunction(bootApprovedShell)));
+  assert.equal(html.replace(previewLink,'').replace(previewLinkCss,''),synchronized.replace(controller,()=>browserFunction(bootApprovedShell)));
   const pr54=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
     'c3a42b90ad6f2e8381fac752caf09faf9669c1e361d0941133e36c16e4984c9a')).join(nonce);
   assert.equal(createHash('sha256').update(pr54).digest('hex'),'3afd9f37988d08c4e597980e877717125b317527304a032dedce9880bcc6046d');

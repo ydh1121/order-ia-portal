@@ -9,6 +9,16 @@ const fixture=signedWorkspace({emptyPriceCatalog:true});
 const dom=new JSDOM(renderPriceWorkspace('workspace-dom'),{url:origin+'/ia?view=pricing-r3',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window,d=w.document;
 w.TextDecoder=TextDecoder;w.TextEncoder=TextEncoder;w.DecompressionStream=DecompressionStream;w.Blob=Blob;w.crypto.randomUUID=()=>crypto.randomUUID();
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+// JSDOM has no layout. Record the requested scroll target and alignment in
+// this window only. Pixel placement is exercised by r23-price-mobile.py.
+const scrolls=[];
+w.Element.prototype.scrollIntoView=function(options=true){
+  if(!this.isConnected)return;
+  const {block='start',inline='nearest',behavior='auto'}=typeof options==='boolean'
+    ?{block:options?'start':'end'}:options;
+  scrolls.push({target:this,block,inline,behavior});
+};
+const noticeScrolls=()=>scrolls.filter(call=>call.target.id==='pw-notice');
 w.fetch=async(url,options={})=>{const headers=new Headers(options.headers);headers.set('Cf-Access-Jwt-Assertion',fixture.assertion('supplier'));if(options.method==='POST')headers.set('Origin',origin);return handleIaRequest(new Request(new URL(url,origin),{...options,signal:undefined,headers}),fixture.env,{fetcher:fixture.certs});};
 const tick=()=>new Promise(r=>setTimeout(r,10));
 const wait=async(test,label)=>{for(let i=0;i<300;i++){if(test())return;await tick();}throw Error(label+' / '+d.querySelector('#pw-notice').textContent+' / '+d.querySelector('.pw-dialog-error')?.textContent);};
@@ -23,6 +33,16 @@ try{
   await wait(()=>d.querySelectorAll('[data-cost]').length===190,'cost table');
   assert.deepEqual(Array.from(d.querySelectorAll('.pw-main-menu>li>button'),b=>b.textContent),['단가표','판매 상품','상품 분류','배송수단 및 운임']);
   assert.equal(d.querySelector('[data-cost=raw]').value,'5980');
+  const jump=d.querySelector('#pw-jump'),ranges=d.querySelectorAll('.pw-cost-table tbody tr');
+  assert.equal(jump.options.length,ranges.length+1);
+  set('#pw-jump','9','change');
+  assert.equal(scrolls.at(-1).target,ranges[9]);
+  assert.equal(scrolls.at(-1).block,'start');
+  assert.equal(jump.value,'','allow repeating the same range jump');
+  click('[data-action=scope]');
+  assert.equal(scrolls.at(-1).target,d.querySelector('.pw-cost-title'));
+  assert.equal(scrolls.at(-1).block,'start');
+  assert.equal(d.querySelector('[data-action=undo]').disabled,true,'navigation is not an edit');
   click('[data-action=add-range]');assert.equal(d.querySelector('.pw-dialog').dataset.modalRole,'editor');assert.deepEqual([...w.OrderModalShell.activeIds],['pw-workspace-dialog']);set('.pw-dialog [name=min]','1000','change');assert.equal(d.querySelector('.pw-dialog [name=max]').value,'1001');click('.pw-dialog [data-close]');
   click('[data-grade=king]');assert.equal(d.querySelectorAll('[data-cost]').length,38);assert.equal(d.querySelectorAll('.pw-cost-table thead tr:last-child th').length,2);
   set('[data-cost=raw]','7000');set('#pw-pg-rate','3.3');click('[data-action=pg]');assert.equal(d.querySelector('[data-cost=raw]').value,'7231');click('[data-action=pg]');assert.equal(d.querySelector('[data-cost=raw]').value,'7000');
@@ -52,7 +72,15 @@ try{
   w.fetch=(url,options)=>String(url).includes('/workspace?revision=')?new Promise(resolve=>{loadStarted=true;releaseLoad=()=>originalFetch(url,options).then(resolve);}):originalFetch(url,options);
   click('[data-version]');await wait(()=>loadStarted,'delayed version request');assert(d.querySelector('#pw-main').inert);set('[data-cost=raw]','9999');releaseLoad();await wait(()=>d.querySelector('#pw-notice').textContent.includes('편집 내용을 유지'),'stale version rejected');assert.equal(d.querySelector('[data-cost=raw]').value,'9999');assert.match(d.querySelector('#pw-save-state').textContent,/저장하지 않은/);
   let lost=false;const keys=[];w.fetch=async(url,options)=>{const response=await originalFetch(url,options);if(options?.method==='POST'&&String(url).endsWith('/workspace')){keys.push(JSON.parse(options.body).requestKey);if(!lost){lost=true;throw Error('저장 응답 유실 시험');}}return response;};
-  click('[data-action=draft]');await wait(()=>d.querySelector('#pw-notice').textContent.includes('저장 응답 유실'),'lost save reply');click('[data-action=draft]');await wait(()=>d.querySelector('#pw-notice').textContent.includes('임시저장했습니다. r3'),'idempotent replay');assert.equal(keys.length,2);assert.equal(keys[0],keys[1]);assert.equal(fixture.db.prepare('SELECT MAX(revision) n FROM r3_price_workspace_event').get().n,3);
+  const previousScrolls=noticeScrolls().length;
+  click('[data-action=draft]');await wait(()=>d.querySelector('#pw-notice').textContent.includes('저장 응답 유실'),'lost save reply');
+  assert.equal(d.querySelector('#pw-notice').dataset.error,'true');
+  assert.equal(noticeScrolls().length,previousScrolls+1);
+  assert.equal(noticeScrolls().at(-1).block,'nearest');
+  click('[data-action=draft]');await wait(()=>d.querySelector('#pw-notice').textContent.includes('임시저장했습니다. r3'),'idempotent replay');
+  assert.equal(d.querySelector('#pw-notice').dataset.error,'false');
+  assert.equal(noticeScrolls().length,previousScrolls+1,'successful retry must not scroll the editor');
+  assert.equal(keys.length,2);assert.equal(keys[0],keys[1]);assert.equal(fixture.db.prepare('SELECT MAX(revision) n FROM r3_price_workspace_event').get().n,3);
   assert.equal(fixture.db.prepare('SELECT COUNT(*) n FROM r3_price_version').get().n,0);
   console.log('PASS workspace DOM: master edit, grade filter, reversible PG, authenticated save/reload, four menus, carrier CRUD, Shift/drag selection and outside release, tree link move preserving prices, packaging bubble insert, manual product override, date folders, schedule wheels, stale-load protection, lost-save idempotent replay and no commercial writes.');
 }finally{w.dispatchEvent(new w.Event('pagehide'));w.close();}

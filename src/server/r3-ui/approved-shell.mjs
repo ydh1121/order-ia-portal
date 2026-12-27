@@ -2,6 +2,12 @@
 import {approvedWidths} from './approved-width.mjs';
 import {approvedShellStyle} from './approved-shell-style.mjs';
 
+export const previewLinkCss = `
+.lab-drawer-head .qa-multi-link{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:44px;margin:-6px 0;padding:0 7px;border-radius:9px;color:#2854cb;background:#f0f5ff;text-decoration:none;font-size:12px;font-weight:600;white-space:nowrap}
+.lab-drawer-head .qa-multi-link:hover{color:#173ba0;background:#e2ecff}
+@media(max-width:360px){.lab-drawer .lab-drawer-head{padding-inline:12px}.lab-drawer .lab-drawer-head h2{font-size:14px}}`;
+export const previewLink = `<a class="qa-multi-link" href="/multi-quote/" target="_blank" rel="noopener noreferrer" title="예시 데이터로 새 창에서 열기">다품목 견적(미리보기)<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4 10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg></a>`;
+
 const additions = `
 html,body{overflow:hidden}
 #copy-address:not([hidden]){display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;flex:none;background:#f2f4f6;color:#4e5968}
@@ -10,7 +16,7 @@ html,body{overflow:hidden}
 @media(min-width:681px) and (max-width:800px){.lab-topbar .lab-context{flex-basis:calc(100% - 115px)}}
 @media(max-width:680px){.lab-main .lab-topbar{grid-template-columns:auto minmax(0,1fr) auto auto}.lab-topbar #copy-address{grid-row:1;grid-column:3}.lab-topbar .lab-note-btn{grid-column:4}.lab-topbar .lab-mode{grid-column:1/4}.lab-topbar .pin-mode-button{grid-column:4}}
 .lab-drawer:not([hidden]){visibility:visible;transform:translateX(0)}
-.lab-drawer{top:62px}
+.lab-drawer{top:62px}${previewLinkCss}
 .review-section-head{flex-wrap:wrap;gap:8px}
 .review-comment-actions{display:flex;flex-wrap:wrap;gap:5px}
 .review-comment-actions button{min-height:32px}
@@ -130,7 +136,7 @@ export function approvedShellBody(){
     <footer class="lab-bottomline"><span id="current-case"></span><div class="shortcut"><span>상태</span><kbd>←</kbd><kbd>→</kbd><span>모아 보기</span><kbd>G</kbd><span>코멘트</span><kbd>C</kbd></div><span><button hidden id="pick-cancel">위치 선택 닫기</button><button data-lab-action="prev">이전</button><button data-lab-action="replay">다시 보기</button><button data-lab-action="next">다음</button></span></footer>
   </main>
   <aside class="lab-drawer" id="drawer" aria-label="검토와 피그마 작업" hidden>
-    <div class="lab-drawer-head"><h2>검토 기록</h2><button id="close-drawer" data-lab-action="close-drawer" aria-label="검토 기록 닫기">✕</button></div>
+    <div class="lab-drawer-head"><h2>검토 기록</h2>${previewLink}<button id="close-drawer" data-lab-action="close-drawer" aria-label="검토 기록 닫기">✕</button></div>
     <nav class="drawer-tabs" aria-label="검토 기록"><button data-drawer-tab="review" class="active">이 화면</button><button data-drawer-tab="overview">전체</button><button data-drawer-tab="settings">설정·파일</button></nav>
     <div class="lab-drawer-body" id="drawer-review" data-drawer-panel="review">
       <div id="blocks">

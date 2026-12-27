@@ -55,7 +55,13 @@ test('service account OAuth + fixed Google batchGet uses readonly scope',async()
 test('public entry remains nonconfidential and private releases are confined to indexed pack paths',async()=>{
  const publicRoot=resolve(dirname(fileURLToPath(import.meta.url)),'../public');
  // Inspect the packaged public/index.html relative to this test file.
- const entry=readFileSync(join(publicRoot,'index.html'),'utf8');assert.match(entry,/url=\/login/);assert.deepEqual(readdirSync(publicRoot).sort(),['_headers','ia','ia-map.css','ia-map.js','index.html','login.css','login.html','login.js','order-notifications-sw.js','owner.css','owner.js','price-template.xlsx','vendor']);
+ const entry=readFileSync(join(publicRoot,'index.html'),'utf8');assert.match(entry,/url=\/login/);assert.deepEqual(readdirSync(publicRoot).sort(),['_headers','ia','ia-map.css','ia-map.js','index.html','login.css','login.html','login.js','multi-quote','order-notifications-sw.js','owner.css','owner.js','price-template.xlsx','vendor']);
+ const previewRoot=join(publicRoot,'multi-quote');
+ assert.deepEqual(readdirSync(previewRoot).sort(),['index.html','preview.css','preview.js']);
+ const preview=readFileSync(join(previewRoot,'index.html'),'utf8');
+ assert.match(preview,/connect-src 'none'/);
+ assert.match(preview,/AI · 상품 · 견적 모두 예시/);
+ assert.doesNotMatch(readFileSync(join(previewRoot,'preview.js'),'utf8'),/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|cookie)\b|\/api\//);
  const pushWorker=readFileSync(join(publicRoot,'order-notifications-sw.js'),'utf8');
  assert.match(pushWorker,/self\.addEventListener\('push'/);
  assert.doesNotMatch(pushWorker,/ORDER_WEB_PUSH_|PRIVATE KEY|privateJwk|Cf-Access-Jwt-Assertion|self\.addEventListener\(['"]fetch['"]/,'the public notification worker must not carry server credentials or intercept app requests');

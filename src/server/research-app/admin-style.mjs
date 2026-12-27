@@ -11,10 +11,18 @@ export const adminStyle=`
 #order-app-page[data-admin-workspace] :is(.qa-admin-brand,.ops-side-brand){display:flex;align-items:center;justify-content:space-between;gap:6px;height:64px;min-height:64px;padding:0 6px;margin:0 0 10px}
 #order-app-page[data-admin-workspace] :is(.qa-admin-brand,.ops-side-brand)::before{content:'관리자';font-size:15px;font-weight:700;color:var(--aw-ink)}
 #order-app-page[data-admin-workspace] :is(.is-collapsed,.collapsed) :is(.qa-admin-brand,.ops-side-brand)::before{display:none}
+#order-app-page[data-admin-workspace] :is(.is-collapsed,.collapsed) :is(.qa-admin-brand,.ops-side-brand){padding:0;justify-content:center}
+#order-app-page[data-admin-workspace] :is(.is-collapsed,.collapsed) :is(.qa-admin-brand,.ops-side-brand) :is(.qa-sidebar-toggle,.ops-collapse){visibility:visible;min-width:36px;max-width:none}
 #order-app-page[data-admin-workspace] :is(.qa-admin-nav,.ops-sidebar nav){display:flex;flex-direction:column;gap:4px;padding:0}
 #order-app-page[data-admin-workspace] :is(.qa-admin-nav-item,.ops-nav){min-height:46px;height:46px;margin:0;gap:9px;font-size:14px;font-weight:550;border-radius:10px}
 #order-app-page[data-admin-workspace] :is(.qa-admin-nav-item,.ops-nav)[aria-current=page]{background:#eaf0ff;color:var(--aw-blue);font-weight:700}
 #order-app-page[data-admin-workspace] :is(.qa-admin-nav-item,.ops-nav)>span:not(:has(svg)){flex:1;min-width:0;white-space:nowrap;text-align:left}
+#order-app-page[data-admin-workspace] .pm-motion-nav[data-pm-compact=true]:not(:has(:is(a,button):is(:hover,:focus-visible)))>.pm-nav-tooltip{visibility:hidden}
+@supports (top:anchor(center)){
+  #order-app-page[data-admin-workspace] :is(.qa-admin-side,.ops-sidebar):has(.pm-motion-nav[data-pm-compact=true] :is(a,button):is(:hover,:focus-visible)){z-index:2}
+  #order-app-page[data-admin-workspace] .pm-motion-nav[data-pm-compact=true]>.pm-nav-indicator{anchor-name:--aw-nav-indicator}
+  #order-app-page[data-admin-workspace] .pm-motion-nav[data-pm-compact=true]>.pm-nav-tooltip{position:fixed;position-anchor:--aw-nav-indicator;left:calc(anchor(right) + 20px)!important;top:anchor(center)!important;transform:translateY(-50%);max-width:calc(100vw - 90px);white-space:normal}
+}
 #order-app-page[data-admin-workspace] .pm-depth[data-open=false]{margin:0}
 #order-app-page[data-admin-workspace] .aw-bar{display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 32px;margin:0;background:white;border-bottom:1px solid var(--aw-line);font-size:14px;color:#536379}
 #order-app-page[data-admin-workspace] .aw-bar>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
