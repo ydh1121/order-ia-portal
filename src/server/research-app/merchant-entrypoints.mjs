@@ -1,10 +1,12 @@
+import {mountOrderHistory} from './customer-history.mjs';
+import {mountDocumentList} from './customer-operations.mjs';
 // The existing purchase module owns order permissions, selected IDs, revision
 // checks and document reads. These two entry points reuse its actual controls.
 export function usesPurchaseOperations(route) {
   return route.state==='list'&&['customer-orders','trade-documents'].includes(route.screen);
 }
 
-export function mountMerchantEntry(page,route,{adapter,navigate}) {
+export function mountMerchantEntry(page,route,{adapter,navigate,bindToolbarMenu,review}) {
   const purchaseEntry=usesPurchaseOperations(route);
   if(!purchaseEntry&&(route.screen!=='store-home'||route.state!=='normal'))return;
   const doc=page.ownerDocument,win=doc.defaultView;
@@ -37,6 +39,8 @@ export function mountMerchantEntry(page,route,{adapter,navigate}) {
     // stay visible for that response, for initial loading, and for a retry.
     ops.querySelector('header').remove();
     shell.replaceChildren(head,actions,status,ops);
+    if(documents)dispose.orders=mountDocumentList(shell,{bindToolbarMenu,signal,review,navigate});
+    else Object.assign(dispose,mountOrderHistory(shell,{adapter,navigate,signal,review}));
     return dispose;
   }
 

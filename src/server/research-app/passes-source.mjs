@@ -200,7 +200,24 @@ let sites=siteChoices();`);
   source=once(source,"['전체',...sites].map((site,i)=>","[['전체','전체',''],...sites].map(([key,label,hint],i)=>");
   source=once(source,'data-site="${site}"','data-site="${esc(key)}" title="${esc(hint?label+\' · \'+hint:label)}"');
   source=once(source,'>${site}</button>','><span class="pass-site-name">${esc(label)}</span>${hint?`<span class="pass-site-hint"> · ${esc(hint)}</span>`:\'\'}</button>');
-  source=once(source,"const terms=state==='results'?['특란']:state==='none'?['샘플카페','특란']:[];","const terms=state==='results'&&dictionary.length?[dictionary[0]]:[];");
+  // Use this account's current tags in every search example. The previous
+  // static keyword could open an empty suggestion box. Two disjoint tags
+  // let the no-results example recover by removing either tag.
+  source=once(source,"const terms=state==='results'?['특란']:state==='none'?['샘플카페','특란']:[];",`
+    const terms=[];
+    const keyword=state==='suggestions'?Array.from(passes[0]?.lines?.[0]?.[0]?.trim()||dictionary.find(Boolean)||'')[0]||'':'';
+    if(state==='results'&&dictionary.some(Boolean))terms.push(dictionary.find(Boolean));
+    if(state==='none'){
+      const first=dictionary.find(Boolean);
+      if(first){
+        const hits=passes.filter(row=>matches(row,[first]));
+        const other=dictionary.find(term=>term&&!hits.some(row=>matches(row,[term])));
+        if(other)terms.push(first,other);
+      }
+    }`);
+  source=once(source,"state==='suggestions'?'특':''","esc(keyword)");
+  source=once(source,"dictionary.filter(t=>t.includes('특'))","dictionary.filter(t=>t&&t.includes(keyword))");
+  source=once(source,"terms.length?'검색 결과':'최근 견적'","terms.length||none?'검색 결과':'최근 견적'");
   source=once(source,"s==='detail'?ticketDetail(passes[0])","s==='detail'&&passes.length?ticketDetail(passes[0])");
   // Consultation consumes the very same escaped detail function as passes and
   // search; attach it where the released drawer module is registered.

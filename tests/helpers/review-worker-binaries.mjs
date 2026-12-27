@@ -1,5 +1,5 @@
 // Node's workerd condition selects Cloudflare data modules. In this Node-only
-// parity check, load the same four files as ArrayBuffers, as Workers do.
+// parity check, load the same six files as ArrayBuffers, as Workers do.
 import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 
@@ -8,7 +8,9 @@ const files = new Set([
   'r1-e8e12588-history-index.bin',
   'r1-e8e12588-history-fragments.bin',
   'r3-af5ece3e-history-index.bin',
-  'r3-af5ece3e-history-fragments.bin'
+  'r3-af5ece3e-history-fragments.bin',
+  'r3-a36b41e2-history-index.bin',
+  'r3-a36b41e2-history-fragments.bin'
 ].map(name => new URL(name, directory).href));
 
 registerHooks({

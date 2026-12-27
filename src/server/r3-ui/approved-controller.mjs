@@ -27,8 +27,11 @@ export function bootApprovedShell(h) {
     ['관리자 · 회원·상담·승인',['admin-access','admin-overview','admin-buyers','admin-business-review','admin-negotiations','admin-support','member-email-templates']],
     ['관리자 · 주문·출고·증빙',['admin-orders','admin-payments','admin-shipments','supplier-shipments','admin-quotes','admin-documents','admin-billing','receipt']],
     ['관리자 · 가격·매출·수익',['price-policy','admin-catalog','admin-price-approval','admin-analytics','admin-campaigns','admin-revenue-rules','admin-settlements','admin-policy','admin-audit']],
-    ['컴포넌트·공통 자산',['component-library','common','drawer']]
+
   ];
+  // Keep historical deep links, pins and layout assignments intact. These
+  // resource galleries are no longer part of the product review navigation.
+  const galleries=new Set(['component-library','common','drawer']);
   const mvpOrder=new Map(mvpSections.flatMap(([label,ids],section)=>ids.map((id,index)=>[id,{label,rank:section*100+index}])));
   let draggedScreen = '', renamingGroup = false;
   const mobileChoices = [...byId('mobile-width').options].map(o => Number(o.value));
@@ -120,6 +123,7 @@ export function bootApprovedShell(h) {
     const fragment = document.createDocumentFragment();
     const groups = new Map();
     for (const original of s.screens) {
+      if(galleries.has(original.screen))continue;
       const r=original.application?{...original,mode:'simple'}:original;
       if (!groups.has(r.screen)) groups.set(r.screen,[]);
       groups.get(r.screen).push(r);

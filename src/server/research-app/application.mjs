@@ -1,7 +1,10 @@
+import {isServiceCenter,mountServiceCenter} from './service-center.mjs';
+import {createAdminWorkspace} from './admin-workspace.mjs';
 import {installReview,mountReview} from './review-workspace.mjs';
 import {installAvatar} from './avatar-picker.mjs';
 import {mountQuoteCompany} from './company-footer.mjs';
 import {mountQuickPin} from './quick-pin.mjs';
+import {isCustomerSurface,mountCustomerOperations} from './customer-operations.mjs';
 import {mountResearchManagement} from './management.mjs';
 import {readQuotePreview} from './quote-preview-client.mjs';
 import {skeletonReadyState,mountSceneSkeleton} from './scene-skeleton.mjs';
@@ -37,6 +40,7 @@ export async function mountResearchApplication(config, environment) {
   const controller=new win.AbortController(), signal=controller.signal, instance=win.crypto.randomUUID();
   const header=doc.getElementById('order-app-header'), page=doc.getElementById('order-app-page'), quote=doc.getElementById('order-app-quote'), pricing=doc.getElementById('order-app-pricing');
   const status=doc.getElementById('order-app-status'), modules=new Map(), scenePromises=new Map(), fields=new Map(), brandListeners=new Set();
+  const mountAdmin=createAdminWorkspace();
   const providerIncidents=createProviderIncidents(win);
   const arrowMotion=mountResearchArrowMotion(doc,{signal});
   mountResearchTouchPress(doc,signal);
@@ -335,6 +339,15 @@ export async function mountResearchApplication(config, environment) {
       markWorkspaceResult(next.mode);
       return true;
     }
+    // Keep the account summary's drill-down on its original record owner.
+    // Direct state reviews can illustrate the additional schedule scenarios.
+    const customerReview=Boolean(adapter.fixture&&(fixtureSelecting||config.inspect||environment.singlePreview));
+    if(next.kind==='page'&&isCustomerSurface(next,customerReview&&fixtureSelecting)){
+      clearPage();page.hidden=false;quote.hidden=true;pricing.hidden=true;
+      pageDispose=mountCustomerOperations(page,next,{adapter,navigate,signal,review:customerReview,
+        inspect:fixtureSelecting});
+      page.dataset.researchSceneConnection='connected';pageRoute=next;return;
+    }
     if(next.kind==='page' && (next.screen==='delivery-schedule'&&next.state==='detail' || next.screen==='payment-settlements'&&next.state==='list' || next.screen==='store-settings')){
       clearPage();page.hidden=false;quote.hidden=true;pricing.hidden=true;
       if(next.screen==='store-settings'){
@@ -352,7 +365,9 @@ export async function mountResearchApplication(config, environment) {
       page.dataset.researchSceneConnection='connected';pageRoute=next;return;
     }
     if(next.screen==='admin-evidence'){
-      clearPage();page.hidden=false;quote.hidden=true;pricing.hidden=true;pageDispose=mountReview(page);
+      clearPage();page.hidden=false;quote.hidden=true;pricing.hidden=true;const releaseReview=mountReview(page);
+      const releaseAdmin=mountAdmin(page,next,{adapter,navigate,notify,scenario:fixtureSelecting});
+      pageDispose=()=>{releaseAdmin?.();releaseReview();};
       page.dataset.researchSceneConnection='connected';pageRoute=next;return;
     }
     if(next.screen==='session-access'||next.screen==='account-settings'&&next.state==='closed'){
@@ -412,13 +427,17 @@ export async function mountResearchApplication(config, environment) {
     if(next.state==='default'&&scene.state!==next.state){next={...next,state:scene.state};route=next;}
     clearPage();page.innerHTML=scene.html;removeDocumentChrome(page);
     for(const style of scene.styles||[]){const node=doc.createElement('style');node.textContent=style;page.prepend(node);}
+    if(isServiceCenter(next)){
+      pageDispose=mountServiceCenter(page,next,{adapter,navigate,back,review:customerReview,bindToolbarMenu:environment.bindToolbarMenu});
+      page.dataset.researchSceneConnection='connected';pageRoute=next;return;
+    }
     const module=scene.module||modules.get(scene.screen)||modules.get(next.screen);
     const entryDispose=next.screen==='store-purchase'
       ?mountResearchPurchase(page,presentation,{adapter,navigate,bindToolbarMenu:environment.bindToolbarMenu})
-      :mountMerchantEntry(page,presentation,{adapter,navigate});
+      :mountMerchantEntry(page,presentation,{adapter,navigate,bindToolbarMenu:environment.bindToolbarMenu,review:customerReview});
     const linksDispose=!module&&!entryDispose&&mountReadOnlyLinks(page,presentation,{navigate});
     const inspectDocument=(fixtureSelecting||!pageRoute)&&environment.kind==='research-fixture'&&['admin-billing','receipt'].includes(next.screen);
-    const mountedApi={...api,...(next.screen==='store-purchase'?{purchaseView:entryDispose}:{}),screen:purchaseEntry?'store-purchase':next.screen,variant:next.variant,module,...(inspectDocument?{reviewDocumentState:next.state}:{}),...(next.screen==='business'&&quoteVerification?{returnToLockedQuote}:{})};
+    const mountedApi={...api,...(next.screen==='store-purchase'?{purchaseView:entryDispose}:purchaseEntry?{customerView:entryDispose}:{}),screen:purchaseEntry?'store-purchase':next.screen,variant:next.variant,module,...(inspectDocument?{reviewDocumentState:next.state}:{}),...(next.screen==='business'&&quoteVerification?{returnToLockedQuote}:{})};
     if(next.screen==='quote-result'&&isQuoteLock(next.state))lockScenario=mountedApi.reviewScenario;
     const disposeFilter=mountResearchListFilter(page,next.screen,environment.bindToolbarMenu);
     // The introduction carousel can paint an adjacent sealed scene while the
@@ -442,7 +461,8 @@ export async function mountResearchApplication(config, environment) {
     modalObserver?.observe(withdrawDialog,{attributes:true,attributeFilter:['hidden']});
     const releaseCompany=next.screen==='business'?mountQuoteCompany(page,page.querySelector('.business-page'),page.querySelector('template[data-quote-company]'),mountedApi):null;
     const disposeSkeleton=readyState?mountSceneSkeleton(page,next,api.select):null;
-    pageDispose=()=>{releaseCompany?.();releaseWithdrawal?.();disposeIncidents?.();if(modalObserver){modalObserver.disconnect();header.inert=false;}disposeSkeleton?.();disposeFilter?.();if(linksDispose)linksDispose();entryDispose?.();release?.();};
+    const releaseAdmin=mountAdmin(page,next,{adapter,navigate,notify,scenario:fixtureSelecting});
+    pageDispose=()=>{releaseAdmin?.();releaseCompany?.();releaseWithdrawal?.();disposeIncidents?.();if(modalObserver){modalObserver.disconnect();header.inert=false;}disposeSkeleton?.();disposeFilter?.();if(linksDispose)linksDispose();entryDispose?.();release?.();};
     page.dataset.researchSceneConnection=module||entryDispose?'connected':linksDispose?'navigation':'unconnected';
     pageRoute=next;
     if(!module&&!entryDispose&&!linksDispose)notify('이 화면의 동작은 아직 서비스에 연결되지 않았어요.');

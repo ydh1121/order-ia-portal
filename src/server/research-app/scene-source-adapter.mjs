@@ -24,6 +24,10 @@ export function researchSceneSource(screen,source){
     source=once(source,"requestEpoch++;quote=null;const offer=selected();","requestEpoch++;quote=null;const offer=selected();api.purchaseView?.select(offer);");
     source=once(source,"order=result.items.find(item=>item.id===adapter.selectedPurchaseId);if(!order){setStatus(status,'주문을 먼저 선택해 주세요.');", "order=result.items.find(item=>item.id===adapter.selectedPurchaseId);api.purchaseView?.order(order);if(!order){setStatus(status,'주문을 먼저 선택해 주세요.');");
     source=once(source,"order=result.item;render();setStatus(status,'결제 결과를 확인했어요.');","order=result.item;render();api.purchaseView?.order(order);setStatus(status,'결제 결과를 확인했어요.');");
+    // Feed the scoped order list to the presentation from the existing
+    // owner. Initial reads and successful changes use this same render path.
+    source=once(source,'select.value=selected;sync();};','select.value=selected;sync();api.customerView?.orders?.(orders);};');
+    source=once(source,"form.inert=true;select.value='';documents.hidden=true;","api.customerView?.loading?.();form.inert=true;select.value='';documents.hidden=true;");
     // For every product scene (including newly inserted controls) use the
     // shared centered press. Keep field sync and the form controllers intact.
     const binding=source.match(/    const magnetic=new WeakMap\(\);\n    const mountButtons=scope=>[^\n]+\n    const applyShared=scope=>\{mountButtons\(scope\);/g);

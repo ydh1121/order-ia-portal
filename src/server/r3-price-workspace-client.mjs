@@ -10,12 +10,20 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
   const state={doc:null,revision:0,selectedRevision:0,versions:[],effective:null,section:'costs',shell:'1',grade:'all',classTab:'sizes',packRange:'all',carrier:null,folder:null,expanded:new Set(),selection:new Set(),anchor:null,dirty:false,busy:false,loading:0,pending:null,csrf:'',session:false,serverTime:'',step:100,selectedCarrier:null,productAudience:'store',productShell:'all',productSelection:new Set(),productAnchor:null,undo:[],redo:[]};
   if(['costs','products','classification','carriers'].includes(settings.initialSection))state.section=settings.initialSection;
   if(['store','consumer'].includes(settings.initialAudience))state.productAudience=settings.initialAudience;
+  // The responsive layout shares one editable document and one set of fields.
+  let toolsOpen=false,bulkOpen=false;
   const errors={REVISION_CONFLICT:'다른 창에서 새 버전을 저장했습니다. 현재 입력은 유지했습니다. 최신 버전과 비교한 뒤 저장해 주세요.',IDEMPOTENCY_CONFLICT:'같은 요청이 다른 내용으로 처리되었습니다. 입력을 유지했습니다.',WORKSPACE_SCHEDULE_INVALID:'예약 시각을 현재보다 나중으로 선택해 주세요.',WORKSPACE_RANGE_OVERLAP:'주문 판수 구간이 겹칩니다. 최소·최대 값을 확인해 주세요.',WORKSPACE_RANGE_INVALID:'주문 판수 구간을 확인해 주세요.',WORKSPACE_PRICE_INVALID:'금액은 0 이상의 숫자로 입력해 주세요.',WORKSPACE_NEGATIVE_PRICE:'변경 후 금액이 0원보다 작아집니다.',WORKSPACE_LAST_ITEM:'분류 항목을 하나 이상 남겨 주세요.',WORKSPACE_PG_INVALID:'PG 수수료율을 확인해 주세요.',WORKSPACE_PACKAGE_INVALID:'포장 구수와 비용을 확인해 주세요.',WORKSPACE_ITEMS_INVALID:'중복된 분류 또는 항목 이름을 확인해 주세요.',WORKSPACE_PRODUCT_INVALID:'판매 상품의 분류와 가격을 확인해 주세요.',WORKSPACE_MARKUP_INVALID:'인상률 또는 인상 금액을 확인해 주세요.',WORKSPACE_CATALOG_LIMIT:'등록된 판매 상품이 2,000개를 넘습니다. 분류를 확인해 주세요.',WORKSPACE_DELIVERY_INVALID:'배송 규격·수량·단위·배송수단을 확인해 주세요.',WORKSPACE_DELIVERY_OVERLAP:'같은 계란 규격의 배송 수량 구간이 겹칩니다. 묶음과 알 단위를 환산해 구간을 확인해 주세요.',WORKSPACE_DELIVERY_EMPTY_RANGE:'이 구간에 해당하는 완전한 포장이 없습니다. 수량을 확인해 주세요.',WORKSPACE_DELIVERY_WHOLE_PACK:'포장 구수에 맞는 수량을 입력해 주세요.',ACCESS_REQUIRED:'계정 권한을 확인해 주세요.',SERVICE_UNAVAILABLE:'저장소에 연결하지 못했습니다. 입력은 유지했습니다.',REQUEST_TOO_LARGE:'가져온 표가 너무 큽니다. 필요한 행만 남겨 다시 올려 주세요.'};
-  function notice(message,error=false){$('#pw-notice').textContent=message;$('#pw-notice').dataset.error=String(error);}
+  function notice(message,error=false){$('#pw-notice').textContent=message;$('#pw-notice').dataset.error=String(error);
+    if(error&&window.matchMedia?.('(max-width:860px)').matches)$('#pw-notice').scrollIntoView({block:'nearest'});
+  }
   function report(error){if(!destroyed)notice(errors[error.message]||error.message||'처리하지 못했습니다. 입력을 유지했습니다.',true);}
   function safe(fn){return event=>{try{const p=fn(event);if(p?.catch)p.catch(report);}catch(e){report(e);}};}
   function checkpoint(){state.undo.push(model.clone(state.doc));if(state.undo.length>30)state.undo.shift();state.redo=[];}
-  function dirty(){state.dirty=true;state.editSerial=(state.editSerial||0)+1;const out=$('#pw-save-state');if(out)out.textContent='저장하지 않은 변경';}
+  function dirty(){state.dirty=true;state.editSerial=(state.editSerial||0)+1;const out=$('#pw-save-state');if(out)out.textContent='저장하지 않은 변경';
+    const undo=$('[data-action="undo"]'),redo=$('[data-action="redo"]');
+    if(undo)undo.disabled=!state.undo.length;
+    if(redo)redo.disabled=!state.redo.length;
+  }
   function change(fn,redraw=true){checkpoint();fn();dirty();if(redraw)render();}
   const rowLabel=r=>r.max==null?r.min+'판 이상':r.min+'~'+r.max+'판';
   const shell=()=>state.doc.shells.find(s=>s.id===state.shell)||state.doc.shells[0];
@@ -75,7 +83,16 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
     });
   }
   function toolbar(){
-    return '<div class="pw-toolbar"><div class="pw-toolbar-date">'+dateFields(state.doc.date)+'</div><div class="pw-toolbar-actions">'+button('엑셀 업로드','data-action="upload"')+'<a class="pw-button" href="/price-template.xlsx" download>입력 양식 다운로드</a>'+button('이전 버전','data-action="versions"')+'<span id="pw-save-state" role="status">'+(state.dirty?'저장하지 않은 변경':state.selectedRevision?'저장됨 · r'+state.selectedRevision:'새 단가표')+'</span>'+button('임시저장','data-action="draft"'+(state.busy?' disabled':''))+button('저장','data-action="save"'+(state.busy?' disabled':''),true)+'</div></div>';
+    const status=state.dirty?'저장하지 않은 변경':state.selectedRevision?'저장됨 · r'+state.selectedRevision:'새 단가표';
+    return '<div class="pw-toolbar" data-open="'+toolsOpen+'">'+
+      '<div id="pw-tools" class="pw-toolbar-date">'+dateFields(state.doc.date)+'</div>'+
+      '<div id="pw-files" class="pw-files">'+button('엑셀 업로드','data-action="upload"')+
+      '<a class="pw-button" href="/price-template.xlsx" download>입력 양식 다운로드</a>'+button('이전 버전','data-action="versions"')+'</div>'+
+      '<div class="pw-toolbar-actions">'+
+      '<button type="button" data-action="tools" class="pw-mobile pw-toggle" aria-expanded="'+toolsOpen+'" aria-controls="pw-tools pw-files pw-publication"><span><span id="pw-date-display">'+esc(state.doc.date)+'</span><small>날짜 · 파일 · 버전</small></span></button>'+
+      '<span id="pw-save-state" role="status">'+status+'</span>'+
+      button('임시저장','data-action="draft"'+(state.busy?' disabled':''))+
+      button('저장','data-action="save"'+(state.busy?' disabled':''),true)+'</div></div>';
   }
   function latestDates(){const map=new Map();for(const v of state.versions)if(!map.has(v.date))map.set(v.date,v);return [...map.values()].sort((a,b)=>b.date.localeCompare(a.date));}
   function nav(){
@@ -86,9 +103,45 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
     $('#pw-nav').innerHTML='<h2>가격 관리</h2><nav aria-label="가격 관리 메뉴"><ul class="pw-main-menu"><li>'+button('단가표','data-section="costs" aria-current="'+(state.section==='costs'?'page':'false')+'"')+'<ul><li>'+button('개별 비용','data-section="costs" data-costs')+'</li><li>'+button('계란 단가표','data-folder="all" aria-expanded="'+(state.folder!==null)+'"')+'<ul>'+tree+'</ul></li></ul></li><li>'+button('판매 상품','data-section="products" aria-current="'+(state.section==='products'?'page':'false')+'"')+'</li><li>'+button('상품 분류','data-section="classification" aria-current="'+(state.section==='classification'?'page':'false')+'"')+'</li><li>'+button('배송수단 및 운임','data-section="carriers" aria-current="'+(state.section==='carriers'?'page':'false')+'"')+'</li></ul></nav>';
   }
   function tabs(){return '<div class="pw-tabs" role="group" aria-label="난각번호"><span>난각번호</span>'+state.doc.shells.map(s=>button(s.name,'data-shell="'+esc(s.id)+'" aria-pressed="'+(shell().id===s.id)+'" title="더블클릭하여 이름 수정"')).join('')+button('+ 추가','data-action="add-shell"')+button('삭제','data-action="delete-shell" class="pw-quiet"')+'</div>';}
+  function costCells(r,g){
+    const p=r.prices[g.id],c=model.calculated(state.doc,shell().id,r.id,g.id);
+    const field=(kind,label,total)=>{
+      const attrs='data-cost="'+kind+'" data-row-id="'+esc(r.id)+'" data-grade-id="'+esc(g.id)+'" aria-label="'+esc(rowLabel(r)+' '+g.name+' '+label)+'"';
+      const title=(kind==='raw'?'<strong>'+esc(g.name)+'</strong> ':'')+label;
+      return '<td class="pw-cost-cell pw-'+kind+'"><span class="pw-mobile pw-cell-label" aria-hidden="true">'+title+'</span>'+
+        number(p[kind],attrs)+'<output data-total="'+esc(r.id+'/'+g.id+'/'+total)+'">'+formatAmount(c[total])+'</output></td>';
+    };
+    return field('raw','원란','raw')+field('packing','포장비','packed');
+  }
+  function costRow(r,index,grades){
+    const label=esc(rowLabel(r));
+    return '<tr data-row="'+esc(r.id)+'"><th scope="row">'+
+      '<span class="pw-mobile pw-cell-label" aria-hidden="true">주문 판수</span><div class="pw-range">'+
+      number(r.min,'data-bound="min" data-index="'+index+'" aria-label="'+label+' 최소판수" min="1"')+'<span>~</span>'+
+      number(r.max??'','data-bound="max" data-index="'+index+'" aria-label="'+label+' 최대판수" placeholder="이상" min="1"')+'<span>판</span></div></th>'+
+      '<td class="pw-discount"><span class="pw-mobile pw-cell-label" aria-hidden="true">할인 (%)</span>'+
+      number(r.discount,'data-discount="'+esc(r.id)+'" aria-label="'+label+' 할인율" max="100"',0.1)+'</td>'+
+      grades.map(g=>costCells(r,g)).join('')+'<td>'+
+      button('삭제','data-delete-range="'+esc(r.id)+'" aria-label="'+label+' 구간 삭제"'+(rows().length===1?' disabled':''))+'</td></tr>';
+  }
   function costMarkup(){
     const grades=visibleGrades();
-    return '<div class="pw-title"><div><h2>개별 비용</h2><p>원란·포장비와 구간 할인을 입력해 판매 상품에 반영하세요.</p></div><div>'+button('되돌리기','data-action="undo"'+(!state.undo.length?' disabled':''))+button('다시 실행','data-action="redo"'+(!state.redo.length?' disabled':''))+'</div></div>'+tabs()+'<div class="pw-chips" role="group" aria-label="계란규격"><span>계란규격</span>'+[{id:'all',name:'전체'},...state.doc.grades].map(g=>button(g.name,'data-grade="'+esc(g.id)+'" aria-pressed="'+(state.grade===g.id)+'"')).join('')+'</div><div class="pw-bulk"><label>구간별 원란 금액 일괄 변경'+number(0,'id="pw-bulk-raw" aria-label="원란 일괄 변경 금액"')+'</label><div>'+button('−','data-bulk="raw" data-sign="-1" aria-label="원란 금액 빼기"')+button('+','data-bulk="raw" data-sign="1" aria-label="원란 금액 더하기"')+'</div><label>포장비 일괄 변경'+number(0,'id="pw-bulk-packing" aria-label="포장비 일괄 변경 금액"')+'</label><div>'+button('−','data-bulk="packing" data-sign="-1" aria-label="포장비 빼기"')+button('+','data-bulk="packing" data-sign="1" aria-label="포장비 더하기"')+'</div><label>증감 단위<select id="pw-step">'+options([1,10,100,1000].map(n=>({value:n,label:n.toLocaleString()+'원'})),state.step)+'</select></label><label>PG 카드 수수료율 (%)'+number(state.doc.pg.rate,'id="pw-pg-rate" max="100"'+(state.doc.pg.applied?' disabled':''),0.01)+'</label>'+button(state.doc.pg.applied?'수수료율 일괄 해제':'수수료율 일괄 반영','data-action="pg" aria-pressed="'+state.doc.pg.applied+'"')+'</div><div class="pw-table-heading"><span>원 / '+state.doc.basePackSize+'구 · 포장은 추가 비용, 하단은 합계</span>'+button('판수 구간 추가','data-action="add-range"')+'</div><div class="pw-table-scroll" role="region" aria-label="개별 비용 편집표" tabindex="0"><table class="pw-cost-table"><thead><tr><th rowspan="2" class="pw-range-col">주문 판수</th><th rowspan="2">구간 할인율<br>(%)</th>'+grades.map(g=>'<th colspan="2">'+esc(g.name)+'</th>').join('')+'<th rowspan="2" class="pw-action-col">관리</th></tr><tr>'+grades.map(()=>'<th>원란</th><th>포장</th>').join('')+'</tr></thead><tbody>'+rows().map((r,index)=>'<tr data-row="'+esc(r.id)+'"><th scope="row"><div class="pw-range">'+number(r.min,'data-bound="min" data-index="'+index+'" aria-label="'+esc(rowLabel(r))+' 최소판수" min="1"')+'<span>~</span>'+number(r.max??'','data-bound="max" data-index="'+index+'" aria-label="'+esc(rowLabel(r))+' 최대판수" placeholder="이상" min="1"')+'<span>판</span></div></th><td>'+number(r.discount,'data-discount="'+esc(r.id)+'" aria-label="'+esc(rowLabel(r))+' 할인율" max="100"',0.1)+'</td>'+grades.map(g=>{const p=r.prices[g.id],c=model.calculated(state.doc,shell().id,r.id,g.id);return '<td>'+number(p.raw,'data-cost="raw" data-row-id="'+esc(r.id)+'" data-grade-id="'+esc(g.id)+'" aria-label="'+esc(rowLabel(r)+' '+g.name+' 원란')+'"')+'<output data-total="'+esc(r.id+'/'+g.id+'/raw')+'">'+formatAmount(c.raw)+'</output></td><td>'+number(p.packing,'data-cost="packing" data-row-id="'+esc(r.id)+'" data-grade-id="'+esc(g.id)+'" aria-label="'+esc(rowLabel(r)+' '+g.name+' 포장비')+'"')+'<output data-total="'+esc(r.id+'/'+g.id+'/packed')+'">'+formatAmount(c.packed)+'</output></td>';}).join('')+'<td>'+button('삭제','data-delete-range="'+esc(r.id)+'"'+(rows().length===1?' disabled':''))+'</td></tr>').join('')+'</tbody></table></div><p class="pw-hint">수량과 금액 위에서 휠을 움직여 증감할 수 있어요. 최대 판수를 비우면 그 이상 주문에 적용됩니다.</p>';
+    const chips=[{id:'all',name:'전체'},...state.doc.grades].map(g=>button(g.name,'data-grade="'+esc(g.id)+'" aria-pressed="'+(state.grade===g.id)+'"')).join('');
+    const bulk='<div id="pw-bulk" class="pw-bulk"><label>구간별 원란 금액 일괄 변경'+number(0,'id="pw-bulk-raw" aria-label="원란 일괄 변경 금액"')+'</label><div>'+button('−','data-bulk="raw" data-sign="-1" aria-label="원란 금액 빼기"')+button('+','data-bulk="raw" data-sign="1" aria-label="원란 금액 더하기"')+'</div><label>포장비 일괄 변경'+number(0,'id="pw-bulk-packing" aria-label="포장비 일괄 변경 금액"')+'</label><div>'+button('−','data-bulk="packing" data-sign="-1" aria-label="포장비 빼기"')+button('+','data-bulk="packing" data-sign="1" aria-label="포장비 더하기"')+'</div><label>증감 단위<select id="pw-step">'+options([1,10,100,1000].map(n=>({value:n,label:n.toLocaleString()+'원'})),state.step)+'</select></label><label>PG 카드 수수료율 (%)'+number(state.doc.pg.rate,'id="pw-pg-rate" max="100"'+(state.doc.pg.applied?' disabled':''),0.01)+'</label>'+button(state.doc.pg.applied?'수수료율 일괄 해제':'수수료율 일괄 반영','data-action="pg" aria-pressed="'+state.doc.pg.applied+'"')+'</div>';
+    const jump='<select class="pw-mobile" id="pw-jump" aria-label="주문 판수 구간으로 이동"><option value="">구간 이동</option>'+
+      options(rows().map((r,i)=>({value:i,label:rowLabel(r)})),'')+'</select>';
+    return '<div class="pw-title pw-cost-title"><div><h2>개별 비용</h2><p>원란·포장비와 구간 할인을 입력해 판매 상품에 반영하세요.</p></div><div>'+
+      button('되돌리기','data-action="undo"'+(!state.undo.length?' disabled':''))+button('다시 실행','data-action="redo"'+(!state.redo.length?' disabled':''))+'</div></div>'+
+      tabs()+'<div class="pw-chips" role="group" aria-label="계란규격"><span>계란규격</span>'+chips+'</div>'+
+      button('일괄 변경 · 수수료','class="pw-mobile pw-toggle" data-action="bulk-tools" aria-controls="pw-bulk" aria-expanded="'+bulkOpen+'"')+
+      '<div class="pw-bulk-area"><p class="pw-mobile">'+esc(shell().name)+'의 모든 규격과 구간을 변경합니다. 수수료는 모든 난각번호에 적용됩니다.</p>'+bulk+'</div>'+
+      '<div class="pw-table-heading pw-cost-heading"><span class="pw-wide-label">원 / '+state.doc.basePackSize+'구 · 포장은 추가 비용, 하단은 합계</span>'+
+      '<button type="button" class="pw-mobile pw-scope" data-action="scope" aria-label="난각번호와 규격 선택으로 이동"><span>'+esc(shell().name)+' · '+(state.grade==='all'?'전체':esc(grades[0]?.name))+' ↑</span><small>'+state.doc.basePackSize+'구 기준 (원)</small></button>'+jump+button('판수 구간 추가','data-action="add-range"')+'</div>'+
+      '<div class="pw-table-scroll pw-cost-scroll" role="region" aria-label="개별 비용 편집표" tabindex="0"><table class="pw-cost-table">'+
+      '<thead><tr><th rowspan="2" class="pw-range-col">주문 판수</th><th rowspan="2">구간 할인율<br>(%)</th>'+
+      grades.map(g=>'<th colspan="2">'+esc(g.name)+'</th>').join('')+'<th rowspan="2" class="pw-action-col">관리</th></tr><tr>'+
+      grades.map(()=>'<th>원란</th><th>포장</th>').join('')+'</tr></thead><tbody>'+rows().map((r,i)=>costRow(r,i,grades)).join('')+
+      '</tbody></table></div><p class="pw-hint"><span class="pw-wide-label">수량과 금액 위에서 휠을 움직여 증감할 수 있어요. </span>최대 판수를 비우면 그 이상 주문에 적용됩니다.</p>';
   }
   function packRule(grade,pack){const key=[shell().id,grade,pack].join('/');return state.doc.packaging[key]??={fee:'',fees:{},carriers:[]};}
   function classificationMarkup(){
@@ -100,7 +153,7 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
   function productMode(p){return p.markup?'사업장가 + '+p.markup.value+(p.markup.kind==='percent'?'%':'원'):p.auto?'비용 자동반영':'직접 입력';}
   function productsMarkup(){
     const d=state.doc,consumer=state.productAudience==='consumer',list=productList(),gradeName=p=>d.grades.find(g=>g.id===p.grade)?.name||'',shellName=p=>d.shells.find(s=>s.id===p.shell)?.name||'',packName=p=>d.packages.find(x=>x.id===p.package)?.name||'';
-    return '<div class="pw-title"><div><h2>판매 상품</h2><p>등록된 계란 규격별 사업장 판매가와 소비자 판매가를 관리하세요.</p></div>'+button('판매 상품 추가','data-action="add-product"',true)+'</div><div class="pw-tabs" role="group" aria-label="판매 대상">'+[['store','사업장 판매가'],['consumer','소비자 판매가']].map(([key,name])=>button(name,'data-product-audience="'+key+'" aria-pressed="'+(state.productAudience===key)+'"')).join('')+'</div><div class="pw-inline"><label>난각번호<select id="pw-product-shell"><option value="all">전체 난각번호</option>'+options(d.shells,state.productShell)+'</select></label><span>'+list.length+'개 상품 · 첫 수량 구간 기준 · 카드·현금 동일 가격</span></div>'+(consumer?'<div class="pw-bulk pw-consumer-tools"><span id="pw-consumer-count" role="status">'+state.productSelection.size+'개 선택</span><label>사업장 판매가에서<select id="pw-markup-kind"><option value="percent">비율 (%) 올리기</option><option value="amount">금액 (원) 올리기</option></select></label><label>인상 값'+number('0','id="pw-markup-value" aria-label="소비자가 인상 값"',0.01)+'</label>'+button('선택 가격 미리보기','data-action="consumer-markup"'+(!state.productSelection.size?' disabled':''),true)+button('선택 해제','data-action="clear-consumer-selection"')+'</div><p class="pw-hint">소비자가 셀이나 체크박스를 눌러 여러 상품을 선택하세요. Shift + 클릭으로 범위를 선택할 수 있습니다. 직접 입력하면 해당 셀의 인상 규칙이 해제됩니다.</p>':'')+'<div class="pw-table-scroll"><table class="pw-product-table'+(consumer?' pw-consumer-table':'')+'"><thead><tr><th>상품명</th><th>분류</th>'+(consumer?'<th>사업장 판매가</th>':'')+'<th>'+(consumer?'<label><input type="checkbox" id="pw-consumer-all" aria-label="표시된 소비자가 전체 선택">소비자 판매가 (원)</label>':'사업장 판매가 (원)')+'</th><th>가격 계산</th><th>판매</th><th>관리</th></tr></thead><tbody>'+list.map(p=>{
+    return '<div class="pw-title"><div><h2>판매 상품</h2><p>등록된 계란 규격별 사업장 판매가와 소비자 판매가를 관리하세요.</p></div>'+button('판매 상품 추가','data-action="add-product"',true)+'</div><div class="pw-tabs" role="group" aria-label="판매 대상">'+[['store','사업장 판매가'],['consumer','소비자 판매가']].map(([key,name])=>button(name,'data-product-audience="'+key+'" aria-pressed="'+(state.productAudience===key)+'"')).join('')+'</div><div class="pw-inline"><label>난각번호<select id="pw-product-shell"><option value="all">전체 난각번호</option>'+options(d.shells,state.productShell)+'</select></label><span>'+list.length+'개 상품 · 첫 수량 구간 기준 · 카드·현금 동일 가격</span></div>'+(consumer?'<div class="pw-bulk pw-consumer-tools"><span id="pw-consumer-count" role="status">'+state.productSelection.size+'개 선택</span><label>사업장 판매가에서<select id="pw-markup-kind"><option value="percent">비율 (%) 올리기</option><option value="amount">금액 (원) 올리기</option></select></label><label>인상 값'+number('0','id="pw-markup-value" aria-label="소비자가 인상 값"',0.01)+'</label>'+button('선택 가격 미리보기','data-action="consumer-markup"'+(!state.productSelection.size?' disabled':''),true)+button('선택 해제','data-action="clear-consumer-selection"')+'</div><p class="pw-hint">소비자가 셀이나 체크박스를 눌러 여러 상품을 선택하세요. Shift + 클릭으로 범위를 선택할 수 있습니다. 직접 입력하면 해당 셀의 인상 규칙이 해제됩니다.</p>':'')+'<p class="pw-mobile pw-price-hint">표를 옆으로 밀면 분류와 판매 설정을 볼 수 있어요.</p><div class="pw-table-scroll pw-product-scroll"><table class="pw-product-table'+(consumer?' pw-consumer-table':'')+'"><thead><tr><th>상품명</th><th>분류</th>'+(consumer?'<th>사업장 판매가</th>':'')+'<th>'+(consumer?'<label><input type="checkbox" id="pw-consumer-all" aria-label="표시된 소비자가 전체 선택">소비자 판매가 (원)</label>':'사업장 판매가 (원)')+'</th><th>가격 계산</th><th>판매</th><th>관리</th></tr></thead><tbody>'+list.map(p=>{
       const amount=model.productPrice(d,p),base=consumer?model.storeProduct(d,p):null,choices=consumer?d.products.filter(x=>x.audience==='store'&&x.shell===p.shell&&x.grade===p.grade&&x.package===p.package):[],chosen=state.productSelection.has(p.id);
       return '<tr data-sales-product="'+esc(p.id)+'"><th>'+esc(p.name)+'</th><td>'+esc(shellName(p)+' · '+gradeName(p)+' · '+packName(p))+'</td>'+(consumer?'<td><output data-store-amount="'+esc(p.id)+'">'+formatAmount(base?model.productPrice(d,base):null)+'</output>'+(choices.length>1?'<select data-product-store="'+esc(p.id)+'" aria-label="'+esc(p.name)+' 기준 사업장 상품"><option value="">사업장 상품 선택</option>'+options(choices,base?.id||'')+'</select>':'')+'</td>':'')+'<td'+(consumer?' data-consumer-cell="'+esc(p.id)+'" tabindex="0" class="pw-consumer-cell'+(chosen?' pw-selected':'')+'"':'')+'>'+(consumer?'<input type="checkbox" data-consumer-select="'+esc(p.id)+'" aria-label="'+esc(p.name)+' 소비자가 선택"'+(chosen?' checked':'')+'>':'')+number(p.auto||p.markup?amount??'':p.price,'data-product-price="'+esc(p.id)+'" aria-label="'+esc(p.name)+' '+(consumer?'소비자':'사업장')+' 판매가격" placeholder="미입력"')+'</td><td>'+(consumer?'<small data-product-mode="'+esc(p.id)+'">'+esc(productMode(p))+'</small>':'<label><input type="checkbox" data-product-auto="'+esc(p.id)+'"'+(p.auto?' checked':'')+'> 비용 자동반영</label>')+button('구간별 가격','data-product-ranges="'+esc(p.id)+'"')+'</td><td><input type="checkbox" data-product-enabled="'+esc(p.id)+'" aria-label="'+esc(p.name)+' 판매"'+(p.enabled?' checked':'')+'></td><td>'+button('편집','data-product-edit="'+esc(p.id)+'"')+button('삭제','data-delete-product="'+esc(p.id)+'"')+'</td></tr>';
     }).join('')+'</tbody></table></div><p class="pw-hint">사업장 자동반영: 할인된 원란 × 포장 구수 ÷ 기준 구수 + 포장비. 포장비가 없는 규격은 미입력으로 남깁니다. 소비자 인상 규칙은 각 수량 구간의 사업장가를 기준으로 계산하며 원 단위로 반올림합니다.</p><a class="pw-text-link" href="/ia?view=pricing-r3&amp;mode=contract">납품 계약 가격 검토·승인</a>';
@@ -153,16 +206,60 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
   }
   function render(){
     if(!state.doc)return;model.order(state.doc);if(state.productShell!=='all'&&!state.doc.shells.some(s=>s.id===state.productShell))state.productShell='all';for(const id of state.productSelection)if(!state.doc.products.some(p=>p.id===id&&p.audience==='consumer'))state.productSelection.delete(id);if(!state.doc.shells.some(s=>s.id===state.shell))state.shell=state.doc.shells[0].id;if(state.grade!=='all'&&!state.doc.grades.some(g=>g.id===state.grade))state.grade='all';if(state.packRange!=='all'&&!rows().some(r=>r.id===state.packRange))state.packRange='all';
-    nav();$('#pw-main').innerHTML=toolbar()+'<div id="pw-publication" class="pw-publication">'+publication()+'</div><section class="pw-editor">'+(state.folder!==null?folderMarkup():state.section==='costs'?costMarkup():state.section==='classification'?classificationMarkup():state.section==='carriers'?carriersMarkup():productsMarkup())+'</section>';
-    bindDate($('#pw-main .pw-toolbar'),()=>{const data=new FormData();$('#pw-main').querySelectorAll('[data-date-group="date"]').forEach(s=>data.set(s.name,s.value));state.doc.date=readDate(data,'date');dirty();});
+    nav();$('#pw-main').innerHTML='<div class="pw-controls">'+toolbar()+'<div id="pw-publication" class="pw-publication">'+publication()+'</div></div><section class="pw-editor">'+(state.folder!==null?folderMarkup():state.section==='costs'?costMarkup():state.section==='classification'?classificationMarkup():state.section==='carriers'?carriersMarkup():productsMarkup())+'</section>';
+    bindDate($('#pw-main .pw-toolbar'),()=>{const data=new FormData();$('#pw-main').querySelectorAll('[data-date-group="date"]').forEach(s=>data.set(s.name,s.value));state.doc.date=readDate(data,'date');$('#pw-date-display').textContent=state.doc.date;dirty();});
     $('#pw-main').inert=state.busy;$('#pw-nav').inert=state.busy;bindInputs();bindSelection();bindProductSelection();if($('#pw-taxonomy-editor'))mountTree($('#pw-taxonomy-editor'),model,state.doc,{commit:next=>change(()=>state.doc=next),modal,onError:report,activeShell:shell().id});
   }
-  function updateTotals(){for(const r of rows())for(const g of visibleGrades()){const c=model.calculated(state.doc,shell().id,r.id,g.id);for(const field of ['raw','packed']){const out=$('[data-total="'+r.id+'/'+g.id+'/'+field+'"]');if(out)out.textContent=formatAmount(c[field]);}}}
+  function updateTotals(input){
+    // Typing a price only affects its pair of outputs. Discounts affect one row.
+    const row=input.closest('tr'),id=row.dataset.row,grade=input.dataset.gradeId;
+    for(const g of visibleGrades()){
+      if(grade&&grade!==g.id)continue;
+      const c=model.calculated(state.doc,shell().id,id,g.id);
+      for(const field of ['raw','packed']){
+        const out=row.querySelector('[data-total="'+id+'/'+g.id+'/'+field+'"]');
+        if(out)out.textContent=formatAmount(c[field]);
+      }
+    }
+  }
   function bindInputs(){
+    $('#pw-jump')?.addEventListener('change',event=>{
+      const jump=event.target;
+      if(jump.value==='')return;
+      const row=$$('.pw-cost-table tbody tr')[Number(jump.value)];
+      jump.value='';
+      row?.scrollIntoView({block:'start'});
+    });
+    // Record the document before the first actual edit in each focus session.
+    // Tapping through untouched fields must leave the redo stack intact.
+    $$('input[data-cost],input[data-discount],input[data-pack-fee],input[data-product-price],input[data-carrier-field],#pw-pg-rate').forEach(input=>{
+      let edited=false;
+      input.addEventListener('input',()=>{if(!edited){checkpoint();edited=true;}});
+      input.addEventListener('blur',()=>{edited=false;});
+    });
     $$('#pw-main input[type="number"]').forEach(input=>{input.addEventListener('keydown',e=>{if(['e','E','+','-'].includes(e.key))e.preventDefault();});input.addEventListener('wheel',e=>{if(input.disabled||state.busy)return;e.preventDefault();const step=input.dataset.bound?1:input.dataset.discount||input.id==='pw-pg-rate'?Number(input.step)||0.1:state.step;input.value=String(Math.min(input.max?Number(input.max):Infinity,Math.max(Number(input.min)||0,Math.round(((Number(input.value)||0)+(e.deltaY<0?step:-step))*10000)/10000)));input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));},{passive:false});});
-    $$('[data-cost]').forEach(input=>input.addEventListener('input',safe(()=>{const p=rows().find(r=>r.id===input.dataset.rowId).prices[input.dataset.gradeId];p[input.dataset.cost]=input.value;if(input.dataset.cost==='packing'||p.packing!==''&&!['협의','미판매'].includes(p.packedOverride))p.packedOverride=null;dirty();updateTotals();})));
-    $$('[data-discount]').forEach(input=>input.addEventListener('input',safe(()=>{rows().find(r=>r.id===input.dataset.discount).discount=input.value||'0';dirty();updateTotals();})));
-    $$('[data-bound]').forEach(input=>input.addEventListener('change',safe(()=>{const index=Number(input.dataset.index);if(input.dataset.bound==='max'&&input.value==='')rows()[index].max=null;else model.bound(rows(),index,input.dataset.bound,Number(input.value));dirty();render();})));
+    $$('[data-cost]').forEach(input=>input.addEventListener('input',safe(()=>{const p=rows().find(r=>r.id===input.dataset.rowId).prices[input.dataset.gradeId];p[input.dataset.cost]=input.value;if(input.dataset.cost==='packing'||p.packing!==''&&!['협의','미판매'].includes(p.packedOverride))p.packedOverride=null;dirty();updateTotals(input);})));
+    $$('[data-discount]').forEach(input=>input.addEventListener('input',safe(()=>{rows().find(r=>r.id===input.dataset.discount).discount=input.value||'0';dirty();updateTotals(input);})));
+    $$('[data-bound]').forEach(input=>input.addEventListener('change',safe(()=>{
+      const index=Number(input.dataset.index),row=rows()[index],field=input.dataset.bound;
+      const limits={min:row.min,max:row.max};
+      try{
+        if(field==='max'&&input.value==='')limits.max=null;
+        else model.bound(rows().map((r,i)=>i===index?limits:r),index,field,Number(input.value));
+      }catch(error){input.value=row[field]??'';throw error;}
+      if(limits.min===row.min&&limits.max===row.max)return;
+      checkpoint();
+      Object.assign(row,limits);
+      dirty();
+      // Replacing the whole editor during blur cancels the tap on the next field.
+      const tr=input.closest('tr');
+      tr.querySelector('[data-bound="min"]').value=row.min;
+      tr.querySelector('[data-bound="max"]').value=row.max??'';
+      tr.querySelectorAll('[aria-label]').forEach(control=>{
+        control.setAttribute('aria-label',rowLabel(row)+' '+control.getAttribute('aria-label').replace(/^.*?판(?: 이상)? /,''));
+      });
+      $('#pw-jump').options[index+1].textContent=rowLabel(row);
+    })));
     $('#pw-step')?.addEventListener('change',e=>state.step=Number(e.target.value));
     $('#pw-pg-rate')?.addEventListener('input',e=>{state.doc.pg.rate=e.target.value||'0';dirty();});
     $('#pw-pack-range')?.addEventListener('change',e=>{state.packRange=e.target.value;render();});
@@ -173,7 +270,6 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
     $('#pw-product-shell')?.addEventListener('change',event=>{state.productShell=event.target.value;state.productSelection.clear();state.productAnchor=null;render();});
     $$('[data-product-auto]').forEach(input=>input.addEventListener('change',()=>change(()=>state.doc.products.find(x=>x.id===input.dataset.productAuto).auto=input.checked)));
     $$('[data-product-enabled]').forEach(input=>input.addEventListener('change',()=>{state.doc.products.find(x=>x.id===input.dataset.productEnabled).enabled=input.checked;dirty();}));
-    $$('input[data-cost],input[data-discount],input[data-pack-fee],input[data-product-price],input[data-carrier-field]').forEach(input=>input.addEventListener('focus',()=>checkpoint(),{once:true}));
   }
   function refreshSelection(){
     $$('[data-class-cell]').forEach(c=>{const selected=state.selection.has(c.dataset.classCell);c.classList.toggle('pw-selected',selected);c.setAttribute('aria-pressed',String(selected));});
@@ -259,6 +355,21 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
   }
   listen(root,'click',safe(async event=>{
     const b=event.target.closest('button');if(!b||b.closest('.pw-dialog,.pw-bubble'))return;
+    if(b.dataset.action==='scope'){
+      $('.pw-cost-title').scrollIntoView({block:'start'});
+      return;
+    }
+    if(b.dataset.action==='tools'){
+      toolsOpen=!toolsOpen;
+      b.setAttribute('aria-expanded',String(toolsOpen));
+      $('.pw-toolbar').dataset.open=String(toolsOpen);
+      return;
+    }
+    if(b.dataset.action==='bulk-tools'){
+      bulkOpen=!bulkOpen;
+      b.setAttribute('aria-expanded',String(bulkOpen));
+      return;
+    }
     if(b.dataset.section){state.section=b.dataset.section;state.folder=null;state.selection.clear();if(state.section==='products'){const added=model.syncCatalogProducts(state.doc);if(added){dirty();notice('등록된 계란 규격을 판매 상품에 연결했습니다. 저장하면 다음 조회에도 유지됩니다.');}}render();return;}
     if(b.dataset.productAudience){state.productAudience=b.dataset.productAudience;state.productSelection.clear();state.productAnchor=null;render();return;}
     if(b.dataset.editDeliveryRule){editDeliveryRule(b.dataset.editDeliveryRule);return;}

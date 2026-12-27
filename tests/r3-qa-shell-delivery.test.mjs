@@ -63,7 +63,17 @@ test('the approved QA shell renders its original HTML without loading the catalo
   const oldHost=issued.slice(begin,end);
   assert.equal(createHash('sha256').update(oldHost).digest('hex'),'6b3fb40748496b54bb5a46faefa4fcc76c1b6ff6e5652e7444f9914c66421c91');
   const {bootQaHost}=await import('../src/server/r3-ui/host.mjs');
-  assert.equal(html,issued.replace(oldHost,()=>browserFunction(bootQaHost)));
+  const synchronized=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
+    '6681ed271944cd15841e0ae0ee150e9dfc5dc5eafca7f414fcae53921c208819')).join(nonce);
+  assert.equal(synchronized,issued.replace(oldHost,()=>browserFunction(bootQaHost)));
+  // R23 removes the asset galleries from navigation only.
+  const {bootApprovedShell}=await import('../src/server/r3-ui/approved-controller.mjs');
+  const startController=synchronized.indexOf('((__name)=>(function bootApprovedShell(');
+  const endController=synchronized.indexOf('),(((__name)=>(function mountReviewDownloads(',startController);
+  assert.ok(startController>0&&endController>startController);
+  const controller=synchronized.slice(startController,endController);
+  assert.equal(createHash('sha256').update(controller).digest('hex'),'3909c22d7326ebf26c1f28c1f753539b449874c57555251da64ce84361750182');
+  assert.equal(html,synchronized.replace(controller,()=>browserFunction(bootApprovedShell)));
   const pr54=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
     'c3a42b90ad6f2e8381fac752caf09faf9669c1e361d0941133e36c16e4984c9a')).join(nonce);
   assert.equal(createHash('sha256').update(pr54).digest('hex'),'3afd9f37988d08c4e597980e877717125b317527304a032dedce9880bcc6046d');
