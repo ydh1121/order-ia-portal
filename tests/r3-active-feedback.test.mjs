@@ -233,6 +233,15 @@ test('background metadata and explicit search omit pin coordinates; current pins
   assert.equal(legacySearch.items[0].data.comments[0].body,'legacy private');
   assert.doesNotMatch(JSON.stringify(legacySearch),/old coordinate/);
   const view='&view=login%2Fempty%2Femail%2F390&mode=simple';
+  // The full review, summary and current pins should seek this viewport
+  // instead of scanning the release range before testing the JSON key.
+  for(const suffix of ['', '&projection=summary', '&projection=pins&hash='+currentHash]){
+    h.calls.length=0;
+    await h.records(view+suffix);
+    const page=h.calls.find(call=>call.sql.includes(' AS sourceCommentId'));
+    const plan=h.db.prepare('EXPLAIN QUERY PLAN '+page.sql).all(...page.args);
+    assert.ok(plan.some(r=>r.detail.includes('qa_review_view')&&r.detail.includes('<expr>=?')),suffix+JSON.stringify(plan));
+  }
   const pins=await h.records(view+'&projection=pins&hash='+currentHash);
   assert.deepEqual(pins.items.map(row=>row.id),['live']);
   assert.deepEqual(pins.items[0].data.anchor,anchor);

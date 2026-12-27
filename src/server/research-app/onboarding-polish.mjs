@@ -21,9 +21,11 @@ export function researchGooeySource(source){
   // disc clears the pager, and both role variants center on the 60° ray.
   source=once(source,'const destinations=[[-82,-20],[-22,-82],[-82,-82]];',`
     const radius=available.length===3?96:76;
+    // Leave space above the quote actions while keeping the intro pager clear.
+    const lift=group.classList.contains('research-quick')?12:0;
     const destinations=(available.length===3?[30,60,90]:[40,80]).map(deg=>{
       const angle=deg*Math.PI/180;
-      return [deg===90?0:-radius*Math.cos(angle),-radius*Math.sin(angle)];
+      return [deg===90?0:-radius*Math.cos(angle),-radius*Math.sin(angle)-lift];
     });`);
   source=once(source,'b.dataset.productGooeyAction=action.id;', 'b.dataset.productGooeyAction=action.id;b.title=action.label;');
   // The account popover belongs to the app shell outside the scene root.
@@ -381,6 +383,12 @@ export function researchOnboardingSource(source){
   source=once(source,'    if(quick){\n      noticeState(brandMenu?.inspect());',`    const unsubscribeNotice=api.applicationHeader?.subscribe?.(noticeState);
     if(quick){
       noticeState(brandMenu?.inspect());`);
+  // Keep one set of icons, labels and animation timings. Guest-only status
+  // screens replace all member actions before attaching the controller.
+  source=once(source,'quick.disabled=snapshot?.authenticated!==true;',
+    'quick.disabled=!api.loginRequired&&snapshot?.authenticated!==true;');
+  source=once(source,'],{trigger:quick,container:quick.parentElement,signal:ctl.signal,reduced:api.reduced});',
+    '].map(item=>item&&api.loginRequired?{...item,run:api.loginRequired}:item),{trigger:quick,container:quick.parentElement,signal:ctl.signal,reduced:api.reduced});');
   // Lift the original notification controller into a single callable
   // owner. Other member pages use the very same permissions, destinations,
   // badge motion, pass order and chart handlers as the intro.
@@ -429,7 +437,7 @@ ${dial}
 // The actual buttons and their SVG backgrounds are siblings. Target one
 // matching disc for each control, leaving the badge and other actions alone.
 const dialDiscs=state=>['>.pm-gooey-trigger',...[1,2,3].map(n=>'.pm-gooey-action:nth-child('+n+')')]
-  .map((target,i)=>'#order-app-page .pm-gooey-menu:has('+target+state+') .pm-gooey-surface circle:nth-child('+(i+1)+')').join(',\n');
+  .map((target,i)=>'#order-single .pm-gooey-menu:has('+target+state+') .pm-gooey-surface circle:nth-child('+(i+1)+')').join(',\n');
 const dialPress=':is(:active,[data-touch-pressed])';
 
 export const researchOnboardingCss=String.raw`
@@ -513,17 +521,24 @@ export const researchOnboardingCss=String.raw`
 #order-app-page .ob .ob-mode.card [data-intro-icon=file-search]{width:60px;height:60px}
 #order-app-page .ob .ob-mode.card:not(:disabled,[aria-disabled=true]){cursor:pointer}
 ${onboardingGooeyCss}
-#order-app-page .ob.member .pm-gooey-menu{--pm-gooey-surface:#315de6;-webkit-tap-highlight-color:transparent}
-@media(hover:hover) and (pointer:fine){
-  ${dialDiscs(':hover')}{fill:var(--action-hover-blue)}
+/* The bell and each action stay distinct on primary buttons and white cards. */
+#order-single .pm-gooey-menu{--pm-gooey-surface:#192638;-webkit-tap-highlight-color:transparent}
+#order-single .pm-gooey-menu .pm-gooey-surface{fill:var(--pm-gooey-surface);filter:drop-shadow(0 3px 7px #0a193333)}
+#order-single .pm-gooey-menu .pm-gooey-surface circle{stroke:white;stroke-width:2;paint-order:stroke fill}
+#order-single .pm-gooey-menu[data-open=true]::before{
+  content:"";position:absolute;right:-24px;bottom:49px;width:210px;height:158px;pointer-events:none;z-index:-2;
+  background:radial-gradient(ellipse at 63% 50%,#fff9 20%,transparent 70%)
 }
-${dialDiscs(dialPress)}{fill:#204399}
+@media(hover:hover) and (pointer:fine){
+  ${dialDiscs(':hover')}{fill:#34475f}
+}
+${dialDiscs(dialPress)}{fill:#0d1522}
 @media(prefers-reduced-motion:no-preference){
-  #order-app-page .pm-gooey-menu :is(.pm-gooey-surface circle,.pm-gooey-icon,.ob-notice-icon){
+  #order-single .pm-gooey-menu :is(.pm-gooey-surface circle,.pm-gooey-icon,.ob-notice-icon){
     transform-box:fill-box;transform-origin:center;transition:scale 150ms ease
   }
   ${dialDiscs(dialPress)},
-  #order-app-page .pm-gooey-menu :is(.pm-gooey-trigger,.pm-gooey-action)${dialPress}>:is(.ob-notice-icon,.pm-gooey-icon){scale:var(--action-press-scale)}
+  #order-single .pm-gooey-menu :is(.pm-gooey-trigger,.pm-gooey-action)${dialPress}>:is(.ob-notice-icon,.pm-gooey-icon){scale:var(--action-press-scale)}
 }
 #order-app-page .ob.member .pm-gooey-menu[inert] .pm-gooey-action{visibility:hidden!important}
 /* The last slide's default 525px stage extends past a 568px phone below
@@ -540,17 +555,33 @@ ${dialDiscs(dialPress)}{fill:#204399}
   #order-app-page .ob.member .ob-art{min-height:0}
   #order-app-page .ob.member .ob-art-caption{flex:none}
 }
-/* Mirror the right gutter of the centered, 640px-wide intro on every route.
-   Reserve scroll room below content. Nothing in the document can move the bell. */
+/* One viewport anchor for the intro and the shared dial. The quote buttons
+   use the same safe-area offsets and cannot slide beneath the bell. */
+#order-single{
+  --dial-right:max(env(safe-area-inset-right,0px),clamp(18px,6.4%,40px),calc(50% - 280px));
+  --dial-bottom:max(25px,env(safe-area-inset-bottom,0px))
+}
 #order-app-page .ob.member .ob-quick.pm-gooey-menu,
 #order-single .research-quick{
-  position:fixed;top:auto;left:auto;
-  right:max(env(safe-area-inset-right,0px),clamp(18px,6.4%,40px),calc(50% - 280px));
-  bottom:max(25px,env(safe-area-inset-bottom,0px));z-index:12
+  position:fixed;top:auto;left:auto;right:var(--dial-right);bottom:var(--dial-bottom);z-index:12
 }
-#order-single[data-member-tools]::after{content:"";display:block;height:calc(80px + env(safe-area-inset-bottom,0px))}
+#order-single[data-member-tools]::after{content:"";display:block;height:calc(64px + var(--dial-bottom))}
+/* On narrow screens the last footer link also needs to clear the open fan. */
+@media(max-width:480px){
+  #order-single[data-member-tools]:has(#order-app-quote #page-form.active)::after{height:calc(124px + var(--dial-bottom))}
+}
+html:has(#order-single[data-member-tools]){scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+#order-single[data-member-tools] #order-app-quote #page-form.active>.form-primary-actions{
+  position:fixed;bottom:0;left:0;right:0;z-index:10;display:grid;
+  grid-template-columns:clamp(68px,21vw,96px) minmax(0,1fr);gap:10px;
+  width:auto;margin:0;
+  padding:12px calc(var(--dial-right) + 58px) calc(var(--dial-bottom) - 3px) max(var(--dial-right),env(safe-area-inset-left,0px));
+  background:white;border-top:1px solid #edf0f4;box-shadow:0 -5px 16px #12213208
+}
+#order-single[data-member-tools] #order-app-quote #page-form.active>.form-primary-actions button{
+  min-width:0;padding-inline:4px;font-size:clamp(13px,4vw,16px)
+}
 #order-single .research-quick{--pm-gooey-ink:white}
-#order-single .research-quick .pm-gooey-surface{fill:#315de6}
 #order-single .research-quick .pm-gooey-surface>g{filter:none}
 #order-single .research-quick>.pm-gooey-trigger{display:grid;place-items:center;position:relative;width:46px;height:46px;padding:0;border:0;border-radius:50%;color:white;background:none}
 #order-single .research-quick .pm-gooey-action{color:white}

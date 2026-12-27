@@ -55,17 +55,22 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .recovery-enrolment>p,.ds .recovery-enrolment>button,.ds .recovery-enrolment>small{grid-column:1/-1;margin:0}
 .ds .recovery-enrolment>p,.ds .recovery-enrolment>small{font-size:14px;line-height:1.5;color:#526475;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 .ds .recovery-enrolment>small{font-size:12px;text-align:center}
-.ds .quick-pin{margin:16px 0;padding:18px 16px;background:#f6f8fc;border-radius:18px;text-align:left;color:#1c263b;min-width:0;width:100%;box-sizing:border-box}
-.ds .quick-pin :is(.pin-row,.pin-actions,.pin-cells){display:flex;align-items:center;gap:10px}
-.ds .quick-pin .pin-art{display:grid;place-items:center;flex:none;width:40px;height:40px;color:#365ce6;background:white;border-radius:14px}.ds .pin-art svg{width:24px;height:24px}
-.ds .quick-pin strong{display:block;font-size:16px;line-height:1.45;letter-spacing:-.4px}
-.ds .quick-pin p{font-size:13px;color:#596983;line-height:1.55;margin:4px 0 0;word-break:keep-all}
-.ds .quick-pin .pin-actions{margin-top:16px}.ds .quick-pin .btn{min-width:0;flex:1;min-height:44px;font-size:15px;border-radius:12px}
-.ds .quick-pin .pin-group{display:block;position:relative}.ds .quick-pin .pin-cells{margin-top:14px;gap:5px}
-.ds .quick-pin .pin-cells span{display:grid;place-items:center;flex:1;min-width:0;height:46px;background:white;border:1px solid #dce1ec;border-radius:10px;font-size:13px}
-.ds .quick-pin .pin-input{position:absolute;inset:auto 0 0;width:100%;height:46px;opacity:0;font-size:16px}
-.ds .quick-pin .pin-group:focus-within .current{border-color:#395dea;box-shadow:0 0 0 1px #395dea}
-.ds .pin-feedback[role=alert]{color:#c33645}.ds .pin-spin{display:inline-block;height:19px;width:19px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:pin-spin .8s linear infinite}@keyframes pin-spin{to{transform:rotate(360deg)}}
+#order-app-page .quick-pin{margin:0 auto;padding:clamp(32px,9dvh,92px) 24px 64px;width:min(100%,496px);box-sizing:border-box;text-align:center;color:#1c263b;word-break:keep-all}
+#order-app-page .quick-pin .pin-art{display:grid;place-items:center;width:64px;height:64px;margin:auto;color:var(--blue,#315de6);background:#edf2ff;border-radius:22px}
+#order-app-page .pin-art svg{width:32px;height:32px}
+#order-app-page .quick-pin h1{font-size:clamp(21px,5.5vw,24px);font-weight:700;line-height:1.4;letter-spacing:-.04em;margin:24px 0 8px;outline:none}
+#order-app-page .quick-pin p{font-size:16px;line-height:24px;margin:0;color:#536074}
+#order-app-page .quick-pin .pin-feedback:not(:empty){margin-top:14px;font-size:14px}
+#order-app-page .quick-pin .pin-feedback[role=alert]{color:#bd2038}
+#order-app-page .quick-pin .lookup-address{display:block;font-size:18px;overflow-wrap:anywhere;margin-top:16px}
+#order-app-page .quick-pin .pin-actions{display:flex;gap:10px;margin-top:32px}
+#order-app-page .quick-pin .btn{min-width:0;flex:1;min-height:52px;font-size:16px;border-radius:16px}
+#order-app-page .quick-pin .pin-group{display:block;position:relative;margin-top:28px}
+#order-app-page .quick-pin .pin-cells{display:flex;gap:clamp(5px,2vw,10px)}
+#order-app-page .quick-pin .pin-cells span{display:grid;place-items:center;flex:1;min-width:0;height:56px;box-sizing:border-box;background:#f6f8fc;border:1px solid #dce1ec;border-radius:14px;font-size:15px}
+#order-app-page .quick-pin .pin-input{position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;opacity:0;font-size:16px;cursor:text}
+#order-app-page .quick-pin .pin-group:focus-within .current{background:white;border-color:#395dea;box-shadow:0 0 0 1px #395dea}
+.ds .pin-spin{display:inline-block;height:19px;width:19px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:pin-spin .8s linear infinite}@keyframes pin-spin{to{transform:rotate(360deg)}}
 .ds .recovery-enrolment[data-recovery-registration=failed]>p{color:#bf323f}
 .ds .recovery-enrolment[data-recovery-registration=registered]>p{color:#224aca}
 .ds .recovery-enrolment>button{font:inherit;font-size:15px;font-weight:650;min-height:46px;margin-top:6px;border:0;border-radius:14px;color:white;background:#315de6;cursor:pointer}
@@ -308,7 +313,7 @@ export function installResearchAuthPolish(win=window){
     // The shared heading already says "가입 이메일 찾기". Keep the full
     // accessible name without squeezing a repeated suffix into each tile.
     const platform=win.ORDER_RECOVERY_DEVICE();
-    const pins=win.ORDER_QUICK_PIN&&(api.reviewScenario===true||api.adapter?.fixture||api.adapter?.context?.mode==='lab');
+    const pins=typeof api.openPinLookup==='function';
     const device=pins&&!platform.mobile?{label:'간편 비밀번호',by:'간편 비밀번호로'}:platform;
     for(const [method,label] of [['passkey',device.label],['social','소셜 로그인'],['document','사업자등록증']]){
       const tile=get('[data-choose='+method+']');
@@ -356,19 +361,16 @@ export function installResearchAuthPolish(win=window){
       show(found);
     }
     headline(passkey,device.by+' 본인 확인',null,'key');
-    const info=note('인증 수단을 등록해 주세요.');
+    const info=note('등록한 인증 수단으로 확인해 주세요.');
     info.setAttribute('role','status');
-    const enroll=button(device.label+' 등록',e=>run(e,'register'),'primary');
     const confirm=button(device.label+' 사용',e=>run(e,'recover'),'primary');
-    enroll.dataset.qaRegister='';confirm.dataset.check='';
-    passkey.append(info,enroll,confirm);
+    confirm.dataset.check='';confirm.hidden=true;
+    passkey.append(info,confirm);
     headline(failed,device.label+' 확인을 마치지 못했어요',null,'error');
     failed.append(button('다시 시도하기',()=>{show(passkey);refresh();},'primary'));
-    let releasePin;
     const usePin=()=>{
       cancelPrompt();
-      releasePin=win.ORDER_QUICK_PIN(passkey,{onVerified:result,signal,offline:api.adapter?.context?.mode==='lab'});
-      show(passkey);
+      return api.openPinLookup();
     };
     if(pins&&platform.mobile){
       const alt=button('간편 비밀번호 사용',usePin);alt.dataset.choosePin='';
@@ -383,14 +385,12 @@ export function installResearchAuthPolish(win=window){
     function paint(message,busy=false){
       info.textContent=message;
       confirm.hidden=!registered;
-      enroll.disabled=confirm.disabled=busy;
-      enroll.textContent=device.label+(registered?' 추가 등록':' 등록');
-      enroll.classList.toggle('primary',!registered);
+      confirm.disabled=busy;
       passkey.setAttribute('aria-busy',String(busy));
     }
     function cancelPrompt(){
-      releasePin?.();releasePin=null;pendingKey?.abort();pendingKey=null;
-      enroll.disabled=confirm.disabled=false;
+      pendingKey?.abort();pendingKey=null;
+      confirm.disabled=false;
     }
     async function refresh(){
       if(pins&&!platform.mobile)return usePin();
@@ -399,9 +399,9 @@ export function installResearchAuthPolish(win=window){
       await run(null,'status');
     }
     async function run(event,action){
-      if((action!=='status'&&!event?.isTrusted)||pendingKey||!dialog.open||passkey.hidden||signal.aborted)return;
+      if((action!=='status'&&(!event?.isTrusted||!registered))||pendingKey||!dialog.open||passkey.hidden||signal.aborted)return;
       const client=win.ORDER_QA_DEVICE?.();
-      if(!client){paint('지금은 등록할 수 없어요.',true);passkey.setAttribute('aria-busy','false');return;}
+      if(!client){paint('지금은 확인할 수 없어요. 다른 방법을 선택해 주세요.',true);passkey.setAttribute('aria-busy','false');return;}
       const own=pendingKey=new win.AbortController(),opts={signal:own.signal};
       paint(action==='status'?'등록 여부를 확인하고 있어요.':'기기에서 본인 확인을 완료해 주세요.',true);
       try{
@@ -411,21 +411,18 @@ export function installResearchAuthPolish(win=window){
           if(typeof reply?.maskedEmail!=='string'||!/^[^@\s]{0,4}\*+@[^@\s]+$/.test(reply.maskedEmail))throw Error('QA_DEVICE_UNAVAILABLE');
           result(reply.maskedEmail);
         }else{
-          const status=action==='register'?await client.registerPasskey(opts):await client.getStatus(opts);
+          const status=await client.getStatus(opts);
           if(own!==pendingKey)return;
-          if(action==='register'&&status.registered!==true)throw Error('QA_DEVICE_UNAVAILABLE');
           registered=status.registered===true;
-          paint(registered?(action==='register'?'등록했어요. 이제 본인 확인을 할 수 있어요.':'등록한 인증 수단으로 확인해 주세요.'):'이 기기에 인증 수단을 먼저 등록해 주세요.');
-          if(action==='register')confirm.focus({preventScroll:true});
+          paint(registered?'등록한 인증 수단으로 확인해 주세요.':'등록된 인증 수단이 없어요. 다른 방법을 선택해 주세요.');
         }
       }catch(error){
         if(own!==pendingKey)return;
         if(error.message==='NO_DEVICE')registered=false;
         if(error.name==='NotSupportedError'){
           paint('이 기기에서 사용할 수 없어요. 화면 잠금과 기기 인증 설정을 확인해 주세요.');
-          enroll.disabled=confirm.disabled=true;
+          confirm.disabled=true;
         }else if(error.status===429)paint('시도 횟수를 초과했어요. 잠시 후 다시 시도해 주세요.');
-        else if(error.name==='InvalidStateError')paint('이미 등록된 인증 수단이에요.');
         else if(action==='recover')show(failed);
         else paint(error.name==='NotAllowedError'?'등록을 취소했거나 시간이 지났어요.':'등록 정보를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
       }finally{

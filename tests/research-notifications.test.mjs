@@ -179,6 +179,21 @@ test('invalid lists offer a real retry without claiming an empty inbox or markin
   } finally {f.close();}
 });
 
+test('the article has one list exit during loading, after failure, and when the selection vanishes',async()=>{
+  let reads=0,returns=0;
+  const f=fixture([],{mode:'full',selectedId:'gone',onReturn:()=>returns++,
+    adapter:{async request(){if(!reads++)throw Error('UNAVAILABLE');return {items:[notice(1)]};}}});
+  const exits=()=>f.container.querySelectorAll('[data-action=research-notification-back]');
+  try{
+    assert.equal(exits().length,1);
+    assert.equal(await f.dispose.ready,false);
+    assert.equal(exits().length,1);
+    f.container.querySelector('[data-action=research-retry-notifications]').click();await tick();
+    assert.equal(f.container.querySelector('[data-notification-detail]'),null);
+    assert.equal(exits().length,1);exits()[0].click();assert.equal(returns,1);
+  }finally{f.close();}
+});
+
 test('the existing account stack sends its more action to the full notification route', async () => {
   const dom = new JSDOM('<main></main>', {url: 'https://research.example'}), navigations = [];
   const dispose = mountResearchAccountPanel({id: 'notifications', container: dom.window.document.querySelector('main'), services: {}, adapter: {request: async () => ({items: [notice(0), notice(1), notice(2), notice(3)]})}, onNavigate: route => navigations.push(route)});

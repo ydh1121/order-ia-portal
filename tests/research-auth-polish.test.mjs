@@ -910,6 +910,29 @@ test('recovery links stay inspectable without a device prompt and show only the 
   assert.deepEqual(f.calls,[]);assert.deepEqual(f.navigation,[]);
 });
 
+test('a recovery choice opens the PIN page and never mounts an enrollment editor in the sheet',async t=>{
+  for(const mobile of [false,true]){
+    const f=await setup(t),calls=[];
+    f.api.openPinLookup=()=>calls.push('pin');
+    if(mobile)f.w.ORDER_RECOVERY_DEVICE=()=>({mobile:true,label:'Face ID',by:'Face ID로',icon:'<svg></svg>'});
+    f.w.ORDER_QA_DEVICE=()=>({
+      getStatus:async()=>({registered:false}),
+      registerPasskey(){assert.fail('recovery cannot enroll a device');}
+    });
+    const sheet=await f.open('password','lookup'),dialog=sheet.querySelector('.order-recovery');
+    const primary=dialog.querySelector('[data-choose=passkey]');
+    primary.click();await flush();
+    if(mobile){
+      assert.match(dialog.querySelector('[data-step=passkey] .lookup-note').textContent,/다른 방법/);
+      assert.equal(dialog.querySelector('[data-check]').hidden,true);
+      dialog.querySelector('[data-back]').click();
+      dialog.querySelector('[data-choose-pin]').click();
+    }
+    assert.deepEqual(calls,['pin']);
+    assert.equal(sheet.querySelector('.quick-pin,.pin-input,[data-qa-register]'),null);
+  }
+});
+
 test('lookup uses the business document editor locally and releases previews on back and close',async t=>{
   const f=await setup(t);let disposed=0;
   f.w.ORDER_EVIDENCE_EDITOR=({container,kind,recovery})=>{

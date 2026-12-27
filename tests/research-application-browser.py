@@ -841,6 +841,8 @@ def main():
         detail_panel = frame.locator('#order-app-page .research-notifications')
         detail = detail_panel.locator('[data-notification-detail]')
         expect(detail).to_have_attribute('data-notification-detail', notification_id)
+        expect(frame.locator('[data-app-back]')).to_be_hidden()
+        expect(frame.locator('[data-action="research-notification-back"]:visible')).to_have_count(1)
         expect(detail.locator('.research-notification-body')).to_have_text(message['body'])
         expect(detail.locator('time')).to_have_attribute('title', re.compile(r'^발송 '))
         expect(detail).not_to_have_attribute('aria-busy', 'true')
@@ -856,6 +858,8 @@ def main():
         ready_review_route(page,frame,'notifications','list')
         expect(frame.locator('.obm-panel')).to_be_hidden()
         expect(full.locator('[data-notification-id="' + notification_id + '"]')).to_have_attribute('data-read', 'true')
+        expect(frame.locator('[data-app-back]')).to_be_visible()
+        expect(frame.locator('[data-action="research-notification-back"]')).to_have_count(0)
         read_color = full.locator('[data-notification-id="' + notification_id + '"] .research-notification-title').evaluate('element => getComputedStyle(element).color')
         channels = [int(value) for value in re.findall(r'\d+', read_color)[:3]]
         assert len(channels) == 3 and max(channels) - min(channels) <= 24 and read_color != notification_layout['unreadColor'], read_color

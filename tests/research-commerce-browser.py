@@ -41,6 +41,13 @@ def intro(page):
     expect(page.locator('[data-app-auth]')).to_be_visible()
     expect(page.locator('[data-product-gooey]')).to_have_count(0)
     expect(page.locator('.research-order-trigger')).to_be_hidden()
+    for state, action in [('expired','order-pass'), ('signed-out','market-price'), ('oauth-cancel','pass-order')]:
+        inspect(page, 'session-access', state)
+        expect(page.locator('.research-quick .quick-unread')).to_have_attribute('data-open', 'false')
+        page.locator('[data-action=quick]').click()
+        page.locator('[data-product-gooey-action='+action+']').click()
+        expect(page.locator('html')).to_have_attribute('data-product-screen', 'login')
+        expect(page.locator('.research-quick')).to_have_count(0)
     inspect(page, 'q1', 'before')
     expect(page.locator('[data-app-auth]')).to_be_hidden()
     expect(page.locator('[data-product-gooey]')).to_have_count(1)
@@ -61,6 +68,10 @@ def dial_positions(page):
         ('store-purchase', 'select', '.sale-preview'),
         ('signature', 'empty', '.wf-signature canvas'),
         ('business', 'empty', '.opening-date>button'),
+        ('session-access', 'expired', '.account-message'),
+        ('session-access', 'signed-out', '.account-message'),
+        ('session-access', 'oauth-cancel', '.account-message'),
+        ('account-settings', 'closed', '.account-message'),
     ]
     baseline = {}
     scrolled = set()
@@ -80,9 +91,18 @@ def dial_positions(page):
                 const paint=()=>new Promise(resolve=>requestAnimationFrame(resolve));
                 await paint();await paint();
                 const samples=[];
+                const result=document.querySelector('#order-app-quote #page-form.active>.form-primary-actions #to-result');
+                const circles=[...el.parentElement.querySelectorAll('.pm-gooey-surface circle')];
+                if(!circles.length||circles.some(c=>getComputedStyle(c).fill!=='rgb(25, 38, 56)'))
+                    throw Error('Incorrect quick menu color');
                 function measure(){
                     const {x,y,width,height}=el.getBoundingClientRect();
                     const hit=document.elementFromPoint(x+width/2,y+height/2);
+                    if(result&&result.offsetWidth){
+                        const r=result.getBoundingClientRect();
+                        if(x-r.right<11||Math.abs(r.y+r.height/2-y-height/2)>1||result.scrollWidth>result.clientWidth+1)
+                            throw Error('The quote action and the dial must share a row without overlap');
+                    }
                     samples.push({viewport:[innerWidth,innerHeight], scroll:scrollY,
                                   rect:[x,y,width,height], clickable:el.contains(hit)});
                 }

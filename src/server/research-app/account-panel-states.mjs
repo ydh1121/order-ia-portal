@@ -5,20 +5,20 @@ export const accountPanelStates=Object.freeze({
   device:['notifications.device','이 기기 알림'], manage:['manage','관리'],
   'delivery-summary':['manage.delivery','납품일정'], 'payment-summary':['manage.payments','결제 및 정산']
 });
-// These rows inspect the existing account owner. A product URL can never
-// select a registration result or use its review label as the account title.
+// Keep the published profile links, but let the page own the PIN flow.
+// No preview may substitute an account result on the live adapter.
 export const researchAccountPanelStates=Object.freeze({
   ...accountPanelStates,
-  'recovery-register-entry':['profile.account','간편 비밀번호 입력','entry'],
-  'recovery-register-confirm':['profile.account','간편 비밀번호 재입력','confirm'],
-  'recovery-register-mismatch':['profile.account','간편 비밀번호 불일치','mismatch'],
-  'recovery-register-change':['profile.account','간편 비밀번호 변경','change'],
-  'recovery-register-delete':['profile.account','간편 비밀번호 삭제','delete'],
-  'recovery-register-ready':['profile.account','간편 비밀번호 설정','ready'],
-  'recovery-register-pending':['profile.account','버튼 처리 중','pending'],
-  'recovery-register-registered':['profile.account','간편 비밀번호 등록 완료','registered'],
-  'recovery-register-failed':['profile.account','간편 비밀번호 확인 실패','failed'],
-  'recovery-register-unavailable':['profile.account','간편 비밀번호 재시도','unavailable']
+  'recovery-register-entry':[null,'간편 비밀번호 입력','entry'],
+  'recovery-register-confirm':[null,'간편 비밀번호 재입력','confirm'],
+  'recovery-register-mismatch':[null,'간편 비밀번호 불일치','mismatch'],
+  'recovery-register-change':[null,'간편 비밀번호 변경','change'],
+  'recovery-register-delete':[null,'간편 비밀번호 삭제','delete'],
+  'recovery-register-ready':[null,'간편 비밀번호 설정','ready'],
+  'recovery-register-pending':[null,'버튼 처리 중','pending'],
+  'recovery-register-registered':[null,'간편 비밀번호 등록 완료','registered'],
+  'recovery-register-failed':[null,'간편 비밀번호 확인 실패','failed'],
+  'recovery-register-unavailable':[null,'간편 비밀번호 재시도','unavailable']
 });
 export function accountRecoveryReview(route){
   if(route?.screen==='profile'&&Object.hasOwn(researchAccountPanelStates,route.state))return researchAccountPanelStates[route.state][2];

@@ -903,20 +903,53 @@ def evidence_presentation_probe(page, capture):
     page.get_by_role('button', name='제출하기', exact=True).click()
     expect(page.locator('.wf-signature [data-workflow-error]')).to_be_visible()
     assert page.evaluate('ORDER_RESEARCH_APP.adapter.fixture.inspect().calls.filter(call=>call.method==="POST").length') == before_steps
+
+    def draw_on(canvas):
+        box = canvas.bounding_box()
+        assert box
+        page.mouse.move(box['x'] + box['width'] * .38, box['y'] + box['height'] * .39)
+        page.mouse.down()
+        page.mouse.move(box['x'] + box['width'] * .62, box['y'] + box['height'] * .61, steps=12)
+        page.mouse.up()
+
+    # Editing a signed document must invalidate both the ink and the consent.
+    signature = page.locator('.wf-signature canvas')
+    signature.scroll_into_view_if_needed()
+    blank = signature.evaluate('c => c.toDataURL()')
+    draw_on(signature)
+    assert signature.evaluate('c => c.toDataURL()') != blank
+    consent = page.locator('.research-evidence-page .check-row input[type=checkbox]')
+    page.locator('.research-evidence-page .check-row').click()
+    expect(consent).to_be_checked()
     page.locator('.research-evidence-pages canvas').click()
     expect(page.get_by_role('dialog', name='첨부 자료 크게 보기')).to_be_visible()
-    page.get_by_role('button', name='확대', exact=True).click()
-    page.get_by_role('button', name='가림 편집', exact=True).click()
-    page.get_by_role('button', name='가림 저장', exact=True).click()
+    viewer = page.locator('dialog.document-viewer[open]')
+    expect(viewer).to_be_visible()
+    if viewer.locator('.document-guide').is_visible():
+        viewer.get_by_role('button', name='알겠어요').click()
+    viewer.get_by_role('button', name='확대', exact=True).click()
+    viewer.get_by_role('button', name='가림 편집', exact=True).click()
+    image = viewer.locator('canvas')
+    center_pixel = "c => Array.from(c.getContext('2d').getImageData(c.width/2, c.height/2, 1, 1).data)"
+    black = [0, 0, 0, 255]
+    assert image.evaluate(center_pixel) != black
+    draw_on(image)
+    assert image.evaluate(center_pixel) == black
+    page.get_by_role('button', name='가림 편집 완료', exact=True).click()
     page.get_by_role('button', name='닫기', exact=True).click()
     expect(page.get_by_role('dialog', name='첨부 자료 크게 보기')).to_be_hidden()
+    expect(consent).not_to_be_checked()
+    assert signature.evaluate('c => c.toDataURL()') == blank
+    assert page.locator('.research-evidence-pages canvas').evaluate(center_pixel) == black
     expect(page.get_by_role('button', name='자료 수정', exact=True)).to_have_count(0)
     page.locator('.research-evidence-pages canvas').click()
+    assert viewer.locator('canvas').evaluate(center_pixel) == black
     page.get_by_role('button', name='파일 변경', exact=True).click()
     expect(page.locator('.research-evidence-page')).to_have_attribute('data-evidence-step', 'proof')
     assert page.evaluate("document.querySelector('.research-evidence-pages canvas')===__evidenceStepNodes.canvas&&document.querySelector('.wf-signature canvas')===__evidenceStepNodes.signature&&document.querySelector('[name=document-memo]')===__evidenceStepNodes.memo&&__evidenceStepNodes.memo.value==='보관된 요청 🥚'")
     assert page.evaluate('ORDER_RESEARCH_APP.adapter.fixture.inspect().calls.filter(call=>call.method==="POST").length') == before_steps
     result['sameEditorAcrossSteps'] = True
+    result['maskPersistedAndSignatureCleared'] = True
     result['limits'] = 'Original presentation requirements and all explicit fixture states checked. No user acceptance or external submission claimed.'
     return result
 

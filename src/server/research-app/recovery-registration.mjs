@@ -55,10 +55,8 @@ export async function mountResearchRegistration(container,{adapter,signal,review
   if(!live()||container.querySelector('[data-recovery-registration]'))return;
   const preview=Boolean(adapter?.fixture||adapter?.context?.mode==='lab');
   const method=win.ORDER_RECOVERY_DEVICE();
-  if(preview&&win.ORDER_QUICK_PIN){
-    win.ORDER_QUICK_PIN(container,{signal,reviewState,offline:adapter.context?.mode==='lab'});
-    if(!method.mobile||reviewState!=='ready')return;
-  }
+  // Only the phone's biometric action lives in this account panel.
+  if(preview&&!method.mobile&&container.querySelector('[data-action=research-open-pin]'))return;
   const states=['ready','pending','registered','failed','unavailable'];
   if(preview&&!states.includes(reviewState))return;
   let client,state;

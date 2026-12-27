@@ -660,7 +660,7 @@ def check_notification_pin(page, screens):
         expect(glyph.locator(part)).to_have_count(1)
     # Check actual SVG paint after the product button rules have cascaded.
     white = 'rgb(255, 255, 255)'
-    blue, hover = 'rgb(49, 93, 230)', 'rgb(40, 79, 189)'
+    dial, hover = 'rgb(25, 38, 56)', 'rgb(52, 71, 95)'
     expect(bell.locator('.ob-notice-icon')).to_have_css('stroke', white)
     expect(bell.locator('svg.ob-notice-icon path').first).to_have_attribute('d','M10.268 21a2 2 0 0 0 3.464 0')
     expect(bell.locator('[data-order-pass-icon]')).to_have_count(0)
@@ -669,7 +669,7 @@ def check_notification_pin(page, screens):
     expect(circles).to_have_count(4)
     page.mouse.move(0,0)
     for circle in circles.all():
-        expect(circle).to_have_css('fill', blue)
+        expect(circle).to_have_css('fill', dial)
     badge = bell.locator('.t-badge-dot')
     expect(badge).to_have_css('color', white)
     expect(badge).to_have_css('background-color', 'rgb(191, 46, 67)')
@@ -702,18 +702,18 @@ def check_notification_pin(page, screens):
         for index,control in enumerate([bell,*actions.all()]):
             page.mouse.move(*frame_pointer_position(page,control))
             for i,circle in enumerate(circles.all()):
-                expect(circle).to_have_css('fill',hover if i==index else blue)
+                expect(circle).to_have_css('fill',hover if i==index else dial)
             page.mouse.down()
             try:
                 for i,circle in enumerate(circles.all()):
-                    expect(circle).to_have_css('fill','rgb(32, 67, 153)' if i==index else blue)
+                    expect(circle).to_have_css('fill','rgb(13, 21, 34)' if i==index else dial)
                 # Release outside the hit area without opening the selected action.
                 page.mouse.move(0,0)
             finally:
                 page.mouse.up()
             expect(bell).to_have_attribute('aria-expanded','true')
             for circle in circles.all():
-                expect(circle).to_have_css('fill',blue)
+                expect(circle).to_have_css('fill',dial)
         page.mouse.move(0,0)
     geometry=bell.evaluate('''el=>{
       const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,cx:r.x+r.width/2,cy:r.y+r.height/2};};

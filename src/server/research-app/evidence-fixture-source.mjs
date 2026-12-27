@@ -50,14 +50,27 @@ export function researchEvidenceFixtureSource(source){
   return source;
 }
 
-// Expose just the page-to-file relationship in the research bootstrap. This
-// leaves the original decoder, signature digest and sealed release bytes alone.
+// Adapt only the live research bootstrap. Keep the product decoder and
+// previously sealed releases unchanged.
 export function researchEvidencePageSource(source){
   const replace=(before,after)=>{
     if(source.split(before).length!==2)throw Error('RESEARCH_EVIDENCE_PAGE_SOURCE_CHANGED');
     source=source.replace(before,after);
   };
-  replace('async function addFile(f,gen){','async function addFile(f,gen,fileIndex){const offset=working.length;');
+  replace('async function addFile(f,gen){',`const unsafePdf=new Error('PDF 주석으로 가린 내용이 드러날 수 있어요. 각 페이지를 JPG 또는 PNG로 저장하고 가림 상태를 확인한 뒤 다시 올려 주세요.');
+  async function addFile(f,gen,fileIndex){const offset=working.length;`);
+  // The renderer omits annotations. Inspect the whole document before the
+  // first raster: a later page may carry a covering shape, ink or redaction.
+  // Plain links have no visual layer to lose.
+  const renderPages='for(let i=1;i<=doc.numPages&&alive(gen);i++){const page=await doc.getPage(i);';
+  replace(renderPages,`for(let n=1;n<=doc.numPages&&alive(gen);n++){
+      const candidate=await doc.getPage(n);
+      if(!alive(gen))return;
+      const notes=await candidate.getAnnotations({intent:'any'});
+      if(notes.some(note=>note?.subtype!=='Link'||note.hasAppearance))throw unsafePdf;
+    }`+renderPages);
+  replace("clear();onError('파일을 열 수 없습니다. 파일 형식과 크기를 확인해 주세요.');",
+    "clear();onError(e===unsafePdf?unsafePdf.message:'파일을 열 수 없습니다. 파일 형식과 크기를 확인해 주세요.');");
   replace('await addFile(f,gen);',`try{await addFile(f,gen,files.indexOf(f));}
       catch(error){if(alive(gen))file.dataset.failedFile=String(files.indexOf(f));throw error;}`);
   const preview='showCanvas(c,working.length+1,true);';
