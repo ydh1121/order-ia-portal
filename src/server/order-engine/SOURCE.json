@@ -58,7 +58,7 @@
     }
   ],
   "customerUI": {
-    "commit": "75d5a9bd3764b5c264974dbde1301e88ec38376c",
+    "commit": "ef7aec6f9da761c6feaf7ca508132aef126ee703",
     "files": [
       {
         "path": "browser/account-controls.css",
