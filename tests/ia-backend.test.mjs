@@ -343,6 +343,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve the exact deployed PR75 release before the shared quote prerequisites.
+  ['dbd15868c532aa8f60091e5d3af8bb4602574059890927e02eec69679964ed09',{
+   pack:'5ac797ad149524420cf9c3801a54e75a88b1275c03947a151f7b62141e463011',
+   simple:'ae974b12a3229e61b84046f4aad5140066badad49d9f973b7539d4daad9421b7',detailed:'ff6cea329023fd3c8dc625eff43cc5401ce3e75b6f1f58245bbe131ad0f98d17'
+  }],
   // Retain the deployed R23 buyer pack and exact catalogs preceding the shared account panels.
   ['3a85baa90aec2e7729cfed66fdb799d6211f7e79b2e6bce13580b77f7cead89e',{
    pack:'291783826b24590253e8decd36cbfaa1e0c995e15b0cf66e6b41d4eeeec49876',
