@@ -58,12 +58,12 @@
     }
   ],
   "customerUI": {
-    "commit": "4729f6556d6997eae72342b140fd850ff9c50bad",
+    "commit": "baa2540855586a14baddf4ab800026e84bae5931",
     "files": [
       {
         "path": "browser/account-controls.css",
         "source": "web/account-controls.css",
-        "sha256": "8d7ab9beddad9eaa579b76652f932d678e4afac53a797b76670ddbc993d1402a"
+        "sha256": "a64ebb896dc1fda832678e6b68a93058f3dee81e3ce0e38950a810b93533ac65"
       },
       {
         "path": "browser/address-ui.mjs",
