@@ -1,0 +1,135 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash,randomBytes} from 'node:crypto';
+import {createRequire,registerHooks} from 'node:module';
+import {gzipSync} from 'node:zlib';
+import {deriveVerifier,issueSession} from '../src/server/owner-session.mjs';
+import {onRequest} from '../functions/ia/[[path]].js';
+
+const {JSDOM}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
+const origin='https://order-ia-portal.pages.dev',path='/ia?view=member-review',child=path+'&frame=1';
+const type='ORDER_MEMBER_REVIEW_V1',commit='a'.repeat(40);
+const html='<script type="application/json" id="qa-lab-identity">{}</script><script type="importmap">{}</script><script></script><script type="module"></script>';
+const bytes=gzipSync(JSON.stringify({type,commit,html}));
+const digest=createHash('sha256').update(bytes).digest('hex');
+const asset='/ia/research-releases/qa-shell/'+digest+'.json.gz';
+let env,cookie,hook;
+before(async()=>{
+  // Only the reviewed pack is synthetic. Exercise the real OWNER gate and asset verifier.
+  hook=registerHooks({load(url,context,next){
+    if(url.endsWith('/r3-ui/member-review.gen.mjs'))return {shortCircuit:true,format:'module',source:'export const memberReview='+JSON.stringify({commit,digest})};
+    return next(url,context);
+  }});
+  env={IA_OWNER_LOGIN_ENABLED:'true',IA_OWNER_EMAIL:'owner@example.invalid',IA_OWNER_SESSION_KEY:randomBytes(32).toString('base64url'),
+    IA_OWNER_PASSWORD_VERIFIER:await deriveVerifier(randomBytes(24).toString('base64url')),
+    ASSETS:{fetch(request){
+      assert.equal(new URL(request.url).pathname,asset);
+      assert.equal(request.redirect,'manual');
+      assert.equal(request.headers.has('cookie'),false);
+      return new Response(bytes);
+    }}};
+  cookie=(await issueSession(env)).cookie.split(';')[0];
+});
+after(()=>hook?.deregister());
+const get=(suffix,{host=origin,owner=true,frame=false,settings={},method='GET'}={})=>onRequest({
+  request:new Request(host+suffix,{method,headers:{...(owner?{Cookie:cookie}:{}),'Sec-Fetch-Dest':frame?'iframe':'document'}}),
+  env:{...env,...settings}
+});
+
+test('member review requires the OWNER route and never accepts an identity, run or external origin',async()=>{
+  assert.equal((await get(path,{owner:false})).status,302);
+  assert.equal((await get(child,{frame:true,owner:false})).status,403);
+  assert.equal((await get(path,{method:'POST'})).status,405);
+  assert.equal((await get(asset)).status,404);
+  assert.equal((await get(child)).status,404);
+  for(const route of [path,child]){
+    assert.equal((await get(route,{frame:true,settings:{IA_MEMBER_REVIEW:'off'}})).status,404);
+    assert.equal((await get(route,{frame:true,host:'https://order-ooo.pages.dev'})).status,404);
+    for(const extra of ['step=1','persona=buyer','labRun='+'0'.repeat(32),'identity=owner','user=root','frame=2','view=qa-lab','width=999','mode=detailed']){
+      assert.equal((await get(route+'&'+extra,{frame:true})).status,404,extra);
+    }
+  }
+  for(const width of ['320','390','1440'])assert.equal((await get(path+'&width='+width,{host:'http://127.0.0.1:6001'})).status,200);
+  assert.equal((await get(path+'&mode=simple')).status,404);
+  assert.equal((await get(child+'&width=390',{frame:true})).status,404);
+});
+
+test('signed-out review returns via the fixed parent view with only an approved width',async()=>{
+  for(const suffix of ['','&width=320','&width=390','&width=1440']){
+    const response=await get(path+suffix,{owner:false});
+    assert.equal(response.status,302);
+    assert.equal(response.headers.get('Location'),'/login?returnView=member-review'+suffix);
+    assert.equal((await get(path+suffix,{owner:false,settings:{IA_MEMBER_REVIEW:'off'}})).status,404);
+  }
+  for(const suffix of ['&width=','&width=390&width=390','&width=360','&next=/ia/','&mode=simple','&frame=1']){
+    const response=await get(path+suffix,{owner:false});
+    assert.equal(response.status,404,suffix);
+    assert.equal(response.headers.get('Location'),null);
+  }
+  assert.equal((await get('/ia/',{owner:false})).headers.get('Location'),'/login');
+});
+
+test('member child permits only the fixed, verified offline HTML inside a sandbox',async()=>{
+  let previous;
+  for(const suffix of [child,child+'&mode=simple']){
+    const res=await get(suffix,{frame:true});
+    assert.equal(res.status,200);
+    const csp=res.headers.get('Content-Security-Policy'),nonce=csp.match(/script-src 'nonce-([a-f0-9]{36})' data:/)[1];
+    assert.match(csp,/sandbox allow-scripts; frame-ancestors 'self'/);
+    assert.match(csp,/connect-src 'none'; form-action 'none'/);
+    assert.doesNotMatch(csp,/allow-same-origin|allow-forms|allow-top-navigation|unsafe-eval/);
+    assert.notEqual(nonce,previous);previous=nonce;
+    assert.equal(await res.text(),html.replaceAll('<script','<script nonce="'+nonce+'"'));
+  }
+  for(const body of [null,'invalid']){
+    const result=await get(child,{frame:true,settings:{ASSETS:{fetch:()=>new Response(body,{status:body?200:404})}}});
+    assert.equal(result.status,503);assert.doesNotMatch(await result.text(),/<script/);
+  }
+});
+
+test('only the current opaque frame controls a 30 minute, commit-bound synthetic user',async()=>{
+  const res=await get(path+'&width=390'),text=await res.text();
+  assert.equal(res.status,200);
+  assert.match(res.headers.get('Content-Security-Policy'),/frame-src 'self'; frame-ancestors 'none'/);
+  assert.match(text,/width:390px/);
+  assert.ok(!text.includes(cookie)&&!text.includes(env.IA_OWNER_EMAIL));
+  const dom=new JSDOM(text,{url:origin+path,runScripts:'outside-only',pretendToBeVisual:true});
+  const w=dom.window,doc=w.document,session=w.sessionStorage,key='order.member-review.v1.'+commit;
+  let now=10000000;
+  w.Date.now=()=>now;
+  function bind(frame,origin='null'){
+    const sent=[],port={postMessage:data=>sent.push(JSON.stringify(data)),close(){this.closed=true;}};
+    w.dispatchEvent(new w.MessageEvent('message',{origin,source:frame,data:type,ports:[port]}));
+    return {sent,port,send:data=>port.onmessage({data})};
+  }
+  try{
+    session.setItem('unrelated','preserved');
+    w.eval(doc.querySelector('script').textContent);
+    const frame=()=>doc.querySelector('iframe'),button=doc.getElementById('fill');
+    assert.equal(frame().getAttribute('sandbox'),'allow-scripts');assert.equal(frame().src,origin+child);
+    assert.ok(button.disabled);
+    assert.equal(bind(w).sent.length,0);assert.equal(bind(frame().contentWindow,origin).sent.length,0);
+    const a=bind(frame().contentWindow);
+    assert.equal(a.sent[0],'{"active":false,"unread":false}');
+    a.send('ready');button.click();assert.equal(a.sent[1],'"fill"');
+    a.send('signed-in');assert.equal(button.hidden,true);a.send('read');
+    assert.deepEqual(JSON.parse(session.getItem(key)),{at:now,unread:false});
+    now+=60000;a.send('signed-in');assert.equal(JSON.parse(session.getItem(key)).at,now-60000);
+    const b=bind(frame().contentWindow);assert.ok(a.port.closed);a.send('signed-out');
+    assert.equal(b.sent[0],'{"active":true,"unread":false}');
+    const first=frame();b.send('ready');b.send('https://outside.invalid/');assert.equal(frame(),first);
+    b.send('simple');assert.equal(frame().src,origin+child+'&mode=simple#/form');assert.ok(b.port.closed);
+    const simple=bind(frame().contentWindow);assert.equal(simple.sent[0],'{"active":true,"unread":false}');
+    simple.send('ready');simple.send('detailed');assert.equal(frame().src,origin+child+'#/form');
+    const old=frame(),detailed=bind(old.contentWindow);detailed.send('signed-out');assert.ok(detailed.port.closed);assert.notEqual(frame(),old);
+    b.send('signed-in');assert.equal(session.getItem(key),null);
+    const c=bind(frame().contentWindow);c.send('signed-in');
+    assert.equal(JSON.parse(session.getItem(key)).unread,true);
+    now+=1800000;doc.dispatchEvent(new w.Event('visibilitychange'));assert.ok(c.port.closed);assert.equal(session.getItem(key),null);
+    bind(frame().contentWindow).send('signed-in');
+    w.dispatchEvent(new w.PageTransitionEvent('pagehide',{persisted:true}));assert.equal(frame(),null);
+    now+=1800001;w.dispatchEvent(new w.PageTransitionEvent('pageshow',{persisted:true}));
+    assert.equal(bind(frame().contentWindow).sent[0],'{"active":false,"unread":false}');
+    assert.equal(session.getItem('unrelated'),'preserved');
+  }finally{w.close();}
+});

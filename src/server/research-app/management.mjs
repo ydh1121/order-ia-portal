@@ -258,8 +258,17 @@ export const managementCss = `
 .ds .mgmt-business .order-toolbar-trigger span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds .mgmt-business .order-toolbar-trigger svg{flex:none}
 .ds .mgmt-business form .field{margin:10px 0;width:100%;display:block}.ds .mgmt-business .business-tools{gap:8px}.ds .mgmt-business .business-tools .btn{border-radius:12px;font-weight:600}
 .ds .store-empty{padding:52px 20px;text-align:center;background:#f6f8fc;border-radius:22px;margin-top:24px;word-break:keep-all}.ds .store-empty p{font-size:14px;line-height:1.6;color:#68758a}
+/* The registration date uses the 180px picker. Keep the selected day inside its highlight. */
+.ds .opening-date-sheet .wheel-column.r3-wheel{height:100%!important;min-height:0}
+@media(forced-colors:none){.ds .opening-date-sheet .wheel-column.r3-wheel:focus-visible{outline:revert}}
 .ds .business-page .business-fields{gap:12px}.ds .business-page .business-fields :is(.field,.business-combobox,.opening-date){margin:0;min-height:0}
 .ds .business-page .business-fields .field-message:empty,.ds .business-page .business-fields .field-help:empty{display:none}
+@media(max-height:808px){
+  /* Keep the dial beside the title and its open actions clear of the brand. */
+  #order-single:has(#order-app-page:not([hidden]) .business-page .business-fields) > .research-quick{
+    position:absolute;top:144px;bottom:auto;right:calc(var(--dial-right) + 64px);z-index:61
+  }
+}
 .ds .business-page.business-outcome :is(.verification-mark,.business-message.info){display:flex;align-items:center;justify-content:center;flex-direction:column;width:100%;height:auto;box-sizing:border-box;padding:36px 18px;gap:16px;background:#f2f6ff;color:#243963;font-size:17px;font-weight:650;word-break:keep-all;line-height:1.55;text-align:center;border-radius:22px;white-space:pre-line}
 .ds .business-page.business-outcome :is(.verification-mark,.business-message.info) svg{display:block;width:48px;height:48px;color:#335fe9}
 .ds .business-page.retry-outcome .business-message.info{background:#f6f8fc}

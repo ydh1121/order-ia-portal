@@ -143,37 +143,50 @@ def measured_badge(dot):
 
 
 def measured_arrow_hover(page, control, direction):
-    """Use the real pointer and sample the rendered transition without clicks."""
+    """Measure the product menu's own SVG, including the rotated Back wrapper."""
+    assert direction in ('left', 'right')
     page.mouse.move(250, 140)
-    arrow=control.locator('.order-arrow-direction')
-    expect(arrow).to_have_attribute('data-direction', direction)
+    wrapper = '.obm-chevron' if direction == 'right' else '.order-arrow-direction[data-direction="left"]'
+    arrow = control.locator(wrapper + ' > svg.obm-arrow')
+    expect(arrow).to_be_visible()
+    expect(arrow.locator('path')).to_have_count(2)
     x,y=frame_pointer_position(page, control)
-    control.evaluate('''control => {
-        const node=control.querySelector('.order-arrow-direction');
-        const chevron=node.querySelector('.t-learn-chevron'),top=node.querySelector('.t-learn-arm-top');
+    arrow.evaluate('''svg => {
+        const [top,bottom]=svg.querySelectorAll('path'),wrapper=svg.parentElement;
+        const angle=path=>{const m=new DOMMatrixReadOnly(getComputedStyle(path).transform);
+            return Math.atan2(m.b,m.a)*180/Math.PI;};
         const probe={samples:[],started:false};
-        probe.done=new Promise(resolve=>{probe.resolve=resolve;});control.__researchHoverProbe=probe;
-        control.addEventListener('pointerenter',event=>{
+        probe.done=new Promise(resolve=>{probe.resolve=resolve;});svg.__researchHoverProbe=probe;
+        svg.addEventListener('transitionend',event=>{
+            if(event.target===svg&&event.propertyName==='transform')probe.durationMs=event.elapsedTime*1000;
+        });
+        svg.closest('button').addEventListener('pointerenter',event=>{
             probe.started=true;probe.trusted=event.isTrusted;const start=performance.now();
             const sample=()=>{
-                const c=getComputedStyle(chevron),a=getComputedStyle(top),m=new DOMMatrixReadOnly(c.transform);
-                probe.samples.push({elapsed:performance.now()-start,x:m.m41,arm:a.transform,duration:c.transitionDuration});
-                if(performance.now()-start<430)requestAnimationFrame(sample);
-                else probe.resolve({trusted:probe.trusted,samples:probe.samples});
+                const c=getComputedStyle(svg),m=new DOMMatrixReadOnly(c.transform);
+                const box=svg.getBoundingClientRect(),parent=wrapper.getBoundingClientRect();
+                const elapsed=performance.now()-start;
+                probe.samples.push({elapsed,x:m.m41,signedX:(box.left+box.right-parent.left-parent.right)/2,
+                    arm:angle(top),lowerArm:angle(bottom),duration:c.transitionDuration});
+                if(elapsed<430||(!probe.durationMs&&elapsed<1200))requestAnimationFrame(sample);
+                else probe.resolve({trusted:probe.trusted,samples:probe.samples,durationMs:probe.durationMs});
             };sample();
         },{once:true});
     }''')
     page.mouse.move(x,y)
-    observed=control.evaluate('''async control => {
-        const probe=control.__researchHoverProbe;
+    observed=arrow.evaluate('''async svg => {
+        const probe=svg.__researchHoverProbe;
         if(!probe?.started)throw Error('The real pointer did not enter the observed control');
         return probe.done;
     }''')
     assert observed['trusted'], 'The hover receipt must come from native pointer input'
     samples=observed['samples']
-    assert abs(samples[-1]['x']-2)<0.02, samples[-1]
-    assert any(0<sample['x']<1.98 for sample in samples), 'Native hover must animate through intermediate positions'
-    assert samples[-1]['arm']!='none', samples[-1]
+    end=samples[-1]
+    sign=1 if direction=='right' else -1
+    assert abs(end['x']-2)<0.02 and abs(end['signedX']-sign*2)<0.05, end
+    assert any(0<s['x']<1.98 and 0<sign*s['signedX']<1.98 for s in samples), 'Native hover must move in the expected direction'
+    assert abs(end['arm']-8)<0.05 and abs(end['lowerArm']+8)<0.05, end
+    assert end['duration']=='0.35s' and abs(observed.get('durationMs',0)-350)<1, observed.get('durationMs')
     return {'direction':direction,**observed}
 
 

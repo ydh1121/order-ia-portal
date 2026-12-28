@@ -460,7 +460,7 @@ export const researchOnboardingCss=String.raw`
 #order-app-page .ob.footer-open .ob-stage>:not(header){filter:none;transform:none;border-radius:0}
 #order-single .ob .ob-shade{position:fixed;inset:0;z-index:100;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgb(22 29 36 / 35%);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);overflow:hidden}
 #order-single .ob .ob-shade::backdrop{background:transparent}
-#order-single .ob .ob-drawer{max-height:82dvh;animation:none}
+#order-single .ob .ob-drawer{max-height:82dvh;animation:none;font-family:var(--font)}
 #order-app-page .ob .ob-art-caption,#order-app-page .ob .ob-art-caption .ob-art-detail,#order-app-page .ob .ob-art-caption small{font-size:14px;line-height:24px}
 /* The member artboards already include the introduction copy's top inset.
    The shared live header occupies its original 78px grid row. */
@@ -571,16 +571,6 @@ ${dialDiscs(dialPress)}{fill:#0d1522}
   #order-single[data-member-tools]:has(#order-app-quote #page-form.active)::after{height:calc(124px + var(--dial-bottom))}
 }
 html:has(#order-single[data-member-tools]){scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
-#order-single[data-member-tools] #order-app-quote #page-form.active>.form-primary-actions{
-  position:fixed;bottom:0;left:0;right:0;z-index:10;display:grid;
-  grid-template-columns:clamp(68px,21vw,96px) minmax(0,1fr);gap:10px;
-  width:auto;margin:0;
-  padding:12px calc(var(--dial-right) + 58px) calc(var(--dial-bottom) - 3px) max(var(--dial-right),env(safe-area-inset-left,0px));
-  background:white;border-top:1px solid #edf0f4;box-shadow:0 -5px 16px #12213208
-}
-#order-single[data-member-tools] #order-app-quote #page-form.active>.form-primary-actions button{
-  min-width:0;padding-inline:4px;font-size:clamp(13px,4vw,16px)
-}
 #order-single .research-quick{--pm-gooey-ink:white}
 #order-single .research-quick .pm-gooey-surface>g{filter:none}
 #order-single .research-quick>.pm-gooey-trigger{display:grid;place-items:center;position:relative;width:46px;height:46px;padding:0;border:0;border-radius:50%;color:white;background:none}

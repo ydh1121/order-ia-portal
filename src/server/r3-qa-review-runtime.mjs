@@ -8,12 +8,13 @@ import * as pr55 from './r3-ui/qa-review-runtime-pr55.mjs';
 import * as pr59 from './r3-ui/qa-review-runtime-pr59.mjs';
 import * as pr66 from './r3-ui/qa-review-runtime-pr66.mjs';
 import * as pr73 from './r3-ui/qa-review-runtime-pr73.mjs';
+import * as pr73Main from './r3-ui/qa-review-runtime-pr73-main.mjs';
 import {approvedWidths} from './r3-ui/approved-width-list.mjs';
 
 const enc=new TextEncoder(),identities=new Map();
 const current={qaReviewRuntimeGzip,qaReviewRuntimeDigest,qaReviewRuntimeSources};
 const decoded=new Map();
-// Historical versions use the same immutable PR55 source and offset format.
+// Archived edits use UTF-16 offsets into PR55 unless an immutable successor is named.
 export function restoreRuntime(base,edits){
   return base.map((text,i)=>{
     let out='',cursor=0;
@@ -29,7 +30,7 @@ async function readRuntime(runtime){
   const bytes=Uint8Array.from(atob(runtime.deltaGzip??runtime.qaReviewRuntimeGzip),char=>char.charCodeAt(0));
   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const data=await new Response(stream).json();
-  const pair=runtime.deltaGzip?restoreRuntime(await readRuntime(pr55),data):data;
+  const pair=runtime.deltaGzip?restoreRuntime(await readRuntime(runtime.baseRuntime??pr55),data):data;
   if(runtime.deltaGzip&&await sha(JSON.stringify([...pair,runtime.qaReviewRuntimeSources]))!==runtime.qaReviewRuntimeDigest){
     throw Error('Archived review runtime integrity check failed');
   }
@@ -48,7 +49,7 @@ export function qaFixtureForRow(row){
 }
 export async function priorReviewRuntime(row,contentHash,pin){
   if(!contentHash||!pin)return false;
-  for(const runtime of [pr73,pr66,pr59,pr55,pr54])if(await qaReviewHash(row,contentHash,runtime)===pin)return runtime;
+  for(const runtime of [pr73Main,pr73,pr66,pr59,pr55,pr54])if(await qaReviewHash(row,contentHash,runtime)===pin)return runtime;
   return false;
 }
 export async function qaReviewHash(row,contentHash,runtime=current){

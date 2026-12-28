@@ -656,18 +656,21 @@ def core_checks(open_source, receipt):
     for mode, helper in [('simple', '계란 규격을 선택해 주세요.'), ('detailed', '계란 제품을 한 개 이상 선택해 주세요.')]:
         page, identity, _ = open_source('q1', 'before', mode, 390)
         try:
-            # A second ring from the regular document must not cover the
-            # accordion state or the keyboard-focused, unselected egg size.
+            # Tab moves the browser's native focus only. It must not add
+            # an application picker, select an egg, or replace section state.
+            def native_focus(button):
+                expect(button).to_be_focused()
+                expect(button).to_have_css('outline-style', 'auto')
+                expect(button).to_have_css('outline-offset', '0px')
+                expect(button).not_to_have_css('outline-color', 'rgb(137, 167, 255)')
             header = page.locator('#section-q1 > .accordion-trigger')
             first_egg = page.locator('[data-pick=size][data-value="왕란"]')
             next_egg = page.locator('[data-pick=size][data-value="특란"]')
             first_egg.press('Tab')
-            expect(next_egg).to_be_focused()
-            expect(next_egg).to_have_css('outline-style', 'none')
+            native_focus(next_egg)
             expect(next_egg).to_have_attribute('aria-pressed', 'false')
             header.focus()
-            expect(header).to_be_focused()
-            expect(header).to_have_css('outline-style', 'none')
+            native_focus(header)
             expect(page.locator('#section-q1')).to_have_css('outline-width', '1px')
             if page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches"):
                 egg_choice = page.locator('[data-pick=size][data-value="왕란"]')
@@ -1329,7 +1332,7 @@ def check_delivery_insets(open_source, receipt):
         expect(toggle).to_have_attribute('aria-expanded', 'true')
         lines = item.locator('.q4-body-site').first.locator('.q4-summary-line')
         expect(lines).to_have_count(2)
-        ready = lines.first.locator('.research-q4-tag, .saved-quantity-tag')
+        ready = lines.first.locator('.q4-summary-tag, .saved-quantity-tag')
         expect(ready).to_have_text(['소진 시 주문', '1회 10판'])
         pending = lines.last.locator('[data-unset]')
         expect(pending).to_have_text('월 수량 : 미설정')
@@ -1338,7 +1341,7 @@ def check_delivery_insets(open_source, receipt):
             expect(tag).to_have_css('background-color', 'rgb(223, 230, 239)')
         expect(pending).to_have_css('background-color', 'rgb(232, 237, 243)')
         top, next_top, bottom = item.locator('.q4-body-site').first.locator(
-            '.q4-summary-line :is(.research-q4-tag, .saved-quantity-tag)').evaluate_all(
+            '.q4-summary-line :is(.q4-summary-tag, .saved-quantity-tag)').evaluate_all(
                 'tags => tags.map(tag => tag.getBoundingClientRect().top)')
         assert top == next_top < bottom, (top, next_top, bottom)
         controls = item.locator('.q4-item-controls')

@@ -9,6 +9,7 @@ import {mountResearchManagement} from './management.mjs';
 import {readQuotePreview} from './quote-preview-client.mjs';
 import {skeletonReadyState,mountSceneSkeleton} from './scene-skeleton.mjs';
 import {mountMerchantEntry,mountReadOnlyLinks,usesPurchaseOperations} from './merchant-entrypoints.mjs';
+import {researchBrandContext} from './brand-source-adapter.mjs';
 import {createOrderBrand,mountOrderBrandElement} from '../order-engine/browser/brand.mjs';
 import {createRegularServices} from './regular-services.mjs';
 import {mountResearchQuote} from './quote-workspace.mjs';
@@ -241,7 +242,7 @@ export async function mountResearchApplication(config, environment) {
   function renderScenePanel(args,target){
     return mountResearchScenePanel({...args,scene:loadScene({...researchRoute(target,route),variant:route.variant}),module:scene=>scene.module||modules.get(scene.screen),api:{...api,screen:target.screen},services});
   }
-  const brandContext={...originalBrandContext,navigate:navigatePanelDestination,onStateChange:accountState,
+  const brandContext={...researchBrandContext(win,originalBrandContext,navigatePanelDestination),onStateChange:accountState,
     renderPanel(args){
       if(researchAccountPanelIds.includes(args.id)||args.id==='profile.sessions'){
         return mountResearchAccountPanel({...args,adapter,services,presentation:accountWorkspace,bindToolbarMenu:environment.bindToolbarMenu,beforeSwitch:()=>!doc.querySelector('dialog[open]')&&(!workspace||workspace.canLeave())&&(!priceWorkspace||priceWorkspace.canLeave()&&!priceWorkspace.snapshot().model?.dirty),onNavigate:navigate,onLogout:logout,setUnread:count=>brandMenu?.setUnread(count)});
@@ -335,6 +336,14 @@ export async function mountResearchApplication(config, environment) {
   async function mountPage(next,sequence,{restartQuote=false,introScene=null,priceSelected=false,quoteFixtureScope=false,resumeIssued=false}={}){
     const issuedId=new URL(win.location.href).searchParams.get('quote')||'';
     if(next.screen==='quote-result'&&!fixtureSelecting&&(resumeIssued||!config.inspect&&/^[a-z0-9_-]{1,128}$/i.test(issuedId))){
+      // The isolated calculator's locked example has no receipt to reread.
+      // Keep its locked controls and input focus without issuing another quote.
+      if(resumeIssued&&!issuedId&&workspace?.fixtureScope&&workspace.mode===next.mode&&authenticated()&&
+        quote.querySelector('#page-result.active [data-order-result][data-state=unverified] .oq-actions [data-action=verify]')){
+        clearPage();page.hidden=true;quote.hidden=false;pricing.hidden=true;
+        markWorkspaceResult(next.mode);
+        return true;
+      }
       // A reload or verification return with an issued ID must go through the
       // same scoped reader as the original calculator. The design scene owns
       // only its explicitly isolated examples.
@@ -405,6 +414,7 @@ export async function mountResearchApplication(config, environment) {
         onNavigate:change=>{
           if(change.type==='back')return back.click();
           if(change.type==='mode')return navigate({screen:'q1',mode:change.mode},{quoteFixtureScope:fixtureScope});
+          if(change.type==='application'&&change.screen==='business'&&route.screen==='quote-result'&&route.kind==='quote'&&isQuoteLock(route.state))return startQuoteVerification('verify','workspace');
           if(change.type==='application')return navigate(change);
           if(change.type!=='quote')return;
           if(change.page==='home')return navigate({screen:'onboarding',state:authenticated()?'member-4':'guest-4'});
@@ -647,8 +657,15 @@ export async function mountResearchApplication(config, environment) {
     }
     if(sequence!==epoch||disposed)return false;
     if(route.kind!=='auth'&&!pinLookup(route))authReturn=null;
+    const verifying=route.screen==='business'&&quoteVerification;
+    const returning=route.screen==='quote-result'&&(quoteVerification||resumeIssued);
     if(route.kind!=='auth'&&!pinLookup(route)&&route.screen!=='business')quoteVerification=null;
     syncHeader(route);
+    if(verifying||returning){
+      if(win.scrollY)win.scrollTo({top:0,behavior:'instant'});
+      const control=verifying?back:(route.kind==='quote'?quote:page).querySelector('[data-order-result] [data-action=verify]');
+      control?.focus({preventScroll:true});
+    }
     if(history)updateLocation(replace,requested.screen==='simple-r3'?'simple':requested.screen==='detailed-r3'?'detailed':null);
     emit();return true;
     }finally{navigating--;fixtureSelecting=priorFixtureSelecting;}
@@ -705,8 +722,9 @@ export async function mountResearchApplication(config, environment) {
       await navigate({screen:target.screen,state:'list'},{replace:true});
       return;
     }
+    const resumeIssued=quoteVerification?.source==='workspace'&&target.screen==='quote-result'&&event.state?.route?.kind==='quote';
     restoreHistoryIntents(target,event.state);
-    if(!await navigate(target,{history:false})||disposed||route.screen!==target.screen||route.state!==target.state)return;
+    if(!await navigate(target,{history:false,resumeIssued})||disposed||route.screen!==target.screen||route.state!==target.state)return;
     if(returnMode==='simple'||returnMode==='detailed'){
       page.dispatchEvent(new win.CustomEvent('r3-return-to-mode',{detail:{mode:returnMode}}));
     }

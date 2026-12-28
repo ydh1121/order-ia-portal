@@ -343,6 +343,26 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Keep the two buyer-review catalogs and the pack from before the quote labels.
+  ['5d912ae573d702e61c874b0781def36424a284901f319a7cfe3f8ff37a871439',{
+   pack:'f1bd619022d7f4f482bc6d2f3f5a176878e1672c7e7006da0b2c6a295b109cf4',
+   simple:'64199aa7b112f1936316aa32bbb7da0216c277f4b88c390f979c7dc3697b7bb5',detailed:'1cad5784f2411d31066a627845ae079abaf09d2a56d389921bbb2fe0a4fae8fc'
+  }],
+  // Retain the exact pack and catalogs preceding the private buyer fixture change.
+  ['fa62e26a18256115b7ccfa61ce950cc8a385f34c6b813bc7ef0a94fb2720f855',{
+   pack:'f0cd429e050e3cf51c09a35e305cfc93fce1258a48add525ab2044e28f9fcfc7',
+   simple:'dbddeb16cc15968bdb65b89d7010dd1993161a1d17986374bdda687330364e32',detailed:'9df750b2d5c58ec82dc7b5ec4f255dab7afdb405c4c2323ce68868748e53315c'
+  }],
+  // PR74's first pinned customer UI. Verify both original catalogs and the exact pack.
+  ['2c361f772d4131c13f03bdf6132141871922671d7c2cfa0d8ff18657b4cdacfa',{
+   pack:'7418923eac05e796cfff9ba97b933ab312519586dcf553426269e4f866c0bb41',
+   simple:'4dbbbee07dee32b2957b14f399f6737e9365f2bf164389f245ed06082ecf2e21',detailed:'f33ff96a03aa2a6519299bdc489894b8d84ff35e0e830fd8045eabcf9eda7c9b'
+  }],
+  // Preserve the last deployed R23 review and both role catalogs verbatim.
+  ['57207f292c0803d3edb2db26fee7aa2ef147357fd822218b157ff86fb3a0fb8e',{
+   pack:'c7a1979b41774b3c97e67bad9f56bbbc2baa6bf3d63152c8245e3bddb97a4bd4',
+   simple:'0724778b7b34d65ab50eaea72cc071d3056a29a9f2affb00a8d1ccab4ecd6720',detailed:'8e60499c563c97872a9ea6b8b0b1f97c4023a4a8d6956f5834da5079720167ae'
+  }],
   // Preserve the R23 review pack and both catalogs before the administrator follow-up.
   ['9abe6dbf583475d4dccda6a266e1547b4f5b9a08b6263594fdcdcdbeaa6a4ad5',{
    pack:'82d3bb210c6be0020b6e381bf10ab69feba6c95311b0d633b937f2a64e803511',

@@ -400,87 +400,8 @@ export function researchQuoteResultSource(source){
   return source;
 }
 
-// Keep the real editor's combobox, row IDs and click/keyboard handlers. Its
-// suggestions sit in the top layer so neither parent dialog is remeasured
-// around the results and the editor's scroll area cannot clip the menu.
-function addressSuggestions(dialog,query,view,dismiss){
-  const menu=dialog.querySelector('#address-dropdown');
-  if(!menu)return {sync(){},close(){},get open(){return false;}};
-  const field=query.closest('.ui-search-field'),scroll=dialog.querySelector('#address-scroll');
-  const viewport=view.visualViewport,native=typeof menu.showPopover==='function';
-  const touch=view.matchMedia?.('(any-pointer:coarse)')?.matches;
-  if(native)menu.setAttribute('popover','manual');
-  let listening=null;
-  function position(){
-    if(menu.hidden||!native)return;
-    const box=field.getBoundingClientRect(),top=viewport?.offsetTop||0;
-    const below=top+(viewport?.height||view.innerHeight)-box.bottom-14,above=box.top-top-14;
-    const up=!touch&&below<175&&above>below;
-    menu.dataset.side=up?'above':'below';
-    Object.assign(menu.style,{left:box.left+'px',width:box.width+'px',
-      top:(up?box.top-6:box.bottom+6)+'px',maxHeight:Math.max(0,Math.min(320,up?above:below))+'px'});
-  }
-  function close(){
-    listening?.abort();listening=null;
-    if(native&&menu.matches(':popover-open'))menu.hidePopover();
-    menu.hidden=true;
-  }
-  function sync(){
-    if(!dialog.isConnected||!dialog.open||dialog.classList.contains('is-closing')||
-        !menu.querySelector(':scope > :not([hidden])')){close();return;}
-    if(menu.hidden){
-      menu.hidden=false;menu.scrollTop=0;
-      if(native)menu.showPopover();
-      listening=new AbortController();
-      const on={signal:listening.signal,passive:true};
-      // The modal owner first sizes and pans the editor in its animation
-      // frame. Position against that final field, not the pre-keyboard box.
-      scroll?.addEventListener('scroll',position,on);
-      dialog.addEventListener('order-modal-viewport',position,on);
-      dialog.addEventListener('transitionend',position,on);
-      dialog.addEventListener('animationend',position,on);
-    }
-    position();
-  }
-  function outside(event){
-    if(!menu.contains(event.target)&&!field.contains(event.target))dismiss();
-  }
-  dialog.addEventListener('focusin',outside);
-  dialog.addEventListener('pointerdown',outside);
-  dialog.addEventListener('close',close);
-  return {sync,close,get open(){return !menu.hidden;}};
-}
-
 /** Applies explicit integration seams to the *served*, extended regular asset. */
 export function getResearchQuoteSource(path,source){
-  if(path==='web/address-ui.mjs'){
-    // Input can be Korean IME composition. Preserve the ordinary cancellation,
-    // paging, provider, validation and parent-generation checks.
-    source=once(source,'  const counts = {opened:',`  function dismissSuggestions(){
-    if (!session || composing || status === 'RESOLVING' || (!dropdown.open && timer === null)) return;
-    abortSearch(); retryTask = null; status = options.length ? 'RESULTS' : 'EDITING';
-    $('address-next-page').hidden = true; setList(false); showStatus();
-  }
-  const dropdown = (${browserFunction(addressSuggestions)})(dialog, query, doc.defaultView, dismissSuggestions);
-  query.addEventListener('click', () => {
-    if (session && !dropdown.open && !composing && status === 'RESULTS' && normalize(query.value) === requestQuery) setList(true);
-  });
-  const counts = {opened:`);
-    source=once(source,'    list.hidden = !listOpen;',`    list.hidden = !listOpen;
-    $('address-next-page').hidden = !listOpen || !hasMore;
-    dropdown.sync();`);
-    source=once(source,"    list.setAttribute('aria-busy', String(loading));","    list.setAttribute('aria-busy', String(loading)); dropdown.sync();");
-    source=once(source,"    abortSearch(); status = 'CLOSED';","    abortSearch(); dropdown.close(); status = 'CLOSED';");
-    source=once(source,"    if (listOpen) { abortSearch();","    if (dropdown.open || timer !== null) { abortSearch();");
-    source=once(source,"if (listOpen && options.length) choose(active >= 0 ? active : 0);","if (listOpen && options.length) choose(active >= 0 ? active : 0); else if (status === 'EDITING') search();");
-    source=once(source,"function queueSearch() {","function queueSearch(event) {");
-    source=once(source,"timer = setTimeout(() => { timer = null; search(); }, 300);",
-      "timer = setTimeout(() => { timer = null; search(); }, event?.inputType === 'insertFromPaste' ? 0 : 150);");
-    // Rendering the detached list or moving its highlight does not change
-    // dialog geometry. Only the selection can add or remove editor fields.
-    source=once(source,"const mutate = fn => dialog.open &&","const mutate = fn => $('address-selected').hidden === !!draft.road && dialog.open &&");
-    return source;
-  }
   if(path==='web/date-field.mjs'){
     // Native top-layer dialogs keep their DOM parent. Keep the calendar with
     // its quote instance so it inherits the same grid, tokens and focus styles.
@@ -533,6 +454,7 @@ export function getResearchQuoteSource(path,source){
   }
   if(path==='web/quote-result-screen.mjs')return researchQuoteResultSource(source);
   if(path==='web/app.mjs'){
+    source="import {paintOneTimeOrders,showAddressReselection,deliveryActions,deliverySubtitle,deliverySummary,bindSimplePriceViewport} from './quote-controls.mjs';\n"+source;
     source=once(source,'다른 탭에서 입력이 변경되었습니다. 새로고침 후 다시 확인해 주세요.','저장된 내용이 달라졌어요. 입력한 내용을 확인해 주세요.');
     // Keep the application's glyph animation. The old quote editor also
     // translated the input itself on every key, including masked fields.
@@ -618,19 +540,10 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
     render();
     if(!researchEnvironment||researchEnvironment.canFocus())$('simple-known-edit').focus({preventScroll:true});
    }`);
-    // A one-time order belongs to the linked delivery rows. A quantity of
-    // one alone says nothing about how often a customer will order.
     source=once(source," q2Numeric.refresh();q2UnitMenu.refresh();paintQ2Costs();syncQ2Tracks();",`
- if(!simpleMode)for(const row of rows){
-  const linked=S.allocations.filter(a=>String(a.lineId)===row.dataset.lineId);
-  const once=linked.length>0&&linked.every(a=>a.mode==='ONCE'&&a.modeExplicit);
-  const label=row.querySelector('[data-q2-once]');
-  if(once&&!label){
-   const badge=document.createElement('span');badge.dataset.q2Once='';badge.textContent='1회 주문';
-   row.querySelector('legend')?.append(badge);
-  }else if(!once)label?.remove();
- }
+ if(!simpleMode)paintOneTimeOrders(rows,S.allocations);
  q2Numeric.refresh();q2UnitMenu.refresh();paintQ2Costs();syncQ2Tracks();`);
+    source=once(source,'\n}\nfunction q3PaintErrors(issues,','\n showAddressReselection(trigger,addressStatus(siteEditing).issue);\n}\nfunction q3PaintErrors(issues,');
     // Carry the validation intent through the regular helper and pick handler.
     // Both verdicts own their copy, and unrelated SKU errors use the same helper.
     source=once(source,"const err=(id,message)=>{const node=$(id);if(!node)return;",`const err=(id,message,missingChoices=false)=>{
@@ -762,7 +675,7 @@ function simpleVerdict(){`);
     source=once(source,"function changeOpen(target,persist=true){if(target!==S.open&&!guardPendingEdits(target==='q2'?'q2-repair':'step'))return false;S.open=target;render();return true;}","function changeOpen(target,persist=true){if(target!==S.open&&!guardPendingEdits(target==='q2'?'q2-repair':'step'))return false;S.open=target;render();researchEnvironment?.notify?.({mode:quoteMode,page:current,step:S.open});return true;}");
     source=once(source,'detailedStore:()=>createBrowserStorage(),','detailedStore:()=>createBrowserStorage(researchEnvironment?.storageOptions),');
     source=once(source,'bindQuoteModeSwitch({','bindQuoteModeSwitch({researchEnvironment,');
-    source=once(source,"const q2UnitMenu=bindQuantityMenu($('q2-lines'));","const q2UnitMenu=bindQuantityMenu($('q2-lines'),researchEnvironment);");
+    source=once(source,"const q2UnitMenu=bindQuantityMenu($('q2-lines'));","if (simpleMode) bindSimplePriceViewport($('q2-lines'), window);\nconst q2UnitMenu=bindQuantityMenu($('q2-lines'),researchEnvironment);");
     source=once(source,'counter=createSpinningCounter(output);','counter=createSpinningCounter(output,{view:researchEnvironment?.window});');
     source=once(source,'const addressEditor=createAddressEditor({','const addressEditor=createAddressEditor({\n document,service:researchEnvironment?.addressService,');
     // The fixture is a starting query, never a fabricated provider result.
@@ -835,41 +748,15 @@ function simpleVerdict(){`);
     source=once(source,"  const actions=saved?savedRowActions(name,'edit-allocation','delete-allocation',a.id,'수정','삭제','q4-allocation-item-actions'):`<div class=\"q4-allocation-item-actions code1-text-actions\">${CODE1_UI.textAction('설정하기','edit-allocation',esc(a.id))}${CODE1_UI.textAction('삭제','delete-allocation',esc(a.id),false)}</div>`;",
       "  const actions='<span class=\"q4-site-unlink code1-text-actions\">'+CODE1_UI.textAction('해제','delete-allocation',esc(a.id),saved,esc(name+' 연결 해제'))+'</span>';");
     source=once(source,"<button type=\"button\" class=\"q4-body-assignment-action ${rows.length?'':'ui-copy-action--primary'}\" data-q4-select-sites=\"${esc(key)}\">${OrderIcons.svg(rows.length?'swap':'link')}<span>${rows.length?'납품 사업장 변경':'납품 사업장 선택'}</span></button>",
-      "<div class=\"q4-item-controls\">${rows.length?`<button type=\"button\" class=\"q4-item-edit\" data-q4-edit-line=\"${esc(key)}\" data-edit-allocation=\"${esc(rows[0].id)}\">${rows.some(a=>a.modeExplicit||a.q4Review?.version==='0460')?'수정하기':'설정하기'}</button>`:''}<button type=\"button\" class=\"q4-body-assignment-action\" data-q4-select-sites=\"${esc(key)}\">${rows.length?'납품 사업장 변경':'납품 사업장 선택'}</button></div>");
+      '${deliveryActions(key,rows,esc,OrderIcons)}');
     source=once(source,"  const edit=document.querySelector(`[data-edit-allocation=\"${CSS.escape(saved.id)}\"]`);\n  if(!edit)return false;\n  edit.click();",
       "  const edit=document.querySelector(`[data-q4-edit-line=\"${CSS.escape(saved.lineId)}\"]`);\n  if(!edit)return false;\n  q4BodySetExpanded(edit.closest('.q4-body-item'),true);openRegularQ4(saved.id,edit);");
     source=once(source,"trigger?.dataset.q4SelectSites?`[data-q4-select-sites=\"${CSS.escape(lineId)}\"]`:",
       "trigger?.dataset.q4SelectSites?`[data-q4-select-sites=\"${CSS.escape(lineId)}\"]`:trigger?.dataset.q4EditLine?`[data-q4-edit-line=\"${CSS.escape(lineId)}\"]`:");
-    // FLEX is the blank allocation's editor default, not a saved choice.
-    source=once(source,'const modes=[...new Set(rows.map(a=>a.mode))];',`const selectedModes=rows.filter(a=>a.modeExplicit||a.q4Review?.version==='0460');
-  const modes=[...new Set(selectedModes.map(a=>a.mode))];`);
-    source=once(source,"const modeLabel=modes.length>1?'혼합 주문'", "const modeLabel=selectedModes.length&&selectedModes.length<rows.length?'일부 미설정':modes.length>1?'혼합 주문'");
     source=once(source,'q4ReviewUI.open({revision:', 'q4ReviewUI.open({previewMissing:researchQ4Missing,exposeMissing:researchQ4Missing||orderErrorExposure,revision:');
     // Keep Q3's quantity string and Q4's existing number and range formatting.
     // Missing values stay distinct from an ONCE order, which has no monthly badge.
-    source=once(source,'function deliveryQuantityMarkup(line,allocation){',`function q4Unset(label){
- return '<span class="research-q4-tag" data-unset>'+esc(label)+' : 미설정</span>';
-}
-function q4SiteSummary(line,a,saved){
- const method='<span class="q4-body-site-detail" data-q4-summary-fields="mode repeat">'+
-  (saved?'<span class="research-q4-tag" data-kind="method">'+esc(deliveryLabel(a))+'</span>':q4Unset('주문 방식'))+'</span>';
- const fields=saved?deliveryQuantityMarkup(line,a,true):{monthly:null,perDelivery:null};
- function row(complete){
-  const mode=complete===Boolean(saved)?method:'';
-  const keys=[],badges=[];
-  function quantity(value,key,label){
-   if(Boolean(value)!==complete)return;
-   keys.push(key);badges.push(value||q4Unset(label));
-  }
-  if('monthly' in fields)quantity(fields.monthly,'monthly','월 수량');
-  quantity(fields.perDelivery,'qty min max','회당 수량');
-  if(!mode&&!badges.length)return '';
-  const tags=badges.length?'<span class="allocation-quantity q4-body-site-detail" data-q4-summary-fields="'+keys.join(' ')+'">'+badges.join('')+'</span>':'';
-  return '<span class="q4-summary-line">'+mode+tags+'</span>';
- }
- return '<div class="q4-summary-lines">'+row(true)+row(false)+'</div>';
-}
-function deliveryQuantityMarkup(line,allocation,review=false){`);
+    source=once(source,'function deliveryQuantityMarkup(line,allocation){','function deliveryQuantityMarkup(line,allocation,review=false){');
     source=once(source,"let perDelivery='회당 수량 미설정';","let perDelivery=review?null:'회당 수량 미설정';");
     source=once(source,'return valid(allocation.oneTimeDeliveryQty)?tag(quantity):esc(quantity);',
       'const onceQuantity=valid(allocation.oneTimeDeliveryQty)?tag(quantity):null;return review?{perDelivery:onceQuantity}:onceQuantity||esc(quantity);');
@@ -877,9 +764,9 @@ function deliveryQuantityMarkup(line,allocation,review=false){`);
     source=once(source,":'월 수량 —';",":review?null:'월 수량 —';");
     source=once(source,"return `${monthlyLabel} · ${perDelivery}`;","return review?{monthly:monthlyLabel,perDelivery}:`${monthlyLabel} · ${perDelivery}`;");
     source=once(source,'<span class="q4-body-site-detail" data-q4-summary-fields="mode repeat">${esc(deliveryLabel(a))}</span><span class="allocation-quantity q4-body-site-detail" data-q4-summary-fields="monthly qty min max">${deliveryQuantityMarkup(l,a)}</span></div>${actions}',
-      '</div>${actions}${q4SiteSummary(l,a,saved)}');
+      '</div>${actions}${deliverySummary(saved?esc(deliveryLabel(a)):null,saved?deliveryQuantityMarkup(l,a,true):{monthly:null,perDelivery:null})}');
     source=once(source,'<span class="q4-body-subtitle">${esc(summary)}</span>',
-      '<span class="q4-body-subtitle"><span class="research-q4-tag">${new Set(rows.map(a=>a.locationId)).size}개 사업장</span><span class="research-q4-tag" data-kind="method"${selectedModes.length===rows.length&&rows.length?"":" data-unset"}>${esc(modeLabel)}</span></span>');
+      '${deliverySubtitle(rows)}');
     source=once(source,"}).join('');$('q3-empty').hidden=S.locations.length>0;",`}).join('');$('q3-empty').hidden=S.locations.length>0;$('q3-next').hidden=!S.locations.length;
  if(!orderErrorExposure&&exampleSites.size)for(const row of S.locations){
    if(!isExampleSite(row)||siteEditing?.id===row.id)continue;
@@ -953,6 +840,7 @@ function deliveryQuantityMarkup(line,allocation,review=false){`);
     return source;
   }
   if(path==='web/q4-review.mjs'){
+    source="import {setDeliveryTitle,paintClosure,shakeClosure} from './quote-controls.mjs';\n"+source;
     source=once(source,"$('q4-regular-scroll')?.addEventListener('scroll',",`$('q4-regular-dialog')?.addEventListener('order-modal-viewport',()=>{
  if(state.drop)positionQ4Dropdown();
  if(state.calendarOpen)positionCalendar();
@@ -977,25 +865,7 @@ $('q4-regular-scroll')?.addEventListener('scroll',`);
  return hasOnce?Q4ResultSummary('once',null,onceQuantityData()):'';`);
     source=once(source,`document.querySelector('[data-section="results"]'),{result:true}`,
       `document.querySelector('[data-section="results"]')||$('q4-regular-save'),{result:true}`);
-    // Share the regular choice error tokens and shake motion across the
-    // direct, per-site and fixed schedule versions of the closure field.
-    source=once(source,'function siteHolidayMark(i){',`function paintClosure(days,bad,note){
- const field=days.closest('.qa-closure-field');
- const newlyInvalid=bad&&field.dataset.error==='false';
- field.dataset.error=String(bad);
- for(const button of days.querySelectorAll('[data-day]'))button.setAttribute('aria-invalid',String(bad));
- note.classList.remove('ui-feedback-sr');
- note.textContent=bad?'매장 정기 휴무일을 선택해 주세요.':'';
- note.hidden=!bad;
- if(!bad)field.classList.remove('qa-shake');
- else if(newlyInvalid)shakeClosure(field);
-}
-function shakeClosure(field){
- if(!field||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- field.classList.remove('qa-shake');void field.offsetWidth;field.classList.add('qa-shake');
- field.addEventListener('animationend',()=>field.classList.remove('qa-shake'),{once:true});
-}
-function siteHolidayMark(i){`);
+    // The product module renders closure errors in both editors.
     for(const node of ['msg','note'])source=once(source,
       node+".textContent=dayBad?'매장 정기 휴무일을 선택해주세요.':'';"+node+".hidden=!dayBad;",
       'paintClosure(days,dayBad,'+node+');');
@@ -1060,7 +930,7 @@ function q4QuantityMessage(i,key){
     source=once(source,"const all=!numericComposing.size&&!", "const all=monthlyOverflow(i)===null&&!numericComposing.size&&!");
     source=once(source,'class="qa-inline-error qa-error ui-feedback-sr" id="${id}-error" data-quantity-error=', 'class="qa-inline-error qa-error" id="${id}-error" data-quantity-error=');
     source=once(source," $('q4-regular-title').textContent=regularContext.line.housing+'번 · '+regularContext.line.size+' · '+state.pack+'구';",
-      " const spec=[regularContext.line.housing+'번',regularContext.line.size,state.pack+'구'];\n $('q4-regular-title').innerHTML=spec.map(value=>'<span class=\"q4-spec-badge\">'+escapeHTML(value)+'</span>').join(' ');");
+      " setDeliveryTitle($('q4-regular-title'),regularContext.line,state.pack);");
     source=once(source,'window.OrderQ4Review=Object.freeze({open:',`window.OrderQ4Review=Object.freeze({destroy(){
       commitEpoch++;commitAttempt++;q4ValidationEpoch++;q4CancelNavigation();
       destroyApprovedDateFields();q4Numeric.destroy();monthlyEditor?.cancel();monthlyEditor=null;
@@ -1126,6 +996,7 @@ function q4QuantityMessage(i,key){
     const missing=exposed&&!field.wrap.hidden&&field.control.dataset.selected!=='true';
     field.control.dataset.error=String(missing&&!field.composing);
     field.input.setAttribute('aria-invalid',String(missing));
+    if(!missing)field.input.removeAttribute('aria-describedby');
   }
   if(exposed&&fields.root.control.dataset.selected==='true'&&(direct||fields.leaf.control.dataset.selected==='true'))exposed=false;
   host.dataset.editing=String(editing());`);
@@ -1141,11 +1012,23 @@ function q4QuantityMessage(i,key){
     const increment=source.match(/\$\('add-site'\)\.onclick=\(\)=>\{[\s\S]*?\n  \};/);
     if(!increment||!increment[0].includes("bridge.guard('simple-site-add')"))throw Error('SIMPLE_SITE_ACTION_CHANGED');
     source=once(source,increment[0],"$('add-site').onclick=bridge.addSite;");
-    source=once(source,'function activeRegions(){',`function revealRegions(){
-   const missing=activeRegions().map(owner=>owner.reveal()).find(Boolean);return missing;
+    // An unfinished district can stop at the draft guard before Q3 validation.
+    // Both paths run under q3Pending. The initial incomplete sample does not.
+    source=once(source,'function activeRegions(){',`const regionError='납품받을 지역을 선택해 주세요.';
+  function revealRegions(){
+   const missing=activeRegions().map(owner=>owner.reveal()).find(Boolean);
+   if(missing&&q3Pending){
+    bridge.error('err-q3',regionError);
+    for(const input of $('q3-sites').querySelectorAll('[data-region-query][aria-invalid=true]'))input.setAttribute('aria-describedby','err-q3');
+   }
+   return missing;
   }
   function activeRegions(){`);
     source=once(source,"bridge.error('err-q3','사업장 수와 지역을 확인해 주세요.');focusQ3();","revealRegions()?.focus({preventScroll:true});");
+    source=once(source,'},onDraftChange:notify});controller=',`},onDraftChange(){
+     if($('err-q3').textContent===regionError&&q3InputValid()&&inspectSimpleQuote(bridge.getState()).stages.q3.ready)bridge.error('err-q3','');
+     notify();
+    }});controller=`);
     // Blur precedes a pointer click. Restoring the saved count here would
     // turn a cleared field into a valid submission while the user is tapping.
     source=once(source,'function finishCount(){','function finishCount(event){');

@@ -2,6 +2,7 @@ import {mountResearchRegistration,createQaRecoveryClient} from './recovery-regis
 import {mountRecoveryRegistration} from '../product-ui/account-recovery.mjs';
 import {linkStrength} from './strength-motion.mjs';
 import {browserFunction} from '../browser-source.mjs';
+import {revealSheetField} from '../order-engine/browser/bottom-sheet.mjs';
 import {installResearchAuthPolish} from './auth-polish.mjs';
 import {installResearchAuthMotion} from './auth-motion.mjs';
 import {signupSource} from './auth-signup.mjs';
@@ -138,5 +139,5 @@ export function researchAuthSheetSource(source){
     "signupPresentation.reader(content,policy,fixture,c.signal,session);status.hidden=true;check.dataset.policyVersion=policy.version;");
   result=replaceOne(result,"session.draft.required=true;session.draft.marketing=check.checked;",
     "session.draft.required=true;session.draft.adUse=Boolean(session.checks.adUse??session.draft.adUse);session.draft.marketing=check.checked;");
-  return 'window.ORDER_QA_DEVICE=()=>('+browserFunction(createQaRecoveryClient)+')(window);\n('+browserFunction(installResearchAuthMotion)+')(window);\n('+browserFunction(installResearchAuthPolish)+')(window);\n'+result;
+  return 'window.ORDER_QA_DEVICE=()=>('+browserFunction(createQaRecoveryClient)+')(window);\n('+browserFunction(installResearchAuthMotion)+')(window);\n('+browserFunction(installResearchAuthPolish)+')(window,'+browserFunction(revealSheetField)+');\n'+result;
 }

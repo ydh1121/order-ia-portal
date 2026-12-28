@@ -39,6 +39,13 @@ form.addEventListener('submit',async event=>{
       body:JSON.stringify({email,nonce:challenge.nonce,proof}),cache:'no-store',redirect:'error'});
     if(response.ok){
       const incoming=new URLSearchParams(location.search), view=incoming.get('returnView');
+      if(incoming.getAll('returnView').includes('member-review')){
+        const width=incoming.get('width');
+        const valid=view==='member-review'&&incoming.size===(width===null?1:2)&&
+          (width===null||['320','390','1440'].includes(width));
+        location.assign(valid?'/ia?view=member-review'+(width===null?'':'&width='+width):'/ia/');
+        return;
+      }
       const target=new URLSearchParams();
       if(['qa-lab','research-r3','pricing-r3','roles-r3','workflow-r3','simple-r3','detailed-r3','businesses-r3','product-r3'].includes(view))target.set('view',view);
       if(incoming.has('labRun')){

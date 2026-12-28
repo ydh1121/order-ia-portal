@@ -9,6 +9,7 @@ import {sharedCoreScript,commonMotionScript} from '../src/server/product-ui/asse
 import {cssGzip} from '../src/server/product-ui/catalog.gen.mjs';
 import {researchAuthSheetSource,researchLoginMessageSource} from '../src/server/research-app/auth-sheet-source.mjs';
 import {researchInputMotionSource} from '../src/server/research-app/input-polish-source.mjs';
+import {researchAssets} from '../src/server/research-app/assets.gen.mjs';
 import {researchAuthPolishCss} from '../src/server/research-app/auth-polish.mjs';
 import {authProviderVectors} from '../src/server/research-app/auth-provider-assets.mjs';
 
@@ -38,7 +39,7 @@ async function setup(t,{review=true,state='guest-2',authState,performAction=asyn
   // Parser mechanics are exercised with the actual engine by research-application
   // and research-regular-services. Here its narrow interface isolates auth UI.
   w.OrderEmail={parse:value=>({valid:/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)})};
-  const style=w.document.createElement('style');style.textContent=gunzipSync(Buffer.from(cssGzip,'base64')).toString()+getProductUiBootstrap().css+canonical.css+researchAuthPolishCss;w.document.head.append(style);
+  const style=w.document.createElement('style');style.textContent=gunzipSync(Buffer.from(cssGzip,'base64')).toString()+getProductUiBootstrap().css+canonical.css+researchAuthPolishCss+gunzipSync(Buffer.from(researchAssets['web/account-controls.css'],'base64')).toString();w.document.head.append(style);
   w.eval(researchLoginMessageSource(sharedCoreScript));w.eval(commonMotionScript);w.eval(researchInputMotionSource(getProductUiBootstrap().script));w.eval(researchAuthSheetSource(canonical.script));
   const adapter={fixture:true};
   const api={mode:'product',interactive:true,reviewScenario:review,reduced:()=>reduced,authState,adapter,

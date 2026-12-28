@@ -14,17 +14,24 @@ const base={
  'X-Robots-Tag':'noindex, nofollow'
 };
 export async function onRequest({request,env}){
- if(request.method!=='GET'&&request.method!=='HEAD')return new Response(null,{status:405,headers:{...base,Allow:'GET, HEAD'}});
  const url=new URL(request.url),view=url.searchParams.get('view');
+ const member=url.searchParams.getAll('view').includes('member-review')?await import('../../src/server/member-review.mjs'):null;
+ if(member&&!member.memberReviewRequest(request,env,url))return new Response(null,{status:404,headers:base});
+ if(request.method!=='GET'&&request.method!=='HEAD')return new Response(null,{status:405,headers:{...base,Allow:'GET, HEAD'}});
  if(url.pathname.startsWith('/ia/research-releases/'))return new Response(null,{status:404,headers:base});
  const productAsset=url.pathname.startsWith('/ia/r3-product/'),researchAsset=url.pathname.startsWith('/ia/research-assets/');
  const r3View=['qa-lab','research-r3','pricing-r3','roles-r3','workflow-r3','simple-r3','detailed-r3','businesses-r3','product-r3'].includes(view) ? view : null;
  let actor;try{actor=await (isBusinessSurface(url)?businessActor:requireActor)(request,env)}catch(error){
    if(url.searchParams.get('view')==='qa-lab'&&['/ia','/ia/'].includes(url.pathname)&&isD1DailyReadLimit(error))return qaDailyLimitResponse(base,'document',request.method==='HEAD');
     if(error?.message==='SESSION_STORE_UNAVAILABLE')return new Response(null,{status:503,headers:base});
-   if(productAsset||researchAsset||url.pathname===liveIanaPath)return new Response(null,{status:403,headers:base});
+   if((member&&url.searchParams.has('frame'))||productAsset||researchAsset||url.pathname===liveIanaPath)return new Response(null,{status:403,headers:base});
    const next=new URLSearchParams();
-   if(r3View)next.set('returnView',r3View);
+   if(member){
+     // memberReviewRequest has already restricted the parent page to an optional width.
+     next.set('returnView','member-review');
+     const width=url.searchParams.get('width');
+     if(width!==null)next.set('width',width);
+   }else if(r3View)next.set('returnView',r3View);
    if(url.searchParams.has('labRun')){
      const run=url.searchParams.get('labRun'),persona=url.searchParams.get('persona');
      if(/^[a-f0-9]{32}$/.test(run)&&['buyer','supplier','operator','guest'].includes(persona)){next.set('labRun',run);next.set('persona',persona);const documentId=url.searchParams.get('qaDocument');if(documentId&&/^[a-f0-9-]{36}$/.test(documentId))next.set('qaDocument',documentId);}
@@ -85,6 +92,7 @@ export async function onRequest({request,env}){
    return new Response(request.method==='HEAD'?null:response.body,{status:response.status,headers});
  }
  const nonce=Array.from(crypto.getRandomValues(new Uint8Array(18)),x=>x.toString(16).padStart(2,'0')).join('');
+ if(member)return member.serveMemberReview(request,env,url,base,nonce);
  const headers={...base,'Content-Type':'text/html; charset=utf-8',
   'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`};
  let html;

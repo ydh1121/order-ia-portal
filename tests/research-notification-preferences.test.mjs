@@ -9,6 +9,7 @@ import {researchNotificationFixtureSource} from '../src/server/research-app/noti
 import {installQaFixtureAdapter} from '../src/server/r3-ui/qa-fixture-adapter.mjs';
 import {installProductAdapter} from '../src/server/product-app-adapter.mjs';
 import {browserFunction} from '../src/server/browser-source.mjs';
+import {researchAssetBase,serveResearchAsset} from '../src/server/research-app/page.mjs';
 import {getResearchInspectorPanelsModule} from '../src/server/research-app/inspector-panels-source.mjs';
 
 const {JSDOM, VirtualConsole} = createRequire(new URL('./build-tools/package.json', import.meta.url))('jsdom');
@@ -166,6 +167,16 @@ test('browser asset selection excludes source adapters and every published modul
   // This existing virtual browser module is served as a serialized module by
   // page.mjs, rather than copied from a physical browser source file.
   const virtual = new Map([[path.join(repository, 'src/server/research-app/inspector-panels.mjs'), getResearchInspectorPanelsModule()]]);
+  // Resolve the actual ESM bridge and its direct customer module. Neither is
+  // a physical neighbour of the old brand source in the browser asset list.
+  for (const name of ['order-engine/browser/brand-account-menu.mjs', 'web/brand-account-menu.mjs']) {
+    const response = await serveResearchAsset(researchAssetBase + name);
+    assert.equal(response.status, 200, name);
+    assert.match(response.headers.get('Content-Type'), /^text\/javascript/);
+    virtual.set(path.join(repository, 'src/server', name), await response.text());
+  }
+  assert.equal(virtual.get(path.join(repository, 'src/server/web/brand-account-menu.mjs')),
+    await readFile(path.join(repository, 'src/server/order-engine/browser/customer-brand-account-menu.mjs'), 'utf8'));
   for (const file of virtual.keys()) publicFiles.add(file);
   assert.ok(!names.includes('research/notification-fixture-source.mjs')); assert.ok(!names.includes('research/onboarding-polish.mjs'));
   for (const name of ['notifications', 'notification-preferences-ui', 'notification-preferences-contract', 'interaction-polish']) assert.ok(names.includes('research/' + name + '.mjs'), name);

@@ -80,6 +80,21 @@ def check_account_navigation_focus(page, frame):
     expect(trigger).to_be_visible()
     expect(panel).to_be_hidden()
     page.mouse.move(1, 1)
+    # Compare with a real, unstyled control in the same browser. A product
+    # picker must not replace the native focus indicator or add a second one.
+    baseline = page.context.new_page()
+    try:
+        baseline.emulate_media(forced_colors='none')
+        baseline.set_content('<!doctype html><button>Focus reference</button>')
+        baseline.keyboard.press('Tab')
+        button = baseline.locator('button:focus-visible')
+        expect(button).to_be_focused()
+        native = button.evaluate('''n => {const s=getComputedStyle(n);
+            return [s.outlineWidth, s.outlineStyle, s.outlineColor];}''')
+        assert native[0] != '0px' and native[1] == 'auto', native
+    finally:
+        baseline.close()
+        page.bring_to_front()
     results = []
     for mode in ('none', 'active'):
         page.emulate_media(forced_colors=mode, reduced_motion='no-preference')
@@ -93,14 +108,15 @@ def check_account_navigation_focus(page, frame):
                 outlineWidth: css.outlineWidth, outlineStyle: css.outlineStyle,
                 outlineColor: css.outlineColor, offset: css.outlineOffset,
                 line: css.textDecorationLine, underlineOffset: css.textUnderlineOffset,
-                background: css.backgroundColor, mark: mark.content };
+                background: css.backgroundColor, shadow: css.boxShadow, mark: mark.content };
             }""")
             assert style['width'] == 390 and style['keyboard'] and not style['hover'], (label, style)
             assert style['forced'] == (mode == 'active'), (label, style)
             if mode == 'active':
                 assert (style['outlineWidth'], style['outlineStyle'], style['offset']) == ('2px', 'solid', '-2px'), (label, style)
             else:
-                assert style['outlineWidth'] == '0px' and style['outlineStyle'] == 'none', (label, style)
+                assert [style['outlineWidth'], style['outlineStyle'], style['outlineColor']] == native, (label, style, native)
+                assert style['shadow'] == 'none', (label, style)
                 assert (style['line'], style['mark'], style['background']) == ('none', 'none', 'rgba(0, 0, 0, 0)'), (label, style)
             results.append({'mode': mode, 'control': label, **style})
 
