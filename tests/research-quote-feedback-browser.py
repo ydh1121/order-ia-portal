@@ -584,7 +584,8 @@ def check_quote_numeric_motion(open_source, receipt):
                 const retained=input.id==='simple-site-count'
                     ? [...document.querySelectorAll('#section-q1,#section-q2,#section-q3')] : [];
                 const ink=()=>[getComputedStyle(check).backgroundColor,...retained.flatMap(section=>[
-                    getComputedStyle(section).outlineColor,getComputedStyle(section.querySelector('.t-acc-chevron')).color
+                    getComputedStyle(section).outlineColor,getComputedStyle(section.querySelector('.t-acc-chevron')).color,
+                    getComputedStyle(section.querySelector('.t-acc-chevron svg')).color
                 ])].join('|'),initial=ink();
                 const report={spring:false,overlap:false,blink:false,values:[],counting:[],badOutput:false,nativeCaret:true,localDigits:true,maxDrift:0};
                 const costs=input.closest('#section-q2')?.querySelectorAll('output.order-spinning-counter')||[];
