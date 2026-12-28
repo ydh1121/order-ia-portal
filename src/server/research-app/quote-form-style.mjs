@@ -43,7 +43,6 @@ export const researchQuoteFormCss=`
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc>.accordion-body>.t-acc-panel-inner{padding:0 16px 16px}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-open=false]>.accordion-body>.t-acc-panel-inner{padding-block:0}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc>.accordion-trigger .qcopy strong{color:var(--text-primary,#20272a);font-size:var(--type-label,.9375rem);line-height:1.5}
-#order-app-quote [data-research-quote] #page-form>.stack>.t-acc>.accordion-trigger .t-acc-chevron{color:var(--text-secondary,#56677b)}
 #order-app-quote [data-research-quote=simple] #body-q2 #err-q2:not([hidden]){margin:4px 0 0}
 /* Q1 exposes choice-group errors before the regular engine marks the whole stage. */
 ${errorStage}>.accordion-trigger :is(.qcopy strong,.ui-badge-label,.t-acc-chevron,.t-acc-chevron svg){color:var(--order-control-error,#d33443)}
@@ -100,12 +99,10 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] .main{width:calc(100% - 48px);max-width:342px;margin-inline:auto}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc{outline:1px solid transparent;outline-offset:-1px;transition:outline-color 180ms ease}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-open=true],[data-complete=true]){outline-color:var(--order-blue,#315de6)}
-#order-app-quote [data-research-quote] #page-form>.stack>.t-acc:is([data-open=true],[data-complete=true])>.accordion-trigger .t-acc-chevron{color:var(--order-blue,#315de6)}
 /* An inline save temporarily clears data-complete on all stages. Follow
  * the retained checkmark through every save, including wheel and blur.
  * This also covers the populated contact preview before DNS validation. */
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-error=false]:has(>.accordion-trigger>.stage-check[data-state=draft-valid]){outline-color:var(--order-blue,#315de6)}
-#order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-error=false]:has(>.accordion-trigger>.stage-check[data-state=draft-valid])>.accordion-trigger .t-acc-chevron{color:var(--order-blue,#315de6)}
 #order-app-quote [data-research-quote=detailed] #section-q3 .q3-site-accordion[data-error=false]>.accordion-trigger>.ui-completion[data-state=draft-valid]{background:var(--stage-done-icon);color:white}
 ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 #order-app-quote [data-research-quote] #page-form>.stack>.t-acc[data-order-error-stage=true]>.accordion-trigger .t-acc-chevron{color:var(--ui-danger,#d33443)}
@@ -120,12 +117,6 @@ ${errorStage}{outline-color:var(--order-control-error,#d33443)}
 }
 #order-app-quote [data-research-quote] #section-q3 .simple-region-field .qa-combo-editable[data-error=true]{background:#fff0f2;border-color:var(--ui-danger,#b42332)}
 #order-app-quote [data-research-quote] #section-q3 .qa-combo-editable[data-error=true] :is(input,.t-acc-chevron){color:var(--ui-danger,#b42332)}
-/* Give editable mobile fields their full size before focus. Keep pinch zoom
- * available and leave the unit labels, checkboxes and quantity controls alone. */
-@media(max-width:600px),(pointer:coarse){
-  #order-app-quote [data-research-quote] :is(#section-q3,#q4-regular-dialog) .qa-combo-editable input,
-  #order-app-quote [data-research-quote] :is(#section-q4,#q4-regular-dialog) .qa-date-segments input[data-order-date-part],
-}
 #order-app-quote [data-research-quote] #site-editor-dialog .r3-input-glyphs>span{font-weight:inherit;letter-spacing:inherit}
 /* The visible X spans 12px in a 20px SVG. Align its ink, not its 44px
  * target, with the body inset on both edges, independent of title height. */

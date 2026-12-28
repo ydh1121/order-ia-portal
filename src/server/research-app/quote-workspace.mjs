@@ -8,7 +8,6 @@ import {readQuotePreview} from './quote-preview-client.mjs';
  * This module owns only the host boundary, lifetime and application navigation.
  */
 import {createResearchQuoteRepository} from './quote-repository.mjs';
-import {mountResearchQuoteModePresentation} from './quote-mode-presentation.mjs';
 const ASSET_BASE='/ia/research-assets/';
 const ownedRoots=new WeakMap();
 const pendingRoots=new WeakMap();
@@ -194,7 +193,7 @@ const defaultModules=async()=>{
     import('/ia/research-assets/web/quantity-menu.mjs'),
     import('/ia/research-assets/web/quote-controls.mjs'),
   ]);
-  return {...app,...review,...ui,...integrations,bindQuantityMenu:menu.bindQuantityMenu,focusQuotePhoneField:controls.focusQuotePhoneField};
+  return {...app,...review,...ui,...integrations,bindQuantityMenu:menu.bindQuantityMenu,focusQuotePhoneField:controls.focusQuotePhoneField,mountQuoteModePresentation:controls.mountQuoteModePresentation};
 };
 
 export async function mountResearchQuote(root,options={}){
@@ -237,7 +236,7 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
     const review=modules.createQ4Review({bridge:app.regularBridge,researchEnvironment:environment});app.connectQ4(review);
     await app.boot();if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');
     releaseCompany=mountQuoteCompany(root,content,footer,services.companyApi);
-    releaseModePresentation=mountResearchQuoteModePresentation(content,environment);
+    releaseModePresentation=modules.mountQuoteModePresentation(content,environment);
     // Mount only after the picker opens, so the shared listbox belongs to the native modal.
     const businessPicker=modules.mountSavedBusinessPicker?.(app,environment,
       select=>mountToolbarSelect(select,modules.bindQuantityMenu,'saved-business-filter'));

@@ -1048,7 +1048,6 @@ export function getResearchQuoteMarkup(){
   body=once(body,'<div id="address-results"', '<div id="address-dropdown" hidden><div id="address-results"');
   body=once(body,'id="address-next-page" hidden>주소 더 보기</button>', 'id="address-next-page" hidden>주소 더 보기</button></div>');
   body=once(body,'<button id="q3-address-slot"', '<a id="q3-view-map" target="_blank" rel="noopener noreferrer" aria-label="카카오맵에서 보기 (새 창)" hidden>카카오맵에서 보기</a><button id="q3-address-slot"');
-  body=once(body,'간편·상세 견적은 모드별로 최근 작성한 내용 하나씩 저장됩니다.','간편 견적과 상세 견적은 각각 마지막으로 작성한 내용만 저장돼요.');
   body=once(body,'<script type="module" src="/main.mjs"></script>','');
   body=once(body,'id="site-email" placeholder="my@order.ooo"','id="site-email" placeholder="example@order.ooo"');
   body=once(body,'이 납품 조건을 삭제할까요?','이 납품 조건 연결을 해제할까요?');

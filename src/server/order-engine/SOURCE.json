@@ -58,7 +58,7 @@
     }
   ],
   "customerUI": {
-    "commit": "7bb8378c3fd57a28a25463e6e9597b790534a375",
+    "commit": "74f8ca8590fb18bba6c72e72f6672abda0736f78",
     "files": [
       {
         "path": "browser/account-controls.css",
@@ -103,12 +103,12 @@
       {
         "path": "browser/quote-controls.css",
         "source": "web/quote-controls.css",
-        "sha256": "278e3c12ea996396ddc18933c667707a620ef0a2a76fd82a6bcc8697018e12a7"
+        "sha256": "dc9ab6d7f20a9547bde577fcaa62bb2eb0fdbef2ea4ac98214ce61163264d019"
       },
       {
         "path": "browser/quote-controls.mjs",
         "source": "web/quote-controls.mjs",
-        "sha256": "afaea578c3080de6ea07915f62b2d0eeb2104088c0bd887590ea857f3b5c7733"
+        "sha256": "54183ec78979f248a5c1e3b28f0e79716f18f37dbe16960c7bebba6acac4381c"
       },
       {
         "path": "browser/business-directory.mjs",
