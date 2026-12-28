@@ -1,9 +1,6 @@
 export function defaultNotificationPreferences() {return {price: false, news: false, benefits: false};}
 
-export function validNotificationPreferences(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 3 &&
-    ['price', 'news', 'benefits'].every(key => Object.hasOwn(value, key) && typeof value[key] === 'boolean');
-}
+export {validNotificationPreferences} from '../order-engine/browser/notification-preferences-ui.mjs';
 
 // Self-contained so the exact validation can also be installed in the research
 // fixture transport without modifying its preserved original source.

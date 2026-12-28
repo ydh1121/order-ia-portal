@@ -8,7 +8,7 @@ const once = (source, before, after) => {
 
 // Keep demonstration inboxes as separate mutable lists, just like the
 // actor-scoped product store. Explicit scenario overrides affect that actor only.
-function reviewInboxes(now) {
+export function reviewInboxes(now) {
   const notice = (id, category, title, body, readAt = null) => ({id, category, title, body, createdAt: now, readAt, revision: 1});
   return {
     buyer: [
@@ -53,6 +53,10 @@ export function researchNotificationFixtureSource(source) {
   // Supply both scoped quote IDs only while the review example owns the drawer.
   source = once(source, /\bif\s*\(\s*path\s*===\s*(['"])\/workspace\1\s*&&\s*!body\s*\)\s*return\b/g,
     "if(path==='/workspace'&&!body&&session.reviewConsultationWorkspace&&controls.scenario!=='empty'&&controls.persona==='buyer')return copy(session.reviewConsultationWorkspace);if(path==='/workspace'&&!body)return");
+  return reviewFixtureLabels(source);
+}
+
+export function reviewFixtureLabels(source){
   // Labels only for newly seeded IA samples. Keep stored data, actor keys,
   // order IDs and the sealed regular renderer unchanged.
   return source.replaceAll('QA 검토용 계란 · 30구','계란 · 30구').replaceAll('QA 샘플 출고처','예시 농장')

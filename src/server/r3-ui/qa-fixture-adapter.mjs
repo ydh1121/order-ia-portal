@@ -11,7 +11,14 @@ export const qaFixtureContract={
 
 // Self-contained so the authenticated artifact renderer can serialize this
 // function with the exact canonical installProductAdapter implementation.
-export function installQaFixtureAdapter(session={},installProductAdapter){
+export function installQaFixtureAdapter(session={},installProductAdapter,projection){
+ const now='2026-11-20T00:00:00.000Z';
+ const offer={id:'qa-offer-30',versionId:'qa-price-1',label:'QA 검토용 계란 · 30구',unitPrice:6000,minQuantity:30,shipmentOrigin:'QA 샘플 출고처',productId:'qa-egg-30',unit:'tray',supplierId:'qa-farm',grade:'large',packing:'packed'};
+ const purchase=(id,status,quantity,channel='store')=>({id,revision:1,status,createdAt:now,updatedAt:now,offerId:offer.id,quoteId:'qa-quote-'+id,product:offer.label,quantity,trays:quantity,unitPrice:offer.unitPrice,total:quantity*offer.unitPrice,paid:['PAID','DISPATCHED','RECEIVED'].includes(status)?quantity*offer.unitPrice:0,refunded:0,cancelledTrays:0,paymentMethod:status==='AWAITING_CARD'?'card':'cash',channel,date:now.slice(0,10),targetId:channel==='campaign'?'qa-campaign':'qa-store',target:channel==='campaign'?'QA 공동구매':'QA 샘플 사업장',supplierId:offer.supplierId,shipmentOrigin:offer.shipmentOrigin,serviceDate:'2026-11-21',carrier:status==='DISPATCHED'?'farm':'',tracking:'',receiptId:['PAID','DISPATCHED','RECEIVED'].includes(status)?'qa-receipt-'+id:null});
+ const samplePurchases=[purchase('qa-order-cash','AWAITING_CASH',30),purchase('qa-order-paid','PAID',40),purchase('qa-order-shipped','DISPATCHED',35),purchase('qa-order-card','AWAITING_CARD',30),purchase('qa-order-campaign','PAID',60,'campaign')];
+ // The private review host needs only this isolated sample, before any
+ // adapter, storage or browser state exists. No session field selects it.
+ if(projection==='buyer-purchases')return samplePurchases;
  if(typeof installProductAdapter!=='function')throw Error('QA_PRODUCT_ADAPTER_REQUIRED');
  window.ORDER_APP_ADAPTER?.fixture?.dispose?.();
  const copy=value=>JSON.parse(JSON.stringify(value));
@@ -22,14 +29,11 @@ export function installQaFixtureAdapter(session={},installProductAdapter){
  let nextReadToHold=null;
  const controller=new AbortController(),pending=new Set(),memory=new Map(),replays=new Map(),quotes=new Map(),evidencePackets=new Map(),calls=[],operations=[];
  let disposed=false,sequence=0,adapter,brandContext,arrivalPending=Boolean(initial.arrival),selectionKey=[session.screen,session.state].join('/');
- const now='2026-11-20T00:00:00.000Z';
- const offer={id:'qa-offer-30',versionId:'qa-price-1',label:'QA 검토용 계란 · 30구',unitPrice:6000,minQuantity:30,shipmentOrigin:'QA 샘플 출고처',productId:'qa-egg-30',unit:'tray',supplierId:'qa-farm',grade:'large',packing:'packed'};
- const purchase=(id,status,quantity,channel='store')=>({id,revision:1,status,createdAt:now,updatedAt:now,offerId:offer.id,quoteId:'qa-quote-'+id,product:offer.label,quantity,trays:quantity,unitPrice:offer.unitPrice,total:quantity*offer.unitPrice,paid:['PAID','DISPATCHED','RECEIVED'].includes(status)?quantity*offer.unitPrice:0,refunded:0,cancelledTrays:0,paymentMethod:status==='AWAITING_CARD'?'card':'cash',channel,date:now.slice(0,10),targetId:channel==='campaign'?'qa-campaign':'qa-store',target:channel==='campaign'?'QA 공동구매':'QA 샘플 사업장',supplierId:offer.supplierId,shipmentOrigin:offer.shipmentOrigin,serviceDate:'2026-11-21',carrier:status==='DISPATCHED'?'farm':'',tracking:'',receiptId:['PAID','DISPATCHED','RECEIVED'].includes(status)?'qa-receipt-'+id:null});
  const data={
   account:{revision:1,state:'ACTIVE',profile:{name:'QA 검토 회원',phone:'010-0000-0000',email:'qa-member@example.invalid',connections:[]}},
   notifications:[{id:'qa-notice-1',revision:1,title:'QA 납품 안내',body:'화면 검토용 알림입니다.',createdAt:now,readAt:null},{id:'qa-notice-2',revision:1,title:'QA 주문 안내',body:'실제 주문이 아닌 검토용 데이터입니다.',createdAt:now,readAt:now}],
   businesses:[{id:'qa-business-01',revision:1,updatedAt:now,profile:{name:'QA 샘플 사업장',road:'QA 검토용 소재지',postal:'00000',detail:'샘플 상세 주소',contactName:'QA 담당자',contactPhone:'010-0000-0000',storePhone:'',email:'qa-store@example.invalid',dropoff:'검토용 입구',jibun:'',region:'',providerId:'',addressProvider:'',regionSelection:null}}],
-  offers:[offer],purchases:[purchase('qa-order-cash','AWAITING_CASH',30),purchase('qa-order-paid','PAID',40),purchase('qa-order-shipped','DISPATCHED',35),purchase('qa-order-card','AWAITING_CARD',30),purchase('qa-order-campaign','PAID',60,'campaign')],
+  offers:[offer],purchases:samplePurchases,
   revenue:{revision:1,data:{initialReferral:true,contributors:[{name:'QA 기여자',code:'QA-REF',rate:100}]}},
   emailTemplates:{revision:1,data:{templates:[{id:'welcome',subject:'QA 가입 안내',body:'회원 이메일 화면을 검토하는 더미 문구입니다.'},{id:'verification',subject:'QA 인증 안내',body:'실제 인증 메일을 발송하지 않습니다.'},{id:'withdrawal',subject:'QA 탈퇴 안내',body:'실제 회원 정보와 연결되지 않습니다.'}]}},
   dashboard:{title:'검토용 업무 현황',scopeLabel:'QA 샘플 사업장',unit:'건',periods:[7,30,90].map((count,index)=>({id:String(count),label:count+'일',total:[35,63,151][index],change:[12.5,-3.4,8.2][index],points:Array.from({length:7},(_,i)=>({label:'검토 '+(i+1)+'일',value:[[2,4,3,7,5,8,6],[8,3,10,6,12,9,15],[12,22,14,28,18,32,25]][index][i]}))})),segments:[{id:'store',label:'사업장',amount:6,color:'#728dff'},{id:'farm',label:'농장',amount:4,color:'#50b3a2'},{id:'campaign',label:'공동구매',amount:2,color:'#c89cdd'}]},

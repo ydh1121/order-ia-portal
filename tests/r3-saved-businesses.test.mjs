@@ -5,8 +5,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {saveBusiness,readSavedBusinesses,projectSavedBusiness} from '../src/server/r3-business-directory.mjs';
 import {createSavedBusinessBridge} from '../src/server/r3-saved-business-client.mjs';
-import {bootBusinessDirectory,renderBusinessDirectory} from '../src/server/r3-business-directory-page.mjs';
-import {browserFunction} from '../src/server/browser-source.mjs';
+import {businessDirectorySource,renderBusinessDirectory} from '../src/server/r3-business-directory-page.mjs';
 import {r3ProductAsset} from '../src/server/r3-product-page.mjs';
 import {signedWorkspace} from './r3-business-identities.fixture.mjs';
 const {JSDOM}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
@@ -56,7 +55,7 @@ test('saved business UI really loads and writes the authenticated account and pr
  w.fetch=async(url,options={})=>{calls.push({url,options});if(url.endsWith('/session'))return Response.json({csrf:'test-csrf-1234567890123456',expiresAt:100000,practiceAllowed:true});if(options.method==='POST'){const b=JSON.parse(options.body);assert.equal(options.headers['X-IA-CSRF'],'test-csrf-1234567890123456');businesses=[{id:b.id,revision:1,profile:projectSavedBusiness(b.profile)}];if(lose){lose=false;throw Error('OFFLINE_AFTER_COMMIT');}return Response.json({id:b.id});}return Response.json({businesses});};
  const flush=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setTimeout(resolve,0));};
  try{
-  w.eval('('+browserFunction(bootBusinessDirectory)+')')(()=>undefined,{listRegionRoots:()=>[],listRegionLeaves:()=>[],regionSelection:()=>null});await flush();assert.equal(ready,1);assert.equal(w.document.getElementById('business-count').textContent,'0개');
+  w.eval('('+businessDirectorySource()+')')(()=>undefined,{listRegionRoots:()=>[],listRegionLeaves:()=>[],regionSelection:()=>null});await flush();assert.equal(ready,1);assert.equal(w.document.getElementById('business-count').textContent,'0개');
   w.document.getElementById('business-name').value=profile.name;w.document.getElementById('business-road').value=profile.road;
   const form=w.document.getElementById('business-form');form.dispatchEvent(new w.Event('submit',{cancelable:true}));await flush();assert.match(w.document.getElementById('business-status').textContent,/확인하지 못/);assert.equal(w.document.getElementById('business-name').value,profile.name);
   form.dispatchEvent(new w.Event('submit',{cancelable:true}));await flush();const posts=calls.filter(x=>x.options.method==='POST');assert.equal(posts.length,2);assert.equal(posts[0].options.body,posts[1].options.body);assert.match(w.document.getElementById('business-status').textContent,/저장했습니다/);assert.equal(w.document.querySelectorAll('.business-card').length,1);

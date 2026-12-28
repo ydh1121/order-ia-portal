@@ -38,15 +38,17 @@ const hash=value=>createHash('sha256').update(value).digest('hex'),identities={}
 // during both the local build and CI, without reaching a mutable remote.
 const uiManifest='src/server/order-engine/SOURCE.json';
 const {customerUI}=JSON.parse(await readFile(path.join(root,uiManifest)));
-if(!/^[a-f0-9]{40}$/.test(customerUI?.commit)||customerUI.files.length!==6)throw Error('Missing customer UI revision');
+const panels=['business-directory.mjs','issued-pass.mjs','management.mjs','notification-preferences-ui.mjs','notifications.mjs','saved-quote-panel.mjs'];
+const uiNames=['account-controls.css','address-ui.mjs','bottom-sheet.mjs','brand-account-menu.mjs','quote-controls.css','quote-controls.mjs',...panels];
+if(!/^[a-f0-9]{40}$/.test(customerUI?.commit)||customerUI.files.length!==uiNames.length)throw Error('Missing customer UI revision');
 sources.push(uiManifest);
-for(const name of ['account-controls.css','address-ui.mjs','bottom-sheet.mjs','brand-account-menu.mjs','quote-controls.css','quote-controls.mjs']){
+for(const name of uiNames){
  const source='web/'+name,local='browser/'+(name==='brand-account-menu.mjs'?'customer-':'')+name;
  const file='src/server/order-engine/'+local;
  const entry=customerUI.files.find(item=>item.source===source&&item.path===local);
  if(entry?.sha256!==hash(await readFile(path.join(root,file))))throw Error('Customer UI hash mismatch: '+source);
  sources.push(file);
- files.push([source,file]);
+ files.push([panels.includes(name)?'order-engine/'+local:source,file]);
 }
 for(const name of (await readdir(directory)).filter(name=>serverOnly.has(name)&&!['assets.gen.mjs','releases.gen.mjs'].includes(name)))sources.push('src/server/research-app/'+name);
 sources.push('src/server/product-ui/business-directory.mjs',...['page','client','model','xlsx','import','tree','defaults','qa'].map(name=>'src/server/r3-price-workspace-'+name+'.mjs'));

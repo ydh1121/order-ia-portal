@@ -1,3 +1,4 @@
+import {researchAssets} from '../src/server/research-app/assets.gen.mjs';
 import assert from 'node:assert/strict';
 import {after, test} from 'node:test';
 import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
@@ -27,7 +28,7 @@ const text = path => gunzipSync(Buffer.from(quoteFiles[path], 'base64')).toStrin
 const directory = await mkdtemp(join(tmpdir(), 'order-regular-services-'));
 const sourcePaths = Object.keys(quoteFiles).filter(path => path.startsWith('src/engine/') && path.endsWith('.mjs'))
   .concat(['web/address-contract.mjs', 'web/address-service.mjs', 'web/address-ui.mjs', 'web/region-reference.mjs']);
-for (const path of sourcePaths) {await mkdir(dirname(join(directory, path)), {recursive: true}); await writeFile(join(directory, path), text(path));}
+for (const path of sourcePaths) {await mkdir(dirname(join(directory, path)), {recursive: true}); await writeFile(join(directory, path), path==='web/address-ui.mjs' ? await (await serveResearchAsset(researchAssetBase+path)).text() : text(path));}
 const generated = await regularContactModuleSource();
 await mkdir(join(directory, 'bridge'), {recursive: true});
 await writeFile(join(directory, 'bridge/contact-ui.mjs'), generated.split('\n').map(line => line.startsWith('import ') ? line.replaceAll('/ia/research-assets/', pathToFileURL(directory + '/').href) : line).join('\n'));
@@ -67,10 +68,14 @@ test('the served quote controls and sheet gesture belong to one pinned product c
   const {customerUI} = await regularServiceSourceIdentity();
   assert.match(customerUI.commit, /^[0-9a-f]{40}$/);
   assert.deepEqual(customerUI.files.map(item => item.source).sort(), [
-    'web/account-controls.css', 'web/address-ui.mjs', 'web/bottom-sheet.mjs', 'web/brand-account-menu.mjs', 'web/quote-controls.css', 'web/quote-controls.mjs'
+    'web/account-controls.css', 'web/address-ui.mjs', 'web/bottom-sheet.mjs',
+    'web/brand-account-menu.mjs', 'web/business-directory.mjs', 'web/issued-pass.mjs',
+    'web/management.mjs', 'web/notification-preferences-ui.mjs', 'web/notifications.mjs',
+    'web/quote-controls.css', 'web/quote-controls.mjs', 'web/saved-quote-panel.mjs'
   ]);
-  for (const {source, sha256} of customerUI.files) {
-    const asset = await serveResearchAsset(researchAssetBase + source);
+  for (const {source, path, sha256} of customerUI.files) {
+    const assetPath=Object.hasOwn(researchAssets,source)?source:'order-engine/'+path;
+    const asset = await serveResearchAsset(researchAssetBase + assetPath);
     assert.equal(asset.status, 200);
     assert.match(asset.headers.get('Content-Type'), source.endsWith('.css') ? /^text\/css/ : /javascript/);
     const body = await asset.text();
@@ -448,6 +453,7 @@ test('business source adapter preserves original markup and works after the actu
   const bundled = await import('data:text/javascript;base64,' + Buffer.from(output.outputFiles[0].text).toString('base64'));
   const browser = await import('data:text/javascript;base64,' + Buffer.from(await bundled.getResearchBusinessPanelSource()).toString('base64'));
   assert.equal(browser.BUSINESS_PANEL_MARKUP, businessDirectoryPanelMarkup());
+  assert.deepEqual(browser.BUSINESS_SOURCE_IDENTITY.mutations, []);
   assert.notEqual(browser.BUSINESS_SOURCE_IDENTITY.originalControllerSha256, browser.BUSINESS_SOURCE_IDENTITY.researchControllerSha256);
   assert.throws(() => browser.bootResearchBusinessDirectory(() => {}, {}, {}), /RESEARCH_BUSINESS_ADAPTER_REQUIRED/);
 });

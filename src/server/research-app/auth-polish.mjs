@@ -561,7 +561,12 @@ export function installResearchAuthPolish(win,revealSheetField){
     }else if(state==='error'&&api.authState?.fixture&&api.authState.reason==='password_incorrect'){
       email.value='my@order.ooo';win.QAUI.syncField(email);
     }
-    email.addEventListener('input',()=>{status.textContent='';if(password.getAttribute('aria-invalid')==='true')win.QAUI.setFieldError(password,'');},{signal});
+    email.addEventListener('input',()=>{
+      // A failed credential pair belongs to the previous address. A missing
+      // password is still missing after an address-only edit.
+      if((password.value||status.textContent)&&password.getAttribute('aria-invalid')==='true')win.QAUI.setFieldError(password,'');
+      status.textContent='';
+    },{signal});
     let locked=null;
     function lock(value){
       if(value&&!locked){

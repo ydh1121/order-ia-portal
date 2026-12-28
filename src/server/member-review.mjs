@@ -1,6 +1,10 @@
 import {browserFunction} from './browser-source.mjs';
 import {readVerifiedPart} from './private-review-part.mjs';
 import {memberReview} from './r3-ui/member-review.gen.mjs';
+import {installQaFixtureAdapter} from './r3-ui/qa-fixture-adapter.mjs';
+import {reviewBuyerExamples} from './research-app/environment.mjs';
+import {reviewFixtureLabels,reviewInboxes} from './research-app/notification-fixture-source.mjs';
+import {defaultNotificationPreferences} from './research-app/notification-preferences-contract.mjs';
 
 const type='ORDER_MEMBER_REVIEW_V1';
 
@@ -16,13 +20,29 @@ export function memberReviewRequest(request,env,url){
   return params.size===1||params.size===2&&['320','390','1440'].includes(params.get('width'));
 }
 
+// Reuse only the buyer projections behind the existing fixed review scenes.
+// No account, authority, transport or storage object crosses the frame boundary.
+function buyerExamples(){
+  const now=Date.now();
+  const orders=installQaFixtureAdapter(undefined,undefined,'buyer-purchases');
+  const {purchases,cases}=reviewBuyerExamples({screen:'profile',state:'payment-summary'},now,orders);
+  for(const order of purchases){
+    order.target=reviewFixtureLabels(order.target);
+    order.shipmentOrigin=reviewFixtureLabels(order.shipmentOrigin);
+  }
+  const {quotes}=reviewBuyerExamples({screen:'saved-quote',state:'list'},now);
+  const businesses=reviewBuyerExamples({screen:'store-settings',state:'list'},now);
+  const notifications=reviewInboxes(orders[0].createdAt).buyer;
+  return {quotes,businesses,purchases,cases,notifications,preferences:defaultNotificationPreferences()};
+}
+
 // The owner session stays on the server. This tab remembers only synthetic
 // sign-in time and read state for this exact product commit.
-function runMemberReview(commit,protocol){
+function runMemberReview(commit,protocol,examples){
   const key='order.member-review.v1.'+commit,ttl=30*60*1000;
   const stage=document.querySelector('main'),status=document.getElementById('status');
   const fill=document.getElementById('fill'),hint=document.getElementById('hint');
-  let frame,port,timer,member=null,ready=false;
+  let frame,port,timer,member=null,ready=false,examplesSent=false;
   function valid(value){
     const now=Date.now();
     return Number.isSafeInteger(value?.at)&&value.at<=now&&now-value.at<ttl&&typeof value.unread==='boolean';
@@ -40,7 +60,7 @@ function runMemberReview(commit,protocol){
     if(member)timer=setTimeout(()=>{if(!expire())render();},Math.max(0,member.at+ttl-Date.now()));
   }
   function dispose(){
-    clearTimeout(timer);ready=false;
+    clearTimeout(timer);ready=false;examplesSent=false;
     port?.close();port=null;frame?.remove();frame=null;
   }
   function mount(mode){
@@ -69,6 +89,12 @@ function runMemberReview(commit,protocol){
     channel.onmessage=({data})=>{
       if(port!==channel||expire())return;
       if(data==='signed-out'){reset();return;}
+      if(data==='examples'){
+        if(!member||examplesSent)return;
+        examplesSent=true;
+        channel.postMessage({examples:location.hash==='#saved-quote/empty/email'?{...examples,quotes:[]}:examples});
+        return;
+      }
       if(ready&&(data==='simple'||data==='detailed')){mount(data);return;}
       if(data==='ready')ready=true;
       else if(data==='signed-in'&&!member){member={at:Date.now(),unread:true};save();}
@@ -87,6 +113,7 @@ function runMemberReview(commit,protocol){
 }
 
 function parentPage(nonce,width){
+  const examples=JSON.stringify(buyerExamples()).replaceAll('<','\\u003c');
   return `<!doctype html><html lang="ko"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>오더 · 합성 회원 검수</title>
@@ -101,7 +128,7 @@ iframe{flex:none;margin-inline:auto;border:0;width:${width?width+'px':'100%'};he
 @media(max-width:480px){header{font-size:13px;gap:8px;padding-inline:8px}button{padding-inline:8px}span{text-align:center}}
 </style>
 <header><strong id="status" role="status">비회원</strong><span>합성 검수 · 실제 정보 입력 금지</span><button type="button" id="fill" disabled>테스트 계정 입력</button><span id="hint" hidden>프로필 → 로그아웃</span></header>
-<main></main><script nonce="${nonce}">(${browserFunction(runMemberReview)})('${memberReview.commit}','${type}')</script></html>`;
+<main></main><script nonce="${nonce}">(${browserFunction(runMemberReview)})('${memberReview.commit}','${type}',${examples})</script></html>`;
 }
 
 export async function serveMemberReview(request,env,url,base,nonce){

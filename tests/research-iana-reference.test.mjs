@@ -26,7 +26,7 @@ const now=Date.parse(regularIanaReference.manifest.collectedAt)+1000;
 const directory=await mkdtemp(join(tmpdir(),'order-pinned-iana-'));
 for(const path of Object.keys(quoteFiles).filter(path=>path.startsWith('src/engine/')&&path.endsWith('.mjs'))
   .concat(['web/address-contract.mjs','web/address-service.mjs','web/address-ui.mjs','web/region-reference.mjs'])){
-  await mkdir(dirname(join(directory,path)),{recursive:true});await writeFile(join(directory,path),sealed(path));
+  await mkdir(dirname(join(directory,path)),{recursive:true});await writeFile(join(directory,path),path==='web/address-ui.mjs'?await(await serveResearchAsset(researchAssetBase+path)).text():sealed(path));
 }
 const loadModule=path=>import(pathToFileURL(join(directory,path)).href);
 const iana=await loadModule('src/engine/adapters/iana-browser.mjs');

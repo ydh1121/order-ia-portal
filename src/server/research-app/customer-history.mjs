@@ -1,4 +1,4 @@
-import {ui,dayLabel,money,orderStates,labels,enableSharing} from './customer-core.mjs';
+import {ui,dayLabel,money,orderStates,orderDetailRoute,labels,enableSharing} from './customer-core.mjs';
 
 const tabs=[
   ['전체',()=>true],
@@ -58,8 +58,7 @@ export function mountOrderHistory(shell,{adapter,navigate,signal,review}){
     const container=el('article','cu-order');container.dataset.state=item.status;
     const detail=btn('',()=>{
       if(!selectOrder(item))return;
-      const key=orderStates[item.status];
-      navigate({screen:'order-detail',state:key==='card'?'payment':key==='cancelled'?'cancel':key||'payment'});
+      navigate(orderDetailRoute(item));
     },'plain');
     detail.classList.add('cu-order-open');
     const date=item.serviceDate&&item.status!=='CANCELLED'?dayLabel(item.serviceDate)+' 납품':dayLabel(item.createdAt)+' 주문';

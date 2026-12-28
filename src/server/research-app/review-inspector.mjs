@@ -30,6 +30,10 @@ export function installResearchInspector(initialSession,options={}) {
   let frame=0,readyFrame=0,readyTimer=0,revision=0,routeRevision=0,pendingRoute=null,previousMissing='',projection=null,panels=null,lastActivity=-Infinity;
   const style=document.createElement('style');style.dataset.researchInspector='';
   style.textContent=`
+/* A transformed PC preview mirrors the backdrop outside its rasterized tile.
+   Blur the original content within that frame. Leave the sheet and hit testing alone. */
+html:has(style[data-research-inspector][data-pc-scaled]) #order-single #order-app-page .ob.footer-open .ob-shade{backdrop-filter:none;-webkit-backdrop-filter:none}
+html:has(style[data-research-inspector][data-pc-scaled]) #order-single:has(#order-app-page .ob.footer-open) :is(#order-app-header,.ob.footer-open .ob-stage){filter:blur(5px)}
 #r3-veil{position:fixed;inset:0;z-index:2147483647;cursor:crosshair;touch-action:pan-x pan-y;background:transparent;outline:none}
 #r3-veil[hidden],.approval-draft-pin[hidden]{display:none!important}
 #r3-pins{position:fixed;inset:0;z-index:2147483646;pointer-events:none}
@@ -175,7 +179,12 @@ export function installResearchInspector(initialSession,options={}) {
   function identity(el){while(el&&root.contains(el)){const id=elementIds.get(el);if(id&&anchors.get(id)===el)return id;el=el.parentElement;}return 'screen';}
   function schedule(){if(!frame&&!disposed)frame=requestAnimationFrame(()=>{frame=0;paint();});}
   const watchedAnimations=new WeakSet(),observedGeometry=new Set();
-  const resizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;
+  const host=window.frameElement, bound=host?.closest('.preview-bound');
+  function previewSize(){
+    if(bound)style.toggleAttribute('data-pc-scaled',innerWidth>=768&&host.getBoundingClientRect().width<innerWidth-.5);
+  }
+  const resizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(()=>{previewSize();schedule();}):null;
+  if(bound){previewSize();resizeObserver?.observe(bound);}
   function followGeometry(){
     const elements=new Set([root]);
     for(const anchor of [...pins.map(pin=>pin.anchor),draftAnchor])if(validAnchor(anchor)){const el=anchors.get(anchor.id);if(el)elements.add(el);}

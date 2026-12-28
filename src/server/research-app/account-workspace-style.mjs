@@ -19,8 +19,6 @@ export function accountWorkspaceCss(vectors){
   #order-single .obm-panel [data-obm-item="profile.logout"]:is(:hover,:active) .account-symbol{animation:order-exit .45s ease-in-out}
 }
 @keyframes order-exit{50%{transform:translateX(4px)}}
-#order-single .obm-panel .obm-page:is([data-obm-page^="profile."],[data-obm-page=notifications],[data-obm-page="manage.payments"],[data-obm-page="manage.delivery"]){width:var(--obm-page-limit)}
-#order-single .obm-panel .obm-page:is([data-obm-page^="profile."],[data-obm-page=notifications],[data-obm-page="manage.payments"],[data-obm-page="manage.delivery"]) .obm-panel-content{padding:0 8px 8px}
 #order-single .obm-panel .research-account-panel{min-width:0}
 #order-single .obm-panel .research-account-panel .account-identity{display:grid;gap:16px;padding:0;border:0}
 #order-single .obm-panel .research-account-panel .account-avatar{display:grid;grid-template-columns:1fr 72px 1fr;margin:0;align-items:center;gap:8px}
@@ -48,10 +46,7 @@ export function accountWorkspaceCss(vectors){
 #order-single .obm-panel .account-login-summary{display:grid;min-width:0;gap:4px;margin:0;padding:0;border:0;background:none;text-align:left}
 #order-single .obm-panel .account-login-summary dt{color:var(--panel-muted);font-size:var(--panel-caption);line-height:16px}
 #order-single .obm-panel .account-login-summary dd{margin:0;overflow-wrap:anywhere;line-height:20px;font-size:var(--panel-label);font-weight:650;letter-spacing:-.04em}
-#order-single .obm-panel .account-section-label,#order-single .obm-panel .account-preview h3,#order-single .obm-panel .research-notifications :is(.research-notifications-heading,.research-notification-preferences) h2{font-size:var(--panel-label);line-height:24px;font-weight:700;margin:0}
-#order-single .obm-panel .research-notifications[data-notifications-mode=preview] .research-notifications-heading{justify-content:flex-start;margin:0}
-#order-single .obm-panel [data-obm-page=notifications] .obm-heading{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#order-single .obm-panel [data-obm-page=notifications] .obm-panel-head{margin-bottom:4px}
+#order-single .obm-panel .account-section-label{font-size:var(--panel-label);line-height:24px;font-weight:700;margin:0}
 #order-single .obm-panel .research-account-panel .account-section-label{margin:20px 0 8px}
 #order-single .obm-panel .account-personal-form{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0;padding:0}
 #order-single .account-personal-form .account-personal-section{min-width:0;padding:0;margin:0;border:0}
@@ -88,21 +83,6 @@ export function accountWorkspaceCss(vectors){
 #order-single .obm-panel .account-device span{grid-area:1/3/3;color:#fff;background:#000;border-radius:16px;padding:4px 8px;font-size:12px;font-weight:650;white-space:nowrap}
 #order-single .obm-panel .account-device small{grid-area:2/2}
 #order-single .obm-panel .account-devices :is(p,small){font-size:12px;color:var(--panel-muted)}
-#order-single .obm-panel .mgmt-summary{display:grid;gap:12px;margin-bottom:16px}
-#order-single .obm-panel .account-preview{background:transparent;padding:0}
-#order-single .obm-panel .account-preview header{display:flex;align-items:center;gap:4px;justify-content:space-between;margin-bottom:4px}
-#order-single .obm-panel .account-preview button{color:inherit;border:0;background:transparent;font:inherit;cursor:pointer}
-#order-single .obm-panel .account-preview .account-count-link{display:flex;align-items:center;gap:8px;width:auto;min-height:44px;min-width:44px;padding:4px 8px;color:var(--panel-muted);font-size:16px;font-weight:600}
-#order-single .obm-panel .account-preview button::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);box-sizing:border-box}
-#order-single .obm-panel .account-preview article+article{margin-top:8px}
-#order-single .obm-panel .account-preview .account-record-link{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;width:100%;min-height:72px;text-align:left;overflow-wrap:anywhere;border-radius:12px;border:1px solid #e1e5eb;padding:12px 16px}
-#order-single .obm-panel .account-preview .account-record-link::after{grid-column:2;grid-row:1/3;color:var(--panel-muted)}
-#order-single .obm-panel .account-preview button:is(:hover,:focus-visible){color:#263854;border-color:#8995a5}
-#order-single .obm-panel .account-preview button:focus-visible{outline:2px solid var(--blue,#315de6);outline-offset:2px}
-#order-single .obm-panel .account-preview strong{font-size:16px;line-height:20px;font-weight:650}
-#order-single .obm-panel .account-preview :is(span,p){font-size:12px;color:var(--panel-muted);line-height:20px}
-#order-single .obm-panel .account-preview p{display:flex;align-items:center;gap:8px;margin:8px 0}
-#order-single .obm-panel .obm-panel-content:has(.mgmt-summary)>.btn{width:100%;min-height:48px;font-size:16px;background:#222832;color:white}
 #order-app-page .account-message{width:min(100%,480px);box-sizing:border-box;text-align:center;margin:0 auto;padding:clamp(48px,16vh,160px) 24px 32px;word-break:keep-all}
 #order-app-page .account-message .account-symbol{width:40px;height:40px;box-sizing:content-box;border-radius:24px;padding:16px;color:var(--blue,#315de6);background:#eff3ff}
 #order-app-page .account-message h1{font-size:24px;line-height:32px;margin:24px 0 8px}

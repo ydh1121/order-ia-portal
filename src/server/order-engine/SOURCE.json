@@ -58,17 +58,17 @@
     }
   ],
   "customerUI": {
-    "commit": "66fe5c46fbb206e85182f1f24ee43be8b877108c",
+    "commit": "cdb42ca9f0b9bfe7756df814e12ee87f216aa108",
     "files": [
       {
         "path": "browser/account-controls.css",
         "source": "web/account-controls.css",
-        "sha256": "16239b1f6d7045391dc4f12d6fc2f0c136aafdf10586b7e4231ce6cbc6f6b8c1"
+        "sha256": "8d6c213b876748c924b834173ab42ba474b3d235894e8c5f1ce068fc1105330f"
       },
       {
         "path": "browser/address-ui.mjs",
         "source": "web/address-ui.mjs",
-        "sha256": "097686641c0a9bf5a1930bd8a8beb3b6a27f4796fda78d2b4f6d38c3a76d2f6b"
+        "sha256": "10557a313fa4ab934a94afd1bef993326d39fd3a34227d24978176c81b3761d8"
       },
       {
         "path": "browser/bottom-sheet.mjs",
@@ -78,7 +78,7 @@
       {
         "path": "browser/customer-brand-account-menu.mjs",
         "source": "web/brand-account-menu.mjs",
-        "sha256": "cbd1324bf51e3baaed9361f81e08aff9fdea8c5b70ae657c8a3bc4c3a7639d32"
+        "sha256": "8a7ea9dba6b026f936aa4f9310f38fc8b39c92c76365e540463e2d67a935764d"
       },
       {
         "path": "browser/quote-controls.css",
@@ -89,6 +89,36 @@
         "path": "browser/quote-controls.mjs",
         "source": "web/quote-controls.mjs",
         "sha256": "004a08c9bacc94515c9c2b0f5b95079e2995246c0c6245eedcbcdbf7eeed4b75"
+      },
+      {
+        "path": "browser/business-directory.mjs",
+        "source": "web/business-directory.mjs",
+        "sha256": "e415ac432e15310a1ea20929cbd2831a8775038bd6ed33cb809424b746636244"
+      },
+      {
+        "path": "browser/issued-pass.mjs",
+        "source": "web/issued-pass.mjs",
+        "sha256": "d62ed5320da7ee01ba96fb37aae340ca6e186ea6b724a0dfed6a8ec58b75139c"
+      },
+      {
+        "path": "browser/management.mjs",
+        "source": "web/management.mjs",
+        "sha256": "4263001a04020969454a54a0e9a2e03b94a81fd7b2654ac2b28781d14940b4f6"
+      },
+      {
+        "path": "browser/notification-preferences-ui.mjs",
+        "source": "web/notification-preferences-ui.mjs",
+        "sha256": "898ee9a22724dcc28ff1e1fae522f49e1139f3f7a7984fb8bcbfa6c73dc94e73"
+      },
+      {
+        "path": "browser/notifications.mjs",
+        "source": "web/notifications.mjs",
+        "sha256": "b6be962d09049066440e1035898efc5b122e39afd5aea146b6e8b1dcd7d02f46"
+      },
+      {
+        "path": "browser/saved-quote-panel.mjs",
+        "source": "web/saved-quote-panel.mjs",
+        "sha256": "e437e44bef7da0bdd1831ec7fff8621d9c3cd92527a6c227af740ecd8c9547c2"
       }
     ]
   }

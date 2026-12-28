@@ -5,6 +5,7 @@ import {installAvatar} from './avatar-picker.mjs';
 import {mountQuoteCompany} from './company-footer.mjs';
 import {mountQuickPin} from './quick-pin.mjs';
 import {isCustomerSurface,mountCustomerOperations} from './customer-operations.mjs';
+import {orderDetailRoute} from './customer-core.mjs';
 import {mountResearchManagement} from './management.mjs';
 import {readQuotePreview} from './quote-preview-client.mjs';
 import {skeletonReadyState,mountSceneSkeleton} from './scene-skeleton.mjs';
@@ -333,6 +334,7 @@ export async function mountResearchApplication(config, environment) {
     route={...researchRoute({screen:'quote-result',state,mode},route),kind:'quote'};
     pageRoute=route;
   }
+  let ledgerReturn=null;
   async function mountPage(next,sequence,{restartQuote=false,introScene=null,priceSelected=false,quoteFixtureScope=false,resumeIssued=false}={}){
     const issuedId=new URL(win.location.href).searchParams.get('quote')||'';
     if(next.screen==='quote-result'&&!fixtureSelecting&&(resumeIssued||!config.inspect&&/^[a-z0-9_-]{1,128}$/i.test(issuedId))){
@@ -367,7 +369,16 @@ export async function mountResearchApplication(config, environment) {
         pageDispose=mountResearchBusinessPanel({container:page,adapter,services,signal,body:true,initialState:next.state,bindMenu:environment.bindToolbarMenu,
           businessId:fixtureSelecting||config.inspect||environment.singlePreview?adapter.fixture?.inspect().data.businesses[0]?.id:undefined,
           loadModule:environment.loadBusinessModule,push:(id,title)=>brandMenu?.open(id,{title})});
-      }else pageDispose=mountResearchManagement({container:page,screen:next.screen,adapter,navigate,signal});
+      }else{
+        const resumeKey=pageRoute?.screen==='order-detail'&&!fixtureSelecting&&ledgerReturn?.screen===next.screen&&
+          ledgerReturn.adapter===adapter&&ledgerReturn.id===adapter.selectedPurchaseId?ledgerReturn.key:null;
+        ledgerReturn=null;
+        pageDispose=mountResearchManagement({container:page,screen:next.screen,adapter,navigate,signal,resumeKey,
+          orderDetail:adapter.context?.persona==='buyer'?(order,key)=>{
+            ledgerReturn={adapter,screen:next.screen,id:order.id,key};
+            return orderDetailRoute(order);
+          }:null});
+      }
       page.dataset.researchSceneConnection='connected';pageRoute=next;return;
     }
     if(pinPage(next)){

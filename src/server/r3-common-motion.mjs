@@ -2,29 +2,8 @@
 // Recipes: https://transitions.dev (01,05,07,14,27), https://designbookmark.com/motion
 // Springy Input / Tag Input, and kokonut-labs/kokonutui wheel-picker.tsx (MIT).
 // The native field retains its value, selection, composition and form submission.
-// Paint-only primitives are shared by button, checkbox and navigation owners.
-// Their callers retain state, events, accessibility and variant dimensions.
-export function createCommonControlPaint(doc){
- const win=doc.defaultView;
- if(win?.ORDER_COMMON_CONTROL_PAINT)return win.ORDER_COMMON_CONTROL_PAINT;
- const api={
-  switchTrack(){
-   const track=doc.createElement('span');track.className='r3-switch-track';track.setAttribute('aria-hidden','true');
-   const thumb=doc.createElement('span');thumb.className='r3-switch-thumb';track.append(thumb);return track;
-  },
-  chevron({size=16,strokeWidth=1.5,linecap,linejoin,focusable}={}){
-   const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg');
-   const attrs={width:size,height:size,viewBox:'0 0 16 16',fill:'none',stroke:'currentColor','stroke-width':strokeWidth,'stroke-linecap':linecap,'stroke-linejoin':linejoin,focusable};
-   for(const [name,value]of Object.entries(attrs))if(value!==undefined)svg.setAttribute(name,String(value));
-   for(const [part,d]of [['top','M6 4L10 8'],['bot','M10 8L6 12']]){
-    const path=doc.createElementNS(ns,'path');path.setAttribute('class','t-learn-arm t-learn-arm-'+part);path.setAttribute('d',d);svg.append(path);
-   }
-   return svg;
-  }
- };
- if(win)win.ORDER_COMMON_CONTROL_PAINT=api;
- return api;
-}
+import {createCommonControlPaint} from './order-engine/browser/notification-preferences-ui.mjs';
+export {createCommonControlPaint};
 
 export function createCommonMotion(win=window,controlPaint=createCommonControlPaint(win.document)){
  if(win.ORDER_COMMON_MOTION?.version==='motion21')return win.ORDER_COMMON_MOTION;
@@ -73,22 +52,7 @@ export function createCommonMotion(win=window,controlPaint=createCommonControlPa
 }
 .r3-tag-removing{pointer-events:none!important;overflow:hidden!important;min-width:0!important;white-space:nowrap!important}
 .r3-persisted-switch{display:inline-flex;align-items:center;gap:10px;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer}
-/* Transitions.dev Toggle (27). Initial and restored states are static.
-   The native checkbox and the saved button use the same geometry and motion. */
-.r3-switch-track{--r3-travel:14.66px;--r3-toggle-ease:cubic-bezier(.34,1.35,.64,1);position:relative;display:inline-block;box-sizing:border-box;width:44px;height:22px;flex:none;border-radius:99px;background:rgba(0,0,0,.12);transition:background 0ms var(--r3-toggle-ease);pointer-events:none}
-[data-theme=dark] .r3-switch-track{background:rgba(255,255,255,.15)}
-.r3-switch-thumb{position:absolute;inset:3.67px auto auto 3.67px;width:22px;height:14.67px;border-radius:99px;background:white;box-shadow:0 2px 6px #0000000d,0 4px 42px #0000000f;translate:0 0}
-button[role=switch][data-on=true]>.r3-switch-track,input[role=switch]:checked+.r3-switch-track{background:var(--blue,#315de6)}
-button[role=switch][data-on=true]>.r3-switch-track .r3-switch-thumb,input[role=switch]:checked+.r3-switch-track .r3-switch-thumb{translate:var(--r3-travel) 0}
-@media(prefers-reduced-motion:no-preference){
- button[role=switch].is-init[data-on=true]>.r3-switch-track .r3-switch-thumb,input[role=switch].is-init:checked+.r3-switch-track .r3-switch-thumb{animation:r3-toggle-on 350ms var(--r3-toggle-ease) both}
- button[role=switch].is-init[data-on=false]>.r3-switch-track .r3-switch-thumb,input[role=switch].is-init:not(:checked)+.r3-switch-track .r3-switch-thumb{animation:r3-toggle-off 350ms var(--r3-toggle-ease) both}
-}
-@keyframes r3-toggle-on{0%{translate:0 0}55%{translate:calc(var(--r3-travel) + 1px) 0}80%,100%{translate:var(--r3-travel) 0}}
-@keyframes r3-toggle-off{0%{translate:var(--r3-travel) 0}55%{translate:-1px 0}80%,100%{translate:0 0}}
-@media(prefers-reduced-motion:reduce){.r3-switch-thumb{animation:none!important}}
-@media(forced-colors:active){.r3-switch-track{forced-color-adjust:none;background:CanvasText}.r3-switch-thumb{background:Canvas}button[role=switch][data-on=true]>.r3-switch-track,input[role=switch]:checked+.r3-switch-track{background:Highlight}}
-.r3-persisted-switch[aria-busy=true]{cursor:progress}@media(forced-colors:none){.r3-persisted-switch:focus-visible{outline:0}}
+${controlPaint.switchCss}.r3-persisted-switch[aria-busy=true]{cursor:progress}@media(forced-colors:none){.r3-persisted-switch:focus-visible{outline:0}}
 .r3-wheel{position:relative!important;overflow:hidden!important;height:220px!important;min-height:220px;touch-action:none;perspective:900px;scroll-snap-type:none!important;overscroll-behavior:contain}
 .r3-wheel>.wheel-spacer{display:none!important}
 .r3-wheel>[role=option]{position:absolute!important;left:0;right:0;top:calc(50% - 22px)!important;width:100%;height:44px;min-height:44px!important;margin:0!important;box-sizing:border-box;backface-visibility:hidden;transform-origin:center center;transition:none!important;will-change:transform;white-space:nowrap}
