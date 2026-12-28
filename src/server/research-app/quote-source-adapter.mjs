@@ -454,7 +454,7 @@ export function getResearchQuoteSource(path,source){
   }
   if(path==='web/quote-result-screen.mjs')return researchQuoteResultSource(source);
   if(path==='web/app.mjs'){
-    source="import {paintOneTimeOrders,showAddressReselection,deliveryActions,deliverySubtitle,deliverySummary,bindSimplePriceViewport} from './quote-controls.mjs';\n"+source;
+    source="import {paintOneTimeOrders,showAddressReselection,deliveryActions,deliverySubtitle,deliverySummary,bindSimplePriceViewport,missingCurrentPrice} from './quote-controls.mjs';\n"+source;
     source=once(source,'다른 탭에서 입력이 변경되었습니다. 새로고침 후 다시 확인해 주세요.','저장된 내용이 달라졌어요. 입력한 내용을 확인해 주세요.');
     // Keep the application's glyph animation. The old quote editor also
     // translated the input itself on every key, including masked fields.
@@ -628,7 +628,7 @@ import {evaluateDate} from './order-date.mjs';
 import {dateModeOptions} from './q4-date.mjs';`);
     source=once(source,"function simpleVerdict(){",`function inspectSimpleQuote(state){
  const verdict=inspectSimpleDraft(state),{q2,q4}=verdict.stages,simple=state.simpleQuote;
- if(!simple.specUnknown&&(q2.ready||state.lines[0]&&!valid(state.lines[0].price))&&verdict.proofBlockers.includes('CURRENT_PRICE_OR_PACKAGE_REQUIRED')){
+ if(missingCurrentPrice(simple,state.lines[0],q2.ready,verdict.proofBlockers)){
   q2.issues.push('CURRENT_PRICE_REQUIRED');q2.ready=false;
  }
  // Empty is optional. An existing date can expire between save and restore.
