@@ -95,7 +95,7 @@ function runMemberReview(commit,protocol,examples){
         channel.postMessage({examples:location.hash==='#saved-quote/empty/email'?{...examples,quotes:[]}:examples});
         return;
       }
-      if(ready&&(data==='simple'||data==='detailed')){mount(data);return;}
+      if(ready&&(data==='simple'||data==='detailed'&&member)){mount(data);return;}
       if(data==='ready')ready=true;
       else if(data==='signed-in'&&!member){member={at:Date.now(),unread:true};save();}
       else if(data==='read'&&member){member.unread=false;save();}
