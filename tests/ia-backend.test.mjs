@@ -343,6 +343,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Keep the two buyer-review catalogs and the pack from before the quote labels.
+  ['5d912ae573d702e61c874b0781def36424a284901f319a7cfe3f8ff37a871439',{
+   pack:'f1bd619022d7f4f482bc6d2f3f5a176878e1672c7e7006da0b2c6a295b109cf4',
+   simple:'64199aa7b112f1936316aa32bbb7da0216c277f4b88c390f979c7dc3697b7bb5',detailed:'1cad5784f2411d31066a627845ae079abaf09d2a56d389921bbb2fe0a4fae8fc'
+  }],
   // Retain the exact pack and catalogs preceding the private buyer fixture change.
   ['fa62e26a18256115b7ccfa61ce950cc8a385f34c6b813bc7ef0a94fb2720f855',{
    pack:'f0cd429e050e3cf51c09a35e305cfc93fce1258a48add525ab2044e28f9fcfc7',

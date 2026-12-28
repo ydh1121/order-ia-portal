@@ -454,7 +454,7 @@ export function getResearchQuoteSource(path,source){
   }
   if(path==='web/quote-result-screen.mjs')return researchQuoteResultSource(source);
   if(path==='web/app.mjs'){
-    source="import {deliveryActions,deliverySubtitle,deliverySummary,bindSimplePriceViewport} from './quote-controls.mjs';\n"+source;
+    source="import {paintOneTimeOrders,showAddressReselection,deliveryActions,deliverySubtitle,deliverySummary,bindSimplePriceViewport} from './quote-controls.mjs';\n"+source;
     source=once(source,'다른 탭에서 입력이 변경되었습니다. 새로고침 후 다시 확인해 주세요.','저장된 내용이 달라졌어요. 입력한 내용을 확인해 주세요.');
     // Keep the application's glyph animation. The old quote editor also
     // translated the input itself on every key, including masked fields.
@@ -540,19 +540,10 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
     render();
     if(!researchEnvironment||researchEnvironment.canFocus())$('simple-known-edit').focus({preventScroll:true});
    }`);
-    // A one-time order belongs to the linked delivery rows. A quantity of
-    // one alone says nothing about how often a customer will order.
     source=once(source," q2Numeric.refresh();q2UnitMenu.refresh();paintQ2Costs();syncQ2Tracks();",`
- if(!simpleMode)for(const row of rows){
-  const linked=S.allocations.filter(a=>String(a.lineId)===row.dataset.lineId);
-  const once=linked.length>0&&linked.every(a=>a.mode==='ONCE'&&a.modeExplicit);
-  const label=row.querySelector('[data-q2-once]');
-  if(once&&!label){
-   const badge=document.createElement('span');badge.dataset.q2Once='';badge.textContent='1회 주문';
-   row.querySelector('legend')?.append(badge);
-  }else if(!once)label?.remove();
- }
+ if(!simpleMode)paintOneTimeOrders(rows,S.allocations);
  q2Numeric.refresh();q2UnitMenu.refresh();paintQ2Costs();syncQ2Tracks();`);
+    source=once(source,'\n}\nfunction q3PaintErrors(issues,','\n showAddressReselection(trigger,addressStatus(siteEditing).issue);\n}\nfunction q3PaintErrors(issues,');
     // Carry the validation intent through the regular helper and pick handler.
     // Both verdicts own their copy, and unrelated SKU errors use the same helper.
     source=once(source,"const err=(id,message)=>{const node=$(id);if(!node)return;",`const err=(id,message,missingChoices=false)=>{

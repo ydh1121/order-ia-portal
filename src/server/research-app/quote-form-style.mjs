@@ -105,7 +105,6 @@ ${errorStage}>.accordion-trigger .stage-check path{stroke:var(--order-control-er
 #order-app-quote [data-research-quote] #q2-lines>.line-panel>legend{margin-bottom:var(--ui-field-nested-gap)}
 #order-app-quote [data-research-quote] #q2-lines .line-subtotal{padding-top:12px}
 #order-app-quote [data-research-quote] #q2-aggregate{gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line,#e3e8eb)}
-#order-app-quote [data-research-quote] #q2-lines [data-q2-once]{display:inline-flex;margin-inline-start:8px;padding:2px 6px;border-radius:6px;color:#2344ae;background:#e9efff;font-size:var(--type-meta);white-space:nowrap}
 /* The same line box centers both labels against their visible reel. */
 #order-app-quote [data-research-quote] #section-q2 :is(.line-subtotal,#q2-aggregate):not([hidden]){display:flex;align-items:center}
 #order-app-quote [data-research-quote] #section-q2 :is(.line-subtotal,#q2-aggregate)>output:not([hidden]){display:inline-flex;align-items:center;justify-content:flex-end;line-height:var(--reel-cell,1.2em);font-variant-numeric:normal;letter-spacing:inherit}
