@@ -15,9 +15,9 @@ def check_account_arrow_palette(page):
         row = rows[key]
         hover = state == 'hover'
         color, shift = (blue, 2) if hover else (neutral, 0)
-        arrow = row.locator('.obm-chevron svg')
+        arrow = row.locator('.obm-chevron > svg.obm-arrow')
         expect(arrow).to_have_css('stroke', color)
-        expect(row.locator('.t-learn-chevron')).to_have_css('transform', f'matrix(1, 0, 0, 1, {shift}, 0)')
+        expect(arrow).to_have_css('transform', f'matrix(1, 0, 0, 1, {shift}, 0)' if hover else 'none')
         sample = row.evaluate("""row => {
             const box = row.querySelector('.obm-chevron');
             const svg = box.querySelector('svg');
