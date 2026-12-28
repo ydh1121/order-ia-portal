@@ -721,6 +721,9 @@ def core_checks(open_source, receipt):
         gate.get_by_role('button',name='입력하기').click()
         wait_review_session(page.native_page, 'q1')
         expect(page.container).to_have_js_property('inert', False)
+        expect(page.locator('#section-q1 > .accordion-trigger')).to_be_focused()
+        page.native_page.keyboard.press('Tab')
+        expect(page.locator('#sku-editor [data-pick="housing"]').first).to_be_focused()
         for field, value in [('housing','1'), ('size','대란'), ('pack','30')]:
             page.locator(f'#sku-editor [data-pick="{field}"][data-value="{value}"]').click()
         expect(page.locator('#added-lines .sku-entry')).to_have_count(1)
