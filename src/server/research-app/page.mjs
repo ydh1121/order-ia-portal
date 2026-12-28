@@ -230,6 +230,7 @@ export async function serveResearchAsset(path,env,origin='https://order-ia-porta
   const name=match[2];if(staticCache.has(name))return response(await staticCache.get(name));
   let body,type='text/javascript; charset=utf-8';
   if(name==='r3-ui/pin-projection.mjs')body=getResearchPinProjectionModule();
+  else if(name==='web/contact-ui.mjs')body=getResearchQuoteSource(name,await inflate(researchAssets[name]));
   else if(Object.hasOwn(researchAssets,name)){body=await inflate(researchAssets[name]);if(name.endsWith('.css'))type='text/css; charset=utf-8';}
   else if(name==='order-engine/browser/brand-account-menu.mjs')body="export * from '../../web/brand-account-menu.mjs';";
   else if(name==='extension/brand-account-menu.mjs')body="export * from '../web/brand-account-menu.mjs';";
@@ -250,7 +251,7 @@ export async function serveResearchAsset(path,env,origin='https://order-ia-porta
     const [screen,state,variant]=name.slice(6,-4).split('/'),scene=await researchScene(screen,state,variant);if(!scene)return response('Unknown application route.','text/plain; charset=utf-8',404);
     body=(['researchNotifications','researchAccount','researchManagement'].includes(scene.family)?'export const modules=[];':'export {modules} from "'+researchAssetBase+'runtime/'+scene.family+'.mjs";')+'export const scene='+js({screen:scene.row.screen,state:scene.row.state,html:scene.html,styles:scene.css?[scene.css]:[]})+';';
   }else{
-    const original=r3ProductAsset('/ia/r3-product/'+name);if(!original.ok)return response('Unknown application asset.','text/plain; charset=utf-8',404);
+    const original=r3ProductAsset('/ia/r3-product/'+name,{sharedControls:true});if(!original.ok)return response('Unknown application asset.','text/plain; charset=utf-8',404);
     body=await original.text();type=original.headers.get('Content-Type')||type;
     if(name.endsWith('.mjs'))body=getResearchQuoteSource(name,body);
     else if(name.endsWith('.css'))body=getResearchQuoteStyleSource(name,body);

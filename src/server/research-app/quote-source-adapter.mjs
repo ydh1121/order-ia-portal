@@ -1,10 +1,11 @@
+import {resolveSiteRegion} from '../order-engine/browser/business-directory.mjs';
 import {ianaTransportExpression} from './regular-iana-reference.mjs';
 import {quoteInputMarkup} from '../quote-input-flow.mjs';
 import {quoteTemplate,quoteCommit} from '../r3-product-sources.mjs';
 import {mountIssuedPass} from './issued-pass.mjs';
 import {browserFunction} from '../browser-source.mjs';
 import {mountQuoteLock,quoteLockMarkup,quoteLockCss} from './quote-preview.mjs';
-import {mountSavedBusinessPicker} from '../r3-saved-business-client.mjs';
+import {savedBusinessPickerSource} from '../r3-saved-business-client.mjs';
 import {createQuoteDraftSync,mountQuoteDraftSync} from '../r3-quote-draft-client.mjs';
 import {mountResearchClosedQuoteRows} from './quote-row-swipe.mjs';
 
@@ -17,21 +18,7 @@ const once=(source,marker,replacement)=>{
   return source.replace(marker,replacement);
 };
 
-// Resolve text-only directory entries against the original legal-area catalog.
-// Never infer a district from its name alone, or upgrade a road to address proof.
-export function resolveSiteRegion(profile,roots,leaves,select){
-  const aliases={'서울시':'서울','부산시':'부산','대구시':'대구','인천시':'인천','대전시':'대전','울산시':'울산','세종시':'세종','경상남도':'경남','경상북도':'경북','충청남도':'충남','충청북도':'충북','전라북도':'전북','강원도':'강원','제주도':'제주'};
-  const short=label=>aliases[label]||label.replace(/(특별자치시|특별자치도|특별시|광역시|도)$/,'');
-  for(const raw of [profile.region,profile.road,profile.jibun]){
-    const [prefix,...rest]=String(raw||'').trim().split(/\s+/);
-    const root=roots().find(row=>row.label===prefix||short(row.label)===short(prefix));
-    if(!root)continue;
-    const direct=select(root.code,root.code);if(direct)return direct;
-    const district=leaves(root.code).find(row=>row.label===rest[0]||row.label===rest.slice(0,2).join(' '));
-    if(district)return select(root.code,district.code);
-  }
-  return null;
-}
+export {resolveSiteRegion};
 
 // A fresh form has one empty slot. Further additions retain existing selections
 // and convert a scalar count to individual rows only within the existing limit.
@@ -414,47 +401,9 @@ export function getResearchQuoteSource(path,source){
     return source.replaceAll('calendars.get(root.ownerDocument)','calendars.get('+owner+')');
   }
   if(typeof source!=='string')throw TypeError('RESEARCH_QUOTE_SOURCE_REQUIRED');
-  if(path==='web/spinning-counter.mjs'){
-    // Keep the original entry roll. During edits update one decorative text
-    // node per cost. The owner already publishes the exact semantic value and
-    // cancels stale frames on retarget, hide, reduced motion and destruction.
-    source=once(source,'const publishState=next=>{state=next;',`let displayed=null;
-  function writeAmount(text){
-    if(reel.childNodes.length===1&&reel.firstChild.nodeType===3){
-      if(reel.firstChild.data!==text)reel.firstChild.data=text;
-    }else reel.textContent=text;
-  }
-  const publishState=next=>{
-    if(next!=='rolling')displayed=null;
-    if(next==='settled'&&value!==null){columns=[];writeAmount(value);}
-    state=next;`);
-    source=once(source,'function set(next,{visible=true}={})','function set(next,{visible=true,editing=false}={})');
-    // Use only the validated output strings. Interpolated frames never enter
-    // the quote model, and even large currency amounts retain integer precision.
-    return once(source,'const digits=next.replace(',String.raw`if(editing){
-      columns=[];presented=visible;
-      if(!visible||media?.matches||!view.requestAnimationFrame){settle();return true;}
-      const from=displayed??BigInt(previous?.replace(/\D/g,'')||'0');
-      const to=BigInt(next.replace(/\D/g,'')),token=generation;
-      if(from===to){settle();return true;}
-      const start=doc.timeline?.currentTime??view.performance.now();
-      const paint=amount=>{displayed=amount;writeAmount(amount.toLocaleString('ko-KR')+'원');};
-      const count=time=>{
-        if(destroyed||generation!==token)return;
-        const progress=Math.max(0,(time-start)/240);
-        if(progress>=1||output.isConnected===false){raf=0;publishState('settled');return;}
-        const fraction=BigInt(Math.floor((1-(1-progress)**3)*1000000));
-        paint(from+(to-from)*fraction/1000000n);
-        raf=view.requestAnimationFrame(count);
-      };
-      publishState('rolling');paint(from);raf=view.requestAnimationFrame(count);
-      return true;
-    }
-    const digits=next.replace(`);
-  }
   if(path==='web/quote-result-screen.mjs')return researchQuoteResultSource(source);
   if(path==='web/app.mjs'){
-    source="import {paintOneTimeOrders,showAddressReselection,deliveryActions,deliverySubtitle,deliverySummary,bindSimplePriceViewport,missingCurrentPrice} from './quote-controls.mjs';\n"+source;
+    source="import {paintOneTimeOrders,focusQuoteStage,simpleSkuAction,showAddressReselection,siteHeading,deliveryActions,deliverySubtitle,deliverySummary,bindSimplePriceViewport,missingCurrentPrice} from './quote-controls.mjs';\n"+source;
     source=once(source,'다른 탭에서 입력이 변경되었습니다. 새로고침 후 다시 확인해 주세요.','저장된 내용이 달라졌어요. 입력한 내용을 확인해 주세요.');
     // Keep the application's glyph animation. The old quote editor also
     // translated the input itself on every key, including masked fields.
@@ -730,10 +679,11 @@ function simpleVerdict(){`);
       "const err=(id,message,missingChoices=false)=>{if(id==='err-q3'&&simpleMode&&message==='사업장 수와 지역을 확인해 주세요.'){simpleUI.revealRegions();message='';}");
     // A keyboard focus change or a mode dialog opened after this request owns
     // focus. Its close must not be overwritten by an older accordion RAF.
+    // A collapsed panel becoming inert moves focus to the body without a new selection.
     source=once(source,'function cancelRegularStageNavigation(){regularStageEpoch++;}',"function cancelRegularStageNavigation(){regularStageEpoch++;}if(researchEnvironment)window.addEventListener('focusin',cancelRegularStageNavigation,{capture:true});");
     source=once(source,'function navigateRegularStage(q){const seq=++regularStageEpoch;',"function navigateRegularStage(q){const seq=++regularStageEpoch,focusAtRequest=researchEnvironment?document.body.ownerDocument.activeElement:null;");
-    source=once(source,"if(seq!==regularStageEpoch||$('q4-regular-dialog').open)return;const target=","if(seq!==regularStageEpoch||$('q4-regular-dialog').open)return;if(researchEnvironment){for(let boundary=document.body;boundary;boundary=boundary.parentElement)if(boundary.hidden||boundary.inert)return;if(current!=='form'||document.querySelector('dialog[open]')||document.body.ownerDocument.activeElement!==focusAtRequest)return;}const target=");
-    source=once(source,"target.scrollIntoView({block:'nearest',behavior:'instant'});target.focus({preventScroll:true});","target.scrollIntoView({block:'nearest',behavior:'instant'});if(!researchEnvironment||researchEnvironment.canFocus())target.focus({preventScroll:true});");
+    source=once(source,"if(seq!==regularStageEpoch||$('q4-regular-dialog').open)return;const target=","if(seq!==regularStageEpoch||$('q4-regular-dialog').open)return;if(researchEnvironment){for(let boundary=document.body;boundary;boundary=boundary.parentElement)if(boundary.hidden||boundary.inert)return;const owner=document.body.ownerDocument;const collapsed=owner.activeElement===owner.body&&focusAtRequest?.closest('[inert]');if(current!=='form'||document.querySelector('dialog[open]')||owner.activeElement!==focusAtRequest&&!collapsed)return;}const target=");
+    source=once(source,"target.scrollIntoView({block:'nearest',behavior:'instant'});target.focus({preventScroll:true});","target.scrollIntoView({block:'nearest',behavior:'instant'});if(!researchEnvironment||researchEnvironment.canFocus())focusQuoteStage(target);");
     source=once(source," requestAnimationFrame(()=>{const target=simpleMode&&editing.specUnknown?$('simple-known-edit'):$('picks-housing').querySelector('button[aria-pressed=\"true\"]')||$('picks-housing').querySelector('button');target?.focus({preventScroll:true});});",
       " if(!researchEnvironment||researchEnvironment.canFocus())requestAnimationFrame(()=>{if(researchEnvironment&&!researchEnvironment.canFocus())return;const target=simpleMode&&editing.specUnknown?$('simple-known-edit'):$('picks-housing').querySelector('button[aria-pressed=\"true\"]')||$('picks-housing').querySelector('button');target?.focus({preventScroll:true});});");
     // Presentation follows the regular saved model. These seams neither create
@@ -741,8 +691,8 @@ function simpleVerdict(){`);
     source=once(source,"$('add-line').innerHTML='<span class=\"ui-text-plus\" aria-hidden=\"true\">+</span><span>계란 추가</span>';","$('add-line').textContent='계란 추가';");
     source=once(source,"bindSavedRowActions($('page-form'));","bindSavedRowActions($('page-form'));const releaseResearchClosedQuoteRows=("+browserFunction(mountResearchClosedQuoteRows)+")($('page-form'));");
     source=once(source,"savedRowActions(itemIdentity(line),'edit','remove',line.id,'수정','삭제','sku-entry-actions')",
-      "simpleMode ? '<span class=\"code1-text-actions\">' + CODE1_UI.textAction('수정','edit',esc(line.id),false,esc(itemIdentity(line)+' 수정')) + '</span>' : savedRowActions(itemIdentity(line),'edit','remove',line.id,'수정','삭제','sku-entry-actions')");
-    source=once(source,"label:esc(siteName(site)),content:","label:'<span class=\"research-site-name\">'+esc(siteName(site))+'</span>'+(!q3Expanded.get(site.id)&&itemCount?' <span class=\"research-q3-tags\">'+itemCount+'개 품목</span>':''),content:");
+      "simpleMode?simpleSkuAction(CODE1_UI.textAction,esc(line.id),esc(itemIdentity(line)+' 수정')):savedRowActions(itemIdentity(line),'edit','remove',line.id,'수정','삭제','sku-entry-actions')");
+    source=once(source,"label:esc(siteName(site)),content:","label:siteHeading(siteName(site),itemCount,esc),content:");
     // One explicit edit action opens the existing per-product allocation editor.
     // Each site's unlink action keeps its native scoped confirmation.
     source=once(source,"  const actions=saved?savedRowActions(name,'edit-allocation','delete-allocation',a.id,'수정','삭제','q4-allocation-item-actions'):`<div class=\"q4-allocation-item-actions code1-text-actions\">${CODE1_UI.textAction('설정하기','edit-allocation',esc(a.id))}${CODE1_UI.textAction('삭제','delete-allocation',esc(a.id),false)}</div>`;",
@@ -810,34 +760,6 @@ function simpleVerdict(){`);
     // In the retained app, finish that successful confirmation before routing.
     source=once(source,'if(active())navigate(!simple);','if(active()){if(researchEnvironment&&dialog.open)shell.close(dialog,{immediate:true});navigate(!simple);}');
     return once(source,'mountOrderMenu({simple,switchMode:()=>trigger.click()});','if(!researchEnvironment?.externalHeader)mountOrderMenu({simple,switchMode:()=>trigger.click()});');
-  }
-  if(path==='web/quantity-menu.mjs'){
-    source=once(source,'export function bindQuantityMenu(root){','export function bindQuantityMenu(root,researchEnvironment){');
-    source=once(source,"const document=root.ownerDocument,view=document.defaultView,menu=document.createElement('div');",`const document=researchEnvironment?.document??root.ownerDocument,view=researchEnvironment?.window??document.defaultView,menu=document.createElement('div');
- const toolbar=researchEnvironment?.toolbar;
- const listen=(target,type,action,capture=false)=>target.addEventListener(type,action,toolbar?{capture,signal:toolbar.signal}:capture);`);
-    // Keyboard dismissal can pan the viewport without a window resize.
-    // Reanchor visible unit and toolbar menus in their own portal space.
-    source=once(source,' function highlight(next){',` const updateMenu=()=>{if(owner)view.requestAnimationFrame(()=>{if(owner)position();});};
- if(view.visualViewport){
-  listen(view.visualViewport,'resize',updateMenu);
-  listen(view.visualViewport,'scroll',updateMenu);
- }
- function highlight(next){`);
-    source=once(source,"menu.id='order-quantity-menu'","menu.id=toolbar?.id??'order-quantity-menu'");
-    source=once(source,"menu.setAttribute('aria-label','월 구매량 단위')","menu.setAttribute('aria-label',toolbar?.label??'월 구매량 단위');if(toolbar)menu.dataset.orderToolbarMenu=toolbar.motion??''");
-    source=once(source,"document.body.append(menu)","(toolbar?.portal??document.body).append(menu)");
-    source=once(source,"document.body.append(origin)","(toolbar?.portal??document.body).append(origin)");
-    source=once(source,"origin.className='ui-fixed-origin'","origin.className=toolbar?'ui-fixed-origin order-toolbar-origin':'ui-fixed-origin'");
-    source=once(source,"const placement=getMenuPlacement(rect,","if(toolbar)menu.style.setProperty('--order-toolbar-width',rect.width+'px');\n  const placement=getMenuPlacement(rect,");
-    source=once(source,"'월 구매량 단위: '+label","(toolbar?.label??'월 구매량 단위')+': '+label");
-    source=once(source,"node.id='order-unit-option-'+i","node.id=(toolbar?toolbar.id+'-option-':'order-unit-option-')+i");
-    source=once(source,"function close({focus=false}={})","function close({focus=false,immediate=false}={})");
-    source=once(source,"owner=null;menu.hidden=true;menu.replaceChildren();","owner=null;if(toolbar?.dismiss)toolbar.dismiss(menu,immediate);else{menu.hidden=true;menu.replaceChildren();}");
-    source=once(source,"function open(choice,next){close();","function open(choice,next){close({immediate:true});");
-    source=source.replace(/\b(root|menu|document|view)\.addEventListener\(/g,'listen($1,');
-    source=once(source,"return {close,refresh()", "toolbar?.signal.addEventListener('abort',()=>{close({immediate:true});menu.remove();origin.remove();},{once:true});\n return {close,refresh()");
-    return source;
   }
   if(path==='web/q4-review.mjs'){
     source="import {setDeliveryTitle,paintClosure,shakeClosure} from './quote-controls.mjs';\n"+source;
@@ -1106,7 +1028,8 @@ function q4QuantityMessage(i,key){
   // Keep the exact contact modules, changing only the resource address of their
   // already-validated IANA reference. No validator or input behavior is replaced.
   if(path==='web/contact-ui.mjs'){
-    source=once(source,"'/ia/r3-product/assets/iana-reference.json'",ianaTransportExpression);
+    source=once(source,'createBrowserIanaProvider({origin:location.origin,allowLocalOrigin:true})',
+      `createBrowserIanaProvider({origin:location.origin,allowLocalOrigin:true,fetcher:(_url,init)=>fetch(${ianaTransportExpression},{...init,credentials:'same-origin'})})`);
     // A full application installs its reusable contact owner before importing
     // quote modules. Keep that owner and its active field/proof controllers.
     source=once(source,'window.OrderPhone=createOrderPhoneAdapter();','if(!(window.OrderPhone&&window.OrderEmail&&window.OrderEmailDomain&&window.OrderEmailUI)){\nwindow.OrderPhone=createOrderPhoneAdapter();');
@@ -1127,10 +1050,8 @@ export function getResearchQuoteMarkup(){
   body=once(body,'<div id="address-results"', '<div id="address-dropdown" hidden><div id="address-results"');
   body=once(body,'id="address-next-page" hidden>주소 더 보기</button>', 'id="address-next-page" hidden>주소 더 보기</button></div>');
   body=once(body,'<button id="q3-address-slot"', '<a id="q3-view-map" target="_blank" rel="noopener noreferrer" aria-label="카카오맵에서 보기 (새 창)" hidden>카카오맵에서 보기</a><button id="q3-address-slot"');
-  body=once(body,'간편·상세 견적은 모드별로 최근 작성한 내용 하나씩 저장됩니다.','간편 견적과 상세 견적은 각각 마지막으로 작성한 내용만 저장돼요.');
   body=once(body,'<script type="module" src="/main.mjs"></script>','');
   body=once(body,'id="site-email" placeholder="my@order.ooo"','id="site-email" placeholder="example@order.ooo"');
-  body=once(body,'<p id="site-editor-error"',`<label hidden class="q4-check-row" id="site-directory-choice"><input type="checkbox" id="site-save-directory" aria-describedby="site-directory-error"><span class="q4-check-icon" aria-hidden="true">✓</span><span class="q4-check-copy">내 사업장에 저장</span></label><p id="site-directory-error" class="ui-field-error" role="alert" hidden></p><p id="site-editor-error"`);
   body=once(body,'이 납품 조건을 삭제할까요?','이 납품 조건 연결을 해제할까요?');
   body=once(body,'해당 사업장의 납품 조건만 삭제됩니다.<br>삭제한 경우 다시 설정해야 합니다.','해당 사업장의 납품 조건 연결만 해제됩니다.<br>다시 연결하려면 납품 조건을 설정해 주세요.');
   body=once(body,'id="q4-delete-commit">삭제</button>','id="q4-delete-commit">해제</button>');
@@ -1147,96 +1068,6 @@ export function getResearchQuoteStyleSource(path,source){
   const headingReset=path==='web/date-field.css'?'\n[data-consult-calendar-scope] .qa-calendar-heading h2{margin:0}':'';
   const scope=path==='web/spinning-counter.css'?'[data-research-quote]':'[data-research-quote], [data-consult-calendar-scope]';
   return '@scope ('+scope+'){\n'+calendarHeading+headingReset+'\n}\n';
-}
-
-// Filter in place. A checked site in another folder is still selected, and
-// the existing bridge owns loading, revalidation and quantity preservation.
-function attachSavedFolderView(picker,env,mountFilter){
-  const {dialog}=picker,doc=dialog.ownerDocument;
-  const list=dialog.querySelector('.qa-copy-targets'),manage=dialog.querySelector('a.ui-copy-action');
-  const heading=dialog.querySelector('.qa-copy-target-heading');
-  if(heading){heading.hidden=true;heading.textContent='';}
-  list.setAttribute('role','group');list.setAttribute('aria-label','저장된 사업장 목록');
-  list.classList.add('directory-sites');
-  const svg=(path,size)=>{
-    const el=doc.createElementNS('http://www.w3.org/2000/svg','svg');
-    for(const [key,value] of Object.entries({viewBox:'0 0 20 20',width:size,height:size,fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))el.setAttribute(key,value);
-    const line=doc.createElementNS(el.namespaceURI,'path');line.setAttribute('d',path);el.append(line);
-    return el;
-  };
-  manage.className='directory-link';
-  manage.append(svg('M4 16 16 4M5 4h11v11',14));
-  manage.removeAttribute('target');
-  manage.href='/ia?view=research-r3&screen=store-settings&state=list';
-  manage.addEventListener('click',event=>{
-    event.preventDefault();
-    if(!dialog.open||picker.trigger.disabled||dialog.classList.contains('is-closing'))return;
-    // Wait for the native modal to exit before entering the full page.
-    dialog.addEventListener('close',()=>{
-      if(picker.trigger.isConnected&&!dialog.open)env.openBusinessDirectory();
-    },{once:true});
-    dialog.querySelector('[data-copy-cancel]').click();
-  });
-  const simple=env.document.documentElement.dataset.r3QuoteMode==='simple';
-  const header=doc.createElement('div'),box=doc.createElement(simple?'div':'label');
-  header.className='directory-toolbar';box.className='directory-scope';
-  const scope=doc.createElement('select');scope.setAttribute('aria-label',simple?'사업장 분류':'사업장 폴더');
-  const counter=doc.createElement('span');counter.className='directory-count';counter.setAttribute('aria-live','polite');
-  const advance=simple?null:doc.createElement('button');
-  function scrollHint(){
-    if(!advance)return;
-    advance.hidden=list.scrollHeight<=list.clientHeight+1;
-    const end=list.scrollTop+list.clientHeight>=list.scrollHeight-2;
-    advance.setAttribute('aria-label',end?'처음 사업장 보기':'다음 사업장 보기');
-    advance.dataset.end=String(end);
-  }
-  box.append(svg('M2 5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5ZM2 8h16',18),scope);
-  header.append(box,counter);list.before(header);
-  if(advance){
-    box.append(svg('m5 8 5 5 5-5',14));
-    advance.type='button';advance.className='directory-next';
-    advance.append(svg('m5 8 5 5 5-5',18));header.append(advance);
-    list.addEventListener('scroll',scrollHint,{passive:true});
-    advance.onclick=()=>{
-      if(advance.dataset.end==='true')list.scrollTop=0;
-      else list.scrollTop+=Math.max(50,list.clientHeight-58);
-      scrollHint();
-    };
-  }
-  let release;
-  const unmount=()=>{release?.();release=null;};
-  dialog.addEventListener('close',()=>{if(!dialog.open)unmount();});
-  env.window.addEventListener('pagehide',unmount);
-  const selected=()=>{counter.textContent=list.querySelectorAll('input:checked').length+'개 선택';};
-  const option=(value,label)=>{
-    const node=doc.createElement('option');node.value=value;node.textContent=label;scope.append(node);
-  };
-  const filter=()=>{
-    for(const row of list.querySelectorAll('[data-directory-folder]'))
-      row.hidden=scope.value!=='*'&&scope.value!=='f:'+row.dataset.directoryFolder;
-    list.scrollTop=0;scrollHint();
-  };
-  scope.addEventListener('change',filter);list.addEventListener('change',selected);
-  return {
-    reset(){unmount();header.hidden=true;scope.replaceChildren();counter.textContent='';list.scrollTop=0;},
-    refresh(){
-      const rows=list.querySelectorAll('[data-directory-folder]'),folders=new Map();
-      for(const row of rows){
-        const path=row.dataset.directoryFolder;
-        folders.set(path,(folders.get(path)||0)+1);
-        if(path){
-          const folder=doc.createElement('span');folder.className='directory-prefix';folder.textContent=path+' / ';
-          row.querySelector('strong').prepend(folder);
-        }
-      }
-      header.hidden=rows.length<2&&!rows[0]?.dataset.directoryFolder;
-      option('*',(simple?'전체':'전체 폴더')+' ('+rows.length+')');
-      for(const [folder,n]of folders)option('f:'+folder,(folder||'미분류')+' ('+n+')');
-      if(simple&&!header.hidden)release=mountFilter(scope);
-      selected();filter();
-      if(advance)env.requestAnimationFrame(scrollHint);
-    }
-  };
 }
 
 // The editor owns input validation and saving. Never offer to replace either
@@ -1259,33 +1090,9 @@ function mountQuoteSaveNotice(host,getSync){
 
 /** Existing business/draft integrations, with the same scoped lifetime/IO. */
 export function getResearchQuoteIntegrationSource(){
-  // Carry only the folder label into each existing checkbox. Keep the
-  // same read, record IDs, selection and transactional draft owner.
-  const rows=browserFunction(mountSavedBusinessPicker);
-  const insertion=/list\s*\.\s*append\(\s*label\s*\)/g;
-  if([...rows.matchAll(insertion)].length!==1)throw Error('RESEARCH_DIRECTORY_ROW_CHANGED');
-  const selector=rows.replace(insertion,match=>"label.dataset.directoryFolder=record.profile.folder||'';"+match);
   return `export const createQuoteDraftSync=${browserFunction(createQuoteDraftSync)};
 export function mountSavedBusinessPicker(app,researchEnvironment,mountFilter){${environmentBindings}
-  const picker=(${selector})(app);
-  if(!picker)return picker;
-  const folderView=(${browserFunction(attachSavedFolderView)})(picker,researchEnvironment,mountFilter);
-  const detailed=document.documentElement.dataset.r3QuoteMode==='detailed';
-  const open=picker.trigger.onclick,status=picker.dialog.querySelector('[role=status]');
-  const guide=['견적에 사용할 사업장을 선택해 주세요.','이미 불러온 사업장은 최신 정보로 갱신하며,','납품 수량과 일정은 유지됩니다.'];
-  const clearGuide=()=>status.removeAttribute('data-directory-guide');
-  picker.dialog.querySelector('[data-copy-apply]').addEventListener('click',clearGuide);
-  picker.trigger.onclick=async()=>{
-    clearGuide();folderView.reset();
-    await open();
-    if(!picker.dialog.open)return;
-    folderView.refresh();
-    if(!detailed&&picker.dialog.querySelector('[data-directory-folder]'))status.textContent='';
-    if(detailed&&status.textContent===guide.join(' ')){
-      status.dataset.directoryGuide='';status.textContent=guide.join('\\n');
-    }
-  };
-  return picker;
+  return (${savedBusinessPickerSource()})(app,researchEnvironment,mountFilter);
 }
 export function mountQuoteDraftSync(app,researchEnvironment){${environmentBindings}
   return (${browserFunction(mountQuoteDraftSync)})(app,options=>createQuoteDraftSync({...options,syncAccordion:false}),${browserFunction(mountQuoteSaveNotice)});

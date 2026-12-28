@@ -1,3 +1,4 @@
+import {mountSiteDirectoryChoice as mountChoice,sameQuoteBusiness} from '../order-engine/browser/business-directory.mjs';
 import {mountQuoteCompany} from './company-footer.mjs';
 import {mountToolbarSelect} from './toolbar-select.mjs';
 import {readQuotePreview} from './quote-preview-client.mjs';
@@ -7,7 +8,6 @@ import {readQuotePreview} from './quote-preview-client.mjs';
  * This module owns only the host boundary, lifetime and application navigation.
  */
 import {createResearchQuoteRepository} from './quote-repository.mjs';
-import {mountResearchQuoteModePresentation} from './quote-mode-presentation.mjs';
 const ASSET_BASE='/ia/research-assets/';
 const ownedRoots=new WeakMap();
 const pendingRoots=new WeakMap();
@@ -21,82 +21,23 @@ function scopedStorage(storage,prefix){
   });
 }
 
-// The business name and premises identify a branch. Retain genuine branches
-// of the same chain and distinguish two units in the same building.
-export function sameQuoteBusiness(left,right){
-  const key=value=>String(value||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
-  if(!key(left.name)||key(left.name)!==key(right.name)||key(left.detail)!==key(right.detail))return false;
-  // Place and road searches can issue different provider IDs for the same
-  // premises. A matching ID is sufficient, a mismatch still needs the road.
-  if(left.providerId&&left.providerId===right.providerId&&left.addressProvider===right.addressProvider)return true;
-  if(left.road||right.road)return key(left.road)===key(right.road);
-  const phone=value=>String(value||'').replace(/\D/g,'');
-  return !!phone(left.contactPhone)&&phone(left.contactPhone)===phone(right.contactPhone);
-}
+export {sameQuoteBusiness};
 
-// Only an injected research directory can receive a write. The quote's
-// generic fetch transport remains read-only. Reuse the directory API's
-// request key and ID if the response or the subsequent draft save is lost.
 function mountSiteDirectoryChoice(root,{mode,context,adapter,signal}){
-  const check=root.querySelector?.('#site-save-directory');
-  if(!check||mode!=='detailed')return null;
-  const account=context.actor?.id,owner=check.closest('label'),error=root.querySelector('#site-directory-error');
-  const active=()=>!signal.aborted&&['qa-fixture','lab'].includes(context.mode)&&
+  const account=context.actor?.id;
+  const active=()=>!signal.aborted&&mode==='detailed'&&['qa-fixture','lab'].includes(context.mode)&&
     context.actor?.authenticated===true&&context.actor.id===account&&typeof adapter?.roleRequest==='function';
-  if(!active())return null;
-  const window=root.ownerDocument.defaultView;
-  let attempt=null;
-  function feedback(text=''){
-    error.textContent=text;error.hidden=!text;
-    check.setAttribute('aria-invalid',String(!!text));
-    return false;
-  }
-  root.querySelector('#site-editor-dialog').addEventListener('input',()=>feedback(),{signal});
-  const directory=async()=>{
-    if(!active())throw Error('AUTHENTICATION_REQUIRED');
-    const result=await adapter.roleRequest('/businesses',null,signal);
-    if(!Array.isArray(result?.businesses))throw Error('BUSINESS_DIRECTORY_UNAVAILABLE');
-    return result.businesses;
+  const choice=mountChoice(root,{active,adapter,signal,lockName:'order.businesses.'+(context.runId||context.mode)+'.'+account});
+  if(!choice)return null;
+  choice.example=async duplicateEntry=>{
+    const record=(await choice.directory())[0];
+    if(!record?.profile)return null;
+    root.querySelector('#site-save-directory').checked=true;
+    const profile={...record.profile,...(duplicateEntry?{}:{name:'오더 종로 2호점',detail:'별관 2층'}),email:'example+order-qa@gmail.com'};
+    if(sameQuoteBusiness(profile,record.profile))choice.duplicate();
+    return profile;
   };
-  const duplicate=()=>feedback('이미 저장된 사업장입니다. 저장된 사업장에서 불러와 주세요.');
-  return {
-    reset(isNew){owner.hidden=!isNew||!active();check.checked=false;attempt=null;feedback();},
-    get checked(){return !owner.hidden&&check.checked;},
-    async example(duplicateEntry){
-      const record=(await directory())[0];
-      if(!record?.profile)return null;
-      check.checked=true;
-      const profile={...record.profile,...(duplicateEntry?{}:{name:'오더 종로 2호점',detail:'별관 2층'}),email:'example+order-qa@gmail.com'};
-      if(sameQuoteBusiness(profile,record.profile))duplicate();
-      return profile;
-    },
-    async save(profile,isCurrent){
-      const current=()=>active()&&this.checked&&isCurrent();
-      const persist=async()=>{
-        if(!current())return false;
-        const rows=await directory();
-        if(!current())return false;
-        const signature=JSON.stringify(profile);
-        const match=rows.find(row=>sameQuoteBusiness(profile,row.profile));
-        if(match)return attempt?.signature===signature&&attempt.body.id===match.id?match.id:duplicate();
-        if(attempt?.signature!==signature){
-          attempt={signature,body:{id:window.crypto.randomUUID(),requestKey:window.crypto.randomUUID(),expectedRevision:0,deleted:false,profile}};
-        }
-        const {body}=attempt;
-        const result=await adapter.roleRequest('/businesses',body,signal);
-        if(!current())return false;
-        if(result?.id!==body.id||result.revision!==1)throw Error('SAVE_UNCONFIRMED');
-        return body.id;
-      };
-      try{
-        const locks=window.navigator.locks;
-        return await (locks?locks.request('order.businesses.'+(context.runId||context.mode)+'.'+account,{signal},persist):persist());
-      }catch{
-        if(current())feedback('사업장을 저장하지 못했습니다. 입력 내용을 확인하고 다시 시도해 주세요.');
-        return false;
-      }
-    }
-  };
+  return choice;
 }
 
 /** Legacy quote clients receive only asset reads and their injected domain
@@ -252,7 +193,7 @@ const defaultModules=async()=>{
     import('/ia/research-assets/web/quantity-menu.mjs'),
     import('/ia/research-assets/web/quote-controls.mjs'),
   ]);
-  return {...app,...review,...ui,...integrations,bindQuantityMenu:menu.bindQuantityMenu,focusQuotePhoneField:controls.focusQuotePhoneField};
+  return {...app,...review,...ui,...integrations,bindQuantityMenu:menu.bindQuantityMenu,focusQuotePhoneField:controls.focusQuotePhoneField,mountQuoteModePresentation:controls.mountQuoteModePresentation};
 };
 
 export async function mountResearchQuote(root,options={}){
@@ -295,7 +236,7 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
     const review=modules.createQ4Review({bridge:app.regularBridge,researchEnvironment:environment});app.connectQ4(review);
     await app.boot();if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');
     releaseCompany=mountQuoteCompany(root,content,footer,services.companyApi);
-    releaseModePresentation=mountResearchQuoteModePresentation(content,environment);
+    releaseModePresentation=modules.mountQuoteModePresentation(content,environment);
     // Mount only after the picker opens, so the shared listbox belongs to the native modal.
     const businessPicker=modules.mountSavedBusinessPicker?.(app,environment,
       select=>mountToolbarSelect(select,modules.bindQuantityMenu,'saved-business-filter'));

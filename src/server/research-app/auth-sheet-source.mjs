@@ -80,6 +80,12 @@ export function researchAuthSheetSource(source){
   result=replaceSyntax(result,/shade\?\.set\(\s*true\s*,\s*\{\s*immediate:\s*reduced\(\),\s*duration:\s*300,\s*from:\s*0\s*\}\s*\)/g,
     "shade?.set(true,{immediate:true})");
   result=replaceOne(result,"if(!signal?.aborted&&result?.confirmed===true)callback?.();","if(!signal?.aborted&&result?.confirmed===true)return w.ORDER_RESEARCH_AUTH_POLISH.finish(btn,callback,signal);");
+  // The archived login has its own dismissal. Keep its completion and use
+  // the same motion provider as the surrounding account and company sheets.
+  result=replaceOne(result,`flight=sheet.animate([{transform:from,filter:'blur(0px)'},{transform:'translateY(105%)',filter:'blur(2px)'}],{duration:350,easing:'cubic-bezier(.22,1,.36,1)',fill:'forwards'});
+      fadeDim(false,{duration:280});`,`const spec=w.ORDER_AUTH_SHEET.sheetMotionSpec('login',false,from);
+      flight=sheet.animate(spec.frames,spec.timing);
+      fadeDim(false,{duration:spec.dimDuration});`);
   // The signup receipt and OTP sheet share one transient failure notice.
   // A missing login challenge has its own instructions and never sends mail.
   result=replaceSyntax(result,/if\s*\(\s*signup\s*\)\s*toast\(\s*root\s*,\s*message\s*,\s*signal\s*\);\s*else\s+status\.textContent\s*=\s*message;/g,

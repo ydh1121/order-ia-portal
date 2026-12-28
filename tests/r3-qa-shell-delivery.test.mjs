@@ -45,7 +45,13 @@ test('the approved QA shell renders its original HTML without loading the catalo
   const beforeStableAddress=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
     '91584a2d0b641a50915464c85effcbefe2d1e5cb7594ed663df75b563a24e7a8')).join(nonce);
   assert.equal(createHash('sha256').update(beforeStableAddress).digest('hex'),'6afafe627fb91a7d3f21996c02bb514d1215446d094c11fb9e7031c148c3bab5');
-  assert.equal(beforeStableAddress,beforeVeil.replace(oldStyle,()=>quoteLockCss).replace(oldRenderer,()=>browserFunction(quoteLockMarkup)));
+  // Published screens retain their exact stylesheet. Only the live product
+  // no longer suppresses the browser's native keyboard focus indicator.
+  const suppression='[data-order-result] button:focus-visible{outline:0}';
+  const publishedStyle=beforeStableAddress.slice(beforeStableAddress.indexOf('\n[data-order-result].oq-lock{'),beforeStableAddress.indexOf('</style>'));
+  assert.equal(publishedStyle.split(suppression).length,2);
+  assert.equal(publishedStyle.replace(suppression,''),quoteLockCss);
+  assert.equal(beforeStableAddress,beforeVeil.replace(oldStyle,()=>publishedStyle).replace(oldRenderer,()=>browserFunction(quoteLockMarkup)));
   const current=beforeStableAddress
     .replace('const address=researchExports.address(context);',`// A recorded pin can still match the current build until the next release.
         const pinned=sameOriginUrl(location.href).searchParams.get('artifactHash')===item.hash;
@@ -76,7 +82,12 @@ test('the approved QA shell renders its original HTML without loading the catalo
   assert.ok(startController>0&&endController>startController);
   const controller=synchronized.slice(startController,endController);
   assert.equal(createHash('sha256').update(controller).digest('hex'),'3909c22d7326ebf26c1f28c1f753539b449874c57555251da64ce84361750182');
-  assert.equal(html.replace(previewLink,'').replace(previewLinkCss,''),synchronized.replace(controller,()=>browserFunction(bootApprovedShell)));
+  const pr76=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
+    'e91cb7476fbac6de2144347460c033e68f9d20bd82e8bbae0806066fe2da71d2')).join(nonce);
+  assert.equal(createHash('sha256').update(pr76).digest('hex'),'84e9c056a40e5f976582265f0195648e0ef6dfb5f3aff95ded6e529c47482309');
+  assert.equal(pr76.replace(previewLink,'').replace(previewLinkCss,''),synchronized.replace(controller,()=>browserFunction(bootApprovedShell)));
+  assert.equal(html,pr76.replace(suppression,''));
+  assert.ok(!html.includes(suppression));
   const pr54=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
     'c3a42b90ad6f2e8381fac752caf09faf9669c1e361d0941133e36c16e4984c9a')).join(nonce);
   assert.equal(createHash('sha256').update(pr54).digest('hex'),'3afd9f37988d08c4e597980e877717125b317527304a032dedce9880bcc6046d');
