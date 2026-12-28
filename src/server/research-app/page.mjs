@@ -230,6 +230,7 @@ export async function serveResearchAsset(path,env,origin='https://order-ia-porta
   const name=match[2];if(staticCache.has(name))return response(await staticCache.get(name));
   let body,type='text/javascript; charset=utf-8';
   if(name==='r3-ui/pin-projection.mjs')body=getResearchPinProjectionModule();
+  else if(name==='web/contact-ui.mjs')body=getResearchQuoteSource(name,await inflate(researchAssets[name]));
   else if(Object.hasOwn(researchAssets,name)){body=await inflate(researchAssets[name]);if(name.endsWith('.css'))type='text/css; charset=utf-8';}
   else if(name==='order-engine/browser/brand-account-menu.mjs')body="export * from '../../web/brand-account-menu.mjs';";
   else if(name==='extension/brand-account-menu.mjs')body="export * from '../web/brand-account-menu.mjs';";

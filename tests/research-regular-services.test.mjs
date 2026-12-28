@@ -1,3 +1,4 @@
+import {getResearchQuoteSource} from '../src/server/research-app/quote-source-adapter.mjs';
 import {researchAssets} from '../src/server/research-app/assets.gen.mjs';
 import assert from 'node:assert/strict';
 import {after, test} from 'node:test';
@@ -69,7 +70,7 @@ test('the served quote controls and sheet gesture belong to one pinned product c
   assert.match(customerUI.commit, /^[0-9a-f]{40}$/);
   assert.deepEqual(customerUI.files.map(item => item.source).sort(), [
     'web/account-controls.css', 'web/address-ui.mjs', 'web/bottom-sheet.mjs',
-    'web/brand-account-menu.mjs', 'web/business-directory.mjs', 'web/calculator-period.mjs', 'web/intro-pagination.mjs', 'web/issued-pass.mjs',
+    'web/brand-account-menu.mjs', 'web/business-directory.mjs', 'web/calculator-period.mjs', 'web/contact-ui.mjs', 'web/intro-pagination.mjs', 'web/issued-pass.mjs',
     'web/management.mjs', 'web/notification-preferences-ui.mjs', 'web/notifications.mjs',
     'web/quantity-menu.mjs', 'web/quote-controls.css', 'web/quote-controls.mjs',
     'web/saved-quote-panel.mjs', 'web/spinning-counter.mjs'
@@ -80,7 +81,11 @@ test('the served quote controls and sheet gesture belong to one pinned product c
     assert.equal(asset.status, 200);
     assert.match(asset.headers.get('Content-Type'), source.endsWith('.css') ? /^text\/css/ : /javascript/);
     const body = await asset.text();
-    assert.equal(createHash('sha256').update(body).digest('hex'), sha256, source);
+    const original = gunzipSync(Buffer.from(researchAssets[assetPath], 'base64')).toString();
+    assert.equal(createHash('sha256').update(original).digest('hex'), sha256, source);
+    assert.equal(body, source === 'web/contact-ui.mjs'
+      ? getResearchQuoteSource(source, original).replaceAll('/ia/research-assets/', researchAssetBase)
+      : original, source);
   }
   const script = await (await serveResearchAsset(researchAssetBase + 'research/bootstrap.js')).text();
   assert.ok(script.includes(browserFunction(mountSheetGesture)));
@@ -101,11 +106,13 @@ test('bridge identifies exact sealed inputs and preserves original editing/proof
   const contact = identity.sources.find(source => source.path === 'web/contact-ui.mjs');
   assert.notEqual(contact.originalSha256, contact.servedSealedSha256);
   for (const source of identity.sources.filter(source => source.path !== 'web/contact-ui.mjs')) assert.equal(source.originalSha256, source.servedSealedSha256);
-  const original = text('web/contact-ui.mjs');
+  const current = identity.customerUI.files.find(file => file.source === 'web/contact-ui.mjs');
+  const original = gunzipSync(Buffer.from(researchAssets[current.source], 'base64')).toString('utf8');
+  assert.equal(createHash('sha256').update(original).digest('hex'), current.sha256);
   for (const [start, end] of [[' function editAllowed(', ' function parse('], [' function project(', ' function peek('],
     [' function isCurrent(', ' async function validate('], [' async function check(', ' function changed('],
-    [' function acceptedValue(', " listen(input,'beforeinput'"]]) {
-    const startAt = original.indexOf(start), endAt = original.indexOf(end.replace(' listen(input,', ' input.addEventListener('), startAt);
+    [' function acceptedValue(', " listen(input,'beforeinput'"], [" listen(input,'beforeinput'",' return {mount,instance:']]) {
+    const startAt = original.indexOf(start), endAt = original.indexOf(end, startAt);
     assert.ok(startAt >= 0 && endAt > startAt, start); assert.ok(generated.includes(original.slice(startAt, endAt)), start);
   }
   assert.ok(!generated.includes('window.ORDER_QA')); assert.ok(!generated.includes('qa-review-runtime'));

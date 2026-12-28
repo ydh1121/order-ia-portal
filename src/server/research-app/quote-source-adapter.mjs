@@ -1027,7 +1027,8 @@ function q4QuantityMessage(i,key){
   // Keep the exact contact modules, changing only the resource address of their
   // already-validated IANA reference. No validator or input behavior is replaced.
   if(path==='web/contact-ui.mjs'){
-    source=once(source,"'/ia/r3-product/assets/iana-reference.json'",ianaTransportExpression);
+    source=once(source,'createBrowserIanaProvider({origin:location.origin,allowLocalOrigin:true})',
+      `createBrowserIanaProvider({origin:location.origin,allowLocalOrigin:true,fetcher:(_url,init)=>fetch(${ianaTransportExpression},{...init,credentials:'same-origin'})})`);
     // A full application installs its reusable contact owner before importing
     // quote modules. Keep that owner and its active field/proof controllers.
     source=once(source,'window.OrderPhone=createOrderPhoneAdapter();','if(!(window.OrderPhone&&window.OrderEmail&&window.OrderEmailDomain&&window.OrderEmailUI)){\nwindow.OrderPhone=createOrderPhoneAdapter();');
