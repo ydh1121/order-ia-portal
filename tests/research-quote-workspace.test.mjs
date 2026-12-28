@@ -5,7 +5,9 @@ import {resolve,join,posix} from 'node:path';
 import {webcrypto,createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {quoteFiles} from '../src/server/r3-product-sources.mjs';
-import {researchAssets} from '../src/server/research-app/assets.gen.mjs';
+import {researchAssets,researchCustomerUI} from '../src/server/research-app/assets.gen.mjs';
+import {quoteInput} from '#order/research-inputs';
+import {quoteInputSource} from '../src/server/quote-input-flow.mjs';
 import {extendQuoteSource} from '../src/server/r3-product-extensions.mjs';
 import {getResearchQuoteSource,getResearchQuoteMarkup,getResearchQuoteStyleSource,getResearchQuoteIntegrationSource} from '../src/server/research-app/quote-source-adapter.mjs';
 import {regularContactModuleSource} from '../src/server/research-app/regular-service-assets.mjs';
@@ -14,7 +16,8 @@ import {getProductUiBootstrap} from '../src/server/product-ui/bootstrap.gen.mjs'
 const require=createRequire(join(resolve(process.env.R3_BUILD_TEST_TOOLS||'tests/build-tools'),'package.json'));
 const {build}=require('esbuild'),{JSDOM}=require('jsdom');
 const text=path=>gunzipSync(Buffer.from(quoteFiles[path],'base64')).toString();
-const served=path=>Object.hasOwn(researchAssets,path)
+const served=path=>researchCustomerUI.inputs.some(item=>item.source===path)?quoteInput(path):
+  path==='web/business-directory.mjs'?served('order-engine/browser/business-directory.mjs'):Object.hasOwn(researchAssets,path)
   ?gunzipSync(Buffer.from(researchAssets[path],'base64')).toString():extendQuoteSource(path,text(path));
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const sealedBefore=digest(JSON.stringify(quoteFiles));
@@ -62,23 +65,29 @@ const until=async predicate=>{for(let i=0;i<100&&!predicate();i++)await new Prom
 test('research endpoint keeps sealed business modules exact and fails closed on changed integration seams',()=>{
   const file='web/simple-quote-contract.mjs',originalContract=served(file);
   const projected=getResearchQuoteSource(file,originalContract);
-  // The single-region scalar is the only changed predicate. Per-site records,
+  // Apart from the retained period options and single-region scalar, per-site records,
   // calculations, validation and legacy migration stay byte-identical.
-  assert.equal(projected.replace(String.raw`&&!(value.regionsDiffer===false&&typeof value.siteCount==='string'&&/^[1-9]\d{2,4}$/.test(value.siteCount))`,''),originalContract);
+  assert.equal(projected.replace(String.raw`&&!(value.regionsDiffer===false&&typeof value.siteCount==='string'&&/^[1-9]\d{2,4}$/.test(value.siteCount))`,''),quoteInputSource(file,originalContract));
   for(const path of ['web/quantity-contract.mjs','web/cadence-contract.mjs','web/q4-validation.mjs','web/address-contract.mjs','web/quote-result.mjs'])assert.equal(getResearchQuoteSource(path,served(path)),served(path),path);
   const original=served('web/app.mjs'),adapted=getResearchQuoteSource('web/app.mjs',original);
-  // Mapping the two comparison errors to their controls is the sole
-  // change inside the original simple verdict builder.
+  // The active quote uses the product templates, numeric and cadence UI.
+  assert.ok(getResearchQuoteMarkup().includes(quoteInput('web/index.html').split('<section id="page-form"')[1].split('<footer class="quote-company">')[0]));
+  for(const name of ['numeric-input','simple-quote-ui','simple-region-ui','quote-mode-switch']){
+    const file='web/'+name+'.mjs';
+    assert.equal(getResearchQuoteSource(file,served(file)),quoteInput(file));
+  }
   const mapped=adapted
-    .replace("code==='CURRENT_PRICE_REQUIRED'?'price':code==='PREFERRED_DATE_INVALID'?'preferredDate':",'')
-    .replace("code==='CURRENT_PRICE_REQUIRED'?'현재 구매가격을 확인해 주세요.':code==='PREFERRED_DATE_INVALID'?'납품 희망 시기를 확인해 주세요.':",'');
-  for(const [from,to]of [['function simpleVerdict()','const buyerTotal='],['function complete(','function changeOpen('],['function finishAddress()','$(\'start\').onclick=']]){
+    .replace("code==='PREFERRED_DATE_INVALID'?'preferredDate':",'')
+    .replace("PREFERRED_DATE_INVALID:'납품 희망 시기를 확인해 주세요.',",'');
+  for(const [from,to]of [['function simpleVerdict()','const buyerTotal='],['function complete(','function changeOpen('],['function finishAddress()','function openDetailed()']]){
     const begin=original.indexOf(from),end=original.indexOf(to,begin);assert.ok(begin>=0&&end>begin,from);assert.ok(mapped.includes(original.slice(begin,end)),from);
   }
+  assert.equal((projected.match(/missingCurrentPrice\(simple,line,/g)||[]).length,1);
+  assert.ok(!adapted.includes('missingCurrentPrice('));
   assert.throws(()=>getResearchQuoteSource('web/app.mjs',original.replace('const addressEditor=createAddressEditor({','const addressEditor = createAddressEditor({')),/SOURCE_MISMATCH/);
   assert.equal(digest(JSON.stringify(quoteFiles)),sealedBefore);
   assert.doesNotMatch(getResearchQuoteMarkup(),/<header class="header"|<script|<iframe/);
-  assert.match(getResearchQuoteStyleSource('web/styles.css',text('web/styles.css')),/^@scope \(\[data-research-quote\], \[data-consult-calendar-scope\]\)/);
+  assert.match(getResearchQuoteStyleSource('web/styles.css',served('web/styles.css')),/^@scope \(\[data-research-quote\], \[data-consult-calendar-scope\]\)/);
 });
 
 test('actual simple/detailed factories boot one header with Q1–Q4 and dispose every owned lifetime',async()=>{
@@ -368,13 +377,13 @@ test('research saved-row actions follow actual Q1/Q3/Q4 data without changing va
   const f=setup();try{
     const workspace=await f.mount('detailed',{fixtureScope:true});await settle();
     assert.equal(workspace.snapshot().lines.length,0);assert.equal(f.root.querySelector('#q1-step-actions').hidden,true);
-    assert.equal(f.root.querySelector('#q3-next').hidden,true);assert.equal(f.root.querySelector('#q4-next'),null);
+    assert.equal(f.root.querySelector('#q3-next').hidden,true);assert.equal(f.root.querySelector('#q4-next:not(.accordion-trigger[data-open=q4])'),null);
     assert.equal(f.root.querySelector('#add-line').textContent,'계란 추가');assert.equal(f.root.querySelector('#add-line .ui-text-plus'),null);
     assert.equal((await workspace.applyScenario({screen:'q3',state:'closed'})).ok,true);await settle();
     assert.equal(workspace.snapshot().locations.length,1);assert.equal(f.root.querySelector('#q3-next').hidden,false);
-    assert.equal(workspace.snapshot().allocations.length,0);assert.equal(f.root.querySelector('#q4-next'),null);
+    assert.equal(workspace.snapshot().allocations.length,0);assert.equal(f.root.querySelector('#q4-next:not(.accordion-trigger[data-open=q4])'),null);
     assert.equal((await workspace.applyScenario({screen:'q4',state:'closed'})).ok,true);await settle();
-    assert.equal(workspace.snapshot().allocations.length,2);assert.equal(f.root.querySelector('#q4-next'),null);
+    assert.equal(workspace.snapshot().allocations.length,2);assert.equal(f.root.querySelector('#q4-next:not(.accordion-trigger[data-open=q4])'),null);
     assert.equal(new Set(workspace.snapshot().allocations.map(row=>row.mode)).size,2);
     assert.equal(f.root.querySelectorAll('#section-q4 [data-allocation]').length,2);
     assert.equal(f.root.querySelector('.q4-summary-tag[data-kind=method]').textContent,'혼합 주문');
@@ -383,7 +392,7 @@ test('research saved-row actions follow actual Q1/Q3/Q4 data without changing va
     assert.ok(methods.every(node=>!node.hasAttribute('data-unset')));
     const before=workspace.snapshot(),empty=f.win.JSON.parse(JSON.stringify({...before,locations:[],allocations:[]}));
     assert.equal((await workspace.applyScenario({screen:'q3',state:'closed',payload:empty})).ok,true);await settle();
-    assert.equal(f.root.querySelector('#q3-next').hidden,true);assert.equal(f.root.querySelector('#q4-next'),null);
+    assert.equal(f.root.querySelector('#q3-next').hidden,true);assert.equal(f.root.querySelector('#q4-next:not(.accordion-trigger[data-open=q4])'),null);
     assert.equal(workspace.snapshot().lines[0].id,before.lines[0].id);assert.equal(workspace.snapshot().lines[0].qty,before.lines[0].qty);
     assert.equal(workspace.inspect().validation.valid,false,'hiding completion buttons cannot validate missing business/allocation data');
     workspace.dispose();assert.deepEqual(f.failures,[]);

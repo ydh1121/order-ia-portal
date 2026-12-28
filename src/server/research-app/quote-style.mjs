@@ -1,21 +1,21 @@
 import {issuedPassCss} from './issued-pass.mjs';
 import {researchQuoteFormCss} from './quote-form-style.mjs';
-import {researchQuoteModeCss} from './quote-mode-presentation.mjs';
 
 /** The retained result dialog keeps its native buttons/listeners. Its visual
  * declarations and token values come from the same current confirmation UI. */
-export function researchConfirmationCss(regularCss,buttonColors){
-  const rule=(source,selector)=>{
-    const clean=source.replace(/\/\*[\s\S]*?\*\//g,''),match=[...clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(item=>item[1].split(',').some(part=>part.trim()===selector));
+export function researchConfirmationCss(regularCss,buttonColors,formCss){
+  const rule=(source,selector,index=0)=>{
+    const clean=source.replace(/\/\*[\s\S]*?\*\//g,''),match=[...clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(item=>item[1].split(',').some(part=>part.trim()===selector))[index];
     if(!match)throw Error('REGULAR_CONFIRM_PRESENTATION_SOURCE_CHANGED:'+selector);return match[2];
   };
   const declarations=body=>new Map(body.split(';').map(item=>{const at=item.indexOf(':');return [item.slice(0,at).trim(),item.slice(at+1).trim()];}).filter(([name,value])=>name&&value));
-  const surface=declarations(rule(researchQuoteModeCss,'#order-app-quote [data-research-quote] #quote-mode-dialog>.q1-confirm'));
+  const surface=declarations(rule(formCss,'#quote-mode-dialog > .q1-confirm'));
   const sharedSurface=['padding','background','box-shadow','transform-origin'].map(name=>{if(!surface.has(name))throw Error('REGULAR_CONFIRM_SURFACE_CHANGED:'+name);return name+':'+surface.get(name);}).join(';');
   const prefix='#order-single :is([data-order-result],.research-business-panel,.product-panel-body)',dialog=prefix+' .oq-dialog',choice=prefix+' .oq-choice';
   const css=dialog+'{'+rule(regularCss,'.q1-sku-dialog')+';'+rule(regularCss,'dialog[data-modal-variant]')+';'+rule(regularCss,'dialog[data-modal-role="confirm"]')+';'+sharedSurface+';position:fixed;inset:0;margin:auto;box-sizing:border-box;height:max-content}\n'+
     dialog+'[open]{'+rule(regularCss,'.ui-transaction-group')+';row-gap:var(--ui-confirm-actions-gap)}\n'+
-    dialog+'::backdrop{'+rule(regularCss,'dialog[data-modal-variant]::backdrop')+';'+rule(researchQuoteModeCss,'#order-app-quote [data-research-quote] #quote-mode-dialog::backdrop')+'}\n'+
+    dialog+'::backdrop{'+rule(regularCss,'dialog[data-modal-variant]::backdrop')+';'+rule(formCss,'#quote-mode-dialog::backdrop')+'}\n'+
+    '@media(prefers-reduced-motion:no-preference){'+dialog+'::backdrop{'+rule(formCss,'#quote-mode-dialog::backdrop',1)+'}}\n'+
     prefix+' .oq-dialog-title{'+rule(regularCss,'.q1-confirm h2')+';grid-column:1/-1;margin:0;text-align:left;word-break:keep-all}\n'+
     choice+'{'+rule(regularCss,'.ui-transaction-action')+';border:0;background:'+buttonColors.rest+';color:'+buttonColors.ink+';white-space:nowrap}\n'+
     '@media(hover:hover){'+choice+':not(:disabled):has(~.oq-choice):hover{background:'+buttonColors.hover+'}}\n'+

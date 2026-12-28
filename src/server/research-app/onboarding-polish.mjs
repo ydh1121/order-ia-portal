@@ -1,6 +1,6 @@
 import {browserFunction} from '../browser-source.mjs';
 import {simpleBoltPath} from './order-menu.mjs';
-import {introArt} from '#order/intro-art';
+import {introArt} from '#order/research-inputs';
 import {introSlide, introOffset, introDuration, mountIntroPagination} from '../order-engine/browser/intro-pagination.mjs';
 import {createCompanySheet} from './company-footer.mjs';
 import {actionPressScale} from './interaction-polish.mjs';

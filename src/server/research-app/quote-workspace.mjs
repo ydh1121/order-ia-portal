@@ -163,6 +163,27 @@ export function createResearchQuoteEnvironment(root,{mode,services={},onNavigate
     siteDirectory:mountSiteDirectoryChoice(root,{mode,context,adapter:services.adapter,signal:controller.signal}),
     openBusinessDirectory:()=>onNavigate({type:'application',screen:'store-settings',state:'list'}),
     requestDetailedLogin:()=>onNavigate({type:'mode',mode:'detailed'}),
+    issuedQuotes:{
+      read(id,{signal}){
+        return fetcher((context.endpoints?.price||'/api/ia/r3-price')+'/quote?id='+encodeURIComponent(id)+'&history=graph',
+          {method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{Accept:'application/json'},signal});
+      },
+      navigate(action,id){
+        const target=new URL('/ia',window.location.origin);
+        if(context.mode==='lab'&&context.runId){
+          target.searchParams.set('labRun',context.runId);
+          target.searchParams.set('persona',context.persona);
+          if(context.documentId)target.searchParams.set('qaDocument',context.documentId);
+        }
+        if(action==='same'){target.searchParams.set('view','pricing-r3');target.hash='quote';}
+        else{
+          target.searchParams.set('view','roles-r3');
+          target.searchParams.set('menu',action==='verify'?'business':action==='delivery'?'delivery':'consult');
+        }
+        if(id)target.searchParams.set('quote',id);
+        navigation(target);
+      }
+    },
     readQuotePreview:options=>readQuotePreview(services.adapter,{...options,storage:local,crypto:window.crypto,mode}),
     externalHeader,fixtureScope,canFocus,showModal,addressService:services.addressService||services.regular?.addressService||services.address,
     storageOptions:{...services.storage,localStorage:local,sessionStorage:session,locks:services.storage?.locks||window.navigator.locks,crypto:services.storage?.crypto||window.crypto,now:services.now||Date.now,...services.repository?.storageOptions,partition,keyPrefix:'order_application_quote_v1_'},
@@ -217,7 +238,7 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
   const footer=layout.content.querySelector('template[data-quote-company]');footer?.remove();
   const content=doc.createElement('div');content.dataset.researchQuote=mode;content.append(layout.content.cloneNode(true));root.replaceChildren(content);
   const links=[];
-  if(styles)for(const name of ['styles.css','date-field.css','spinning-counter.css','quote-controls.css']){
+  if(styles)for(const name of ['styles.css','date-field.css','spinning-counter.css','quote-form.css','quote-controls.css']){
     const link=doc.createElement('link');link.rel='stylesheet';link.href=ASSET_BASE+'web/'+name;link.dataset.researchQuoteStyle=name;doc.head.append(link);links.push(link);
   }
   let environment,app,releaseGlobals,releaseCompany,releaseModePresentation,controller,regular,repository,ownsRepository=false;
@@ -232,7 +253,8 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
     environment=createResearchQuoteEnvironment(content,{mode,services:{...services,repository},onNavigate,onState,namespace,fixtureScope,partition:repository.partition});
     content.addEventListener('click',modules.focusQuotePhoneField);
     modules.installRegularQuoteUI(environment);
-    app=modules.createOrderApp({quoteMode:mode,quoteProvider:services.quoteProvider||null,onAuthRequest:services.onAuthRequest||null,researchEnvironment:environment});
+    app=modules.createOrderApp({quoteMode:mode,issuedQuotes:environment.issuedQuotes,
+      onModeRequest:toSimple=>onNavigate({type:'mode',mode:toSimple?'simple':'detailed',page:'form'}),quoteProvider:services.quoteProvider||null,onAuthRequest:services.onAuthRequest||null,researchEnvironment:environment});
     const review=modules.createQ4Review({bridge:app.regularBridge,researchEnvironment:environment});app.connectQ4(review);
     await app.boot();if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');
     releaseCompany=mountQuoteCompany(root,content,footer,services.companyApi);

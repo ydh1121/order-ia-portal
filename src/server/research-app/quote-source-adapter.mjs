@@ -1,7 +1,10 @@
 import {resolveSiteRegion} from '../order-engine/browser/business-directory.mjs';
 import {ianaTransportExpression} from './regular-iana-reference.mjs';
-import {quoteInputMarkup} from '../quote-input-flow.mjs';
-import {quoteTemplate,quoteCommit} from '../r3-product-sources.mjs';
+import {quoteInput} from '#order/research-inputs';
+import {quoteInputSource} from '../quote-input-flow.mjs';
+import {researchCustomerUI} from './assets.gen.mjs';
+import {quoteDraftContext} from '../r3-product-extensions.mjs';
+import {calculatorPeriods} from '../product-ui/calculator-period.mjs';
 import {mountIssuedPass} from './issued-pass.mjs';
 import {browserFunction} from '../browser-source.mjs';
 import {mountQuoteLock,quoteLockMarkup,quoteLockCss} from './quote-preview.mjs';
@@ -11,8 +14,8 @@ import {mountResearchClosedQuoteRows} from './quote-row-swipe.mjs';
 
 // Only the research asset endpoint applies these adapters. The sealed source,
 // current regular endpoint, business calculations and validation remain intact.
-export const researchQuoteSourceVersion='regular-workspace-20261123-1';
-export const researchQuoteOrigin=quoteCommit;
+export const researchQuoteSourceVersion='product-entry-v1';
+export const researchQuoteOrigin=researchCustomerUI.commit;
 const once=(source,marker,replacement)=>{
   if(source.split(marker).length!==2)throw Error('RESEARCH_QUOTE_SOURCE_MISMATCH: '+marker.slice(0,100));
   return source.replace(marker,replacement);
@@ -203,7 +206,7 @@ const researchBridge=Object.freeze({
     if(missingOrder&&S.lines[0])q4BodyExpanded.set(S.lines[0].id,true);
     changeOpen(screen);
     if(screen==='q2')err('err-q2','');
-    if(screen==='q3'&&simpleMode&&state==='incomplete')simpleUI.revealRegions();
+    if(screen==='q3'&&simpleMode&&state==='incomplete')simpleUI.revealRegions(false);
     if(screen==='q3'&&['new-site','new-site-save','duplicate-site'].includes(state)&&!$('add-site').hidden){
       $('add-site').click();
       if(state!=='new-site'){
@@ -388,6 +391,7 @@ export function researchQuoteResultSource(source){
 }
 
 /** Applies explicit integration seams to the *served*, extended regular asset. */
+/** Adapt only the current verified entry on the retained application's route. */
 export function getResearchQuoteSource(path,source){
   if(path==='web/date-field.mjs'){
     // Native top-layer dialogs keep their DOM parent. Keep the calendar with
@@ -403,7 +407,30 @@ export function getResearchQuoteSource(path,source){
   if(typeof source!=='string')throw TypeError('RESEARCH_QUOTE_SOURCE_REQUIRED');
   if(path==='web/quote-result-screen.mjs')return researchQuoteResultSource(source);
   if(path==='web/app.mjs'){
-    source="import {paintOneTimeOrders,focusQuoteStage,simpleSkuAction,showAddressReselection,siteHeading,deliveryActions,deliverySubtitle,deliverySummary,bindSimplePriceViewport,missingCurrentPrice} from './quote-controls.mjs';\n"+source;
+    // Lifecycle and private persistence. All form markup, stage actions and
+    // error ownership still come from the same product entry.
+    source=once(source,'onModeRequest=null}={}){','onModeRequest=null,researchEnvironment}={}){'+environmentBindings);
+    source=once(source,"const member=()=>document.querySelector('header.header .brand')?.__orderAccountMenu?.inspect().authenticated===true;",
+      "const member=()=>window.ORDER_APP_CONTEXT?.actor?.authenticated!==false;");
+    source=once(source,"createBrowserStorage(simpleMode?","createBrowserStorage({...researchEnvironment.storageOptions,...(simpleMode?");
+    source=once(source,"migrateLegacy:false}:{}),storageHydration=","migrateLegacy:false}:{})}),storageHydration=");
+    source=once(source,'mountQuoteModePresentation(document.body,window);','');
+    source=once(source,'bindQuoteModeSwitch({',`bindQuoteModeSwitch({
+ menuTrigger:()=>document.body.ownerDocument.getElementById('research-order-trigger'),`);
+    source=once(source,"onAuthRequest?.({opener,afterLogin:()=>$('quote-mode-switch').click()});",'researchEnvironment.requestDetailedLogin();');
+    source=once(source,'detailedStore:()=>createBrowserStorage(),',`detailedStore:()=>{
+  const local=createBrowserStorage(researchEnvironment.storageOptions);
+  return window.ORDER_QUOTE_DRAFT_SYNC?.destinationStore(local)??local;
+ },`);
+    source=once(source,'saveCurrent:async canCommit=>{',`saveCurrent:async canCommit=>{
+  async function checkpoint(){`);
+    source=once(source,' },\n navigate:toSimple=>{',`  }
+  const result=await checkpoint();
+  if(!result.ok||!canCommit()||!window.ORDER_QUOTE_DRAFT_SYNC)return result;
+  return window.ORDER_QUOTE_DRAFT_SYNC.flush({isCurrent:canCommit});
+ },
+ navigate:toSimple=>{`);
+    source=source.replaceAll("'order_quote_mode_notice_v1'","'order_ia_r3_notice_'+document.documentElement.dataset.r3QuotePartition");
     source=once(source,'다른 탭에서 입력이 변경되었습니다. 새로고침 후 다시 확인해 주세요.','저장된 내용이 달라졌어요. 입력한 내용을 확인해 주세요.');
     // Keep the application's glyph animation. The old quote editor also
     // translated the input itself on every key, including masked fields.
@@ -415,7 +442,6 @@ export function getResearchQuoteSource(path,source){
  if(view.state==='unavailable'&&data.status==='ISSUED'&&Date.parse(data.issuedAt)<Date.parse(data.expiresAt)
     &&data.response?.status==='OK'&&data.response.completion==='COMPLETE'&&Array.isArray(data.response.quotes)&&!data.response.quotes.length)return {state:'no-offer'};
  return view.state==='expired'&&data.historyGraph?{...view,historyGraph:data.historyGraph}:view;`);
-    source=once(source,"'/quote?id='+encodeURIComponent(id)","'/quote?id='+encodeURIComponent(id)+'&history=graph'");
     // Leave the issued URL before editing. Never overwrite an unrelated draft
     // merely because the customer chose New from the comparison dialog.
     source=once(source,"   if(issuedId()){const url=new URL(location.href);url.searchParams.delete('quote');history.replaceState(history.state,'',url);}",`   const leaving=issuedId();
@@ -466,85 +492,84 @@ function clearPrivateResult(){lockedPreviewRequest?.abort();lockedPreviewRequest
   $('result-details').hidden=false;`);
     source=once(source," if(issuedId()||current!=='result')return;"," if(issuedId()||current!=='result'||!researchEnvironment?.fixtureScope)return;");
     source=once(source,"resultStyle.textContent=quoteResultScreenCss;","resultStyle.textContent=quoteResultScreenCss+"+JSON.stringify(quoteLockCss)+";");
+    source=once(source,'function storagePaint(){','function storagePaint(){if(researchEnvironment?.disposed)return;');
+    source=once(source,"function changeOpen(target,persist=true){if(target!==S.open&&!guardPendingEdits(target==='q2'?'q2-repair':'step'))return false;S.open=target;render();return true;}","function changeOpen(target,persist=true){if(target!==S.open&&!guardPendingEdits(target==='q2'?'q2-repair':'step'))return false;S.open=target;render();researchEnvironment?.notify?.({mode:quoteMode,page:current,step:S.open});return true;}");
 
-    // Figma 1918:8204 / 1918:8870. Clip the 1px stroke at the original
-    // silhouette to keep exactly the inner half across all five egg sizes.
-    const eggPath=source.match(/<svg class="q1-egg"[^>]*><path d="([^"]+)"/)?.[1];
-    if(!eggPath)throw Error('RESEARCH_EGG_GLYPH_MISSING');
-    const clipId='order-egg-inner-${widths[t]}';
-    source=once(source,'<path d="'+eggPath+'"/>',
-      '<defs><clipPath id="'+clipId+'"><path d="'+eggPath+'"/></clipPath></defs>'+
-      '<path class="egg-shape" d="'+eggPath+'" vector-effect="non-scaling-stroke" clip-path="url(#'+clipId+')"/>');
-    source=once(source,"$('q1-step-actions').hidden=!S.lines.length||!!editorMode;",
-      "$('q1-step-actions').hidden=simpleMode||!S.lines.length||!!editorMode;");
-    // The unknown SKU is a heading and an editor shortcut, not a saved list row.
-    // Retain the original controls and draft owner across edit, save and cancel.
-    source=once(source,
-      `selected.className='sku-entry';selected.innerHTML='<div class="sku-entry-copy"><div class="sku-name">계란 규격 미확인</div></div><button class="ui-copy-action" type="button" id="simple-known-edit">다시 선택</button>';`,
-      `selected.innerHTML='<h2>계란 규격 미확인</h2><button class="ui-copy-action ui-copy-action--primary" data-copy-align="end" type="button" id="simple-known-edit">규격 선택</button>';`);
-    // Switching back hides the picker that owned focus and its validation.
-    source=once(source,"if(editorMode==='initial')void upsertSku();else render();",`if(editorMode==='initial')void upsertSku();
-   else{
-    if($('err-q1').hasAttribute('data-missing-choices'))err('err-q1','');
-    render();
-    if(!researchEnvironment||researchEnvironment.canFocus())$('simple-known-edit').focus({preventScroll:true});
-   }`);
-    source=once(source," q2Numeric.refresh();q2UnitMenu.refresh();paintQ2Costs();syncQ2Tracks();",`
- if(!simpleMode)paintOneTimeOrders(rows,S.allocations);
- q2Numeric.refresh();q2UnitMenu.refresh();paintQ2Costs();syncQ2Tracks();`);
-    source=once(source,'\n}\nfunction q3PaintErrors(issues,','\n showAddressReselection(trigger,addressStatus(siteEditing).issue);\n}\nfunction q3PaintErrors(issues,');
-    // Carry the validation intent through the regular helper and pick handler.
-    // Both verdicts own their copy, and unrelated SKU errors use the same helper.
-    source=once(source,"const err=(id,message)=>{const node=$(id);if(!node)return;",`const err=(id,message,missingChoices=false)=>{
-      const node=$(id);if(!node)return;
-      if(id==='err-q1')node.toggleAttribute('data-missing-choices',Boolean(message&&missingChoices));
-      if(id==='err-q2')node.classList.toggle('ui-feedback-sr',!simpleMode);
-      if(id==='err-q3')node.classList.remove('ui-feedback-sr');`);
-    // A Q2 keystroke already calls storagePaint synchronously through save.
-    // Share its projection across the badge and CTA. Keep every commit and
-    // validation in order, but measure the column layout at most once a frame.
-    source=once(source,'function updateResultCTA(){','function updateResultCTA(projection){');
-    source=once(source,'const p=orderValidationProjection();button.disabled=',`const p=projection??orderValidationProjection();
- if(simpleMode){
-  const checkpoint=$('save-checkpoint');
-  checkpoint.disabled=!storageReady||!!checkpointAttempt?.pending||!p.valid;
-  if(!p.valid&&checkpoint.dataset.state==='saved')clearCheckpointStatus();
+    source=once(source,"bindQuantityMenu($('q2-lines'))","bindQuantityMenu($('q2-lines'),researchEnvironment)");
+    source=once(source,'counter=createSpinningCounter(output);','counter=createSpinningCounter(output,{view:researchEnvironment?.window});');
+    source=once(source,'const addressEditor=createAddressEditor({','const addressEditor=createAddressEditor({\n document,service:researchEnvironment?.addressService,');
+    // The fixture is a starting query, never a fabricated provider result.
+    // Opening it explicitly runs the normal editor's debounced search.
+    source=once(source,"if(siteEditing&&!q3SaveBusy)addressEditor.open($('q3-address-slot'));",`
+      if(!siteEditing||q3SaveBusy||!addressEditor.open($('q3-address-slot')))return;
+      if(researchEnvironment?.fixtureScope&&siteEditing.road===sampleRoad&&addressStatus(siteEditing).state==='UNVERIFIED'){
+        const query=$('address-query');
+        query.focus({preventScroll:true});
+        query.dispatchEvent(new Event('input',{bubbles:true}));
+        $('address-selected-title').textContent='예시 주소';
+      }`);
+
+    // Use the same widgets. Only the accepted cadence and storage contracts
+    // differ for existing private drafts.
+    source=once(source,"let siteDirectory=null;","const siteDirectory=researchEnvironment.siteDirectory;");
+    const account=source.indexOf(' const account=window.ORDER_BRAND_ACCOUNT_CONTEXT,adapter=account?.memberAdapter;');
+    const end=source.indexOf('\n};\nreturn Object.freeze({regularBridge:',account);
+    if(account<0||end<0)throw Error('RESEARCH_DIRECTORY_MOUNT_MISMATCH');
+    source=source.slice(0,account)+source.slice(end);
+    source=once(source,'simpleUI=createSimpleQuoteUI({onAuthRequest,bridge:{',`simpleUI=createSimpleQuoteUI({onAuthRequest,bridge:{
+  document,periodOptions:${JSON.stringify(calculatorPeriods)},sharedCountLimit:99999,clearByDay:true,addSite,
+  businessName:id=>locationById(id)?.name||savedBusinessBridge.nameFor(id),
+  expandKnownSites:value=>savedBusinessBridge.expandKnownSites(value),`);
+    source=once(source,'function renderAddress(){','function renderAddress(){if(simpleMode){simpleUI.render();return;}');
+    source=once(source,'const result=await save(candidate,{errorId:\'site-editor-error\',',`if(simpleMode){
+    const next=(${browserFunction(appendSimpleSite)})(S.simpleQuote,data,resolveSiteRegion(data,listRegionRoots,listRegionLeaves,regionSelection),()=>ident('simple-site'));
+    if(!next){$('site-editor-error').textContent='지역별 입력은 500곳까지 가능해요.';return false;}
+    candidate.simpleQuote=projectSimpleQuote(next);
+  }
+  const result=await save(candidate,{errorId:'site-editor-error',`);
+    source=once(source,'closeSiteEditor();renderDelivery();return true;','closeSiteEditor();if(!simpleMode)renderDelivery();return true;');
+    source=once(source,'renderAddress();renderDelivery();refreshCompletionBadges();if(q4AssignmentDraft)paintQ4Assignment();',
+      'renderAddress();if(!simpleMode)renderDelivery();refreshCompletionBadges();if(q4AssignmentDraft)paintQ4Assignment();');
+
+    // The current product contract owns price requirements, message and focus.
+    // Only restored preferred dates need a current-day policy check here.
+    source=once(source,"projectSimpleInput,inspectSimpleQuote} from './simple-quote-contract.mjs';",`
+projectSimpleInput,inspectSimpleQuote as inspectSimpleDraft} from './simple-quote-contract.mjs';
+import {evaluateDate} from './order-date.mjs';
+import {dateModeOptions} from './q4-date.mjs';`);
+    source=once(source,"function simpleVerdict(){",`function inspectSimpleQuote(state){
+ const verdict=inspectSimpleDraft(state),{q4}=verdict.stages,simple=state.simpleQuote;
+ // Empty is optional. An existing date can expire between save and restore.
+ if(q4.ready&&simple.preferredDate){
+  const mode=simple.orderKind==='ONCE'?'ONCE':'FIXED';
+  if(!evaluateDate({date:simple.preferredDate,now:new Date(),...dateModeOptions(mode).policyOptions}).selectable){
+   q4.issues.push('PREFERRED_DATE_INVALID');q4.ready=false;
+  }
  }
- button.disabled=`);
-    source=once(source,"if(simpleUI?.inspect().q3InputValid===false||simpleUI?.hasDraft())return;",
-      "if(!allowResearchCheckpoint())return;");
-    source=once(source,"if(checkpointSignature(bodyCheckpoint())===signature)showCheckpointReceipt(",
-      "if((!simpleMode||complete())&&checkpointSignature(bodyCheckpoint())===signature)showCheckpointReceipt(");
-    // A local edit can invalidate a previously complete stored value. Keep it
-    // visible in the shared review count until its field controller accepts it.
-    source=once(source,'const visibleErrors=actionableErrors.filter(i=>!orderIssueUnderEdit(i,editingScopes)),exposedErrors=',
-      `const visibleErrors=simpleMode?[...actionableErrors]:actionableErrors.filter(i=>!orderIssueUnderEdit(i,editingScopes));
- if(simpleMode)for(const scope of editingScopes){
-  if(!['numeric','simple-count','simple-order'].includes(scope.owner))continue;
-  const stage=scope.stage,fieldKey=scope.owner==='simple-order'?'preferredDate':stage;
-  if(visibleErrors.some(i=>i.stage===stage&&(stage!=='q4'||i.fieldKey===fieldKey)))continue;
-  visibleErrors.push({stage,fieldKey,issueId:'simple:editing:'+stage,blocker:true});
- }
- const exposedErrors=`);
-    source=once(source,"$('to-result').onclick=()=>{if(!guardPendingEdits('result'))return;",
-      `$('to-result').onclick=()=>{
- if(!guardPendingEdits('result')){
-  if(simpleMode){orderErrorExposure=true;refreshCompletionBadges();}
-  return;
- }`);
-    source=once(source,'function refreshCompletionBadges(){paintStageCompletion();updateResultCTA();}',
-      'function refreshCompletionBadges(){const projection=orderValidationProjection();paintStageCompletion(projection);updateResultCTA(projection);}');
-    source=once(source,'function syncQ2Tracks(){',`let q2TrackFrame=0;
-function scheduleQ2Tracks(){
- if(!q2TrackFrame)q2TrackFrame=requestAnimationFrame(()=>{q2TrackFrame=0;syncQ2Tracks();});
+ verdict.readyToAdvance=verdict.readyToAdvance&&q4.ready;
+ return verdict;
 }
-function syncQ2Tracks(){`);
-    source=once(source,'refreshCompletionBadges();if(orderErrorExposure)renderOrderPageFeedback();syncQ2Tracks();inlineDraft=true;void save(S,{publish:false});',
-      'if(orderErrorExposure)renderOrderPageFeedback();scheduleQ2Tracks();inlineDraft=true;void save(S,{publish:false});');
-    // Only the computed outputs count. Inputs retain their own spring motion.
-    source=once(source,'function paintQ2Costs(){','function paintQ2Costs(editing=false){');
-    source=once(source,'stampQ2Line(line);paintQ2Costs();','stampQ2Line(line);paintQ2Costs(true);');
-    source=once(source,'counter.set(w(cost),{visible:current===','counter.set(w(cost),{editing,visible:current===');
+function simpleVerdict(){`);
+
+    source=once(source,"const details={CURRENT_PRICE_REQUIRED:", "const details={PREFERRED_DATE_INVALID:'납품 희망 시기를 확인해 주세요.',CURRENT_PRICE_REQUIRED:");
+    source=once(source,":stage==='q2'?'qty':stage,issueId:",":code==='PREFERRED_DATE_INVALID'?'preferredDate':stage==='q2'?'qty':stage,issueId:");
+    source=once(source,":issue.issueId==='simple:q4:FLEX_BASIS_REQUIRED'?",":issue.fieldKey==='preferredDate'?document.querySelector('#simple-preferred-date [data-order-date-part=day]'):issue.issueId==='simple:q4:FLEX_BASIS_REQUIRED'?");
+    // Ensure a refused direct navigation cannot be reported as a successful
+    // result route to the host. Already-issued receipts have their own reader.
+    source=once(source,"if(page==='result'&&!issuedId()&&!complete(emailProofs)){page='form';",
+      "if(page==='result'&&!issuedId()&&!complete(emailProofs)){if(simpleMode&&current==='form'){requestValidationFeedback('result');return false;}page='form';");
+
+    // A retained or hidden frame must not take focus from the outer page.
+    source=once(source,"if(document.activeElement===document.body&&!document.querySelector('dialog[open]'))","if(researchEnvironment.canFocus()&&document.activeElement===document.body&&!document.querySelector('dialog[open]'))");
+    source=once(source,'function cancelRegularStageNavigation(){regularStageEpoch++;}',"function cancelRegularStageNavigation(){regularStageEpoch++;}if(researchEnvironment)window.addEventListener('focusin',cancelRegularStageNavigation,{capture:true});");
+    source=once(source,'function navigateRegularStage(q){const seq=++regularStageEpoch;',"function navigateRegularStage(q){const seq=++regularStageEpoch,focusAtRequest=researchEnvironment?document.body.ownerDocument.activeElement:null;");
+    source=once(source,"if(seq!==regularStageEpoch||$('q4-regular-dialog').open)return;const target=","if(seq!==regularStageEpoch||$('q4-regular-dialog').open)return;if(researchEnvironment){for(let boundary=document.body;boundary;boundary=boundary.parentElement)if(boundary.hidden||boundary.inert)return;const owner=document.body.ownerDocument;const collapsed=owner.activeElement===owner.body&&focusAtRequest?.closest('[inert]');if(current!=='form'||document.querySelector('dialog[open]')||owner.activeElement!==focusAtRequest&&!collapsed)return;}const target=");
+    source=once(source,"target.scrollIntoView({block:'nearest',behavior:'instant'});focusQuoteStage(target);","target.scrollIntoView({block:'nearest',behavior:'instant'});if(researchEnvironment.canFocus())focusQuoteStage(target);");
+    source=once(source," requestAnimationFrame(()=>{const target=simpleMode&&editing.specUnknown?$('simple-known-edit'):$('picks-housing').querySelector('button[aria-pressed=\"true\"]')||$('picks-housing').querySelector('button');target?.focus({preventScroll:true});});",
+      " if(!researchEnvironment||researchEnvironment.canFocus())requestAnimationFrame(()=>{if(researchEnvironment&&!researchEnvironment.canFocus())return;const target=simpleMode&&editing.specUnknown?$('simple-known-edit'):$('picks-housing').querySelector('button[aria-pressed=\"true\"]')||$('picks-housing').querySelector('button');target?.focus({preventScroll:true});});");
+
+    source=once(source,"$('add-line').innerHTML='<span class=\"ui-text-plus\" aria-hidden=\"true\">+</span><span>계란 추가</span>';", "$('add-line').textContent='계란 추가';");
+    // Fixture projections can never validate contact data or authorize a result.
     // A pending autosave is not a failed check. Preserve the ink of an
     // already valid badge without marking a draft complete or enabling CTA.
     source=once(source,"icon.dataset.state=hasError?'invalid':isComplete?'saved-valid':'empty';",`
@@ -562,168 +587,26 @@ function syncQ2Tracks(){`);
     source=once(source,"if(check)check.dataset.state=bad?'invalid':complete?'saved-valid':'empty';",
       "if(check)check.dataset.state=bad?'invalid':complete?'saved-valid':!editing&&!orderErrorExposure&&isExampleSite(site)?'draft-valid':'empty';");
     source=once(source,'let orderPageIssues=[];','let orderPageIssues=[],researchQ4Missing=false;');
-    // A local error exposes only its own stage. Save/repaint must not clear
-    // the field or header until corrected, or expose the remaining sections.
-    source=once(source,"exposedErrors=orderErrorExposure?visibleErrors:[];",
-      "exposedErrors=orderErrorExposure?visibleErrors:visibleErrors.filter(i=>i.stage==='q4'?researchQ4Missing:i.stage==='q2'&&!!$('err-q2')&&!$('err-q2').hidden&&(!simpleMode||i.message===$('err-q2').textContent));");
-    source=once(source,"node.hidden=!message;legacyErrorState(id,message)};",
-      "node.hidden=!message;legacyErrorState(id,message);if(id==='err-q2')refreshCompletionBadges();};");
-    // The original draft permits a missing price. Comparing a known SKU
-    // requires a computable current cost. Never price an unknown SKU from
-    // its optional monthly budget or the dormant known line.
-    source=once(source,"projectSimpleInput,inspectSimpleQuote} from './simple-quote-contract.mjs';",`
-projectSimpleInput,inspectSimpleQuote as inspectSimpleDraft} from './simple-quote-contract.mjs';
-import {evaluateDate} from './order-date.mjs';
-import {dateModeOptions} from './q4-date.mjs';`);
-    source=once(source,"function simpleVerdict(){",`function inspectSimpleQuote(state){
- const verdict=inspectSimpleDraft(state),{q2,q4}=verdict.stages,simple=state.simpleQuote;
- if(missingCurrentPrice(simple,state.lines[0],q2.ready,verdict.proofBlockers)){
-  q2.issues.push('CURRENT_PRICE_REQUIRED');q2.ready=false;
- }
- // Empty is optional. An existing date can expire between save and restore.
- if(q4.ready&&simple.preferredDate){
-  const mode=simple.orderKind==='ONCE'?'ONCE':'FIXED';
-  if(!evaluateDate({date:simple.preferredDate,now:new Date(),...dateModeOptions(mode).policyOptions}).selectable){
-   q4.issues.push('PREFERRED_DATE_INVALID');q4.ready=false;
-  }
- }
- verdict.readyToAdvance=verdict.readyToAdvance&&q2.ready&&q4.ready;
- return verdict;
-}
-function simpleVerdict(){`);
-    source=once(source,"fieldKey:stage==='q2'?'qty':stage,issueId:",
-      "fieldKey:code==='CURRENT_PRICE_REQUIRED'?'price':code==='PREFERRED_DATE_INVALID'?'preferredDate':stage==='q2'?'qty':stage,issueId:");
-    source=once(source,'message:messages[stage]',"message:code==='CURRENT_PRICE_REQUIRED'?'현재 구매가격을 확인해 주세요.':code==='PREFERRED_DATE_INVALID'?'납품 희망 시기를 확인해 주세요.':messages[stage]");
-    source=once(source,"issue.stage==='q2'?$('qty-'+S.lines[0]?.id):",`issue.stage==='q2'?$(issue.fieldKey+'-'+S.lines[0]?.id):
-    issue.fieldKey==='preferredDate'?document.querySelector('#simple-preferred-date [data-order-date-part=day]'):`);
-    // Ensure a refused direct navigation cannot be reported as a successful
-    // result route to the host. Already-issued receipts have their own reader.
-    source=once(source,"if(page==='result'&&!issuedId()&&!complete(emailProofs)){page='form';",
-      "if(page==='result'&&!issuedId()&&!complete(emailProofs)){if(simpleMode&&current==='form'){requestValidationFeedback('result');return false;}page='form';");
-    source=once(source,"if(id==='err-q2')invalid=S.lines.flatMap(", "if(id==='err-q2'&&!simpleMode)invalid=S.lines.flatMap(");
-    source=once(source,"if($('err-q2')&&!$('err-q2').hidden){legacyErrorState(",
-      `if($('err-q2')&&!$('err-q2').hidden&&simpleMode){
-  const issue=simpleVerdict().fieldErrors.find(i=>i.stage==='q2');
-  if($('err-q2').textContent!==(issue?.message||''))err('err-q2',issue?.message);
- }else if($('err-q2')&&!$('err-q2').hidden){legacyErrorState(`);
-    source=once(source,"if(!matchMedia('(prefers-reduced-motion: reduce)').matches){control.classList.remove('legacy-error-shake');",
-      "if(id!=='err-q2'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){control.classList.remove('legacy-error-shake');");
-    source=once(source,"if(id==='err-q1'&&message.includes('난각번호'))","if(id==='err-q1'&&$(id).hasAttribute('data-missing-choices'))");
-    source=once(source,"!note.hidden&&note.textContent.includes('난각번호')","!note.hidden&&note.hasAttribute('data-missing-choices')");
-    source=once(source,"err('err-q1','난각번호·계란 크기·포장을 모두 선택해 주세요.');","err('err-q1','난각번호·계란 크기·포장을 모두 선택해 주세요.',true);");
-    source=once(source,"function errorAt(q,msg){changeOpen(q);err('err-'+q,msg)}","function isInitialQ1Issue(stage){return stage==='q1'&&editorMode==='initial'&&!S.lines.length;}\nfunction errorAt(q,msg){changeOpen(q);err('err-'+q,msg,isInitialQ1Issue(q));}");
-    source=once(source," if(simpleMode){\n  if(S.open!==issue.stage", " if(simpleMode||(!issue.blocker&&isInitialQ1Issue(issue.stage))){\n  if(S.open!==issue.stage");
-    source=once(source,"err('err-'+issue.stage,issue.message||'입력을 확인해 주세요.');","err('err-'+issue.stage,issue.message||'입력을 확인해 주세요.',isInitialQ1Issue(issue.stage));");
-    source=once(source,
-      "export function createOrderApp({quoteProvider=null,quoteMode='detailed',onAuthRequest=null}={}){",
-      "export function createOrderApp({quoteProvider=null,quoteMode='detailed',onAuthRequest=null,researchEnvironment=null}={}){"+environmentBindings);
-    source=once(source,
-      "const storage=createBrowserStorage(simpleMode?{key:'order_simple_prework_0581',lockName:'order-simple-prework-0581',migrateLegacy:false}:{}),storageHydration=storage.load();",
-      "const storage=createBrowserStorage({...researchEnvironment?.storageOptions,...(simpleMode?{key:'order_simple_prework_0581',lockName:'order-simple-prework-0581',migrateLegacy:false}:{})}),storageHydration=storage.load();");
-    source=once(source,'function storagePaint(){','function storagePaint(){if(researchEnvironment?.disposed)return;');
-    source=once(source,"function changeOpen(target,persist=true){if(target!==S.open&&!guardPendingEdits(target==='q2'?'q2-repair':'step'))return false;S.open=target;render();return true;}","function changeOpen(target,persist=true){if(target!==S.open&&!guardPendingEdits(target==='q2'?'q2-repair':'step'))return false;S.open=target;render();researchEnvironment?.notify?.({mode:quoteMode,page:current,step:S.open});return true;}");
-    source=once(source,'detailedStore:()=>createBrowserStorage(),','detailedStore:()=>createBrowserStorage(researchEnvironment?.storageOptions),');
-    source=once(source,'bindQuoteModeSwitch({','bindQuoteModeSwitch({researchEnvironment,');
-    source=once(source,"const q2UnitMenu=bindQuantityMenu($('q2-lines'));","if (simpleMode) bindSimplePriceViewport($('q2-lines'), window);\nconst q2UnitMenu=bindQuantityMenu($('q2-lines'),researchEnvironment);");
-    source=once(source,'counter=createSpinningCounter(output);','counter=createSpinningCounter(output,{view:researchEnvironment?.window});');
-    source=once(source,'const addressEditor=createAddressEditor({','const addressEditor=createAddressEditor({\n document,service:researchEnvironment?.addressService,');
-    // The fixture is a starting query, never a fabricated provider result.
-    // Opening it explicitly runs the normal editor's debounced search.
-    source=once(source,"if(siteEditing&&!q3SaveBusy)addressEditor.open($('q3-address-slot'));",`
-      if(!siteEditing||q3SaveBusy||!addressEditor.open($('q3-address-slot')))return;
-      if(researchEnvironment?.fixtureScope&&siteEditing.road===sampleRoad&&addressStatus(siteEditing).state==='UNVERIFIED'){
-        const query=$('address-query');
-        query.focus({preventScroll:true});
-        query.dispatchEvent(new Event('input',{bubbles:true}));
-        $('address-selected-title').textContent='예시 주소';
-      }`);
-    // Send just the road to the public map, never contacts or delivery notes.
-    source=once(source,'function q3PaintAddress(){',`function q3PaintAddress(){
- const map=$('q3-view-map'),road=siteEditing?.road?.trim();
- map.hidden=!road;
- if(road)map.href='https://map.kakao.com/link/search/'+encodeURIComponent(road);
- else map.removeAttribute('href');`);
-    source=once(source,'simpleUI=createSimpleQuoteUI({onAuthRequest,bridge:{', 'simpleUI=createSimpleQuoteUI({researchEnvironment,onAuthRequest,bridge:{addSite,');
-    source=once(source,"import {regionSelection} from './region-reference.mjs';",
-      "import {regionSelection,listRegionRoots,listRegionLeaves} from './region-reference.mjs';\n"+
-      "const resolveSiteRegion=profile=>("+browserFunction(resolveSiteRegion)+")(profile,listRegionRoots,listRegionLeaves,regionSelection);");
-    source=once(source,'simpleMode,regionSelection});','simpleMode,regionSelection,resolveSiteRegion});');
-    source=once(source,'businessName:id=>savedBusinessBridge.nameFor(id)','businessName:id=>locationById(id)?.name||savedBusinessBridge.nameFor(id)');
-    // The shared editor retains its validation, draft save, focus and discard
-    // behavior. A simple quote must never replace its region DOM with Q4 rows.
-    source=once(source,'function q3MountEditor(trigger){',`function q3MountEditor(trigger){
-      researchEnvironment?.siteDirectory?.reset(!siteEditOriginal);`);
-    source=once(source,"button.dataset.saveIntent=draft?", "if(researchEnvironment?.siteDirectory)$('site-save-directory').disabled=q3SaveBusy;button.dataset.saveIntent=draft?");
-    source=once(source,'const candidate={...S,locations:index<0?',`if(!siteEditOriginal&&researchEnvironment?.siteDirectory?.checked){
-    const current=()=>revision===q3SaveRevision&&siteEditing?.id===id&&JSON.stringify(siteEditing)===fingerprint;
-    const profile={name:data.name,...addressFields(data),regionSelection:resolveSiteRegion(data),
-      contactName:'',contactPhone:data.contactPhone,storePhone:data.storePhone,email:data.email};
-    const businessId=await researchEnvironment.siteDirectory.save(profile,current);
-    if(!businessId||!current())return false;
-    data.id='saved-'+businessId;
-    $('section-q3').dispatchEvent(new window.Event('order-q3-account-ready'));
-  }
-  const candidate={...S,locations:index<0?`);
-    source=once(source,'function renderAddress(){','function renderAddress(){if(simpleMode){simpleUI.render();return;}');
-    source=once(source,'const result=await save(candidate,{errorId:\'site-editor-error\',',`if(simpleMode){
-    const next=(${browserFunction(appendSimpleSite)})(S.simpleQuote,data,resolveSiteRegion(data),()=>ident('simple-site'));
-    if(!next){$('site-editor-error').textContent='지역별 입력은 500곳까지 가능해요.';return false;}
-    candidate.simpleQuote=projectSimpleQuote(next);
-  }
-  const result=await save(candidate,{errorId:'site-editor-error',`);
-    source=once(source,'closeSiteEditor();renderDelivery();return true;','closeSiteEditor();if(!simpleMode)renderDelivery();return true;');
-    source=once(source,'renderAddress();renderDelivery();refreshCompletionBadges();if(q4AssignmentDraft)paintQ4Assignment();',
-      'renderAddress();if(!simpleMode)renderDelivery();refreshCompletionBadges();if(q4AssignmentDraft)paintQ4Assignment();');
-    source=once(source,"issue.stage==='q3'?$('simple-site-count'):", "issue.stage==='q3'&&simpleMode?(simpleUI.revealRegions()||$('simple-site-count')):");
-    source=once(source,"const err=(id,message,missingChoices=false)=>{",
-      "const err=(id,message,missingChoices=false)=>{if(id==='err-q3'&&simpleMode&&message==='사업장 수와 지역을 확인해 주세요.'){simpleUI.revealRegions();message='';}");
-    // A keyboard focus change or a mode dialog opened after this request owns
-    // focus. Its close must not be overwritten by an older accordion RAF.
-    // A collapsed panel becoming inert moves focus to the body without a new selection.
-    source=once(source,'function cancelRegularStageNavigation(){regularStageEpoch++;}',"function cancelRegularStageNavigation(){regularStageEpoch++;}if(researchEnvironment)window.addEventListener('focusin',cancelRegularStageNavigation,{capture:true});");
-    source=once(source,'function navigateRegularStage(q){const seq=++regularStageEpoch;',"function navigateRegularStage(q){const seq=++regularStageEpoch,focusAtRequest=researchEnvironment?document.body.ownerDocument.activeElement:null;");
-    source=once(source,"if(seq!==regularStageEpoch||$('q4-regular-dialog').open)return;const target=","if(seq!==regularStageEpoch||$('q4-regular-dialog').open)return;if(researchEnvironment){for(let boundary=document.body;boundary;boundary=boundary.parentElement)if(boundary.hidden||boundary.inert)return;const owner=document.body.ownerDocument;const collapsed=owner.activeElement===owner.body&&focusAtRequest?.closest('[inert]');if(current!=='form'||document.querySelector('dialog[open]')||owner.activeElement!==focusAtRequest&&!collapsed)return;}const target=");
-    source=once(source,"target.scrollIntoView({block:'nearest',behavior:'instant'});target.focus({preventScroll:true});","target.scrollIntoView({block:'nearest',behavior:'instant'});if(!researchEnvironment||researchEnvironment.canFocus())focusQuoteStage(target);");
-    source=once(source," requestAnimationFrame(()=>{const target=simpleMode&&editing.specUnknown?$('simple-known-edit'):$('picks-housing').querySelector('button[aria-pressed=\"true\"]')||$('picks-housing').querySelector('button');target?.focus({preventScroll:true});});",
-      " if(!researchEnvironment||researchEnvironment.canFocus())requestAnimationFrame(()=>{if(researchEnvironment&&!researchEnvironment.canFocus())return;const target=simpleMode&&editing.specUnknown?$('simple-known-edit'):$('picks-housing').querySelector('button[aria-pressed=\"true\"]')||$('picks-housing').querySelector('button');target?.focus({preventScroll:true});});");
-    // Presentation follows the regular saved model. These seams neither create
-    // rows nor mark incomplete data valid; the original actions own all writes.
-    source=once(source,"$('add-line').innerHTML='<span class=\"ui-text-plus\" aria-hidden=\"true\">+</span><span>계란 추가</span>';","$('add-line').textContent='계란 추가';");
+
+    source=once(source,"visibleErrors.filter(issue=>\n  issue.stage==='q2'", "visibleErrors.filter(issue=>\n  issue.stage==='q4'?researchQ4Missing:issue.stage==='q2'");
     source=once(source,"bindSavedRowActions($('page-form'));","bindSavedRowActions($('page-form'));const releaseResearchClosedQuoteRows=("+browserFunction(mountResearchClosedQuoteRows)+")($('page-form'));");
-    source=once(source,"savedRowActions(itemIdentity(line),'edit','remove',line.id,'수정','삭제','sku-entry-actions')",
-      "simpleMode?simpleSkuAction(CODE1_UI.textAction,esc(line.id),esc(itemIdentity(line)+' 수정')):savedRowActions(itemIdentity(line),'edit','remove',line.id,'수정','삭제','sku-entry-actions')");
-    source=once(source,"label:esc(siteName(site)),content:","label:siteHeading(siteName(site),itemCount,esc),content:");
-    // One explicit edit action opens the existing per-product allocation editor.
-    // Each site's unlink action keeps its native scoped confirmation.
-    source=once(source,"  const actions=saved?savedRowActions(name,'edit-allocation','delete-allocation',a.id,'수정','삭제','q4-allocation-item-actions'):`<div class=\"q4-allocation-item-actions code1-text-actions\">${CODE1_UI.textAction('설정하기','edit-allocation',esc(a.id))}${CODE1_UI.textAction('삭제','delete-allocation',esc(a.id),false)}</div>`;",
-      "  const actions='<span class=\"q4-site-unlink code1-text-actions\">'+CODE1_UI.textAction('해제','delete-allocation',esc(a.id),saved,esc(name+' 연결 해제'))+'</span>';");
-    source=once(source,"<button type=\"button\" class=\"q4-body-assignment-action ${rows.length?'':'ui-copy-action--primary'}\" data-q4-select-sites=\"${esc(key)}\">${OrderIcons.svg(rows.length?'swap':'link')}<span>${rows.length?'납품 사업장 변경':'납품 사업장 선택'}</span></button>",
-      '${deliveryActions(key,rows,esc,OrderIcons)}');
-    source=once(source,"  const edit=document.querySelector(`[data-edit-allocation=\"${CSS.escape(saved.id)}\"]`);\n  if(!edit)return false;\n  edit.click();",
-      "  const edit=document.querySelector(`[data-q4-edit-line=\"${CSS.escape(saved.lineId)}\"]`);\n  if(!edit)return false;\n  q4BodySetExpanded(edit.closest('.q4-body-item'),true);openRegularQ4(saved.id,edit);");
-    source=once(source,"trigger?.dataset.q4SelectSites?`[data-q4-select-sites=\"${CSS.escape(lineId)}\"]`:",
-      "trigger?.dataset.q4SelectSites?`[data-q4-select-sites=\"${CSS.escape(lineId)}\"]`:trigger?.dataset.q4EditLine?`[data-q4-edit-line=\"${CSS.escape(lineId)}\"]`:");
-    source=once(source,'q4ReviewUI.open({revision:', 'q4ReviewUI.open({previewMissing:researchQ4Missing,exposeMissing:researchQ4Missing||orderErrorExposure,revision:');
-    // Keep Q3's quantity string and Q4's existing number and range formatting.
-    // Missing values stay distinct from an ONCE order, which has no monthly badge.
-    source=once(source,'function deliveryQuantityMarkup(line,allocation){','function deliveryQuantityMarkup(line,allocation,review=false){');
-    source=once(source,"let perDelivery='회당 수량 미설정';","let perDelivery=review?null:'회당 수량 미설정';");
-    source=once(source,'return valid(allocation.oneTimeDeliveryQty)?tag(quantity):esc(quantity);',
-      'const onceQuantity=valid(allocation.oneTimeDeliveryQty)?tag(quantity):null;return review?{perDelivery:onceQuantity}:onceQuantity||esc(quantity);');
-    source=once(source,"if(allocation.mode==='ONCE')return perDelivery;","if(allocation.mode==='ONCE')return review?{perDelivery}:perDelivery;");
-    source=once(source,":'월 수량 —';",":review?null:'월 수량 —';");
-    source=once(source,"return `${monthlyLabel} · ${perDelivery}`;","return review?{monthly:monthlyLabel,perDelivery}:`${monthlyLabel} · ${perDelivery}`;");
-    source=once(source,'<span class="q4-body-site-detail" data-q4-summary-fields="mode repeat">${esc(deliveryLabel(a))}</span><span class="allocation-quantity q4-body-site-detail" data-q4-summary-fields="monthly qty min max">${deliveryQuantityMarkup(l,a)}</span></div>${actions}',
-      '</div>${actions}${deliverySummary(saved?esc(deliveryLabel(a)):null,saved?deliveryQuantityMarkup(l,a,true):{monthly:null,perDelivery:null})}');
-    source=once(source,'<span class="q4-body-subtitle">${esc(summary)}</span>',
-      '${deliverySubtitle(rows)}');
-    source=once(source,"}).join('');$('q3-empty').hidden=S.locations.length>0;",`}).join('');$('q3-empty').hidden=S.locations.length>0;$('q3-next').hidden=!S.locations.length;
+    source=once(source,"}).join('');$('q3-empty').hidden=S.locations.length>0;",`}).join('');$('q3-empty').hidden=S.locations.length>0;
  if(!orderErrorExposure&&exampleSites.size)for(const row of S.locations){
    if(!isExampleSite(row)||siteEditing?.id===row.id)continue;
    const check=$('q3-site-'+row.id)?.querySelector(':scope > .accordion-trigger > .ui-completion');
    if(check)check.dataset.state='draft-valid';
  }`);
-    source=once(source,'return Object.freeze({quoteDraftBridge,savedBusinessBridge,regularBridge:',appBridge+'\nreturn Object.freeze({researchBridge,quoteDraftBridge,savedBusinessBridge,regularBridge:');
+
+    source=once(source,"q4ReviewUI.open({exposeMissing:orderErrorExposure,","q4ReviewUI.open({previewMissing:researchQ4Missing,exposeMissing:researchQ4Missing||orderErrorExposure,");
+    source=once(source,"return Object.freeze({regularBridge:window.OrderRegularQ4Bridge,",quoteDraftContext+`
+const savedBusinessBridge=createSavedBusinessBridge({
+ getState:()=>S,guard:guardPendingEdits,save,render,blankSite,addressFields,addressStatus,projectSimpleQuote,
+ resetSimple:()=>simpleUI?.resetLocal(),hasDraft:()=>simpleUI?.hasDraft()||simpleUI?.inspect().regions.some(r=>r.editing||r.composing),
+ refreshLabels:()=>simpleUI?.refreshLabels(),simpleMode,regionSelection,
+ resolveSiteRegion:profile=>resolveSiteRegion(profile,listRegionRoots,listRegionLeaves,regionSelection)
+});
+${appBridge}
+return Object.freeze({researchBridge,quoteDraftBridge,savedBusinessBridge,regularBridge:window.OrderRegularQ4Bridge,`);
     return source;
   }
   if(path==='web/common-ui.mjs'){
@@ -731,9 +614,6 @@ function simpleVerdict(){`);
     // installation and globals now belong to this application's mount lifetime.
     source=once(source,'window.OrderRepeatContract=','export let CODE1_UI,CODE1_ORDER_VALIDATION,CODE1_ORDER_ERRORS;\nexport function installRegularQuoteUI(researchEnvironment){'+environmentBindings+'\nwindow.OrderRepeatContract=');
     source=once(source,'const CODE1_UI =','CODE1_UI =');
-    // A top-layer list cannot inherit a keyboard-driven change of the
-    // dialog's origin. Notify it only after the shared owner has resized.
-    source=once(source,'else revealFocusedControl(d);','else revealFocusedControl(d);d.dispatchEvent(new window.Event("order-modal-viewport"));');
     source=once(source,'const CODE1_ORDER_VALIDATION=','CODE1_ORDER_VALIDATION=');
     source=once(source,'const CODE1_ORDER_ERRORS=','CODE1_ORDER_ERRORS=');
     source=once(source,'if(!dialog.open)dialog.showModal();','if(!dialog.open){if(researchEnvironment)researchEnvironment.showModal(dialog);else dialog.showModal();}');
@@ -742,39 +622,8 @@ function simpleVerdict(){`);
     source=once(source,'return {open,close,bind,requestClose,resize,sync:paintLock,','return {destroy(){version++;for(const dialog of [...entries.keys()].reverse())close(dialog,{immediate:true});cancelAnimationFrame(resizeFrame);},open,close,bind,requestClose,resize,sync:paintLock,');
     return once(source,'export {CODE1_UI,CODE1_ORDER_VALIDATION,CODE1_ORDER_ERRORS};','}\n');
   }
-  if(path==='web/quote-mode-switch.mjs'){
-    source=once(source,'다른 탭에서 입력이 변경되었습니다.','입력한 내용을 저장하지 못했어요. 견적을 다시 확인해 주세요.');
-    source=source.replaceAll('다른 탭에서 상세 견적이 변경되었습니다.','상세 견적이 변경됐어요. 내용을 다시 확인해 주세요.');
-    source=once(source,'export function bindQuoteModeSwitch({simple,dialog,trigger,shell,source,guard,saveCurrent,detailedStore,navigate,preference}){','export function bindQuoteModeSwitch({simple,dialog,trigger,shell,source,guard,saveCurrent,detailedStore,navigate,preference,researchEnvironment}){'+environmentBindings);
-    // Ask the application to sign in before the switch can even inspect or
-    // copy a member-only detailed draft.
-    source=once(source,"error.hidden=true;option.checked=false;",`if(simple&&window.ORDER_APP_CONTEXT?.actor?.authenticated===false){
-   researchEnvironment.requestDetailedLogin();return;
-  }
-  error.hidden=true;option.checked=false;`);
-    // The redundant body trigger is hidden; the header owns visible mode
-    // navigation. Both cancellation and a failed save return focus there.
-    if(source.split('returnFocus:trigger').length!==3)throw Error('RESEARCH_QUOTE_MODE_FOCUS_SOURCE_MISMATCH');
-    source=source.replaceAll('returnFocus:trigger',"returnFocus:(researchEnvironment?.externalHeader?document.body.ownerDocument.getElementById('research-order-trigger'):null)||trigger");
-    // The regular module navigates to another document after a confirmed save.
-    // In the retained app, finish that successful confirmation before routing.
-    source=once(source,'if(active())navigate(!simple);','if(active()){if(researchEnvironment&&dialog.open)shell.close(dialog,{immediate:true});navigate(!simple);}');
-    return once(source,'mountOrderMenu({simple,switchMode:()=>trigger.click()});','if(!researchEnvironment?.externalHeader)mountOrderMenu({simple,switchMode:()=>trigger.click()});');
-  }
   if(path==='web/q4-review.mjs'){
-    source="import {setDeliveryTitle,paintClosure,shakeClosure} from './quote-controls.mjs';\n"+source;
-    source=once(source,"$('q4-regular-scroll')?.addEventListener('scroll',",`$('q4-regular-dialog')?.addEventListener('order-modal-viewport',()=>{
- if(state.drop)positionQ4Dropdown();
- if(state.calendarOpen)positionCalendar();
-});
-$('q4-regular-scroll')?.addEventListener('scroll',`);
     source=once(source,'export function createQ4Review({bridge}){','export function createQ4Review({bridge,researchEnvironment=null}){'+environmentBindings);
-    // A checkbox group requires one or more choices. ARIA has no required
-    // state for role=group, and requiring each checkbox would mean all four.
-    source=once(source,'연락 수단 ${requiredStar}</div>',
-      '연락 수단 ${requiredStar}<span class="ui-feedback-sr">한 가지 이상 필수</span></div>');
-    source=once(source,'aria-labelledby="${id}-label" aria-required="true" aria-invalid="${bad}"',
-      'aria-labelledby="${id}-label" aria-invalid="${bad}"');
     // Preserve the order engine and the independent one-time summary. Do
     // not create a recurring estimate card or focus a removed summary.
     source=once(source,`function resultSection(){const hasRecurring=state.mode==='MIXED'?state.siteModes.some(m=>m!=='ONCE'):state.mode!=='ONCE';
@@ -787,49 +636,13 @@ $('q4-regular-scroll')?.addEventListener('scroll',`);
  return hasOnce?Q4ResultSummary('once',null,onceQuantityData()):'';`);
     source=once(source,`document.querySelector('[data-section="results"]'),{result:true}`,
       `document.querySelector('[data-section="results"]')||$('q4-regular-save'),{result:true}`);
-    // The product module renders closure errors in both editors.
-    for(const node of ['msg','note'])source=once(source,
-      node+".textContent=dayBad?'매장 정기 휴무일을 선택해주세요.':'';"+node+".hidden=!dayBad;",
-      'paintClosure(days,dayBad,'+node+');');
-    // A shared closure issue can fail the allocation check before the
-    // normal global holiday check runs. Reveal its actual editor then.
-    source=once(source,"if(!first){if(isIndividual()&&siteMode(i)==='FIXED'",
-      "if(!first){if(!isIndividual()&&state.mode!=='ONCE'&&!holidayComplete()){exposeHolidayInvalid();return;}if(isIndividual()&&siteMode(i)==='FIXED'");
-    // When another control wins focus, also animate a visible closure
-    // error. The existing holiday reveal owns its own scroll and motion.
-    source=once(source,'if(!validateForSave())return;',`if(!validateForSave()){
-   const root=$('q4-regular-fields');
-   if(state.methodPending||root.querySelector('[data-qty][aria-invalid=true],[data-contact-owner][data-error=true]')){
-     for(const field of root.querySelectorAll('.qa-closure-field[data-error=true]')){
-       if(field.getClientRects().length&&!field.closest('.qa-shake'))shakeClosure(field);
-     }
-   }
-   return;
-  }`);
-    // Distinguish an editor's provisional FLEX branch from a user choice.
-    // Selecting any method (including FLEX) resolves this error in the draft.
-    source=once(source,'const first=context.allocations[0],count=context.allocations.length;',
-      "const first=context.allocations[0],count=context.allocations.length;state.methodPending=count===1&&!first.modeExplicit&&first.q4Review?.version!=='0460';");
-    source=once(source,"stage:'INPUT',attempted:false,parentOpen:true,siteOpen:Math.max", "stage:'INPUT',attempted:Boolean(context.exposeMissing),parentOpen:true,siteOpen:Math.max");
+
+    source=once(source,'!bridge.committed.allocations.some(a=>a.id===first.id);',
+      '(context.previewMissing||!bridge.committed.allocations.some(a=>a.id===first.id));');
     // In the missing-input preview only, start from the same draft as a
     // user who cleared the suggested single-site allocation. Never persist it.
     source=once(source,"bridge.allocationContext?.(context.line.id)||context});syncMonthlyFields();",
       "bridge.allocationContext?.(context.line.id)||context});if(context.previewMissing&&state.methodPending&&!first.monthlyPlanQty)monthlyEditor.set(first.locationId,'');syncMonthlyFields();");
-    source=once(source,"choice('주문 방식',modeChoices,state.mode,'delivery')","choice('주문 방식',modeChoices,state.methodPending?'':state.mode,'delivery')");
-    source=once(source,"if(k==='delivery'){state.mode=v;", "if(k==='delivery'){state.methodPending=false;state.mode=v;");
-    source=once(source,"if(scroller)scroller.scrollTop=sc;",`if(state.methodPending&&state.attempted){
-   const group=$('q4-regular-fields').querySelector('[data-section="delivery"] .qa-mode-choices');
-   for(const button of group.querySelectorAll('button'))button.setAttribute('aria-invalid','true');
- }
- if(scroller)scroller.scrollTop=sc;`);
-    source=once(source,'function validateForSave(){',`function validateForSave(){
- if(state.methodPending){
-   state.attempted=true;render();
-   $('q4-regular-fields').querySelector('[data-choice="delivery"]')?.focus();
-   return false;
- }`);
-    source=once(source,'JSON.stringify({allocations:values,preferredDates:state.preferredDates})',
-      'JSON.stringify({allocations:values,preferredDates:state.preferredDates,methodPending:state.methodPending})');
     // A monthly quantity is an edit until Save. The previous handler committed
     // the allocation limit on every digit, silently replacing e.g. 12,345 with
     // 100. Keep the typed plan private and check the same engine limit when
@@ -850,9 +663,6 @@ function q4QuantityMessage(i,key){
  }`);
     source=once(source,"if(key==='monthly'){const evaluation=monthlyEditor?.evaluate()", "if(key==='monthly'){if(monthlyOverflow(i)!==null)return true;const evaluation=monthlyEditor?.evaluate()");
     source=once(source,"const all=!numericComposing.size&&!", "const all=monthlyOverflow(i)===null&&!numericComposing.size&&!");
-    source=once(source,'class="qa-inline-error qa-error ui-feedback-sr" id="${id}-error" data-quantity-error=', 'class="qa-inline-error qa-error" id="${id}-error" data-quantity-error=');
-    source=once(source," $('q4-regular-title').textContent=regularContext.line.housing+'번 · '+regularContext.line.size+' · '+state.pack+'구';",
-      " setDeliveryTitle($('q4-regular-title'),regularContext.line,state.pack);");
     source=once(source,'window.OrderQ4Review=Object.freeze({open:',`window.OrderQ4Review=Object.freeze({destroy(){
       commitEpoch++;commitAttempt++;q4ValidationEpoch++;q4CancelNavigation();
       destroyApprovedDateFields();q4Numeric.destroy();monthlyEditor?.cancel();monthlyEditor=null;
@@ -863,162 +673,13 @@ function q4QuantityMessage(i,key){
     return source;
   }
   if(path==='web/simple-quote-contract.mjs'){
+
+    // Existing saved private orders also accept the historical non-weekly intervals.
+    source=quoteInputSource(path,source);
     // A shared delivery region has a scalar count, not one record per
     // store. Preserve the per-address limit and legacy migration verbatim.
     return once(source,'if(!countValid(value.siteCount))fail(',
       String.raw`if(!countValid(value.siteCount)&&!(value.regionsDiffer===false&&typeof value.siteCount==='string'&&/^[1-9]\d{2,4}$/.test(value.siteCount)))fail(`);
-  }
-  if(path==='web/simple-region-ui.mjs'){
-    // A fixed top-layer popover and a scrolling input move on different frames
-    // during an iOS keyboard pan. Keep touch lists inside their own combobox.
-    // Only the available height needs JS. Desktop keeps its top-layer menu.
-    source=once(source,' function placeOpenMenu(f){',` const touch=view.matchMedia?.('(any-pointer:coarse)')?.matches;
- const form=host.closest('#order-app-quote');
- function clearRoom(){form?.style.removeProperty('--region-room');}
- on(host,'focusout',event=>{if(!host.contains(event.relatedTarget))clearRoom();});
- function placeOpenMenu(f){
-  if(touch)f.popup.removeAttribute('popover');`);
-    source=once(source,"const native=typeof popup.showPopover==='function';","const native=!touch&&typeof popup.showPopover==='function';");
-    source=once(source,'if(native)popup.showPopover();else doc.body.append(popup);','if(native)popup.showPopover();else if(!touch)doc.body.append(popup);');
-    source=once(source,'if(native)popup.hidePopover();else f.wrap.append(popup);','if(native)popup.hidePopover();else if(!touch)f.wrap.append(popup);');
-    source=once(source,'if(destroyed)return;generation++;close','if(destroyed)return;generation++;clearRoom();close');
-    source=once(source,'const position=()=>{\n   const rect=control.getBoundingClientRect(),viewport=menuViewport(view);',`const position=event=>{
-   const viewport=menuViewport(view);
-   if(event?.type==='resize'&&viewport.height>=view.innerHeight-1)clearRoom();
-   let rect=control.getBoundingClientRect();
-   if(touch&&(!event||event.type==='resize'||event.target===view.visualViewport)){
-    const scroller=doc.scrollingElement;
-    const delta=Math.min(rect.top-viewport.top-8,rect.bottom+116-viewport.top-viewport.height);
-    if(scroller&&delta>0){
-     const missing=delta+scroller.scrollTop+scroller.clientHeight-scroller.scrollHeight;
-     if(form&&missing>0)form.style.setProperty('--region-room',Math.ceil(missing+(parseFloat(form.style.getPropertyValue('--region-room'))||0))+'px');
-     scroller.scrollTop+=Math.ceil(delta);
-     rect=control.getBoundingClientRect();
-    }
-   }`);
-    source=once(source,'popup.style.width=Math.min(rect.width,viewport.width-16)',`if(touch){
-    const room=viewport.top+viewport.height-rect.bottom-13;
-    popup.style.maxHeight=Math.max(44,Math.min(190,Math.floor(room)))+'px';
-    return;
-   }
-   popup.style.width=Math.min(rect.width,viewport.width-16)`);
-    // A failed submit can focus the invalid field itself. Only a user edit or
-    // list opening suspends the error paint. The missing value stays invalid.
-    source=once(source,'function paint(){',`let exposed=false;
-  for(const field of Object.values(fields)){
-    const begin=()=>{field.control.dataset.error='false';};
-    on(field.input,'pointerdown',begin);
-    on(field.input,'click',begin);
-    on(field.input,'blur',paint);
-  }
-  function paint(){`);
-    source=once(source,'openLevel=level;', "openLevel=level;f.control.dataset.error='false';");
-    source=once(source,'if(notifyChange)notify();','if(notifyChange){paint();notify();}');
-    source=once(source,'host.dataset.editing=String(editing());',`for(const field of Object.values(fields)){
-    const missing=exposed&&!field.wrap.hidden&&field.control.dataset.selected!=='true';
-    field.control.dataset.error=String(missing&&!field.composing);
-    field.input.setAttribute('aria-invalid',String(missing));
-    if(!missing)field.input.removeAttribute('aria-describedby');
-  }
-  if(exposed&&fields.root.control.dataset.selected==='true'&&(direct||fields.leaf.control.dataset.selected==='true'))exposed=false;
-  host.dataset.editing=String(editing());`);
-    return once(source,'const api=Object.freeze({setValue,setLabel,close,inspect,destroy});',
-      "const api=Object.freeze({reveal(){exposed=true;paint();return host.querySelector('input[aria-invalid=true]:not(:disabled)');},setValue,setLabel,close,inspect,destroy});");
-  }
-  if(path==='web/simple-quote-ui.mjs'){
-    source=once(source,'max="500" step="1"','max="99999" step="1" aria-describedby="err-q3"');
-    source=once(source,'maxDigits:3,min:1,max:500','maxDigits:5,min:1,max:get().regionsDiffer?500:99999');
-    source=once(source,'function growSites(next,count){while',`function growSites(next,count){
-   if(!next.regionsDiffer||count>500)return;
-   while`);
-    const increment=source.match(/\$\('add-site'\)\.onclick=\(\)=>\{[\s\S]*?\n  \};/);
-    if(!increment||!increment[0].includes("bridge.guard('simple-site-add')"))throw Error('SIMPLE_SITE_ACTION_CHANGED');
-    source=once(source,increment[0],"$('add-site').onclick=bridge.addSite;");
-    // An unfinished district can stop at the draft guard before Q3 validation.
-    // Both paths run under q3Pending. The initial incomplete sample does not.
-    source=once(source,'function activeRegions(){',`const regionError='납품받을 지역을 선택해 주세요.';
-  function revealRegions(){
-   const missing=activeRegions().map(owner=>owner.reveal()).find(Boolean);
-   if(missing&&q3Pending){
-    bridge.error('err-q3',regionError);
-    for(const input of $('q3-sites').querySelectorAll('[data-region-query][aria-invalid=true]'))input.setAttribute('aria-describedby','err-q3');
-   }
-   return missing;
-  }
-  function activeRegions(){`);
-    source=once(source,"bridge.error('err-q3','사업장 수와 지역을 확인해 주세요.');focusQ3();","revealRegions()?.focus({preventScroll:true});");
-    source=once(source,'},onDraftChange:notify});controller=',`},onDraftChange(){
-     if($('err-q3').textContent===regionError&&q3InputValid()&&inspectSimpleQuote(bridge.getState()).stages.q3.ready)bridge.error('err-q3','');
-     notify();
-    }});controller=`);
-    // Blur precedes a pointer click. Restoring the saved count here would
-    // turn a cleared field into a valid submission while the user is tapping.
-    source=once(source,'function finishCount(){','function finishCount(event){');
-    source=once(source,"if(parsed.value===''){numeric.replace(field,get().siteCount,{history:'append'});notify();",
-      "if(parsed.value===''){field.setAttribute('aria-invalid','true');if(!event)focusQ3();notify();");
-    source=once(source,"function focusQ3(){",`function focusQ3(){
-  const count=$('simple-site-count');
-  if(!numeric.inspect().valid||numeric.read(count).value!==get().siteCount){
-   count.setAttribute('aria-invalid','true');bridge.error('err-q3','사업장 수를 확인해 주세요.');count.focus();return;
-  }
-  const missing=revealRegions();if(missing){missing.focus({preventScroll:true});return;}`);
-    source=once(source,'focusDraft,focusQ3,hasDraft:', 'focusDraft,focusQ3,revealRegions,hasDraft:');
-    source=once(source,"next.regionsDiffer=event.target.checked;if(next.regionsDiffer){",`next.regionsDiffer=event.target.checked;
-   const countField=$('simple-site-count'),count=numeric.read(countField);
-   if(!count.valid||!count.value||!numeric.inspect().valid){
-    event.target.checked=get().regionsDiffer;finishCount();countField.focus();return;
-   }
-   if(next.regionsDiffer&&Number(count.value||next.siteCount)>500){
-    event.target.checked=false;bridge.error('err-q3','지역별 입력은 500곳까지 가능해요.');countField.focus();return;
-   }
-   if(!next.regionsDiffer&&count.valid&&Number(count.value)>500)next.siteCount=count.value;
-   bridge.error('err-q3','');countField.setAttribute('aria-invalid','false');
-   if(next.regionsDiffer){`);
-    // The shared field and site 1 represent one address. Keep its controller
-    // alive across both layouts so partial queries and IME state stay local.
-    source=once(source,'bridge.expandKnownSites(next);',`
-    const view=regionOwners.get('shared').inspect();
-    if(!view.editing&&!view.composing&&!next.sharedRegion&&!next.sharedRegionSelection&&!next.sites.length)bridge.expandKnownSites(next);
-    `);
-    source=once(source,'growSites(next,Number(next.siteCount));write(next);',`growSites(next,Number(next.siteCount));
-   const first=next.sites[0];
-   if(first){
-    if(next.regionsDiffer&&(next.sharedRegion||next.sharedRegionSelection)){
-     first.region=next.sharedRegion;first.regionSelection=next.sharedRegionSelection;
-    }else{
-     next.sharedRegion=first.region;next.sharedRegionSelection=first.regionSelection;
-    }
-   }
-   write(next);`);
-    source=once(source,'next.sharedRegion=selectionText(selection);',`next.sharedRegion=selectionText(selection);
-     if(next.regionsDiffer&&next.sites[0]){
-      next.sites[0].region=next.sharedRegion;next.sites[0].regionSelection=selection;
-     }`);
-    // Keep saved row IDs on a fresh multi-site mount. Toggling in place
-    // retains the existing input, label and aria-controls relationships.
-    source=once(source,"idPrefix:key==='shared'?'simple-region':'simple-site-'+key",
-      "idPrefix:host.dataset.simpleSiteRegionHost?'simple-site-'+host.dataset.simpleSiteRegionHost:'simple-region'");
-    source=once(source,'value.sites.map(site=>regionOwners.get(site.id))',"value.sites.map((site,index)=>regionOwners.get(index?site.id:'shared'))");
-    source=once(source,`shared.hidden=value.regionsDiffer;regionOwner(shared,'shared',bridge.businessName(value.sites.length===1?value.sites[0].id:'')||'사업장 1',value.sharedRegionSelection,value.sharedRegion);
-  const sites=$('simple-site-regions');sites.hidden=!value.regionsDiffer;const ids=new Set(value.sites.map(site=>site.id));`,`
-  const first=value.regionsDiffer?value.sites[0]:null,others=value.sites.slice(1);
-  if(first)shared.dataset.simpleSiteRegionHost=first.id;else delete shared.dataset.simpleSiteRegionHost;
-  const label=bridge.businessName(first?.id||(value.sites.length===1?value.sites[0].id:''))||'사업장 1';
-  regionOwner(shared,'shared',label,first?first.regionSelection:value.sharedRegionSelection,first?first.region:value.sharedRegion);
-  const sites=$('simple-site-regions');sites.hidden=!value.regionsDiffer||!others.length;const ids=new Set(others.map(site=>site.id));`);
-    source=once(source,'value.sites.forEach((site,index)=>{','others.forEach((site,index)=>{');
-    source=once(source,"bridge.businessName(site.id)||'사업장 '+(index+1)","bridge.businessName(site.id)||'사업장 '+(index+2)");
-    source=once(source,String.raw`if(!/^[1-9]\d{0,2}$/.test(value)||Number(value)>500){$('simple-site-count').setAttribute('aria-invalid','true');bridge.error('err-q3','사업장 수를 확인해 주세요.');`,
-      String.raw`if(!/^[1-9]\d{0,4}$/.test(value)||(get().regionsDiffer&&Number(value)>500)){$('simple-site-count').setAttribute('aria-invalid','true');bridge.error('err-q3',get().regionsDiffer&&Number(value)>500?'지역별 입력은 500곳까지 가능해요.':'사업장 수를 확인해 주세요.');`);
-    source=once(source,String.raw`/^[1-9]\d{0,2}$/.test(parsed.value)&&Number(parsed.value)<=500`,
-      String.raw`/^[1-9]\d{0,4}$/.test(parsed.value)&&(!get().regionsDiffer||Number(parsed.value)<=500)`);
-    source=once(source,'export function createSimpleQuoteUI({bridge}){','export function createSimpleQuoteUI({bridge,researchEnvironment=null}){'+environmentBindings);
-    source=once(source,"dateLocalValue=value||'';if(result?.source==='calendar')",
-      "dateLocalValue=value||'';if(value&&get().orderKind)bridge.error('err-q4','');if(result?.source==='calendar')");
-    // Native removal blurs a focused site count after the workspace has released its validators.
-    source=once(source,"$('simple-site-count').addEventListener('blur',()=>finishCount());","$('simple-site-count').addEventListener('blur',finishCount);");
-    source=once(source,'return Object.freeze({render,resetLocal,',"return Object.freeze({destroy(){$('simple-site-count')?.removeEventListener('blur',finishCount);paintPeriod?.destroy();resetLocal();numeric?.destroy();},render,resetLocal,");
-    return source;
   }
   if(path==='web/storage.mjs'){
     source=once(source,'const partition=document.documentElement.dataset.r3QuotePartition;','const partition=options.partition??document.documentElement.dataset.r3QuotePartition;');
@@ -1039,31 +700,37 @@ function q4QuantityMessage(i,key){
 }
 
 /** The regular app owns these view bodies/dialogs; the application owns header. */
+
 export function getResearchQuoteMarkup(){
-  let body=quoteInputMarkup(quoteTemplate).split('<body>')[1]?.split('</body>')[0];
-  if(!body||body.split('<header class="header">').length!==2)throw Error('RESEARCH_QUOTE_TEMPLATE_MISMATCH');
-  const from=body.indexOf('<header class="header">'),to=body.indexOf('</header>',from);
-  if(to<0)throw Error('RESEARCH_QUOTE_TEMPLATE_HEADER_MISMATCH');
-  body=body.slice(0,from)+body.slice(to+'</header>'.length);
-  body=once(body,'<label for="address-query" class="ui-field-title">소재지 검색</label>','');
-  body=once(body,'<input id="address-query"','<input id="address-query" aria-label="소재지 검색"');
-  body=once(body,'<div id="address-results"', '<div id="address-dropdown" hidden><div id="address-results"');
-  body=once(body,'id="address-next-page" hidden>주소 더 보기</button>', 'id="address-next-page" hidden>주소 더 보기</button></div>');
-  body=once(body,'<button id="q3-address-slot"', '<a id="q3-view-map" target="_blank" rel="noopener noreferrer" aria-label="카카오맵에서 보기 (새 창)" hidden>카카오맵에서 보기</a><button id="q3-address-slot"');
-  body=once(body,'<script type="module" src="/main.mjs"></script>','');
-  body=once(body,'id="site-email" placeholder="my@order.ooo"','id="site-email" placeholder="example@order.ooo"');
-  body=once(body,'이 납품 조건을 삭제할까요?','이 납품 조건 연결을 해제할까요?');
-  body=once(body,'해당 사업장의 납품 조건만 삭제됩니다.<br>삭제한 경우 다시 설정해야 합니다.','해당 사업장의 납품 조건 연결만 해제됩니다.<br>다시 연결하려면 납품 조건을 설정해 주세요.');
-  body=once(body,'id="q4-delete-commit">삭제</button>','id="q4-delete-commit">해제</button>');
+  // The application owns navigation, auth and the company sheet. Keep the
+  // product form, result and editor dialogs verbatim, with no second entry.
+  const input=quoteInput('web/index.html');
+  const slice=(begin,end)=>{
+    const from=input.indexOf(begin),to=input.indexOf(end,from);
+    if(from<0||to<=from||input.lastIndexOf(begin)!==from)throw Error('RESEARCH_QUOTE_TEMPLATE_MISMATCH');
+    return input.slice(from,to);
+  };
+  const main=slice('<main class="main t-page-slide" id="app"','<section id="page-home"');
+  const form=slice('<section id="page-form"','<footer class="quote-company">');
+  const dialogs=slice('<dialog id="sku-dialog"','<dialog id="guest-access"');
+  const home=slice('<section id="page-home"','<section id="page-form"').split('>')[0]+ '></section>';
+  const body=main+home+form+
+    once(dialogs,'<script type="module" src="/main.mjs"></script>','');
   if(/<script\b|<iframe\b/i.test(body))throw Error('RESEARCH_QUOTE_EXECUTABLE_TEMPLATE');
   return body;
 }
 
 export function getResearchQuoteStyleSource(path,source){
-  if(!['web/styles.css','web/date-field.css','web/spinning-counter.css'].includes(path))return source;
+  if(!['web/styles.css','web/quote-form.css','web/date-field.css','web/spinning-counter.css'].includes(path))return source;
+  // The outer page already supplies the same Pretendard file at its gated URL.
+  if(path==='web/styles.css'){
+    const font=source.match(/^@font-face\{font-family:Pretendard;src:url\("\/assets\/pretendard-variable-9599f12fd42f\.woff2"\)[^{}]*\}\n/);
+    if(!font)throw Error('RESEARCH_QUOTE_FONT_CHANGED');
+    source=source.slice(font[0].length);
+  }
   // @scope preserves complex selectors, keyframes and media queries without a
   // lossy selector parser, and confines the regular form's tokens to its root.
-  const css=source.replace(/:root\b/g,':scope').replace(/(^|[},\s])(?:html|body)(?=[\s,.#[:{>+~])/g,'$1:scope');
+  const css=source.replaceAll('[data-quote-mode=',':scope[data-quote-mode=').replace(/:root\b/g,':scope').replace(/(^|[},\s])(?:html|body)(?=[\s,.#[:{>+~])/g,'$1:scope');
   const calendarHeading=css.replaceAll('.qa-calendar-heading strong','.qa-calendar-heading :is(strong,h2)');
   const headingReset=path==='web/date-field.css'?'\n[data-consult-calendar-scope] .qa-calendar-heading h2{margin:0}':'';
   const scope=path==='web/spinning-counter.css'?'[data-research-quote]':'[data-research-quote], [data-consult-calendar-scope]';

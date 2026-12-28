@@ -34,7 +34,8 @@ import {createResearchEnvironment,reviewBuyerExamples} from './environment.mjs';
 import {initialResearchRoute} from './routes.mjs';
 import {calculatorButtonColors} from '../product-ui/calculator-controls.mjs';
 import {researchQuoteCss,researchConfirmationCss} from './quote-style.mjs';
-import {researchAssets,researchBuild} from './assets.gen.mjs';
+import {researchAssets,researchBuild,researchCustomerUI} from './assets.gen.mjs';
+import {quoteInput} from '#order/research-inputs';
 import {getResearchInspectorPanelsModule,getResearchPinProjectionModule} from './inspector-panels-source.mjs';
 import {skeletonReadyState} from './scene-skeleton.mjs';
 import {usesPurchaseOperations} from './merchant-entrypoints.mjs';
@@ -147,7 +148,7 @@ export async function listResearchRows(){
 }
 export async function listResearchAssetPaths(){
   const rows=await listResearchRows();
-  return [...new Set([...Object.keys(researchAssets),...Object.keys(quoteFiles),'order-engine/browser/brand-account-menu.mjs','extension/brand-account-menu.mjs','bridge/contact-ui.mjs','bridge/business-directory.mjs','research/bootstrap.js','research/application.css','research/quote-document.html','research/quote-integrations.mjs','research/price-integrations.mjs','research/inspector-panels.mjs',...['product','researchQuoteLock','researchAdminIcons',...Object.keys(runtimes)].map(family=>'runtime/'+family+'.mjs'),...rows.filter(row=>row.screen!=='price-workspace').map(row=>'scene/'+row.id+'.mjs')])].sort();
+  return [...new Set([...Object.keys(researchAssets),...Object.keys(quoteFiles),'web/quote-form.css','web/business-directory.mjs','order-engine/browser/brand-account-menu.mjs','extension/brand-account-menu.mjs','bridge/contact-ui.mjs','bridge/business-directory.mjs','research/bootstrap.js','research/application.css','research/quote-document.html','research/quote-integrations.mjs','research/price-integrations.mjs','research/inspector-panels.mjs',...['product','researchQuoteLock','researchAdminIcons',...Object.keys(runtimes)].map(family=>'runtime/'+family+'.mjs'),...rows.filter(row=>row.screen!=='price-workspace').map(row=>'scene/'+row.id+'.mjs')])].sort();
 }
 
 // Tracking hints in shipment pages and account panels arrive as pre-rendered
@@ -230,6 +231,12 @@ export async function serveResearchAsset(path,env,origin='https://order-ia-porta
   const name=match[2];if(staticCache.has(name))return response(await staticCache.get(name));
   let body,type='text/javascript; charset=utf-8';
   if(name==='r3-ui/pin-projection.mjs')body=getResearchPinProjectionModule();
+  else if(name==='web/business-directory.mjs')body="export * from '../order-engine/browser/business-directory.mjs';";
+  else if(name!=='web/index.html'&&researchCustomerUI.inputs.some(item=>item.source===name)){
+    const original=quoteInput(name);
+    if(name.endsWith('.css')){body=getResearchQuoteStyleSource(name,original);type='text/css; charset=utf-8';}
+    else body=getResearchQuoteSource(name,original);
+  }
   else if(name==='web/contact-ui.mjs')body=getResearchQuoteSource(name,await inflate(researchAssets[name]));
   else if(Object.hasOwn(researchAssets,name)){body=await inflate(researchAssets[name]);if(name.endsWith('.css'))type='text/css; charset=utf-8';}
   else if(name==='order-engine/browser/brand-account-menu.mjs')body="export * from '../../web/brand-account-menu.mjs';";
@@ -334,7 +341,7 @@ function sheetGesture(source){
 }
 let foundation;
 function researchFoundation(){return foundation??=(async()=>{
-  styles??=inflate(cssGzip).then(activeCatalogFocusCss);const [css,panels,auth,contactCss,regularCss,accountControls]=await Promise.all([styles,getProductPanelBootstrap(),getProductAuthSheetBootstrap(),regularContactPresentationCss(),inflate(quoteFiles['web/styles.css']),inflate(researchAssets['web/account-controls.css'])]);
+  styles??=inflate(cssGzip).then(activeCatalogFocusCss);const [css,panels,auth,contactCss,regularCss,accountControls]=await Promise.all([styles,getProductPanelBootstrap(),getProductAuthSheetBootstrap(),regularContactPresentationCss(),quoteInput('web/styles.css'),inflate(researchAssets['web/account-controls.css'])]);
   const ui=sheetMotion(sheetMotion(getProductUiBootstrap().script,
     'drag.offset=raw<0?-Math.sqrt(-raw)*1.7:raw;',
     'drag.moved ||= Math.abs(e.clientY-drag.y)>=4;drag.offset=Math.max(0,raw);'),
@@ -348,7 +355,7 @@ function researchFoundation(){return foundation??=(async()=>{
   // shared color/motion tokens still inherit into every application screen.
   const sceneRules=css.replace(/:root(?=\s*\{)/g,':scope').replace(/(^|[{},\s])html(?=[\s,.#[:{>+~])/g,'$1:scope');
   const sceneCss='@scope (html) to ([data-research-quote]){\n'+sceneRules+'\n}\n';
-  return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+adminControlsCss('#order-app-page[data-admin-workspace]')+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+accountControls+researchNotificationsCss+accountWorkspaceCss(authProviderVectors)+savedQuoteCss+managementCss+purchaseCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors)+touchCss+customerColumnCss,
+  return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+adminControlsCss('#order-app-page[data-admin-workspace]')+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+accountControls+researchNotificationsCss+accountWorkspaceCss(authProviderVectors)+savedQuoteCss+managementCss+purchaseCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors,quoteInput('web/quote-form.css'))+touchCss+customerColumnCss,
     script:'('+browserFunction(installTouchViewport)+')();\nwindow.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n' +researchLoginMessageSource(sharedCoreScript)+'\n'+sheetGesture(commonMotionScript)+'\n'+brandMotionScript+'\n'+brandAccountScript+'\n'+researchGooeySource(researchInputMotionSource(ui))+'\n'+shipmentHints(panels.script)+'\n'+researchAuthSheetSource(auth.script)+'\nwindow.ORDER_CREATE_RESEARCH_ENV=config=>('+browserFunction(createResearchEnvironment)+')(config,('+researchEvidenceFixtureSource(researchNotificationFixtureSource(researchAccountFixtureSource(browserFunction(installQaFixtureAdapter))))+'),('+productAccountAdapterSource()+'),('+browserFunction(reviewBuyerExamples)+'));'};
 })();}
 

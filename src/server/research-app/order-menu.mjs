@@ -124,7 +124,13 @@ export function researchOrderMenuCss(regularCss, {toolbarOnly=false}={}){
 ${panel}{${rule('#order-mode-menu')};z-index:80;box-sizing:border-box;width:max-content;border:0;overflow:hidden;${token('--type-body')};${bodyFont};letter-spacing:normal}
 ${row}{${rule('#order-mode-menu button')};display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;white-space:nowrap;cursor:pointer}
 ${row}:hover{background:var(--pale,#eef3ff)}
-${keyframes('order-menu-in')}
+${keyframes('order-sort-spring')}
+${keyframes('order-sort-row')}
+@media(prefers-reduced-motion:no-preference){
+  ${panel}{${rule('  #order-mode-menu')}}
+  ${row}{${rule('  #order-mode-menu button')}}
+  ${row}:nth-child(2){${rule('  #order-mode-menu button:nth-child(2)')}}
+}
 @media(prefers-reduced-motion:reduce){${panel}{animation:none}}
 #order-single .research-order-icon{display:block;flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 

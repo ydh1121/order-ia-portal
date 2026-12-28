@@ -75,7 +75,7 @@ def build_identity():
     assert re.fullmatch(r'[a-f0-9]{64}', build['digest'])
     stale = [path for path, digest in build['sources'].items() if not (ROOT / path).is_file() or sha256((ROOT / path).read_bytes()).hexdigest() != digest]
     assert not stale, 'Capture refuses a stale compiled build: ' + ', '.join(stale)
-    for path in ('quote-form-style.mjs', 'quote-mode-presentation.mjs', 'quote-source-adapter.mjs', 'quote-workspace.mjs'):
+    for path in ('quote-form-style.mjs', 'quote-style.mjs', 'quote-source-adapter.mjs', 'quote-workspace.mjs'):
         assert 'src/server/research-app/' + path in build['sources'], path
     if os.environ.get('R3_RESEARCH_BUILD'):
         assert os.environ['R3_RESEARCH_BUILD'] == build['digest']

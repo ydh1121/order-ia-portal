@@ -1,4 +1,5 @@
-import {getResearchQuoteSource} from '../src/server/research-app/quote-source-adapter.mjs';
+import {quoteInput} from '#order/research-inputs';
+import {getResearchQuoteSource,getResearchQuoteMarkup} from '../src/server/research-app/quote-source-adapter.mjs';
 import {researchAssets} from '../src/server/research-app/assets.gen.mjs';
 import assert from 'node:assert/strict';
 import {after, test} from 'node:test';
@@ -9,7 +10,7 @@ import {pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
 import {createHash, webcrypto} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
-import {quoteFiles, quoteTemplate} from '../src/server/r3-product-sources.mjs';
+import {quoteFiles} from '../src/server/r3-product-sources.mjs';
 import {researchAssetBase, serveResearchAsset} from '../src/server/research-app/page.mjs';
 import {mountSheetGesture, revealSheetField} from '../src/server/order-engine/browser/bottom-sheet.mjs';
 import {regularContactModuleSource, regularServiceSourceIdentity} from '../src/server/research-app/regular-service-assets.mjs';
@@ -75,6 +76,20 @@ test('the served quote controls and sheet gesture belong to one pinned product c
     'web/quantity-menu.mjs', 'web/quote-controls.css', 'web/quote-controls.mjs',
     'web/saved-quote-panel.mjs', 'web/spinning-counter.mjs'
   ]);
+  assert.deepEqual(customerUI.inputs.map(item=>item.source).sort(), [
+    'web/app.mjs','web/common-ui.mjs','web/index.html','web/numeric-input.mjs',
+    'web/q4-review.mjs','web/quote-form.css','web/quote-mode-switch.mjs',
+    'web/simple-quote-contract.mjs','web/simple-quote-ui.mjs','web/simple-region-ui.mjs','web/styles.css'
+  ]);
+  for(const {source,sha256} of customerUI.inputs){
+    const original=quoteInput(source);
+    assert.equal(createHash('sha256').update(original).digest('hex'),sha256,source);
+    if(source.endsWith('.mjs')){
+      const response=await serveResearchAsset(researchAssetBase+source);
+      assert.equal(response.status,200,source);
+      assert.equal(await response.text(),getResearchQuoteSource(source,original).replaceAll('/ia/research-assets/',researchAssetBase),source);
+    }
+  }
   for (const {source, path, sha256} of customerUI.files) {
     const assetPath=Object.hasOwn(researchAssets,source)?source:'order-engine/'+path;
     const asset = await serveResearchAsset(researchAssetBase + assetPath);
@@ -558,7 +573,7 @@ test('business management saves full controllers and the original Q3 picker cons
       save: async (next, {canCommit}) => {assert.equal(canCommit(), true); state = structuredClone(next); return {ok: true};}, render() {},
       blankSite: () => ({status: 'NONE'}), addressFields: f.services.core.address.addressFields, addressStatus: f.services.core.address.addressStatus, simpleMode: false})};
     const template = f.document.createElement('template');
-    template.innerHTML = quoteTemplate;
+    template.innerHTML = getResearchQuoteMarkup();
     const stage = template.content.querySelector('#section-q3');
     stage.dataset.open = 'true';
     f.document.body.append(stage);

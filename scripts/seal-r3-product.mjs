@@ -22,15 +22,22 @@ if(process.argv.includes('--customer-ui')){
  const {quoteSourceHashes}=await import('../src/server/r3-product-sources.mjs');
  const manifestPath=new URL('../src/server/order-engine/SOURCE.json',import.meta.url);
  const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
- const customerUI={commit,files:[]},verified=new Map();
+ if(!process.argv.includes('--member-review'))throw Error('Seal the quote inputs and member review together');
+ const customerUI={commit,files:[],inputs:[]},verified=new Map(),inputs={};
+ const {quoteEntries}=await import('./r3/intro-art.mjs');
  const names=['account-controls.css','address-ui.mjs','bottom-sheet.mjs','brand-account-menu.mjs','calculator-period.mjs', 'intro-pagination.mjs','quantity-menu.mjs','spinning-counter.mjs','quote-controls.css','quote-controls.mjs','business-directory.mjs','contact-ui.mjs','issued-pass.mjs','management.mjs','notification-preferences-ui.mjs','notifications.mjs','saved-quote-panel.mjs'];
  const sourceConfig=JSON.parse(git('show',commit+':config/pages-build.json'));
- for(const name of [...names,'address-service.mjs','address-contract.mjs']){
+ for(const name of [...names,...quoteEntries,'address-service.mjs','address-contract.mjs']){
   const source='web/'+name,original=git('show',commit+':'+source),sha256=hash(original);
   const entry=sourceConfig.frontendFiles.find(item=>item.output===name&&item.source===source);
   const built=identity.files.find(item=>item.path===name);
   if(entry?.sha256!==sha256||built?.sha256!==sha256||hash(await readFile(resolve(productRoot,'dist',name)))!==sha256)
    throw Error('Unverified customer UI file: '+source);
+  if(quoteEntries.includes(name)){
+   // Build-only originals. Do not publish the entire index or load the storefront entry.
+   customerUI.inputs.push({source,sha256});inputs[source]=original.toString('utf8');
+   continue;
+  }
   if(!names.includes(name)){
    if(sha256!==quoteSourceHashes[source])throw Error('Review service contract changed: '+source);
    continue;
@@ -39,7 +46,7 @@ if(process.argv.includes('--customer-ui')){
   const path='browser/'+(name==='brand-account-menu.mjs'?'customer-':'')+name;
   customerUI.files.push({path,source,sha256});verified.set(path,original);
  }
- if(process.argv.includes('--member-review')){
+ {
   // Only the exact, reviewed product tree may provide a private offline build.
   const builder='scripts/build-qa-lab.mjs',file=resolve(productRoot,builder);
   if(hash(await readFile(file))!==hash(git('show',commit+':'+builder))||git('status','--porcelain','--','web','test/fixtures','src','scripts','config').length)
@@ -53,7 +60,7 @@ if(process.argv.includes('--customer-ui')){
   const web=review.sourceFiles.filter(row=>row.path.startsWith('web/'));
   for(const row of web)if(!identity.files.some(file=>file.path===row.path.slice(4)&&file.sha256===row.sha256))
     throw Error('Different product UI: '+row.path);
-  const pack=gzipSync(JSON.stringify({type:'ORDER_MEMBER_REVIEW_V1',commit,html}),{level:9});
+  const pack=gzipSync(JSON.stringify({type:'ORDER_MEMBER_REVIEW_V1',commit,html,inputs}),{level:9});
   const digest=hash(pack),name=new URL('../public/ia/research-releases/qa-shell/'+digest+'.json.gz',import.meta.url);
   const old=await readFile(name).catch(error=>{if(error.code!=='ENOENT')throw error;});
   if(old&&!old.equals(pack))throw Error('Invalid private pack');

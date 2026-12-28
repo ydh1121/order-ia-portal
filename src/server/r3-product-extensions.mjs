@@ -42,6 +42,11 @@ export function extendQuoteSource(path,source,sharedControls=false){
  const marker='return Object.freeze({regularBridge:window.OrderRegularQ4Bridge,quoteService,simpleReview:window.OrderSimpleQuoteReview,quoteDocument,connectQ4';
  if(source.split(marker).length!==2)throw Error('QUOTE_EXTENSION_SOURCE_MISMATCH');
  const adapter=`function scopedQuoteURL(path){const target=new URL(path,location.origin),context=window.ORDER_APP_CONTEXT;if(context?.mode==='lab'&&context.runId){target.searchParams.set('labRun',context.runId);target.searchParams.set('persona',context.persona);if(context.documentId)target.searchParams.set('qaDocument',context.documentId);}return target;}
+`+quoteDraftContext+`const savedBusinessBridge=(${browserFunction(createSavedBusinessBridge)})({getState:()=>S,guard:guardPendingEdits,save,render,blankSite,addressFields,addressStatus,projectSimpleQuote,resetSimple:()=>simpleUI?.resetLocal(),hasDraft:()=>simpleUI?.hasDraft()||simpleUI?.inspect().regions.some(r=>r.editing||r.composing),refreshLabels:()=>simpleUI?.refreshLabels(),defaultRegion:()=>regionSelection('1100000000','1111000000'),simpleMode,regionSelection});\n`;
+ return `import {regionSelection} from './region-reference.mjs';\n`+source.replace(marker,adapter+marker.replace('regularBridge:','quoteDraftBridge,savedBusinessBridge,regularBridge:'));
+}
+
+export const quoteDraftContext=`
 const quoteDraftBridge=Object.freeze({
  snapshot:()=>projectStoredPayload(bodyCheckpoint()),project:projectStoredPayload,
  hasInput:value=>!!value.simpleQuote&&JSON.stringify(projectSimpleQuote(value.simpleQuote))!==JSON.stringify(blankSimpleQuote()),
@@ -54,7 +59,4 @@ const quoteDraftBridge=Object.freeze({
   return result;
  }
 });
-const originalQuoteSave=save;save=(...args)=>originalQuoteSave(...args).then(result=>{if(result.ok)document.dispatchEvent(new CustomEvent('order-quote-committed'));return result;});
-const savedBusinessBridge=(${browserFunction(createSavedBusinessBridge)})({getState:()=>S,guard:guardPendingEdits,save,render,blankSite,addressFields,addressStatus,projectSimpleQuote,resetSimple:()=>simpleUI?.resetLocal(),hasDraft:()=>simpleUI?.hasDraft()||simpleUI?.inspect().regions.some(r=>r.editing||r.composing),refreshLabels:()=>simpleUI?.refreshLabels(),defaultRegion:()=>regionSelection('1100000000','1111000000'),simpleMode,regionSelection});\n`;
- return `import {regionSelection} from './region-reference.mjs';\n`+source.replace(marker,adapter+marker.replace('regularBridge:','quoteDraftBridge,savedBusinessBridge,regularBridge:'));
-}
+const originalQuoteSave=save;save=(...args)=>originalQuoteSave(...args).then(result=>{if(result.ok)document.dispatchEvent(new CustomEvent('order-quote-committed'));return result;});`;
