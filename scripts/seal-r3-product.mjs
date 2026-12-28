@@ -23,7 +23,7 @@ if(process.argv.includes('--customer-ui')){
  const manifestPath=new URL('../src/server/order-engine/SOURCE.json',import.meta.url);
  const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
  const customerUI={commit,files:[]},verified=new Map();
- const names=['account-controls.css','address-ui.mjs','bottom-sheet.mjs','brand-account-menu.mjs','quote-controls.css','quote-controls.mjs','business-directory.mjs','issued-pass.mjs','management.mjs','notification-preferences-ui.mjs','notifications.mjs','saved-quote-panel.mjs'];
+ const names=['account-controls.css','address-ui.mjs','bottom-sheet.mjs','brand-account-menu.mjs','calculator-period.mjs', 'intro-pagination.mjs','quantity-menu.mjs','spinning-counter.mjs','quote-controls.css','quote-controls.mjs','business-directory.mjs','issued-pass.mjs','management.mjs','notification-preferences-ui.mjs','notifications.mjs','saved-quote-panel.mjs'];
  const sourceConfig=JSON.parse(git('show',commit+':config/pages-build.json'));
  for(const name of [...names,'address-service.mjs','address-contract.mjs']){
   const source='web/'+name,original=git('show',commit+':'+source),sha256=hash(original);

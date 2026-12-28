@@ -1,5 +1,6 @@
 import {browserFunction} from './browser-source.mjs';
-import {bindCalculatorPeriod} from './product-ui/calculator-period.mjs';
+import {bindCalculatorPeriod} from './order-engine/browser/calculator-period.mjs';
+import {calculatorPeriods} from './product-ui/calculator-period.mjs';
 import {calculatorHeadingMarkup, calculatorControlsCss} from './product-ui/calculator-controls.mjs';
 
 /** Live calculator adaptations of the pinned regular form. The same inputs and
@@ -26,19 +27,75 @@ export function quoteInputMarkup(source) {
   return replace(source, /<dialog id="input-review-dialog"[\s\S]*?<\/dialog>/, '');
 }
 
-const prerequisiteStyle = `
+// Only the historical standalone route lacks the pinned quote-controls stylesheet.
+const standaloneControls = `
+/* Both simple order wheels share a single fixed selection row. */
+#page-form .simple-order-picker{
+  --period-row:max(44px,2.75rem);
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;min-width:0;
+}
+#page-form .simple-order-picker :is(#simple-order-kinds,#simple-flex-basis){min-width:0}
+#page-form .period-track{position:relative;isolation:isolate}
+#page-form .period-track::before{
+  content:'';position:absolute;z-index:-1;inset:var(--period-row) 0;
+  border-block:1px solid #dce3eb;pointer-events:none;
+}
+#page-form .period-track:has([aria-invalid=true])::before{border-color:#efabb5;background:#fff0f2}
+#page-form #simple-flex-basis .period-track::after{
+  content:'';position:absolute;top:50%;left:0;height:16px;width:1px;background:#dce3eb;
+  transform:translateY(-50%);pointer-events:none;
+}
+#page-form .period-wheel{
+  position:relative;height:calc(3 * var(--period-row));box-sizing:border-box;overflow-y:auto;overscroll-behavior-y:contain;
+  scroll-snap-type:y mandatory;scrollbar-width:none;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;
+  mask-image:linear-gradient(transparent,#000 20%,#000 80%,transparent);font-variant-numeric:tabular-nums;cursor:grab;
+}
+/* Native mouse scrolling would otherwise commit an unintentional selection on scrollend. */
+#page-form .period-wheel[data-mouse]{overflow-y:hidden;overscroll-behavior-y:auto}
+#page-form .period-wheel::-webkit-scrollbar{display:none}
+#page-form .period-wheel::before,#page-form .period-wheel::after{content:'';display:block;height:var(--period-row)}
+#page-form .period-wheel[data-dragging]{cursor:grabbing;scroll-snap-type:none}
+#page-form .period-wheel[aria-disabled=true]{overflow:hidden;cursor:default;touch-action:auto}
+#page-form .period-wheel :is(.period-option,.period-placeholder){
+  display:grid;place-items:center;height:var(--period-row);scroll-snap-align:center;
+  font-size:1rem;line-height:1.35;white-space:nowrap;color:#617387;font-weight:500;
+}
+#page-form .period-option>span{display:grid;place-items:center;height:100%;transform:scale(.9)}
+#page-form .period-option[aria-selected=true]>span{transform:none;color:#264fce;font-weight:700}
+#page-form .period-placeholder[hidden]{display:none!important}
+#page-form .period-wheel .period-placeholder{font-size:var(--type-small,.875rem);font-weight:600}
+#page-form #simple-order-kinds .period-placeholder{white-space:normal;word-break:keep-all;overflow-wrap:anywhere;text-align:center;text-wrap:balance}
+#page-form .period-wheel[aria-invalid=true] .period-placeholder{color:#b42332}
+@media(hover:hover){
+  #page-form .period-wheel:not([data-dragging]) [aria-selected=false]:hover{color:#264fce;cursor:pointer}
+}
+/* Move the emphasis with the text, including during native touch inertia.
+ * The middle of three rows covers 50% of each caption's view timeline. */
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+  @supports(animation-timeline:view()){
+    @keyframes order-period-roll{
+      0%,25%,75%,100%{transform:scale(.9);color:inherit;font-weight:500}
+      47%,53%{transform:scale(1);color:#264fce;font-weight:700}
+    }
+    #page-form .period-option>span{animation:order-period-roll auto linear both;animation-timeline:view(block)}
+  }
+}
+@media(forced-colors:none){#page-form .period-wheel:focus-visible{outline:0;box-shadow:none}}
+@media(forced-colors:active){#page-form .period-wheel{mask-image:none}#page-form .period-wheel [aria-selected=true]{outline:2px solid SelectedItem;outline-offset:-2px}}
 #q2-prerequisite:not([hidden]){position:relative;display:grid;min-block-size:168px;align-items:center;isolation:isolate}
 #q2-prerequisite .q2-preview-fields{padding-block:16px;pointer-events:none}
 #q2-prerequisite .q2-preview-overlay{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:12px;padding:16px;background:rgb(255 255 255 / 85%);text-align:center}
 #q2-prerequisite-label{margin:0;color:var(--text-primary,#20272b);font-size:var(--type-label,.9375rem);font-weight:600;line-height:1.5}
 #q2-prerequisite #q2-back{min-width:96px;min-height:44px;padding:10px 20px;border:0;border-radius:10px;background:#315de6;color:#fff;font:inherit;font-weight:600;cursor:pointer}
 #q2-prerequisite #q2-back:focus-visible{outline:0}@media(forced-colors:active){#q2-prerequisite #q2-back:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
+`;
+const prerequisiteStyle = `
 #body-q2 .stage-footer:has(>.ui-feedback-sr:only-child),#body-q4 .stage-footer:has(>.ui-feedback-sr:only-child){margin-block:0}
 #body-q2 .stage-footer:has(>p[hidden]:only-child),#body-q4 .stage-footer:has(>p[hidden]:only-child){display:none}
 `;
 
-export function quoteInputSource(path, source) {
-  if (path === 'web/styles.css') return source + calculatorControlsCss + prerequisiteStyle;
+export function quoteInputSource(path, source, sharedControls=false) {
+  if (path === 'web/styles.css') return source + calculatorControlsCss + (sharedControls?'':standaloneControls) + prerequisiteStyle;
   if(path==='web/date-field.mjs'){
     // The simple editor pre-fills this month's year and month. Keep an
     // untouched automatic value out of error feedback, including on repaint.
@@ -82,10 +139,11 @@ export function quoteInputSource(path, source) {
     source=replace(source,/<div id="simple-shared-region-host"><\/div>(<label class="q4-check-row">[\s\S]*?<\/label>)/, '<label class="q4-check-row"><input id="simple-regions-differ" type="checkbox"><span class="q4-check-icon" aria-hidden="true">✓</span><span class="q4-check-copy">사업장 위치가 여러 곳이에요</span></label><div id="simple-shared-region-host"></div>');
     source=replace(source,/<div class="qa-mode-choices qa-three" id="simple-order-kinds"[^>]*><\/div><div class="qa-mode-choices qa-two" id="simple-flex-basis"[^>]*><\/div><p id="simple-consult-fixed" hidden>협의<\/p>/,
       '<div class="simple-order-picker"><div id="simple-order-kinds"></div><div id="simple-flex-basis"></div></div>');
+    // The sealed /ia/r3-product/ route has no separate wheel asset. Inline the pinned product function.
     source=replace(source,/  \$\('simple-order-kinds'\)\.innerHTML=[^\n]+\n  \$\('simple-flex-basis'\)\.innerHTML=[^\n]+\n  \$\('simple-order-kinds'\)\.onclick=[^\n]+\n  \$\('simple-flex-basis'\)\.onclick=[^\n]+/,
       '  paintPeriod=('+browserFunction(bindCalculatorPeriod)+`)($('simple-order-kinds'),$('simple-flex-basis'),kinds,(orderKind,flexBasis)=>{
    write({...get(),orderKind,flexBasis});bridge.error('err-q4','');paintOrder();renderDate();notify();
-  });`);
+  },${JSON.stringify(calculatorPeriods)});`);
     source=replace(source,/ function paintOrder\(\)\{const value=get\(\);[^\n]+/,` function paintOrder(){
   const value=get();paintPeriod(value.flexBasis,value.orderKind);paintOrderFeedback(!$('err-q4').hidden);
  }`);

@@ -1,6 +1,7 @@
 import {browserFunction} from '../browser-source.mjs';
 import {simpleBoltPath} from './order-menu.mjs';
 import {introArt} from '#order/intro-art';
+import {introSlide, introOffset, introDuration, mountIntroPagination} from '../order-engine/browser/intro-pagination.mjs';
 import {createCompanySheet} from './company-footer.mjs';
 import {actionPressScale} from './interaction-polish.mjs';
 import {onboardingCardResizeSource} from '../product-ui/onboarding-card-resize.mjs';
@@ -85,15 +86,14 @@ export function researchGooeySource(source){
 }
 
 export function researchOnboardingMarkup(html){
-  // Keep the original egg, shipping captions and mode picker in their own
-  // scenes. Direct entry and in-place pagination consume this same markup.
-  if(html.includes('data-intro-step="2"')){
-    const placeholder=html.match(/<img class="ob-art"[^>]* data-intro-art[^>]*>/)?.[0];
-    if(!placeholder)throw Error('RESEARCH_INTRO_DELIVERY_ART_MISSING');
-    html=once(html,placeholder,introImage('farm-delivery'));
-  }else if(html.includes('data-intro-step="3"')){
-    html=once(html,'<div class="ob-visual"></div>',
-      '<div class="ob-visual"><div class="ob-illustration">'+introImage('multiple-stores')+'</div></div>');
+  // Use the pinned product slide for direct entry and the swipe neighbour.
+  // Only the published artwork URLs and the surrounding session belong here.
+  const step=Number(html.match(/data-intro-step="([123])"/)?.[1]);
+  if(step){
+    const art=step===1?html.match(/<img class="ob-art"[^>]* data-intro-art[^>]*>/)?.[0]:
+      introImage(step===2?'farm-delivery':'multiple-stores');
+    if(!art)throw Error('RESEARCH_INTRO_ART_MISSING');
+    html=section(html,'<div class="ob-copy">','<nav class="ob-pages"',introSlide(step).replace('<img data-intro-art>',()=>art));
   }
   html=html.replace(/data-intro-icon="search"><g data-icon-lens>.*?<\/g>/g,
     'data-intro-icon="bolt"><g data-icon-lens data-icon-bolt><path d="'+simpleBoltPath+'"/></g>');
@@ -175,7 +175,7 @@ function introductionButtons(source){
 
 // A preview has no mounted controls. It comes from the same cached scene
 // as the committed page, so the image, cards and caption survive the handoff.
-function introSwipe(stage,api,signal){
+function introSwipe(stage,api,signal,offsetFor,durationFor){
   const doc=stage.ownerDocument,win=doc.defaultView,cache=new Map();
   let main,step,neighbor,content=[],distance=0,frame=0,revision=0;
   const enabled=()=>api.introPreview&&!api.reduced?.()&&stage.clientWidth>0;
@@ -228,7 +228,7 @@ function introSwipe(stage,api,signal){
     prepare(n);
     const item=cache.get(n);
     // A small, bounded resistance at the ends. No page wraps around.
-    const offset=item?Math.max(-width,Math.min(width,dx)):Math.sign(dx)*Math.min(26,Math.abs(dx)*.16);
+    const offset=offsetFor(dx,width,item);
     paint(offset,n);
     if(item&&!item.pane)item.ready.then(pane=>{if(pane&&stamp===revision)paint(offset,n);});
   }
@@ -241,7 +241,7 @@ function introSwipe(stage,api,signal){
       if(stamp!==revision||signal.aborted)return;
       if(commit&&!cache.get(target)?.pane){clear();arrive();return;}
       const width=stage.clientWidth,from=distance,to=commit?Math.sign(step-n)*width:0;
-      const duration=commit?Math.min(300,110+190*Math.abs(to-from)/width):180;
+      const duration=durationFor(from,to,width);
       const begin=win.performance.now();
       function tick(now){
         if(stamp!==revision||signal.aborted)return;
@@ -304,7 +304,7 @@ export function researchOnboardingSource(source){
     "on(shell,'lostpointercapture',e=>{if(drag?.id===e.pointerId&&drag.capture===e.target)endDrag();});");
   // Use the existing axis arbitration and route owner. The navigation,
   // login tray and footer never participate in the horizontal translation.
-  source=once(source,'    function endDrag(){',`    const swipe=(${browserFunction(introSwipe)})(stage,api,ctl.signal);
+  source=once(source,'    function endDrag(){',`    const swipe=(${browserFunction(introSwipe)})(stage,api,ctl.signal,${browserFunction(introOffset)},${browserFunction(introDuration)});
     swipe?.start(main,step);
     function endDrag(released=false){
       if(!released&&drag?.axis==='x'&&!drag.dot)swipe?.settle();`);
@@ -325,11 +325,8 @@ export function researchOnboardingSource(source){
   source=once(source,'go(Number(closest.dataset.mfIntro));','go(Number(closest.dataset.mfIntro),true);');
   source=once(source,'        }else go(step+(dx<0?1:-1));\n      }});',
     '        }else go(step+(dx<0?1:-1),true);\n      }else if(last.axis&&!dot)swipe?.settle();});');
-  // Pagination is a requestAnimationFrame spring, outside getAnimations().
-  source=once(source,'return {select,destroy(){if(frame!==null)cancelAnimationFrame(frame);',`return {select,
-    pause(){if(frame!==null){cancelAnimationFrame(frame);frame=null;last=null;}},
-    resume(){if(frame===null)select(selected);},
-    destroy(){if(frame!==null)cancelAnimationFrame(frame);`);
+  source=section(source,'window.ORDER_INTRO_PAGINATION=','window.ORDER_INTRO_ICON=',
+    'window.ORDER_INTRO_PAGINATION=('+browserFunction(mountIntroPagination)+');\n');
   // Keep the authored icon trajectories. Idle starts are independently spaced
   // 2–3 s apart, including playback. A click fits one complete cycle inside
   // the button, including when activated without a preceding pointerdown.

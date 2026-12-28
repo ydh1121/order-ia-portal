@@ -3,8 +3,21 @@ import {createCommonControlPaint} from '../r3-common-motion.mjs';
 /** One browser-device control for the product and research notification panel.
  * Research/lab contexts never touch permission, subscription or device storage. */
 const previewDeviceByAdapter = new WeakMap();
-export function mountNotificationPush({container, adapter, signal,standalone=false,inline=false} = {}) {
+export function mountNotificationPush({container, adapter, signal,standalone=false,inline=false,mountDevice} = {}) {
   if (!container?.ownerDocument || typeof adapter?.request !== 'function') throw TypeError('NOTIFICATION_PUSH_CONTEXT');
+  const switchControl = inline || standalone;
+  // Device previews are scoped to this application and its current actor.
+  // They never grant permission, persist consent or touch browser registration.
+  const preview = switchControl && adapter.context?.mode !== 'product' && adapter.context?.actor?.authenticated === true;
+  const actor = adapter.context?.actor?.id;
+  const previewChecked = () => previewDeviceByAdapter.has(adapter) && previewDeviceByAdapter.get(adapter) === actor;
+  function setPreview(value) {
+    if (actor !== adapter.context?.actor?.id || adapter.context?.actor?.authenticated !== true) return false;
+    if (value) previewDeviceByAdapter.set(adapter,actor);
+    else previewDeviceByAdapter.delete(adapter);
+    return true;
+  }
+  if (inline && preview && mountDevice) return mountDevice({state:'review', checked:previewChecked(), onChange:setPreview});
   const document = container.ownerDocument, window = document.defaultView, controller = new AbortController();
   const root = document.createElement('section'); root.className = 'research-notification-push'; root.dataset.notificationPush = '';
   const title = document.createElement('h3'); title.textContent = '이 기기 알림';
@@ -13,7 +26,6 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
   const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'research-notifications-more'; toggle.dataset.notificationPushToggle = '';
   const reload = document.createElement('button'); reload.type = 'button'; reload.className = 'research-notifications-retry'; reload.textContent = '다시 확인'; reload.hidden = true;
   const switchLabel = inline ? '이 기기 알림' : '알림 받기';
-  const switchControl = inline || standalone;
   if(inline){toggle.className='research-notification-preference';toggle.dataset.notificationDevice='';}
   if(switchControl){
     toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',switchLabel);
@@ -23,10 +35,6 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
   container.append(root);
   let animateChange = false, disposed = false, pending = false, configuration = null, subscription = null, currentId = null, retry = null, resetBinding = false, cleanupPending = false;
   const product = adapter.context?.mode === 'product' && adapter.context?.actor?.authenticated !== false;
-  // Device previews are scoped to this application and its current actor.
-  // They never grant permission, persist consent or touch browser registration.
-  const preview = switchControl && adapter.context?.mode !== 'product' && adapter.context?.actor?.authenticated === true;
-  const actor = adapter.context?.actor?.id;
   const supported = product && window.isSecureContext === true && 'Notification' in window && 'PushManager' in window && Boolean(window.navigator.serviceWorker);
   const cacheKey = 'order.notification-device.' + (adapter.context?.actor?.id || '');
   const alive = () => !disposed && !controller.signal.aborted && root.parentNode === container;
@@ -42,7 +50,7 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
     const blocked = !bound && retry?.action !== 'unsubscribe' && (!supported || !configuration?.available || window.Notification?.permission === 'denied');
     toggle.disabled = pending || cleanupPending || (!preview && (!product || blocked));
     if(switchControl){
-      const checked = preview ? previewDeviceByAdapter.has(adapter) && previewDeviceByAdapter.get(adapter) === actor : active;
+      const checked = preview ? previewChecked() : active;
       if (toggle.dataset.on !== String(checked)) {
         toggle.classList.toggle('is-init', animateChange);
         animateChange = false;
@@ -162,9 +170,7 @@ export function mountNotificationPush({container, adapter, signal,standalone=fal
   const click = () => {
     if(switchControl && !pending && !toggle.disabled) animateChange=true;
     if (!preview) {void change();return;}
-    if (!alive() || actor !== adapter.context?.actor?.id || adapter.context?.actor?.authenticated !== true) return;
-    if (toggle.getAttribute('aria-checked') === 'true') previewDeviceByAdapter.delete(adapter);
-    else previewDeviceByAdapter.set(adapter,actor);
+    if (!alive() || !setPreview(toggle.getAttribute('aria-checked') !== 'true')) return;
     render();
   }, refresh = async () => {
     if(!cleanupPending){void load();return;}

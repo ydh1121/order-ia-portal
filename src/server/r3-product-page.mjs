@@ -19,7 +19,7 @@ export async function renderR3ProductPage(nonce,mode,actorId){
    .replace('</body>','<a class="ui-copy-action" data-product-qa-return href="/ia?view=qa-lab" style="display:block;text-align:center;margin:20px auto">QA LAB으로</a></body>');
 }
 
-export function r3ProductAsset(pathname){
+export function r3ProductAsset(pathname,{sharedControls=false}={}){
  const path=pathname.startsWith(prefix)?pathname.slice(prefix.length):'';
  if(path==='wallet/collection.mjs')return import('./product-wallet.gen.mjs').then(({walletModuleGzip})=>{
    const packed=Uint8Array.from(atob(walletModuleGzip),c=>c.charCodeAt(0));
@@ -30,7 +30,7 @@ export function r3ProductAsset(pathname){
  const bytes=Uint8Array.from(atob(quoteFiles[path]),char=>char.charCodeAt(0));
  let stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
  if(['web/main.mjs','web/app.mjs','web/quote-mode-switch.mjs','web/brand.mjs','web/order-menu.mjs','web/simple-quote-ui.mjs','web/simple-region-ui.mjs','web/simple-quote-contract.mjs','web/date-field.mjs','web/date-field.css','web/styles.css'].includes(path)){
-  const original=stream;stream=new ReadableStream({async start(controller){try{const text=await new Response(original).text();controller.enqueue(new TextEncoder().encode(extendQuoteSource(path,text)));controller.close();}catch(error){controller.error(error);}}});
+  const original=stream;stream=new ReadableStream({async start(controller){try{const text=await new Response(original).text();controller.enqueue(new TextEncoder().encode(extendQuoteSource(path,text,sharedControls)));controller.close();}catch(error){controller.error(error);}}});
  }
  const type=path.endsWith('.mjs')?'text/javascript':path.endsWith('.css')?'text/css':'application/json';
  return new Response(stream,{headers:{...base,'Content-Type':type+'; charset=utf-8'}});

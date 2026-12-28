@@ -10,8 +10,8 @@ export function createCompanySheet({shell,stage,api,signal,pause,resume}){
     const controller=w.ORDER_QA_SHEET?.(modal,[grip],{signal,reduced:api.reduced,open:false,surface:shade,close:()=>show(false)});
     function show(open,{immediate=false,restoreFocus=true}={}){
       const wasHidden=shade.hidden||companyEpoch===0,version=++companyEpoch;
-      const closed='translate3d(0,100%,0)',opened='translate3d(0,0,0)';
-      const fromTransform=wasHidden?closed:w.getComputedStyle(modal).transform;
+      const from=wasHidden?undefined:w.getComputedStyle(modal).transform;
+      const {frames,timing}=w.ORDER_AUTH_SHEET.sheetMotionSpec('company',open,from);
       companyMotion?.cancel();companyMotion=null;
       const header=api.applicationHeader?.element;
       if(open){
@@ -33,7 +33,7 @@ export function createCompanySheet({shell,stage,api,signal,pause,resume}){
       shade.dataset.researchOpen=String(open);
       // The curtain is already painted on the first frame. Fading a parent
       // of the blur isolates the filter from the page until the fade ends.
-      modal.style.transform=open?'none':closed;
+      modal.style.transform=open?'none':frames[1].transform;
       const finish=()=>{
         if(version!==companyEpoch||signal.aborted)return;
         companyMotion=null;
@@ -46,8 +46,7 @@ export function createCompanySheet({shell,stage,api,signal,pause,resume}){
         if(restoreFocus&&opener.isConnected)opener.focus({preventScroll:true});
       };
       if(immediate||api.reduced?.()||!modal.animate){finish();return;}
-      const timing={duration:open?300:240,easing:'cubic-bezier(0.22, 1, 0.36, 1)',fill:'both'};
-      const motion=companyMotion=modal.animate([{transform:fromTransform},{transform:open?opened:closed}],timing);
+      const motion=companyMotion=modal.animate(frames,timing);
       motion.finished.then(()=>{
         if(version!==companyEpoch||signal.aborted)return;
         motion.cancel();finish();

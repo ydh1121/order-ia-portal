@@ -250,7 +250,7 @@ export async function serveResearchAsset(path,env,origin='https://order-ia-porta
     const [screen,state,variant]=name.slice(6,-4).split('/'),scene=await researchScene(screen,state,variant);if(!scene)return response('Unknown application route.','text/plain; charset=utf-8',404);
     body=(['researchNotifications','researchAccount','researchManagement'].includes(scene.family)?'export const modules=[];':'export {modules} from "'+researchAssetBase+'runtime/'+scene.family+'.mjs";')+'export const scene='+js({screen:scene.row.screen,state:scene.row.state,html:scene.html,styles:scene.css?[scene.css]:[]})+';';
   }else{
-    const original=r3ProductAsset('/ia/r3-product/'+name);if(!original.ok)return response('Unknown application asset.','text/plain; charset=utf-8',404);
+    const original=r3ProductAsset('/ia/r3-product/'+name,{sharedControls:true});if(!original.ok)return response('Unknown application asset.','text/plain; charset=utf-8',404);
     body=await original.text();type=original.headers.get('Content-Type')||type;
     if(name.endsWith('.mjs'))body=getResearchQuoteSource(name,body);
     else if(name.endsWith('.css'))body=getResearchQuoteStyleSource(name,body);

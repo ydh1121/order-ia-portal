@@ -20,7 +20,7 @@ import {mountResearchBusinessPanel} from '../src/server/research-app/business-pa
 import {businessDirectoryPanelMarkup} from '../src/server/product-ui/business-directory.mjs';
 import {installQaFixtureAdapter} from '../src/server/r3-ui/qa-fixture-adapter.mjs';
 import {browserFunction} from '../src/server/browser-source.mjs';
-import {createSavedBusinessBridge, mountSavedBusinessPicker} from '../src/server/r3-saved-business-client.mjs';
+import {createSavedBusinessBridge, savedBusinessPickerSource} from '../src/server/r3-saved-business-client.mjs';
 import {projectSavedBusiness} from '../src/server/r3-business-directory.mjs';
 const {JSDOM} = createRequire(new URL('./build-tools/package.json', import.meta.url))('jsdom');
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -69,9 +69,10 @@ test('the served quote controls and sheet gesture belong to one pinned product c
   assert.match(customerUI.commit, /^[0-9a-f]{40}$/);
   assert.deepEqual(customerUI.files.map(item => item.source).sort(), [
     'web/account-controls.css', 'web/address-ui.mjs', 'web/bottom-sheet.mjs',
-    'web/brand-account-menu.mjs', 'web/business-directory.mjs', 'web/issued-pass.mjs',
+    'web/brand-account-menu.mjs', 'web/business-directory.mjs', 'web/calculator-period.mjs', 'web/intro-pagination.mjs', 'web/issued-pass.mjs',
     'web/management.mjs', 'web/notification-preferences-ui.mjs', 'web/notifications.mjs',
-    'web/quote-controls.css', 'web/quote-controls.mjs', 'web/saved-quote-panel.mjs'
+    'web/quantity-menu.mjs', 'web/quote-controls.css', 'web/quote-controls.mjs',
+    'web/saved-quote-panel.mjs', 'web/spinning-counter.mjs'
   ]);
   for (const {source, path, sha256} of customerUI.files) {
     const assetPath=Object.hasOwn(researchAssets,source)?source:'order-engine/'+path;
@@ -558,7 +559,7 @@ test('business management saves full controllers and the original Q3 picker cons
     f.window.OrderModalShell = {bind(dialog, close) {closers.set(dialog, close);}, open(dialog) {dialog.open = true;}, close(dialog) {dialog.open = false;}, requestClose(dialog) {closers.get(dialog)?.();}};
     f.window.OrderCopyDialog = {create() {const dialog = f.document.createElement('dialog'); dialog.innerHTML = '<div class="qa-copy-accordion-area"></div><div data-copy-preview></div><div class="qa-copy-target-heading"></div><div class="qa-copy-targets"></div><p role="status"></p><button data-copy-cancel></button><button data-copy-apply></button>'; return dialog;}};
     f.window.fetch = async url => {assert.equal(String(url), adapter.context.endpoints.role + '/businesses'); return json(await adapter.roleRequest('/businesses'));};
-    const picker = f.window.eval('(' + browserFunction(mountSavedBusinessPicker) + ')')(app); await until(() => !picker.trigger.hidden);
+    const picker = f.window.eval('(' + savedBusinessPickerSource() + ')')(app); await until(() => !picker.trigger.hidden);
     assert.equal(picker.trigger.nextElementSibling, stage.querySelector('#add-site'));
     await picker.trigger.onclick();
     const checkbox = picker.dialog.querySelector('input'); assert.equal(checkbox.value, rows[0].id); checkbox.checked = true; checkbox.dispatchEvent(new f.window.Event('change', {bubbles: true}));

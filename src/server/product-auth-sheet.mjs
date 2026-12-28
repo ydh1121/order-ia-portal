@@ -3,6 +3,7 @@ import {catalog,frames} from './product-ui/catalog.gen.mjs';
 import {runtimes} from './product-ui/runtime.gen.mjs';
 import {installAccountFeedback,accountFeedbackCss,accountFeedbackRuntime} from './product-ui/auth-feedback.mjs';
 import {browserFunction} from './browser-source.mjs';
+import {sheetMotionSpec} from './order-engine/browser/bottom-sheet.mjs';
 
 let bundle;
 const inflate=async value=>new Response(new Blob([Uint8Array.from(atob(value),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
@@ -21,7 +22,7 @@ export function getProductAuthSheetBootstrap(){
   if(!css)throw Error('CANONICAL_AUTH_STYLE_MISSING');
   const register='function(){'+providers[0]+accountFeedbackRuntime(runtime.slice(start)+integrated.slice(runtime.length))+'}';
   // Account-only page rules must not resize unrelated current QA documents.
-  return {script:recoveryBootstrap+'('+browserFunction(installAccountFeedback)+')(window);\n('+browserFunction(installProductAuthSheet)+')('+register+');',css:css.replaceAll('.ds ','.ds .product-auth-sheet ')+productAuthSheetCss+accountRecoveryCss.replaceAll('.ds ','.ds .product-auth-sheet ')+accountFeedbackCss.replaceAll('.ds ','.ds .product-auth-sheet ')};
+  return {script:recoveryBootstrap+'('+browserFunction(installAccountFeedback)+')(window);\n('+browserFunction(installProductAuthSheet)+')('+register+','+browserFunction(sheetMotionSpec)+');',css:css.replaceAll('.ds ','.ds .product-auth-sheet ')+productAuthSheetCss+accountRecoveryCss.replaceAll('.ds ','.ds .product-auth-sheet ')+accountFeedbackCss.replaceAll('.ds ','.ds .product-auth-sheet ')};
  })().catch(error=>{bundle=undefined;throw error;});
 }
 
@@ -40,7 +41,7 @@ export const productAuthSheetCss=String.raw`
 .ds .product-auth-sheet [data-auth-feedback]:empty{display:none}
 `;
 
-export function installProductAuthSheet(registerAccount){
+export function installProductAuthSheet(registerAccount,sheetMotionSpec){
  let modules;
  function accounts(){
   if(modules)return modules;
@@ -89,8 +90,9 @@ export function installProductAuthSheet(registerAccount){
    const finish=()=>{cleanup({focus:!after});after?.();};
    if(immediate||reduced()||!sheet?.animate){finish();return;}
    const from=getComputedStyle(sheet).transform||sheet.style.transform||'translateY(0)';
-   sheet.inert=true;flight?.cancel();shade?.set(false,{duration:250});
-   flight=sheet.animate([{transform:from},{transform:'translateY(105%)'}],{duration:300,easing:'cubic-bezier(.22,1,.36,1)',fill:'forwards'});
+   const spec=sheetMotionSpec('auth',false,from);
+   sheet.inert=true;flight?.cancel();shade?.set(false,{duration:spec.dimDuration});
+   flight=sheet.animate(spec.frames,spec.timing);
    flight.finished.then(()=>{if(!disposed&&holder)finish();},()=>{});
   }
   function toast(message){
@@ -189,7 +191,7 @@ export function installProductAuthSheet(registerAccount){
    }
    const sheet=scene.querySelector('.auth-sheet');
    const stacked=(id==='terms'||oldScreen==='terms')&&slideTerms(sheet,priorHeight,oldState,next,oldScreen==='terms'&&id!=='terms');
-   if(initial&&!stacked&&!reduced()&&sheet?.animate){flight=sheet.animate([{transform:'translateY(105%)'},{transform:'translateY(0)'}],{duration:360,easing:'cubic-bezier(.22,1,.36,1)'});flight.finished.catch(()=>{});}
+   if(initial&&!stacked&&!reduced()&&sheet?.animate){const spec=sheetMotionSpec('auth',true);flight=sheet.animate(spec.frames,{...spec.timing,fill:'none'});flight.finished.catch(()=>{});}
    if(!holder.contains(document.activeElement))sheet.querySelector('input:not(:disabled),button:not(:disabled),[tabindex="0"]')?.focus({preventScroll:true});
    return true;
   }
@@ -230,5 +232,5 @@ export function installProductAuthSheet(registerAccount){
   root.__orderAuthSheet=instance;
   return instance;
  }
- window.ORDER_AUTH_SHEET={attach};
+ window.ORDER_AUTH_SHEET={attach,sheetMotionSpec};
 }
