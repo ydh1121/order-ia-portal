@@ -12,7 +12,7 @@ export function researchConfirmationCss(regularCss,buttonColors){
   const declarations=body=>new Map(body.split(';').map(item=>{const at=item.indexOf(':');return [item.slice(0,at).trim(),item.slice(at+1).trim()];}).filter(([name,value])=>name&&value));
   const surface=declarations(rule(researchQuoteModeCss,'#order-app-quote [data-research-quote] #quote-mode-dialog>.q1-confirm'));
   const sharedSurface=['padding','background','box-shadow','transform-origin'].map(name=>{if(!surface.has(name))throw Error('REGULAR_CONFIRM_SURFACE_CHANGED:'+name);return name+':'+surface.get(name);}).join(';');
-  const prefix='#order-single [data-order-result]',dialog=prefix+' .oq-dialog',choice=prefix+' .oq-choice';
+  const prefix='#order-single :is([data-order-result],.research-business-panel,.product-panel-body)',dialog=prefix+' .oq-dialog',choice=prefix+' .oq-choice';
   const css=dialog+'{'+rule(regularCss,'.q1-sku-dialog')+';'+rule(regularCss,'dialog[data-modal-variant]')+';'+rule(regularCss,'dialog[data-modal-role="confirm"]')+';'+sharedSurface+';position:fixed;inset:0;margin:auto;box-sizing:border-box;height:max-content}\n'+
     dialog+'[open]{'+rule(regularCss,'.ui-transaction-group')+';row-gap:var(--ui-confirm-actions-gap)}\n'+
     dialog+'::backdrop{'+rule(regularCss,'dialog[data-modal-variant]::backdrop')+';'+rule(researchQuoteModeCss,'#order-app-quote [data-research-quote] #quote-mode-dialog::backdrop')+'}\n'+
@@ -23,11 +23,15 @@ export function researchConfirmationCss(regularCss,buttonColors){
     choice+':focus-visible{outline:0}\n'+
     '@media(forced-colors:active){'+choice+':focus-visible{outline:2px solid Highlight;outline-offset:2px}}\n'+
     choice+':disabled{'+rule(regularCss,'.ui-transaction-action:disabled')+'}\n';
+  const address='#order-single .research-address-results';
+  const options=['.ui-choice-row','.ui-choice-row--multiline','.ui-choice-row__copy','.ui-choice-row__title',
+    '.ui-choice-row__meta','.ui-choice-row[aria-selected="true"]']
+    .map(selector=>address+' '+selector+'{'+rule(regularCss,selector)+'}').join('\n');
   const roots=new Map();for(const match of regularCss.matchAll(/:root\s*\{([^{}]*)\}/g))for(const [name,value] of declarations(match[1]))if(name.startsWith('--'))roots.set(name,value);
-  const tokens=new Map(),pending=[...css.matchAll(/var\((--[\w-]+)/g)].map(match=>match[1]);
+  const tokens=new Map(),pending=[...(css+options).matchAll(/var\((--[\w-]+)/g)].map(match=>match[1]);
   while(pending.length){const name=pending.pop();if(tokens.has(name)||!roots.has(name))continue;const value=roots.get(name);tokens.set(name,value);pending.push(...[...value.matchAll(/var\((--[\w-]+)/g)].map(match=>match[1]));}
   for(const name of ['--blue','--ink','--ui-modal-confirm-width','--ui-transaction-height','--type-weight-title'])if(!tokens.has(name))throw Error('REGULAR_CONFIRM_TOKEN_MISSING:'+name);
-  return dialog+'{'+[...tokens].sort(([a],[b])=>a.localeCompare(b)).map(([name,value])=>name+':'+value).join(';')+'}\n'+css;
+  return dialog+','+address+'{'+[...tokens].sort(([a],[b])=>a.localeCompare(b)).map(([name,value])=>name+':'+value).join(';')+'}\n'+css+options;
 }
 
 export const researchQuoteCss=`

@@ -12,11 +12,12 @@ import re
 import shutil
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
+from r3_product_browser import common_motion_source
 
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'artifacts/motion21/admin'
 OUT.mkdir(parents=True,exist_ok=True)
-COMMON=(ROOT/'src/server/r3-common-motion.mjs').read_text().replace('export function ','function ')
+COMMON = common_motion_source(ROOT)
 ADMIN=(ROOT/'src/server/product-admin-motion.mjs').read_text().replace("import {createCommonControlPaint} from './r3-common-motion.mjs';",'').replace('export function ','function ').replace('export const ','const ')
 WORKFLOW=(ROOT/'src/server/product-workflow-motion.mjs').read_text().replace('export function ','function ').replace('export const ','const ')
 HTML='''<style>
@@ -152,7 +153,7 @@ def run(browser,width,reduced):
     errors=[]
     page.on('pageerror',lambda error:errors.append(str(error)))
     name=f'{width}-'+('reduced' if reduced else 'motion')
-    evidence={'width':width,'reducedMotion':reduced,'source':{'kind':'dummy','commercial':False,'persistent':False},'sourceHashes':{name:hashlib.sha256((ROOT/'src/server'/name).read_bytes()).hexdigest() for name in ['r3-common-motion.mjs','product-admin-motion.mjs','product-workflow-motion.mjs']},'samples':{}}
+    evidence={'width':width,'reducedMotion':reduced,'source':{'kind':'dummy','commercial':False,'persistent':False},'sourceHashes':{name:hashlib.sha256((ROOT/'src/server'/name).read_bytes()).hexdigest() for name in ['r3-common-motion.mjs','order-engine/browser/notification-preferences-ui.mjs','product-admin-motion.mjs','product-workflow-motion.mjs']},'samples':{}}
     try:
         page.set_content(HTML)
         page.add_script_tag(content=COMMON+'\n'+ADMIN+'\n'+WORKFLOW+'\n'+HARNESS)

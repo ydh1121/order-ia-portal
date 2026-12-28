@@ -1,5 +1,9 @@
 import {customerCss} from './customer-operations-style.mjs';
 export const orderStates={AWAITING_CASH:'payment',AWAITING_CARD:'card',PAID:'confirmed',DISPATCHED:'shipping',RECEIVED:'delivered',CANCELLED:'cancelled'};
+export function orderDetailRoute(item){
+  const key=orderStates[item.status];
+  return {screen:'order-detail',state:key==='card'?'payment':key==='cancelled'?'cancel':key||'payment'};
+}
 export const labels={
   payment:'입금 대기',card:'결제 대기',partial:'일부 입금',checking:'입금 확인 요청',confirmed:'입금 확인 완료',
   shipping:'배송 중',delivered:'납품 완료',cancel:'취소 요청',cancelled:'주문 취소',refunded:'환불 완료'

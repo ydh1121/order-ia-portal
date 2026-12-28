@@ -10,11 +10,18 @@ import {createEvidenceEditor} from '../r3-evidence-client.mjs';
 // Both real product documents and review artifact documents install this exact
 // bundle. A review host never installs it or owns any application module.
 let bootstrap;
+export function productUiScriptParts(){
+ const definitions=factories=>Object.entries(factories).map(([key,fn])=>key+':'+browserFunction(fn)).join(',');
+ // The role page consumes the same serialized motion without installing the other factories.
+ return [
+  '('+browserFunction(installProductUiRegistry)+')(window,{'+definitions({modalScroll:installModalScroll,selections:mountSelectionControls,controlPaint:createCommonControlPaint})+',common:',
+  browserFunction(createCommonMotion),
+  ','+definitions({admin:installProductAdminMotion,workflow:installProductWorkflowMotion,async:mountAsyncMotion,evidence:createEvidenceEditor})+'});'
+ ];
+}
 export function getProductUiBootstrap(){
  if(bootstrap)return bootstrap;
- const factories={modalScroll:installModalScroll,selections:mountSelectionControls,controlPaint:createCommonControlPaint,common:createCommonMotion,admin:installProductAdminMotion,workflow:installProductWorkflowMotion,async:mountAsyncMotion,evidence:createEvidenceEditor};
- const definitions=Object.entries(factories).map(([key,fn])=>key+':'+browserFunction(fn)).join(',');
- return bootstrap={script:'('+browserFunction(installProductUiRegistry)+')(window,{'+definitions+'});',css:selectionControlsCss+directionalControlsCss+asyncMotionCss+productAdminMotionCss+productWorkflowMotionCss+modalScrollCss};
+ return bootstrap={script:productUiScriptParts().join(''),css:selectionControlsCss+directionalControlsCss+asyncMotionCss+productAdminMotionCss+productWorkflowMotionCss+modalScrollCss};
 }
 
 export function installProductUiRegistry(win=window,factories={}){

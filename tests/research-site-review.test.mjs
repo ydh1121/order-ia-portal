@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {createResearchEnvironment} from '../src/server/research-app/environment.mjs';
+import {createResearchEnvironment,reviewBuyerExamples} from '../src/server/research-app/environment.mjs';
 import {sameQuoteBusiness} from '../src/server/research-app/quote-workspace.mjs';
 import {installQaFixtureAdapter} from '../src/server/r3-ui/qa-fixture-adapter.mjs';
 import {installProductAdapter} from '../src/server/product-app-adapter.mjs';
@@ -21,7 +21,7 @@ test('Q3 role previews use the existing role API and never persist the example d
   t.after(()=>w.close());
   w.fetch=()=>{throw Error('Unexpected network call');};
   const controller=new w.AbortController();
-  const env=w.eval('('+browserFunction(createResearchEnvironment)+')({inspect:true},('+browserFunction(installQaFixtureAdapter)+'),('+browserFunction(installProductAdapter)+'))');
+  const env=w.eval('('+browserFunction(createResearchEnvironment)+')({inspect:true},('+browserFunction(installQaFixtureAdapter)+'),('+browserFunction(installProductAdapter)+'),('+browserFunction(reviewBuyerExamples)+'))');
   const adapter=await env.createAdapter({initial:{screen:'q1',state:'before',mode:'simple'},navigate(){},signal:controller.signal});
   await adapter.ready;
   const directory=async()=>JSON.parse(JSON.stringify((await adapter.roleRequest('/businesses')).businesses));

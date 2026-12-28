@@ -1,6 +1,6 @@
 import {mountResearchNotifications} from './notifications.mjs';
 import {mountNotificationPush} from './notification-push-ui.mjs';
-import {mountManagementSummary} from './management.mjs';
+import {mountManagementPanel} from './management.mjs';
 
 export const researchAccountPanelIds = Object.freeze(['profile.personal', 'profile.account', 'profile.connections', 'notifications','notifications.detail','notifications.device','manage.delivery','manage.payments']);
 const selectedNotifications=new WeakMap();
@@ -26,12 +26,7 @@ export function mountResearchAccountPanel({id, container, signal, push, adapter,
       onOpenAll:typeof onNavigate==='function'?()=>onNavigate({screen:'notifications',state:'list'}):undefined});
   }
   if(id==='manage.delivery'||id==='manage.payments'){
-    const doc=container.ownerDocument,summary=doc.createElement('section'),cta=doc.createElement('button');
-    const delivery=id==='manage.delivery',screen=delivery?'delivery-schedule':'payment-settlements';
-    cta.type='button';cta.className='btn secondary';cta.textContent=delivery?'납품일정 상세 보기':'결제 및 정산 상세 보기';
-    cta.onclick=()=>onNavigate?.({screen,state:delivery?'detail':'list'});container.replaceChildren(summary,cta);
-    const dispose=mountManagementSummary({container:summary,adapter,screen,signal,preview:presentation?.preview,navigate:onNavigate});
-    return ()=>{dispose?.();cta.onclick=null;cta.remove();summary.remove();};
+    return mountManagementPanel({id,container,adapter,signal,onNavigate,preview:presentation?.preview??null});
   }
   const document = container.ownerDocument, window = document.defaultView, U = window.QAUI;
   if (!U?.field || !U?.button) throw Error('COMMON_UI_UNAVAILABLE');

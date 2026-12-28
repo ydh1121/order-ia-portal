@@ -4,11 +4,12 @@ import os
 import shutil
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
+from r3_product_browser import common_motion_source
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'artifacts/motion21/common'
 OUT.mkdir(parents=True, exist_ok=True)
-COMMON = (ROOT / 'src/server/r3-common-motion.mjs').read_text().replace('export function ', 'function ')
+COMMON = common_motion_source(ROOT)
 CONTROLS = (ROOT / 'src/server/r3-customer-controls.mjs').read_text().replace('export function ', 'function ')
 HTML = '''<style>
 body{font:16px/1.5 system-ui;margin:16px}button,input{font:inherit;box-sizing:border-box}

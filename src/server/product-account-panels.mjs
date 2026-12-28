@@ -1,7 +1,7 @@
 import {getProductApplicationDocument,productUiCss} from './product-ui/documents.mjs';
 import {productRuntimeCode} from './product-ui/assets.gen.mjs';
 import {r3ProductAsset} from './r3-product-page.mjs';
-import {bootBusinessDirectory,businessDirectoryPanelMarkup} from './product-ui/business-directory.mjs';
+import {businessDirectorySource,businessDirectoryPanelMarkup} from './product-ui/business-directory.mjs';
 import {browserFunction} from './browser-source.mjs';
 
 const serialized=value=>JSON.stringify(value).replaceAll('<','\\u003c');
@@ -31,7 +31,7 @@ export function getProductPanelBootstrap(){
   // preserving the existing region implementation without eval or dynamic imports.
   const regionFactory='function(){'+regionSource.replace(/^export /gm,'')+';return {listRegionRoots,listRegionLeaves,regionSelection};}';
   const data={routes,documents,business:businessDirectoryPanelMarkup()};
-  return {script:'('+browserFunction(installProductPanelWorkflows)+')('+serialized(data)+','+productRuntimeCode+','+browserFunction(bootBusinessDirectory)+','+regionFactory+');',css:productUiCss+productPanelCss};
+  return {script:'('+browserFunction(installProductPanelWorkflows)+')('+serialized(data)+','+productRuntimeCode+','+businessDirectorySource()+','+regionFactory+');',css:productUiCss+productPanelCss};
  })().catch(error=>{bundle=undefined;throw error;});
 }
 

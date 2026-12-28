@@ -1,3 +1,4 @@
+import {touchFieldCss} from './order-engine/browser/business-directory.mjs';
 // The QA host owns the top-level viewport. The same product also runs as a
 // standalone document, so apply the same rules at both document boundaries.
 export const touchViewport='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,viewport-fit=cover';
@@ -18,10 +19,7 @@ export const touchCss=String.raw`
     }
   }
   html,body,body *{-webkit-tap-highlight-color:transparent}
-  /* The editable text must already be large enough before focus. Preserve
-     the OTP cells and quantity editors, which use their own larger type. */
-  input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=hidden],[type=button],[type=submit],.otp-digit,[data-numeric-state]),
-  select,textarea,[contenteditable=true]{font-size:16px!important}
+${touchFieldCss}
 }
 `;
 

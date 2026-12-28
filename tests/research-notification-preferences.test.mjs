@@ -169,11 +169,15 @@ test('browser asset selection excludes source adapters and every published modul
   const virtual = new Map([[path.join(repository, 'src/server/research-app/inspector-panels.mjs'), getResearchInspectorPanelsModule()]]);
   // Resolve the actual ESM bridge and its direct customer module. Neither is
   // a physical neighbour of the old brand source in the browser asset list.
-  for (const name of ['order-engine/browser/brand-account-menu.mjs', 'web/brand-account-menu.mjs']) {
+  const sharedPanels = ['business-directory', 'issued-pass', 'management', 'notification-preferences-ui', 'notifications', 'saved-quote-panel'];
+  for (const name of ['order-engine/browser/brand-account-menu.mjs', 'web/brand-account-menu.mjs',
+    ...sharedPanels.map(panel => 'order-engine/browser/' + panel + '.mjs')]) {
     const response = await serveResearchAsset(researchAssetBase + name);
     assert.equal(response.status, 200, name);
     assert.match(response.headers.get('Content-Type'), /^text\/javascript/);
-    virtual.set(path.join(repository, 'src/server', name), await response.text());
+    const body = await response.text(), filename = path.join(repository, 'src/server', name);
+    if (sharedPanels.some(panel => name.endsWith('/' + panel + '.mjs'))) assert.equal(body, await readFile(filename, 'utf8'));
+    virtual.set(filename, body);
   }
   assert.equal(virtual.get(path.join(repository, 'src/server/web/brand-account-menu.mjs')),
     await readFile(path.join(repository, 'src/server/order-engine/browser/customer-brand-account-menu.mjs'), 'utf8'));

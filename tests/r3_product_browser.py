@@ -1,5 +1,16 @@
 """Real protected product in the existing authenticated IA browser context."""
+import subprocess
 from urllib.parse import urlsplit
+
+
+def common_motion_source(root):
+    # Load both exports through the same module graph and serializer used by the product.
+    return subprocess.check_output(['node', '--input-type=module', '-e', '''
+        import {browserFunction} from './src/server/browser-source.mjs';
+        import {createCommonControlPaint, createCommonMotion} from './src/server/r3-common-motion.mjs';
+        console.log('const createCommonControlPaint=' + browserFunction(createCommonControlPaint) +
+                    ',createCommonMotion=' + browserFunction(createCommonMotion) + ';');
+    '''], cwd=root, text=True)
 
 
 def check_private_product(context, origin):

@@ -1,3 +1,4 @@
+import {managementPreview as preview} from './management.mjs';
 import {mountToolbarSelect} from './toolbar-select.mjs';
 import {bindLongMemo} from './evidence-presentation.mjs';
 
@@ -144,27 +145,6 @@ function personal({root,form,current,adapter,signal,name,phone}){
     row.append(toggle);
   }
   contact.append(row,phone);
-}
-
-function preview({el,button,target,open,kind,count,rows}){
-  const delivery=kind==='delivery';
-  const label=({delivery:'예정된 납품',payments:'결제 대기',settlements:'정산 검토 대기'})[kind];
-  target.className='account-preview';target.dataset.kind=kind;
-  const heading=el('header');
-  const total=button(count+'건',()=>open(kind));total.className='account-count-link';
-  total.setAttribute('aria-label',label+' '+count+'건 보기');
-  heading.append(el('h3',label),total);target.append(heading);
-  if(!count){
-    const empty=el('p',delivery?'예정된 납품이 없어요.':kind==='payments'?'결제를 기다리는 주문이 없어요.':'검토를 기다리는 정산이 없어요.');
-    if(delivery)empty.prepend(icon(target,'clock'));
-    target.append(empty);
-  }
-  for(const [title,meta,key,depth] of rows.slice(0,2)){
-    const row=el('article'),link=button('',()=>open(kind,key,depth));
-    link.className='account-record-link';
-    link.append(el('strong',title),el('span',meta));
-    row.append(link);target.append(row);
-  }
 }
 
 export const accountWorkspace={

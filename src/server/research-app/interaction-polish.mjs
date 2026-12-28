@@ -1,20 +1,12 @@
-import {createCommonControlPaint} from '../r3-common-motion.mjs';
+import {sharedArrowCss,directionArrow} from '../order-engine/browser/notification-preferences-ui.mjs';
 
 /** Shared directional affordance for product controls, including panels mounted
  * after navigation. It does not own clicks, navigation, values or review UI. */
 export function mountResearchArrowMotion(document, {signal} = {}) {
-  const window = document.defaultView, controlPaint = createCommonControlPaint(document);
+  const window = document.defaultView;
   const arrowPaths = new Map([['M15 5l-7 7 7 7', 'left'], ['M9 5l7 7-7 7', 'right']]);
   const selector = '.obm-chevron,.obm-back,[data-app-back],svg,button,a';
   let disposed = false;
-  function glyph(direction) {
-    const directionNode = document.createElement('span');
-    directionNode.className = 'order-arrow-direction'; directionNode.dataset.direction = direction;
-    directionNode.setAttribute('aria-hidden', 'true');
-    const motion = document.createElement('span'); motion.className = 't-learn-chevron';
-    const svg = controlPaint.chevron({size:20,strokeWidth:1.7,linecap:'round',linejoin:'round',focusable:'false'});
-    motion.append(svg); directionNode.append(motion); return directionNode;
-  }
   function enhance(element) {
     if (!element?.matches?.(selector) || element.closest('[data-research-annotation],.order-arrow-direction') || element.dataset.orderArrowEnhanced) return;
     const control = element.closest('button,a,[role="button"],[role="menuitem"]');
@@ -29,8 +21,8 @@ export function mountResearchArrowMotion(document, {signal} = {}) {
     if (!direction) return;
     if(element===control&&!control.getAttribute('aria-label')&&!control.getAttribute('aria-labelledby'))control.setAttribute('aria-label',direction==='left'?'이전 화면':'다음 화면');
     control.classList.add('t-learn'); element.dataset.orderArrowEnhanced = direction;
-    if (element.tagName.toLowerCase() === 'svg') element.replaceWith(glyph(direction));
-    else {element.replaceChildren(glyph(direction)); if (element !== control) element.setAttribute('aria-hidden', 'true');}
+    if (element.tagName.toLowerCase() === 'svg') element.replaceWith(directionArrow(document,direction));
+    else {element.replaceChildren(directionArrow(document,direction)); if (element !== control) element.setAttribute('aria-hidden', 'true');}
   }
   function scan(root) {
     if (disposed || !root?.querySelectorAll) return;
@@ -285,39 +277,10 @@ ${outlineMode}:is(:active,[data-touch-pressed]){color:var(--action-hover-blue);b
 @media(prefers-reduced-motion:reduce){
   ${activeAction}:active{scale:none;transform:none}
 }
-/* Transitions.dev 24-learn-more-hover, pinned add5b467b13be16664d10fd888330ce2f3288b07.
-   Existing semantic tokens are reused; only this product root supplies defaults. */
-#order-single{--learn-shift:2px;--learn-spread:8deg;--learn-in:350ms;--learn-out:350ms;--learn-ease:cubic-bezier(0.22,1,0.36,1)}
-.t-learn-chevron {
-  display: inline-flex;
-  transform: translateX(0);
-  transition: transform var(--learn-out) var(--learn-ease);
-}
-.t-learn-arm {
-  transform-box: view-box;
-  transform-origin: 10px 8px;
-  vector-effect: non-scaling-stroke;
-  transition: transform var(--learn-out) var(--learn-ease);
-}
-.t-learn:hover .t-learn-chevron { transform: translateX(var(--learn-shift)); transition-duration: var(--learn-in); }
-.t-learn:hover .t-learn-arm { transition-duration: var(--learn-in); }
-.t-learn:hover .t-learn-arm-top { transform: rotate(var(--learn-spread)); }
-.t-learn:hover .t-learn-arm-bot { transform: rotate(calc(var(--learn-spread) * -1)); }
-@media (prefers-reduced-motion: reduce) {
-  .t-learn-chevron, .t-learn-arm { transition: none !important; }
-}
-.order-arrow-direction{display:inline-flex;align-items:center;justify-content:center;flex:none;line-height:0;width:20px;height:20px}
-.order-arrow-direction[data-direction=left]{transform:rotate(180deg)}
-.order-arrow-direction svg{display:block;width:20px;height:20px;flex:none}
-#order-single .t-learn:disabled .t-learn-chevron,#order-single .t-learn:disabled .t-learn-arm{transform:none}
+${sharedArrowCss}
 /* One surface and one neutral field palette throughout the account stack. */
-#order-single .obm-panel{--paper:#fff;--surface:#f3f4f6;--ink:#20272b;--muted:#717982;--blue:#315de6;--obm-bg:#fff;--obm-hover:#f3f4f6;--obm-text:#20272b;--obm-muted:#717982;--obm-separator:#e9ebee;--obm-focus:#315de6}
 /* The brand controller reserves 20px for both vertical insets. */
 #order-single .obm-panel .obm-menu.t-morph-menu{background:#fff;border:0;box-shadow:none;padding:10px 12px}
-/* Measure each menu by its own labels, marks and visible badge. Keep a usable
-   reading width for detail forms, bounded by the painted logo and viewport. */
-#order-single .obm-panel .obm-page{width:max-content;max-width:var(--obm-page-limit);min-width:min(15em,var(--obm-page-limit))}
-#order-single .obm-panel .obm-page:is([data-obm-page=root],[data-obm-page=profile],[data-obm-page=manage]){min-width:0}
 #order-single .obm-panel .obm-label{margin-right:16px;overflow-wrap:anywhere}
 #order-single .obm-panel .obm-row .t-badge[data-open=false]{position:absolute;right:42px}
 #order-single .obm-panel .obm-row :is(.t-badge,.t-badge-dot){width:max-content;white-space:nowrap}

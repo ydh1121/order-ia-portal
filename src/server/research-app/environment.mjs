@@ -1,6 +1,59 @@
+// Only the designated demonstration routes use these fixed records. The
+// clock and purchase list come from the caller, never from an account store.
+export function reviewBuyerExamples(route,now,purchases){
+  if(route.screen==='saved-quote'){
+    const date=offset=>new Date(now+offset*86400000).toISOString().slice(0,10)+'T09:00:00Z';
+    const pass=(id,businessName,days,total,...items)=>({
+      id:'example-'+id,businessName,issued_at:date(days-7),expires_at:date(days),total,
+      lines:items.map(([productName,quantity])=>({productName,quantity,unit:'tray'}))
+    });
+    return {businesses:[],quotes:[
+      pass(1,'오더 종로점',2,'234000',['특란 30구',40]),
+      pass(2,'오더 광화문점',5,'332000',['대란 30구',40],['특란 30구',20]),
+      pass(3,'오더 종로점',-5,null,['특란 30구',30]),
+      pass(4,'오더 광화문점',-12,null,['대란 30구',60]),
+      pass(5,'오더 종로점',-19,null,['대란 30구',30],['특란 30구',20]),
+      pass(6,'오더 광화문점',-26,null,['왕란 30구',20])
+    ]};
+  }
+  if(route.screen==='profile'){
+    const day=offset=>new Date(now+9*3600000+offset*86400000).toISOString().slice(0,10);
+    const scheduled=purchases.map((order,index)=>({...order,product:index%2?'무항생제 특란 30구':'신선 대란 30구',serviceDate:day(index+1)}));
+    const pending=['서초점','강남점','삼성점'].map((businessName,index)=>({kind:'delivery',state:'SETTLEMENT_REVIEW',businessName,
+      id:'settlement-'+index,updated_at:day(-index),order_id:scheduled[index]?.id}));
+    return {purchases:scheduled,cases:pending};
+  }
+  function directoryExample({state,mode}){
+    if(['guest','member-empty','incomplete'].includes(state))return [];
+    // A single saved site auto-fills and commits the simple region. These
+    // add-site previews need a blank member directory before the editor opens.
+    if(mode==='simple'&&['new-site','address-search'].includes(state))return [];
+    const name=state==='long-name'?'오더 연구 매장 서울 종로구 중앙시장 본점 별관 2층 식자재 입고 담당 사업장':'오더 종로점';
+    const base={id:'qa-review-jongno',revision:1,updatedAt:'2026-12-13T00:00:00.000Z',profile:{
+      name,road:'서울특별시 종로구 세종대로 175',postal:'03172',detail:'검토용 매장',contactName:'담당자',contactPhone:'010-0000-0000',
+      storePhone:'',email:'',dropoff:'',jibun:'',region:'서울특별시 종로구',providerId:'',addressProvider:'',
+      regionSelection:{rootCode:'1100000000',leafCode:'1111000000',rootLabel:'서울특별시',leafLabel:'종로구',referenceVersion:'kr-legal-region-code-20261001-observed-20261112'}
+    }};
+    if(state!=='saved-picker')return [base];
+    // The selected sites can span folders and include an unfiled branch.
+    // These are local examples only, and use the same role API as management.
+    return [
+      ['직영점','종로점'],['직영점','종로 2호점'],['직영점','광화문점'],
+      ['가맹점','세종로점'],['가맹점','사직점'],['가맹점','통인점'],
+      ['가맹점','서촌점'],['','종로 물류센터']
+    ].map(([folder,branch],index)=>({...base,id:base.id+'-'+index,
+      profile:{...base.profile,folder,name:'오더 '+branch,detail:'검토용 '+(index+1)+'호'}}));
+  }
+  if(route.screen==='store-settings'){
+    const state=route.state==='empty'?'member-empty':route.state==='long'?'long-name':'saved-picker';
+    return directoryExample({state}).map((r,i)=>({...r,profile:{...r.profile,detail:(i+1)+'층'}}));
+  }
+  return directoryExample(route);
+}
+
 /** Environment composition. Product navigation and forms do not import this
  * fixture implementation. Promotion supplies the real transport at this seam. */
-export function createResearchEnvironment(config, installFixture, installAdapter) {
+export function createResearchEnvironment(config, installFixture, installAdapter, readExample) {
   // Draft schema, rather than a deploy hash, owns an ordinary research session.
   // Explicit review scenarios use the quote workspace's separate fixture scope.
   // Supplied only by Pages after validating this owner, active run and persona.
@@ -25,27 +78,6 @@ export function createResearchEnvironment(config, installFixture, installAdapter
     try{sessionStorage.setItem(storageKey,JSON.stringify({controls:{...controls,scenario:'normal'},
       data:directoryBackup?{...data,businesses:directoryBackup.businesses}:data,selectedPurchaseId:value.selectedPurchaseId}));}catch{}
   };
-  function directoryExample({state,mode}){
-    if(['guest','member-empty','incomplete'].includes(state))return [];
-    // A single saved site auto-fills and commits the simple region. These
-    // add-site previews need a blank member directory before the editor opens.
-    if(mode==='simple'&&['new-site','address-search'].includes(state))return [];
-    const name=state==='long-name'?'오더 연구 매장 서울 종로구 중앙시장 본점 별관 2층 식자재 입고 담당 사업장':'오더 종로점';
-    const base={id:'qa-review-jongno',revision:1,updatedAt:'2026-12-13T00:00:00.000Z',profile:{
-      name,road:'서울특별시 종로구 세종대로 175',postal:'03172',detail:'검토용 매장',contactName:'담당자',contactPhone:'010-0000-0000',
-      storePhone:'',email:'',dropoff:'',jibun:'',region:'서울특별시 종로구',providerId:'',addressProvider:'',
-      regionSelection:{rootCode:'1100000000',leafCode:'1111000000',rootLabel:'서울특별시',leafLabel:'종로구',referenceVersion:'kr-legal-region-code-20261001-observed-20261112'}
-    }};
-    if(state!=='saved-picker')return [base];
-    // The selected sites can span folders and include an unfiled branch.
-    // These are local examples only, and use the same role API as management.
-    return [
-      ['직영점','종로점'],['직영점','종로 2호점'],['직영점','광화문점'],
-      ['가맹점','세종로점'],['가맹점','사직점'],['가맹점','통인점'],
-      ['가맹점','서촌점'],['','종로 물류센터']
-    ].map(([folder,branch],index)=>({...base,id:base.id+'-'+index,
-      profile:{...base.profile,folder,name:'오더 '+branch,detail:'검토용 '+(index+1)+'호'}}));
-  }
   // One price ledger per research app. Opening the chart first must read
   // the same applied versions as opening the editor first.
   let priceStore=null,priceLoading=null,disposed=false;
@@ -151,19 +183,7 @@ export function createResearchEnvironment(config, installFixture, installAdapter
       if(sample&&state==='empty')return {quotes:[],businesses:[],emptyExample:true};
       const source=await adapter.roleRequest('/workspace',null,signal);
       if(!sample||source.quotes?.length!==1||source.quotes[0].id!=='qa-existing-quote')return source;
-      const today=Date.now(),date=offset=>new Date(today+offset*86400000).toISOString().slice(0,10)+'T09:00:00Z';
-      const pass=(id,businessName,days,total,...items)=>({
-        id:'example-'+id,businessName,issued_at:date(days-7),expires_at:date(days),total,
-        lines:items.map(([productName,quantity])=>({productName,quantity,unit:'tray'}))
-      });
-      return {businesses:[],quotes:[
-        pass(1,'오더 종로점',2,'234000',['특란 30구',40]),
-        pass(2,'오더 광화문점',5,'332000',['대란 30구',40],['특란 30구',20]),
-        pass(3,'오더 종로점',-5,null,['특란 30구',30]),
-        pass(4,'오더 광화문점',-12,null,['대란 30구',60]),
-        pass(5,'오더 종로점',-19,null,['대란 30구',30],['특란 30구',20]),
-        pass(6,'오더 광화문점',-26,null,['왕란 30구',20])
-      ]};
+      return readExample({screen:'saved-quote',state},Date.now());
     },
     // The product session is scoped to a fixture or an isolated run. Never
     // sign the reviewer out of the IA portal or change its identity cookie.
@@ -220,18 +240,15 @@ export function createResearchEnvironment(config, installFixture, installAdapter
       if(reviewExample&&selectedScenario==='normal'&&!fixture?.data&&route.screen==='profile'&&['delivery-summary','payment-summary'].includes(route.state)){
         const {purchases,cases}=restore||current.fixture.inspect().data;
         accountBackup={purchases,cases};
-        const day=offset=>new Date(Date.now()+9*3600000+offset*86400000).toISOString().slice(0,10);
-        const scheduled=purchases.map((order,index)=>({...order,product:index%2?'무항생제 특란 30구':'신선 대란 30구',serviceDate:day(index+1)}));
-        const pending=['서초점','강남점','삼성점'].map((businessName,index)=>({kind:'delivery',state:'SETTLEMENT_REVIEW',businessName,
-          id:'settlement-'+index,updated_at:day(-index),order_id:scheduled[index]?.id}));
-        fixture={...fixture,data:{...restore,purchases:scheduled,cases:[...cases,...pending]}};
+        const summary=readExample(route,Date.now(),purchases);
+        fixture={...fixture,data:{...restore,purchases:summary.purchases,cases:[...cases,...summary.cases]}};
       }
       if(siteReview){
         const before=current.fixture.inspect();
         directoryBackup??={businesses:(restore||before.data).businesses,controls:before.controls};
         const member=route.state!=='guest';
         fixture={...fixture,authenticated:member,persona:member?'buyer':'guest',
-          data:{...restore,...fixture?.data,businesses:storeExample?directoryExample({state:route.state==='empty'?'member-empty':route.state==='long'?'long-name':'saved-picker'}).map((r,i)=>({...r,profile:{...r.profile,detail:(i+1)+'층'}})):directoryExample(route)}};
+          data:{...restore,...fixture?.data,businesses:readExample(route)}};
       }
       current.fixture.releasePending({authenticated,persona:authenticated?(route.screen.startsWith('admin-')||route.screen==='member-email-templates'||route.screen==='receipt'||route.screen==='price-workspace'?'operator':route.screen.startsWith('supplier-')?'supplier':'buyer'):'guest',scenario,...(restore?{data:restore}:{}),...(fixture||{})});
       // An explicit QA selection represents one payment method. A live
