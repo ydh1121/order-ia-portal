@@ -261,7 +261,14 @@ button[role=switch][data-on=true]>.r3-switch-track .r3-switch-thumb,input[role=s
   // Programmatic scroll/assistive technology still has a deterministic selected row.
   on('scroll',()=>{if(column.scrollTop){const next=column.scrollTop/rowHeight;column.scrollTop=0;settle(next);}});
   function destroy(){if(stopped)return;stopped=true;controller.abort();cancel();column.classList.remove('r3-wheel');if(original===null)column.removeAttribute('style');else column.setAttribute('style',original);for(const item of column.querySelectorAll('[role=option]'))for(const key of ['transform','opacity','visibility','pointer-events','top','height'])item.style.removeProperty(key);cleanups.delete(destroy);}
-  signal?.addEventListener('abort',destroy,{once:true});cleanups.add(destroy);refresh();return {set,refresh,settle,value:()=>{const item=items[Math.round(clamp(position))];return item?String(optionValue(item)):'';},position:()=>position,destroy};
+  signal?.addEventListener('abort',destroy,{once:true});cleanups.add(destroy);refresh();
+  function read(){
+   // An opening date can be confirmed while the wheel is still moving.
+   // Other pickers and live drags continue to report the centre row.
+   const item=frame&&items[target]?.hasAttribute('data-opening-value')?items[target]:items[Math.round(clamp(position))];
+   return item?String(optionValue(item)):'';
+  }
+  return {set,refresh,settle,value:read,position:()=>position,destroy};
  }
 
  function backdrop(dim,{signal}={}){

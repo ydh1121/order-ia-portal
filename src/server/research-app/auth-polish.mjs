@@ -15,7 +15,6 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
   padding-bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + var(--auth-covered));
   scroll-padding-bottom:calc(8px + var(--auth-covered))
 }
-#order-single .product-auth-sheet .auth-sheet .ui-email-suggestions{max-height:var(--email-room,192px)}
 /* The handle owns the original headroom. Its opaque strip stays above
    floating labels and clips the scrolling content at the rounded corners. */
 #order-single .product-auth-sheet .auth-sheet{--grip-height:34px;padding-top:0;scroll-padding-top:calc(var(--grip-height) + 8px)}
@@ -110,18 +109,11 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .field.shows-message :is(input,textarea){caret-color:transparent!important}
 /* The regular email editor retains the input inside its own suggestion owner.
    Keep the auth field's existing value/label geometry after that late mount. */
-.ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell:has(>.ui-email-field){overflow:visible}
-.ds .product-auth-sheet .auth-sheet .field.is-floating:has(.ui-email-suggestions:not([hidden])){z-index:2}
 .ds .product-auth-sheet .auth-sheet .field.is-floating [data-action=password-visibility]{min-width:44px}
-.ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell>.ui-email-field{position:relative;flex:1 1 0%;width:100%;min-width:0;height:100%;border-radius:inherit}
 .ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell>.ui-email-field>input{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:0;height:100%;padding:25px 38px 8px 14px;border:0;border-radius:inherit;outline:0;background:transparent;font-size:15px;font-weight:500;line-height:24px;color:var(--ink);box-shadow:none}
 @container(max-width:350px){.ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell>.ui-email-field>input{font-size:14px}}
 @media(pointer:coarse),(max-width:600px){.ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell input:is([name=email],[name=password],[name=new-password],[name=password-confirm]){font-size:16px}}
 .ds .product-auth-sheet .auth-sheet .ui-feedback-sr:not([hidden]){position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important;pointer-events:none!important}
-.ds .product-auth-sheet .auth-sheet .ui-email-suggestions{position:absolute;z-index:20;inset-inline:0;top:calc(100% + 4px);max-height:192px;overflow-y:auto;overscroll-behavior:contain;padding:4px;border:1px solid #d1d6db;border-radius:10px;background:#fff;box-shadow:0 8px 20px #152b4620}
-.ds .product-auth-sheet .auth-sheet .ui-email-suggestions[hidden]{display:none!important}
-.ds .product-auth-sheet .auth-sheet .ui-email-suggestions>button{display:block;width:100%;min-height:44px;padding:10px 8px;text-align:left;border:0;border-radius:6px;background:#fff;color:var(--ink);font:inherit;font-size:14px;font-weight:400;overflow-wrap:anywhere}
-.ds .product-auth-sheet .auth-sheet .ui-email-suggestions>button:is(:hover,[aria-selected=true]){background:#e7efff;color:var(--blue)}
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row{display:flex;align-items:center;gap:8px;line-height:1.5}
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row input{flex:0 0 auto;accent-color:var(--blue)}
 .ds .product-auth-sheet .auth-sheet .consent-error .check-row:first-child{outline:none;border:0;box-shadow:none;padding-right:0;color:var(--danger,#d33443)}
@@ -148,11 +140,6 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .otp-meta .btn{font-size:14px}
 .ds .product-auth-sheet .auth-sheet .otp-meta[data-resend-controls] button.signup-mail-resend:not(:disabled){background:var(--order-control-active,#315de6);color:#fff}
 .ds .product-auth-sheet .auth-sheet [data-auth-expiry]{display:grid;justify-items:center;gap:10px;font-size:14px;line-height:1.6;color:var(--muted,#6b7684);margin-top:12px;white-space:normal}
-.ds .product-auth-sheet .auth-sheet .recovery-methods{border:0;margin:0 0 12px;padding:0;min-width:0}
-.ds .product-auth-sheet .auth-sheet .recovery-methods legend{margin-bottom:10px;font-size:14px;font-weight:600}
-.ds .product-auth-sheet .auth-sheet .recovery-methods label{display:flex;align-items:center;gap:10px;min-height:48px;margin:6px 0;padding:10px 14px;border:1px solid #e5e8eb;border-radius:14px;background:#f9fafb;font-size:14px;cursor:pointer}
-.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:checked){border-color:var(--order-control-active);background:#fff;color:var(--order-control-active)}
-.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:focus-visible){outline:0}@media(forced-colors:active){.ds .product-auth-sheet .auth-sheet .recovery-methods label:has(input:focus-visible){outline:2px solid Highlight;outline-offset:2px}}
 /* Keep saved credentials on the same input surface. A browser may lock its
    autofill background, so paint the inside only. Retain native forced colors. */
 @media(forced-colors:none){
@@ -179,12 +166,6 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .signup-mail-info{display:grid;justify-items:center;gap:10px;line-height:1.4!important}.ds .product-auth-sheet .signup-mail-help{font-size:13px;color:#586574}.ds .product-auth-sheet .signup-mail-resend{padding:4px 10px;min-height:36px;border:0;background:transparent;color:#3154ba;font:inherit;font-size:13px;text-decoration:none}
 .ds .product-auth-sheet .auth-sheet .terms-page>.page-head{min-height:0;margin:0 0 12px}
 .ds .product-auth-sheet .auth-sheet .terms-page>.page-title,.ds .product-auth-sheet .auth-sheet .terms-page>[data-policy-meta]{display:none}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented{display:flex;align-items:stretch;gap:3px;margin:16px 0 18px;padding:0 4px;background:#f1f3f6;border-radius:24px}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button{flex:1;min-width:0;min-height:44px;padding:6px 8px;border:0;border-radius:20px;background:transparent;color:#586574;font-size:13px;font-weight:600}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.active{background:#20272b;color:#fff;box-shadow:none}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:0}
-@media(forced-colors:active){.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button:focus-visible{outline:2px solid Highlight;outline-offset:1px}}
-.ds .product-auth-sheet .auth-sheet .terms-page>.segmented>button.terms-invalid{background:#20272b;color:#fff}
 /* Reserve the reading viewport before the async policy body is mounted.
    The sheet measures this height at the start of its horizontal transition. */
 .ds .product-auth-sheet .terms-page .terms-body{height:min(330px,42dvh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c5ccd5 transparent}
@@ -192,9 +173,6 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .terms-page .terms-body [data-policy-content]{padding-inline-end:52px;min-width:0;box-sizing:border-box}
 .ds .product-auth-sheet .terms-reading .pm-scroll-tick{background:transparent!important;border:0;box-shadow:none;min-height:0;padding:0}
 .ds .product-auth-sheet .terms-reading .pm-scroll-index{cursor:ns-resize;touch-action:none}
-.ds .product-auth-sheet .terms-page .bottom-actions{display:flex;gap:8px;padding-top:4px}
-.ds .product-auth-sheet .terms-page .bottom-actions>button{flex:1;min-height:46px}
-.ds .product-auth-sheet .terms-page .bottom-actions>[data-action=back]{flex:0 0 32%;background:#eff2f5;border:0;color:#485463}
 .ds .product-auth-sheet[data-terms-context=read] .terms-page>:is(.page-head,.check-row,.bottom-actions){display:none!important}
 .ds .product-auth-sheet .auth-sheet .password-meter .liquid-segments{overflow:visible}
 .ds .product-auth-sheet .auth-sheet .password-meter .liquid-segments i{overflow:visible}
@@ -228,7 +206,7 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 @media(prefers-reduced-motion:reduce){.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark,.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{animation:none}.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark{opacity:1}.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{stroke-dashoffset:0}.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]:not([data-async-source])::after{animation:none;transform:translate(-50%,-50%)}}
 `+signupCss;
 
-export function installResearchAuthPolish(win=window){
+export function installResearchAuthPolish(win,revealSheetField){
   if(win.ORDER_RESEARCH_AUTH_POLISH)return win.ORDER_RESEARCH_AUTH_POLISH;
   const motions=new WeakMap(),pendingViews=new WeakMap();
   const recoveryForms=new WeakMap(),challenges=new WeakMap(),successSteps=new WeakMap(),loginFailures=new WeakMap();
@@ -731,16 +709,7 @@ export function installResearchAuthPolish(win=window){
         sheet.style.setProperty('--auth-bottom',Math.max(0,floor-vp.height-vp.offsetTop)+'px');
         sheet.style.setProperty('--auth-height',Math.max(0,vp.height-20)+'px');
       }else clear();
-      const input=root.ownerDocument.activeElement;
-      if(!sheet.contains(input)||!input.matches('input,textarea'))return;
-      const field=input.closest('.input-shell')||input,box=field.getBoundingClientRect();
-      const list=field.querySelector('.ui-email-suggestions:not([hidden])');
-      const panel=sheet.getBoundingClientRect(),grip=sheet.querySelector('.sheet-handle');
-      const top=Math.max(grip?.getBoundingClientRect().bottom??panel.top,vp.offsetTop)+8;
-      const bottom=Math.min(panel.bottom,vp.offsetTop+vp.height)-8;
-      const delta=box.top<top?box.top-top:Math.max(0,Math.min(box.top-top,box.bottom+(list?108:0)-bottom));
-      if(Math.abs(delta)>0.5)sheet.scrollTop+=delta;
-      if(list)sheet.style.setProperty('--email-room',Math.max(54,Math.min(192,bottom-field.getBoundingClientRect().bottom-4))+'px');
+      revealSheetField(sheet);
     }
     function schedule(){if(!frame)frame=win.requestAnimationFrame(update);}
     for(const type of ['resize','scroll'])vp.addEventListener(type,schedule,{passive:true,signal});

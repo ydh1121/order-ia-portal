@@ -4,31 +4,59 @@ import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {runInNewContext} from 'node:vm';
 import {createOrderBrand} from '../src/server/order-engine/browser/brand.mjs';
-import {brandAccountMenuCss} from '../src/server/order-engine/browser/brand-account-menu.mjs';
-import {researchBrandSource} from '../src/server/research-app/brand-source-adapter.mjs';
+import {createHash} from 'node:crypto';
+import {researchCustomerUI} from '../src/server/research-app/assets.gen.mjs';
+import {researchAssetBase,serveResearchAsset} from '../src/server/research-app/page.mjs';
+import {researchBrandContext} from '../src/server/research-app/brand-source-adapter.mjs';
 const {JSDOM} = createRequire(new URL('./build-tools/package.json', import.meta.url))('jsdom');
 const original = await readFile(new URL('../src/server/order-engine/browser/brand-account-menu.mjs', import.meta.url), 'utf8');
-const research = await import('data:text/javascript;base64,' + Buffer.from(researchBrandSource(original)).toString('base64'));
+const current = await (await serveResearchAsset(researchAssetBase+'web/brand-account-menu.mjs')).text();
+const research = await import('data:text/javascript;base64,' + Buffer.from(current).toString('base64'));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function fixture(t, beforeLeave, beforeMount=()=>{}) {
   const dom = new JSDOM('<main id="order-single"><header></header><input id="parent-draft" value="parent"><button id="outside">Outside</button></main>', {pretendToBeVisual: true}), w = dom.window, doc = w.document;
   w.matchMedia = () => ({matches: true, addEventListener() {}, removeEventListener() {}});
   beforeMount(w,doc);
   const brand = createOrderBrand(doc); doc.querySelector('header').append(brand);
-  const entries = [], api = research.mountBrandAccountMenu(brand, {authenticated: true, reducedMotion: true, jelly: {}, renderPanel({id, container, signal}) {
+  const entries = [], api = research.mountBrandAccountMenu(brand, {...researchBrandContext(w,{},undefined), authenticated: true, reducedMotion: true, jelly: {}, renderPanel({id, container, signal}) {
     const input = doc.createElement('input'); input.value = 'dirty-' + id; container.append(input);
     const entry = {id, input, signal, disposed: 0}; entries.push(entry);
     const dispose = () => {entry.disposed++;}; dispose.beforeLeave = context => beforeLeave(entry, context); return dispose;
   }});
+  assert.equal(api.panel.parentNode,doc.getElementById('order-single'),'keep the approved application styles and pin scope');
   t.after(() => {api.destroy(); w.close();});
   api.open('manage.business'); await tick(); await tick();
   return {w, doc, brand, api, entries};
 }
 
-test('the research guard preserves canonical CSS and rejects a changed source seam', () => {
-  assert.equal(research.brandAccountMenuCss, brandAccountMenuCss);
-  assert.throws(() => researchBrandSource(original.replace('function pop(settings={})', 'function changedPop(settings={})')), /RESEARCH_BRAND_SOURCE_CHANGED/);
-  assert.equal(original.includes('requestClose'), false, 'the canonical source is not edited');
+test('the account menu is served unmodified from the pinned candidate, with role checks on refresh',async()=>{
+  const expected=researchCustomerUI.files.find(row=>row.source==='web/brand-account-menu.mjs');
+  const hash=source=>createHash('sha256').update(source).digest('hex');
+  const canonical=await readFile(new URL('../src/server/order-engine/browser/customer-brand-account-menu.mjs', import.meta.url),'utf8');
+  assert.equal(current,canonical);
+  assert.equal(hash(current),expected.sha256);
+  assert.notEqual(hash(current.replace('function pop(settings={})','function changedPop(settings={})')),expected.sha256);
+  assert.equal(original.includes('requestClose'),false,'the historical engine remains unchanged');
+  for(const path of ['order-engine/browser/brand-account-menu.mjs','extension/brand-account-menu.mjs']){
+    const module=await (await serveResearchAsset(researchAssetBase+path)).text();
+    assert.match(module,/^export \* from /);
+    assert.equal(new URL(module.split("'")[1],new URL(path,'https://example.org/a/')).pathname,'/a/web/brand-account-menu.mjs');
+  }
+  const win={ORDER_APP_ADAPTER:{context:{persona:'buyer'}}},source={canAccess:id=>id!=='manage.dashboard'};
+  const menu=researchBrandContext(win,source,()=>{});
+  assert.equal(menu.canAccess('manage.quotes'),true);assert.equal(menu.canAccess('manage.dashboard'),false);
+  for(const role of ['operator','supplier','campaign']){
+    win.ORDER_APP_ADAPTER.context.persona=role;
+    assert.equal(menu.canAccess('manage.quotes'),false);
+    assert.equal(source.canAccess('manage.quotes'),false);
+  }
+});
+
+test('ending authentication always removes an editing panel even when a draft would veto a click',async t=>{
+  const f=await fixture(t,()=>false);
+  f.api.setAuthenticated(false,{animate:false});await tick();
+  assert.equal(f.api.inspect().phase,'closed');
+  assert.equal(f.api.panel.hidden,true);assert.equal(f.entries[0].signal.aborted,true);
 });
 
 test('inactive research account navigation settles its real pages without attempting focus', async t => {

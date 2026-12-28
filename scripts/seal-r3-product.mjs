@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {gzipSync} from 'node:zlib';
 import {resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
 
 const productRoot=process.argv[2]&&resolve(process.argv[2]);
@@ -16,6 +16,58 @@ const git=(...args)=>execFileSync('git',args,{cwd:productRoot});
 const commit=git('rev-parse','HEAD').toString().trim();
 if(!/^[0-9a-f]{40}$/.test(commit)||identity.scope!=='INTEGRATED_PRODUCT'||identity.repository!=='ydh1121/order'||identity.commitSha!==commit)throw Error('Rebuild order at the selected Git commit');
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+// Update only the product UI that the review shell can mount verbatim.
+// The older, independently pinned quote engine stays replayable.
+if(process.argv.includes('--customer-ui')){
+ const {quoteSourceHashes}=await import('../src/server/r3-product-sources.mjs');
+ const manifestPath=new URL('../src/server/order-engine/SOURCE.json',import.meta.url);
+ const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
+ const customerUI={commit,files:[]},verified=new Map();
+ const names=['account-controls.css','address-ui.mjs','bottom-sheet.mjs','brand-account-menu.mjs','quote-controls.css','quote-controls.mjs'];
+ const sourceConfig=JSON.parse(git('show',commit+':config/pages-build.json'));
+ for(const name of [...names,'address-service.mjs','address-contract.mjs']){
+  const source='web/'+name,original=git('show',commit+':'+source),sha256=hash(original);
+  const entry=sourceConfig.frontendFiles.find(item=>item.output===name&&item.source===source);
+  const built=identity.files.find(item=>item.path===name);
+  if(entry?.sha256!==sha256||built?.sha256!==sha256||hash(await readFile(resolve(productRoot,'dist',name)))!==sha256)
+   throw Error('Unverified customer UI file: '+source);
+  if(!names.includes(name)){
+   if(sha256!==quoteSourceHashes[source])throw Error('Review service contract changed: '+source);
+   continue;
+  }
+  // Preserve the historical engine's menu for its own replay only.
+  const path='browser/'+(name==='brand-account-menu.mjs'?'customer-':'')+name;
+  customerUI.files.push({path,source,sha256});verified.set(path,original);
+ }
+ if(process.argv.includes('--member-review')){
+  // Only the exact, reviewed product tree may provide a private offline build.
+  const builder='scripts/build-qa-lab.mjs',file=resolve(productRoot,builder);
+  if(hash(await readFile(file))!==hash(git('show',commit+':'+builder))||git('status','--porcelain','--','web','test/fixtures','src','scripts','config').length)
+   throw Error('Member review requires an unmodified product source');
+  const {buildQaLab}=await import(pathToFileURL(file));
+  const now=Number(git('show','-s','--format=%ct',commit).toString().trim())*1000;
+  const qaEntry='test/fixtures/buyer-review.mjs';
+  const {html,identity:review}=await buildQaLab({root:productRoot,write:false,now,qaEntry});
+  if(review.commitSha!==commit||review.sourceState!=='EXACT_GIT_COMMIT'||review.extraQaEntry!==qaEntry||
+     review.storage!=='ISOLATED_MEMORY_ONLY'||!html.includes("connect-src 'none'"))throw Error('Unexpected review boundary');
+  const web=review.sourceFiles.filter(row=>row.path.startsWith('web/'));
+  for(const row of web)if(!identity.files.some(file=>file.path===row.path.slice(4)&&file.sha256===row.sha256))
+    throw Error('Different product UI: '+row.path);
+  const pack=gzipSync(JSON.stringify({type:'ORDER_MEMBER_REVIEW_V1',commit,html}),{level:9});
+  const digest=hash(pack),name=new URL('../public/ia/research-releases/qa-shell/'+digest+'.json.gz',import.meta.url);
+  const old=await readFile(name).catch(error=>{if(error.code!=='ENOENT')throw error;});
+  if(old&&!old.equals(pack))throw Error('Invalid private pack');
+  if(!old)await writeFile(name,pack,{flag:'wx'});
+  await writeFile(new URL('../src/server/r3-ui/member-review.gen.mjs',import.meta.url),
+    '// Generated with seal-r3-product.mjs --customer-ui --member-review.\nexport const memberReview='+JSON.stringify({commit,digest})+';\n');
+  console.log('Private buyer review',commit,digest,web.length,pack.length);
+ }
+ for(const [path,bytes]of verified)await writeFile(new URL(path,manifestPath),bytes);
+ manifest.customerUI=customerUI;
+ await writeFile(manifestPath,JSON.stringify(manifest,null,2)+'\n');
+ console.log(JSON.stringify(customerUI));
+ process.exit(0);
+}
 const files={},sourceHashes={};
 let html,quoteJellyRuntime;
 function once(text,from,to){

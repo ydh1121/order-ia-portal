@@ -8,6 +8,8 @@ import {createRequire} from 'node:module';
 import {createHash, webcrypto} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {quoteFiles, quoteTemplate} from '../src/server/r3-product-sources.mjs';
+import {researchAssetBase, serveResearchAsset} from '../src/server/research-app/page.mjs';
+import {mountSheetGesture, revealSheetField} from '../src/server/order-engine/browser/bottom-sheet.mjs';
 import {regularContactModuleSource, regularServiceSourceIdentity} from '../src/server/research-app/regular-service-assets.mjs';
 import {createRegularServices} from '../src/server/research-app/regular-services.mjs';
 import {mountResearchAccountPanel} from '../src/server/research-app/account-panels.mjs';
@@ -60,6 +62,31 @@ async function setup(extra = {}) {
     }}
   };
 }
+
+test('the served quote controls and sheet gesture belong to one pinned product candidate', async () => {
+  const {customerUI} = await regularServiceSourceIdentity();
+  assert.match(customerUI.commit, /^[0-9a-f]{40}$/);
+  assert.deepEqual(customerUI.files.map(item => item.source).sort(), [
+    'web/account-controls.css', 'web/address-ui.mjs', 'web/bottom-sheet.mjs', 'web/brand-account-menu.mjs', 'web/quote-controls.css', 'web/quote-controls.mjs'
+  ]);
+  for (const {source, sha256} of customerUI.files) {
+    const asset = await serveResearchAsset(researchAssetBase + source);
+    assert.equal(asset.status, 200);
+    assert.match(asset.headers.get('Content-Type'), source.endsWith('.css') ? /^text\/css/ : /javascript/);
+    const body = await asset.text();
+    assert.equal(createHash('sha256').update(body).digest('hex'), sha256, source);
+  }
+  const script = await (await serveResearchAsset(researchAssetBase + 'research/bootstrap.js')).text();
+  assert.ok(script.includes(browserFunction(mountSheetGesture)));
+  assert.ok(script.includes(browserFunction(revealSheetField)));
+  const css = await (await serveResearchAsset(researchAssetBase + 'research/application.css')).text();
+  const controls = await (await serveResearchAsset(researchAssetBase + 'web/account-controls.css')).text();
+  assert.ok(controls.includes('.recovery-methods') && css.includes(controls));
+  for (const path of ['web/app.mjs', 'web/q4-review.mjs']) {
+    const code = await (await serveResearchAsset(researchAssetBase + path)).text();
+    assert.ok(code.includes('./quote-controls.mjs'), path);
+  }
+});
 
 test('bridge identifies exact sealed inputs and preserves original editing/proof functions', async () => {
   const identity = await regularServiceSourceIdentity();

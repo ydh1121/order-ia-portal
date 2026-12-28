@@ -141,6 +141,23 @@ test('wheel uses bounded resistance, drum transforms, momentum settle and disabl
  }finally{f.close();}
 });
 
+test('immediate date confirmation uses the chosen year while ordinary wheels still expose their centre row',()=>{
+ const f=fixture('<div id="year">'+[2024,2025,2026].map(v=>'<button role="option" data-opening-value="'+v+'">'+v+'</button>').join('')+
+                 '</div><div id="hour"><button role="option" data-hour="8">8</button><button role="option" data-hour="9">9</button></div>');
+ try{
+  const year=f.d.querySelector('#year'),hour=f.d.querySelector('#hour');
+  const dates=f.common.wheel(year,{value:2026}),times=f.common.wheel(hour,{value:8});
+  year.firstChild.click();hour.lastChild.click();
+  assert.equal(dates.position(),2);
+  assert.equal(dates.value(),'2024');
+  assert.equal(times.value(),'8');
+  dates.set('2026');assert.equal(dates.value(),'2026');
+  year.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}));
+  assert.equal(dates.value(),'2025');
+  dates.destroy();times.destroy();
+ }finally{f.close();}
+});
+
 test('a wheel drag suppresses its own click and never consumes the next press',()=>{
  const f=fixture('<div><button role="option" data-value="0">00</button><button role="option" data-value="10">10</button></div>',true);
  try{

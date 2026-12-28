@@ -82,7 +82,7 @@ test('shared temporary messages preserve selection and cancel on new input witho
     input.dispatchEvent(new f.w.CompositionEvent('compositionend',{bubbles:true}));
   }finally{f.close();}
 });
-test('one sheet controller owns rubber band, short release, peek, cancel, close and page unlock',()=>{
+test('approved sheet stops at the top and owns short release, peek, cancel, close and page unlock',()=>{
   const dom=new JSDOM('<main><button id="grip"></button><section></section></main>');
   const doc=dom.window.document,sheet=doc.querySelector('section'),grip=doc.querySelector('button');
   sheet.getBoundingClientRect=()=>({height:500});
@@ -95,8 +95,16 @@ test('one sheet controller owns rubber band, short release, peek, cancel, close 
   };
   assert.equal(doc.documentElement.style.overflow,'hidden');
   pointer('pointerdown',100);pointer('pointermove',64);
-  assert.match(sheet.style.transform,/-10\.2/);
+  // The released research view previously clamped the authored gesture in page.mjs.
+  // The pinned controller now applies that same upper stop directly.
+  assert.equal(sheet.style.transform,'');
   pointer('pointerup',64);assert.equal(sheet.dataset.sheetSnap,'open');
+  assert.equal(grip.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true,cancelable:true,detail:1})),false);
+  assert.equal(grip.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true,cancelable:true,detail:0})),true);
+  assert.equal(closes,0);
+  pointer('pointerdown',100);pointer('pointermove',135);
+  assert.equal(sheet.style.transform,'translate3d(0,35px,0)');
+  pointer('pointerup',135);assert.equal(sheet.dataset.sheetSnap,'open');assert.equal(sheet.style.transform,'');
   pointer('pointerdown',100);pointer('pointermove',170);pointer('pointerup',170);
   assert.equal(sheet.dataset.sheetSnap,'peek');
   pointer('pointerdown',120);pointer('pointermove',200);pointer('pointercancel',200);

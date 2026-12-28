@@ -1,3 +1,4 @@
+import {mountSheetGesture} from '../order-engine/browser/bottom-sheet.mjs';
 import {adminControlsCss} from '../product-ui/admin-controls.mjs';
 import {activeCatalogFocusCss} from '../product-ui/selection-controls.mjs';
 import {accountWorkspaceCss} from './account-workspace-style.mjs';
@@ -41,7 +42,6 @@ import {researchBusinessFieldCopy,researchSceneSource} from './scene-source-adap
 import {getResearchBusinessPanelSource} from './business-panel-source.mjs';
 import {researchAuthSheetSource,researchLoginMessageSource} from './auth-sheet-source.mjs';
 import {researchInputMotionSource} from './input-polish-source.mjs';
-import {researchBrandSource} from './brand-source-adapter.mjs';
 import {quoteCompanyTemplate,researchOnboardingMarkup,researchOnboardingCss,researchGooeySource} from './onboarding-polish.mjs';
 import {researchInteractionCss} from './interaction-polish.mjs';
 import {researchAuthPolishCss} from './auth-polish.mjs';
@@ -147,7 +147,7 @@ export async function listResearchRows(){
 }
 export async function listResearchAssetPaths(){
   const rows=await listResearchRows();
-  return [...new Set([...Object.keys(researchAssets),...Object.keys(quoteFiles),'extension/brand-account-menu.mjs','bridge/contact-ui.mjs','bridge/business-directory.mjs','research/bootstrap.js','research/application.css','research/quote-document.html','research/quote-integrations.mjs','research/price-integrations.mjs','research/inspector-panels.mjs',...['product','researchQuoteLock','researchAdminIcons',...Object.keys(runtimes)].map(family=>'runtime/'+family+'.mjs'),...rows.filter(row=>row.screen!=='price-workspace').map(row=>'scene/'+row.id+'.mjs')])].sort();
+  return [...new Set([...Object.keys(researchAssets),...Object.keys(quoteFiles),'order-engine/browser/brand-account-menu.mjs','extension/brand-account-menu.mjs','bridge/contact-ui.mjs','bridge/business-directory.mjs','research/bootstrap.js','research/application.css','research/quote-document.html','research/quote-integrations.mjs','research/price-integrations.mjs','research/inspector-panels.mjs',...['product','researchQuoteLock','researchAdminIcons',...Object.keys(runtimes)].map(family=>'runtime/'+family+'.mjs'),...rows.filter(row=>row.screen!=='price-workspace').map(row=>'scene/'+row.id+'.mjs')])].sort();
 }
 
 // Tracking hints in shipment pages and account panels arrive as pre-rendered
@@ -230,7 +230,9 @@ export async function serveResearchAsset(path,env,origin='https://order-ia-porta
   const name=match[2];if(staticCache.has(name))return response(await staticCache.get(name));
   let body,type='text/javascript; charset=utf-8';
   if(name==='r3-ui/pin-projection.mjs')body=getResearchPinProjectionModule();
-  else if(Object.hasOwn(researchAssets,name)){body=await inflate(researchAssets[name]);if(name==='order-engine/browser/brand-account-menu.mjs')body=researchBrandSource(body);}
+  else if(Object.hasOwn(researchAssets,name)){body=await inflate(researchAssets[name]);if(name.endsWith('.css'))type='text/css; charset=utf-8';}
+  else if(name==='order-engine/browser/brand-account-menu.mjs')body="export * from '../../web/brand-account-menu.mjs';";
+  else if(name==='extension/brand-account-menu.mjs')body="export * from '../web/brand-account-menu.mjs';";
   else if(name==='research/bootstrap.js')body=(await researchFoundation()).script;
   else if(name==='research/application.css'){body=(await researchFoundation()).css;type='text/css; charset=utf-8';}
   else if(name==='research/inspector-panels.mjs')body=getResearchInspectorPanelsModule();
@@ -308,10 +310,6 @@ const customerColumnCss=String.raw`
     #order-single[data-member-tools] .oq-lock .oq-lock-consult{
       width:auto;margin-inline:var(--customer-inset) calc(var(--customer-inset) + 58px)
     }
-    #order-single[data-member-tools] #order-app-quote #page-form.active>.form-primary-actions{
-      box-sizing:border-box;width:100%;max-width:var(--customer-width);margin-inline:auto;
-      padding-inline:var(--customer-inset) calc(var(--customer-inset) + 58px)
-    }
     #order-single[data-member-tools]:has(#order-app-quote #page-form.active)::after{height:calc(124px + var(--dial-bottom))}
   }
 }
@@ -325,14 +323,17 @@ function sheetMotion(source,from,to){
   if(source.split(from).length!==2)throw Error('RESEARCH_SHEET_MOTION_CHANGED');
   return source.replace(from,to);
 }
+// Replace the old serialized entry as one unit. Never rewrite statements
+// inside the product gesture. Historical releases keep their sealed bytes.
+const sheetEntry='window.ORDER_QA_SHEET=';
 function sheetGesture(source){
-  return sheetMotion(source,
-    'place(raw<0 ? -Math.sqrt(-raw)*1.7 : Math.min(raw,travel()));',
-    'place(Math.max(0,Math.min(raw,travel())));');
+  const legacy=commonMotionScript.slice(commonMotionScript.indexOf(sheetEntry));
+  if(!legacy.startsWith(sheetEntry))throw Error('RESEARCH_SHEET_ENTRY_MISSING');
+  return sheetMotion(source,legacy,sheetEntry+'('+browserFunction(mountSheetGesture)+');');
 }
 let foundation;
 function researchFoundation(){return foundation??=(async()=>{
-  styles??=inflate(cssGzip).then(activeCatalogFocusCss);const [css,panels,auth,contactCss,regularCss]=await Promise.all([styles,getProductPanelBootstrap(),getProductAuthSheetBootstrap(),regularContactPresentationCss(),inflate(quoteFiles['web/styles.css'])]);
+  styles??=inflate(cssGzip).then(activeCatalogFocusCss);const [css,panels,auth,contactCss,regularCss,accountControls]=await Promise.all([styles,getProductPanelBootstrap(),getProductAuthSheetBootstrap(),regularContactPresentationCss(),inflate(quoteFiles['web/styles.css']),inflate(researchAssets['web/account-controls.css'])]);
   const ui=sheetMotion(sheetMotion(getProductUiBootstrap().script,
     'drag.offset=raw<0?-Math.sqrt(-raw)*1.7:raw;',
     'drag.moved ||= Math.abs(e.clientY-drag.y)>=4;drag.offset=Math.max(0,raw);'),
@@ -346,7 +347,7 @@ function researchFoundation(){return foundation??=(async()=>{
   // shared color/motion tokens still inherit into every application screen.
   const sceneRules=css.replace(/:root(?=\s*\{)/g,':scope').replace(/(^|[{},\s])html(?=[\s,.#[:{>+~])/g,'$1:scope');
   const sceneCss='@scope (html) to ([data-research-quote]){\n'+sceneRules+'\n}\n';
-  return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+adminControlsCss('#order-app-page[data-admin-workspace]')+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+researchNotificationsCss+accountWorkspaceCss(authProviderVectors)+savedQuoteCss+managementCss+purchaseCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors)+touchCss+customerColumnCss,
+  return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css+auth.css+adminControlsCss('#order-app-page[data-admin-workspace]')+researchApplicationCss+researchQuoteCss+quoteLockCss+researchOnboardingCss+researchInteractionCss+researchAuthPolishCss+accountControls+researchNotificationsCss+accountWorkspaceCss(authProviderVectors)+savedQuoteCss+managementCss+purchaseCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors)+touchCss+customerColumnCss,
     script:'('+browserFunction(installTouchViewport)+')();\nwindow.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n' +researchLoginMessageSource(sharedCoreScript)+'\n'+sheetGesture(commonMotionScript)+'\n'+brandMotionScript+'\n'+brandAccountScript+'\n'+researchGooeySource(researchInputMotionSource(ui))+'\n'+shipmentHints(panels.script)+'\n'+researchAuthSheetSource(auth.script)+'\nwindow.ORDER_CREATE_RESEARCH_ENV=config=>('+browserFunction(createResearchEnvironment)+')(config,('+researchEvidenceFixtureSource(researchNotificationFixtureSource(researchAccountFixtureSource(browserFunction(installQaFixtureAdapter))))+'),('+productAccountAdapterSource()+'));'};
 })();}
 

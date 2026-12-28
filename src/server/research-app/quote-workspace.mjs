@@ -14,19 +14,6 @@ const pendingRoots=new WeakMap();
 const validMode=mode=>['simple','detailed'].includes(mode);
 const nativeOptions=options=>typeof options==='boolean'?{capture:options}:{...(options||{})};
 
-// Keep the native parser and caret behavior when the whole phone field is clicked.
-function focusQuotePhoneField(event){
-  const shell=event.target.closest?.('#site-editor .ui-phone-shell');
-  if(!shell||event.target.matches('input'))return;
-  const parts=[...shell.querySelectorAll('input:not([hidden]):not(:disabled)')];
-  if(!parts.length)return;
-  const x=event.clientX;
-  const target=parts.find(input=>x<=input.getBoundingClientRect().right)||parts[parts.length-1];
-  const edge=x<target.getBoundingClientRect().left?0:target.value.length;
-  target.focus({preventScroll:true});
-  target.setSelectionRange(edge,edge);
-}
-
 function scopedStorage(storage,prefix){
   return Object.freeze({
     getItem:key=>storage.getItem(prefix+key),setItem:(key,value)=>storage.setItem(prefix+key,String(value)),
@@ -258,13 +245,14 @@ export function createResearchQuoteEnvironment(root,{mode,services={},onNavigate
 }
 
 const defaultModules=async()=>{
-  const [app,review,ui,integrations,menu]=await Promise.all([
+  const [app,review,ui,integrations,menu,controls]=await Promise.all([
     import('/ia/research-assets/web/app.mjs'),import('/ia/research-assets/web/q4-review.mjs'),
     import('/ia/research-assets/web/common-ui.mjs'),
     import('/ia/research-assets/research/quote-integrations.mjs'),
     import('/ia/research-assets/web/quantity-menu.mjs'),
+    import('/ia/research-assets/web/quote-controls.mjs'),
   ]);
-  return {...app,...review,...ui,...integrations,bindQuantityMenu:menu.bindQuantityMenu};
+  return {...app,...review,...ui,...integrations,bindQuantityMenu:menu.bindQuantityMenu,focusQuotePhoneField:controls.focusQuotePhoneField};
 };
 
 export async function mountResearchQuote(root,options={}){
@@ -287,9 +275,8 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
   if(layout.content.querySelector('script,iframe,header.header'))throw Error('QUOTE_TEMPLATE_OWNS_APPLICATION_SHELL');
   const footer=layout.content.querySelector('template[data-quote-company]');footer?.remove();
   const content=doc.createElement('div');content.dataset.researchQuote=mode;content.append(layout.content.cloneNode(true));root.replaceChildren(content);
-  content.addEventListener('click',focusQuotePhoneField);
   const links=[];
-  if(styles)for(const name of ['styles.css','date-field.css','spinning-counter.css']){
+  if(styles)for(const name of ['styles.css','date-field.css','spinning-counter.css','quote-controls.css']){
     const link=doc.createElement('link');link.rel='stylesheet';link.href=ASSET_BASE+'web/'+name;link.dataset.researchQuoteStyle=name;doc.head.append(link);links.push(link);
   }
   let environment,app,releaseGlobals,releaseCompany,releaseModePresentation,controller,regular,repository,ownsRepository=false;
@@ -302,6 +289,7 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
     regular=services.installRegularGlobals?services:services.regular;
     if(!regular?.hasRegularGlobals?.(win))releaseGlobals=regular?.installRegularGlobals?.(win);
     environment=createResearchQuoteEnvironment(content,{mode,services:{...services,repository},onNavigate,onState,namespace,fixtureScope,partition:repository.partition});
+    content.addEventListener('click',modules.focusQuotePhoneField);
     modules.installRegularQuoteUI(environment);
     app=modules.createOrderApp({quoteMode:mode,quoteProvider:services.quoteProvider||null,onAuthRequest:services.onAuthRequest||null,researchEnvironment:environment});
     const review=modules.createQ4Review({bridge:app.regularBridge,researchEnvironment:environment});app.connectQ4(review);

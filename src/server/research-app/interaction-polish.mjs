@@ -19,6 +19,8 @@ export function mountResearchArrowMotion(document, {signal} = {}) {
     if (!element?.matches?.(selector) || element.closest('[data-research-annotation],.order-arrow-direction') || element.dataset.orderArrowEnhanced) return;
     const control = element.closest('button,a,[role="button"],[role="menuitem"]');
     if (!control || !control.closest('#order-single')) return;
+    // The product account menu already supplies the glyph and its motion.
+    if(element.matches('.obm-back,.obm-chevron')&&element.querySelector('.obm-arrow'))return;
     let direction;
     if (element.matches('.obm-back,[data-app-back]')) direction = 'left';
     else if (element.matches('.obm-chevron')) direction = 'right';
@@ -329,7 +331,7 @@ ${outlineMode}:is(:active,[data-touch-pressed]){color:var(--action-hover-blue);b
 #order-single .obm-panel .obm-page,#order-single .obm-panel .obm-panel-content{background:transparent}
 #order-single .obm-panel .obm-row{background:transparent;border:0;box-shadow:none;min-height:48px;gap:12px}
 #order-single .obm-panel .obm-row:hover{background:#f3f4f6}
-#order-single :is(.obm-brand .obm-trigger,.obm-panel .obm-row,.obm-panel .obm-back):focus-visible{outline:0}
+@media(forced-colors:none){#order-single button:is(.obm-brand .obm-trigger,.obm-panel .obm-row,.obm-panel .obm-back):focus-visible{outline:revert;outline-offset:2px}}
 @media(forced-colors:active){
   #order-single :is(.obm-brand .obm-trigger,.obm-panel .obm-row,.obm-panel .obm-back):focus-visible{outline:2px solid Highlight;outline-offset:-2px}
 }

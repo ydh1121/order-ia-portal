@@ -56,5 +56,40 @@
       "source": "web/code1-jelly.mjs",
       "sha256": "898187ee1488416cd2a18c205ca8636f5651c53a27eb5986a32a8d61a0f1ddff"
     }
-  ]
+  ],
+  "customerUI": {
+    "commit": "bfe552c193cbbe47d60f0c1aa2f736f0fde73b37",
+    "files": [
+      {
+        "path": "browser/account-controls.css",
+        "source": "web/account-controls.css",
+        "sha256": "16239b1f6d7045391dc4f12d6fc2f0c136aafdf10586b7e4231ce6cbc6f6b8c1"
+      },
+      {
+        "path": "browser/address-ui.mjs",
+        "source": "web/address-ui.mjs",
+        "sha256": "097686641c0a9bf5a1930bd8a8beb3b6a27f4796fda78d2b4f6d38c3a76d2f6b"
+      },
+      {
+        "path": "browser/bottom-sheet.mjs",
+        "source": "web/bottom-sheet.mjs",
+        "sha256": "368704d02ec4b431359f931b3c5b849587ba4e58428802b6a73fa24b3076757b"
+      },
+      {
+        "path": "browser/customer-brand-account-menu.mjs",
+        "source": "web/brand-account-menu.mjs",
+        "sha256": "73e6f74dff4f172f5d8664834d1e1004a5e0d4b25b129c10f0030880343299fe"
+      },
+      {
+        "path": "browser/quote-controls.css",
+        "source": "web/quote-controls.css",
+        "sha256": "cbd0122ded8624185e7c8cdef157093dcdefaa13e33a01e8f5718791e06a5c1c"
+      },
+      {
+        "path": "browser/quote-controls.mjs",
+        "source": "web/quote-controls.mjs",
+        "sha256": "f56b03f07ea885d9c1e4ce477ca4fd55f44309e5a13e563b3229fadf0cc07628"
+      }
+    ]
+  }
 }

@@ -5,6 +5,7 @@ import {resolve,join,posix} from 'node:path';
 import {webcrypto,createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {quoteFiles} from '../src/server/r3-product-sources.mjs';
+import {researchAssets} from '../src/server/research-app/assets.gen.mjs';
 import {extendQuoteSource} from '../src/server/r3-product-extensions.mjs';
 import {getResearchQuoteSource,getResearchQuoteMarkup,getResearchQuoteStyleSource,getResearchQuoteIntegrationSource} from '../src/server/research-app/quote-source-adapter.mjs';
 import {regularContactModuleSource} from '../src/server/research-app/regular-service-assets.mjs';
@@ -13,7 +14,8 @@ import {getProductUiBootstrap} from '../src/server/product-ui/bootstrap.gen.mjs'
 const require=createRequire(join(resolve(process.env.R3_BUILD_TEST_TOOLS||'tests/build-tools'),'package.json'));
 const {build}=require('esbuild'),{JSDOM}=require('jsdom');
 const text=path=>gunzipSync(Buffer.from(quoteFiles[path],'base64')).toString();
-const served=path=>extendQuoteSource(path,text(path));
+const served=path=>Object.hasOwn(researchAssets,path)
+  ?gunzipSync(Buffer.from(researchAssets[path],'base64')).toString():extendQuoteSource(path,text(path));
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const sealedBefore=digest(JSON.stringify(quoteFiles));
 const parentSources=['bridge/contact-ui.mjs','web/address-contract.mjs','web/address-service.mjs','web/address-ui.mjs','src/engine/validation/email.mjs','src/engine/validation/phone.mjs'];
@@ -375,8 +377,8 @@ test('research saved-row actions follow actual Q1/Q3/Q4 data without changing va
     assert.equal(workspace.snapshot().allocations.length,2);assert.equal(f.root.querySelector('#q4-next'),null);
     assert.equal(new Set(workspace.snapshot().allocations.map(row=>row.mode)).size,2);
     assert.equal(f.root.querySelectorAll('#section-q4 [data-allocation]').length,2);
-    assert.equal(f.root.querySelector('.research-q4-tag[data-kind=method]').textContent,'혼합 주문');
-    const methods=[...f.root.querySelectorAll('.q4-body-site [data-q4-summary-fields="mode repeat"] > .research-q4-tag[data-kind=method]')];
+    assert.equal(f.root.querySelector('.q4-summary-tag[data-kind=method]').textContent,'혼합 주문');
+    const methods=[...f.root.querySelectorAll('.q4-body-site [data-q4-summary-fields="mode repeat"] > .q4-summary-tag[data-kind=method]')];
     assert.deepEqual(methods.map(node=>node.textContent),['소진 시 주문','1회 주문']);
     assert.ok(methods.every(node=>!node.hasAttribute('data-unset')));
     const before=workspace.snapshot(),empty=f.win.JSON.parse(JSON.stringify({...before,locations:[],allocations:[]}));
@@ -692,7 +694,7 @@ test('detailed Q4 groups saved site badges above only applicable missing fields'
     await workspace.applyScenario({screen:'q4',state:'mixed'});workspace.navigate({step:'q4'});await settle();
     const rows=()=>[...f.root.querySelectorAll('.q4-body-site')].map(site=>
       [...site.querySelectorAll('.q4-summary-line')].map(row=>
-        [...row.querySelectorAll('.research-q4-tag,.saved-quantity-tag')].map(tag=>tag.textContent)));
+        [...row.querySelectorAll('.q4-summary-tag,.saved-quantity-tag')].map(tag=>tag.textContent)));
     assert.deepEqual(rows(),[[['소진 시 주문','1회 10판'],['월 수량 : 미설정']],[['1회 주문','1회 20판']]]);
     const fields=f.root.querySelectorAll('.q4-body-site:first-child .q4-summary-line .allocation-quantity');
     assert.deepEqual([...fields].map(group=>group.dataset.q4SummaryFields),['qty min max','monthly']);
@@ -712,7 +714,7 @@ test('detailed Q4 shows unset methods and retains an oversized monthly draft wit
     const workspace=await f.mount('detailed',{fixtureScope:true});
     await workspace.applyScenario({screen:'q4',state:'missing'});workspace.navigate({step:'q4'});await settle();
     const row=f.root.querySelector('.q4-body-item');
-    assert.match(row.querySelector('.research-q4-tag:last-child').textContent,/주문 방식 미설정/);
+    assert.match(row.querySelector('.q4-summary-tag:last-child').textContent,/주문 방식 미설정/);
     assert.equal(row.dataset.error,'true');
     assert.equal(row.dataset.expanded,'true');
     assert.equal(row.querySelector('[data-allocation]').getAttribute('aria-invalid'),'true');
@@ -758,7 +760,7 @@ test('closed business and delivery headers accept horizontal swipes, preserve sc
     siteDialog.querySelector('[data-q3-confirm-cancel]').click();await until(()=>!siteDialog.open);assert.equal(JSON.stringify(workspace.snapshot()),siteBefore,'cancel preserves business and allocation records');
     assert.equal((await workspace.applyScenario({screen:'q4',state:'mixed'})).ok,true);workspace.navigate({step:'q4'});await settle();
     const deliveryHeader=f.root.querySelector('.q4-body-toggle'),before=workspace.snapshot();assert.equal(before.allocations.length,2);
-    assert.deepEqual([...deliveryHeader.querySelectorAll('.research-q4-tag')].map(tag=>tag.textContent),['2개 사업장','혼합 주문']);
+    assert.deepEqual([...deliveryHeader.querySelectorAll('.q4-summary-tag')].map(tag=>tag.textContent),['2개 사업장','혼합 주문']);
     swipe(deliveryHeader);assert.equal(deliveryHeader.getAttribute('aria-expanded'),'true');
     const controls=f.root.querySelector('.q4-item-controls');
     assert.deepEqual([...controls.querySelectorAll('button')].map(button=>button.textContent),['수정하기','납품 사업장 변경']);
@@ -1515,7 +1517,9 @@ test('Q3 incomplete highlights empty dropdowns or real editor issues without cha
    if(mode==='simple'){
     const root=f.root.querySelector('#simple-region-root'),leaf=f.root.querySelector('#simple-region-leaf');
     assert.equal(root.getAttribute('aria-invalid'),'true');assert.equal(leaf.getAttribute('aria-invalid'),'true');
-    assert.ok(!f.root.querySelector('#err-q3').textContent);
+    const error=f.root.querySelector('#err-q3');
+    assert.ok(!error.textContent);
+    for(const field of [root,leaf])assert.equal(field.hasAttribute('aria-describedby'),false);
     for(const field of [root,leaf])field.parentElement.getBoundingClientRect=()=>({left:10,right:150,top:10,bottom:54,width:140,height:44});
     const red=field=>field.parentElement.dataset.error;
     root.focus();root.click();assert.equal(red(root),'false');assert.equal(red(leaf),'true');
@@ -1523,17 +1527,27 @@ test('Q3 incomplete highlights empty dropdowns or real editor issues without cha
     root.blur();assert.equal(red(root),'true');
     root.focus();root.click();f.root.querySelector('#q3-next').click();
     await until(()=>red(root)==='true');assert.equal(f.win.document.activeElement,root);
+    assert.equal(error.textContent,'납품받을 지역을 선택해 주세요.');assert.equal(error.hidden,false);
+    assert.equal(root.getAttribute('aria-describedby'),'err-q3');
     f.root.querySelector('[data-region-toggle=root]').click();
     assert.equal(red(root),'false');assert.equal(red(leaf),'true');
     f.win.document.querySelector('[data-region-option="1100000000"]').click();
     assert.equal(root.getAttribute('aria-invalid'),'false');assert.equal(leaf.getAttribute('aria-invalid'),'true');
+    assert.equal(root.hasAttribute('aria-describedby'),false);
+    assert.equal(leaf.getAttribute('aria-describedby'),'err-q3');
     assert.equal(red(leaf),'false','choosing a city starts editing its district');
     leaf.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
     assert.equal(red(leaf),'true');
+    f.root.querySelector('#q3-next').click();
+    await until(()=>!error.hidden&&f.win.document.activeElement===leaf);
+    assert.equal(leaf.getAttribute('aria-describedby'),'err-q3');
+    assert.equal(root.value,'서울특별시');
     leaf.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
     assert.equal(red(leaf),'false');
     f.win.document.querySelector('[data-region-option="1111000000"]').click();await idle(workspace);
     assert.equal(leaf.getAttribute('aria-invalid'),'false');
+    assert.equal(leaf.hasAttribute('aria-describedby'),false);
+    assert.equal(error.textContent,'');assert.equal(error.hidden,true);
    }else{
     assert.ok(f.root.querySelector('#site-editor-dialog').open);
     assert.equal(f.root.querySelector('#q3-address-slot').getAttribute('aria-invalid'),'true');

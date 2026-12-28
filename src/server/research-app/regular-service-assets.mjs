@@ -1,3 +1,4 @@
+import {researchCustomerUI} from './assets.gen.mjs';
 import {quoteCommit, quoteFiles, quoteSourceHashes} from '../r3-product-sources.mjs';
 import {REGULAR_IANA_REFERENCE_PROVENANCE,ianaTransportExpression} from './regular-iana-reference.mjs';
 
@@ -47,7 +48,7 @@ export function regularContactPresentationCss() {
 export function regularServiceSourceIdentity() {
   return identityPromise ??= Promise.all(SOURCES.map(async path => ({path,
     originalSha256: quoteSourceHashes[path], servedSealedSha256: await sha256(await sealedText(path))
-  }))).then(sources => ({repository: 'ydh1121/order', commit: quoteCommit, sources,
+  }))).then(sources => ({repository: 'ydh1121/order', commit: quoteCommit, sources, customerUI: researchCustomerUI,
     ianaReference: REGULAR_IANA_REFERENCE_PROVENANCE,
     contactAdaptation: 'Scoped environment, listener lifecycle and focus-aware suggestion dismissal; sealed contact source includes its existing IANA URL substitution.',
     ownershipVerified: false, mailboxVerified: false}));

@@ -34,6 +34,12 @@ export const researchQuoteCss=`
 [data-research-quote]{min-width:0;--max:720px;--blue:#315cf5;font-family:inherit;color:#17212f}
 #order-app-quote [data-research-quote] #app.t-page-slide > .t-page:is(#page-home,#page-form,#page-result){filter:none}
 [data-research-quote] [data-order-result] .oq-brand{display:none}
+@media(max-width:480px){
+  /* Move with the result artboard, 12px above its 54px actions and 30px inset. */
+  #order-single:has(#order-app-quote:not([hidden]) #page-result.active [data-state=unverified] .oq-actions) > .research-quick{
+    position:absolute;top:calc(clamp(640px,100svh,920px) - max(var(--dial-bottom),96px) - 46px);bottom:auto
+  }
+}
 /* Figma 1025:14915 is the missing-quote error view despite the old NO-CURRENT frame name. */
 #order-single [data-order-result][data-state=no-offer] .oq-heading{top:17.75%}
 #order-single [data-order-result][data-state=no-offer] .oq-sub{display:none}

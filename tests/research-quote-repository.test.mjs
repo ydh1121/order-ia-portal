@@ -3,18 +3,20 @@ import {test} from 'node:test';
 import {createRequire} from 'node:module';
 import {posix} from 'node:path';
 import {webcrypto} from 'node:crypto';
-import {gunzipSync} from 'node:zlib';
-import {quoteFiles} from '../src/server/r3-product-sources.mjs';
-import {extendQuoteSource} from '../src/server/r3-product-extensions.mjs';
-import {getResearchQuoteSource,getResearchQuoteIntegrationSource} from '../src/server/research-app/quote-source-adapter.mjs';
+import {researchAssetBase,serveResearchAsset} from '../src/server/research-app/page.mjs';
 const {build}=createRequire(new URL('./build-tools/package.json',import.meta.url))('esbuild');
 const {JSDOM}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
 const code="export * from './src/server/research-app/quote-repository.mjs';export * from './src/server/research-app/saved-quote-panel.mjs';export {createResearchQuoteTransport} from './src/server/research-app/quote-workspace.mjs';export * as regularStorage from '/ia/research-assets/web/storage.mjs';";
 const compiled=await build({stdin:{contents:code,resolveDir:process.cwd()},bundle:true,write:false,platform:'browser',format:'iife',globalName:'RepositoryTest',target:'es2022',logLevel:'silent',plugins:[{
   name:'sealed-regular-storage',setup(builder){
-    builder.onResolve({filter:/^\/ia\/research-assets\//},args=>({path:args.path.slice('/ia/research-assets/'.length),namespace:'regular'}));
+    builder.onResolve({filter:/^\/ia\/research-assets\//},args=>({path:args.path.replace(/^\/ia\/research-assets\/(?:[a-f0-9]{64}\/)?/,''),namespace:'regular'}));
     builder.onResolve({filter:/^\./,namespace:'regular'},args=>({path:posix.normalize(posix.join(posix.dirname(args.importer),args.path)),namespace:'regular'}));
-    builder.onLoad({filter:/.*/,namespace:'regular'},args=>({contents:args.path==='research/quote-integrations.mjs'?getResearchQuoteIntegrationSource():getResearchQuoteSource(args.path,extendQuoteSource(args.path,gunzipSync(Buffer.from(quoteFiles[args.path],'base64')).toString())),loader:'js'}));
+    builder.onLoad({filter:/.*/,namespace:'regular'},async ({path})=>{
+      const response=await serveResearchAsset(researchAssetBase+path);
+      assert.equal(response.status,200,path);
+      assert.match(response.headers.get('Content-Type'),/^text\/javascript/);
+      return {contents:await response.text(),loader:'js'};
+    });
   }
 }]});
 const clone=value=>JSON.parse(JSON.stringify(value));
