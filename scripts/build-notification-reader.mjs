@@ -4,11 +4,9 @@ import {createRequire} from 'node:module';
 import {readFile, writeFile} from 'node:fs/promises';
 import {resolve, join} from 'node:path';
 import {quoteInput} from '#order/research-inputs';
-import {getResearchQuoteSource} from '../src/server/research-app/quote-source-adapter.mjs';
 import {researchOrderMenuCss} from '../src/server/research-app/order-menu.mjs';
 const root = resolve(import.meta.dirname, '..');
 const {build} = createRequire(join(resolve(root, process.env.R3_BUILD_TEST_TOOLS || 'tests/build-tools'), 'package.json'))('esbuild');
-const menu = getResearchQuoteSource('web/quantity-menu.mjs', await readFile(join(root,'src/server/order-engine/browser/quantity-menu.mjs'),'utf8'));
 const result = await build({
   stdin: {resolveDir: root, contents: `
     import {mountResearchNotifications} from './src/server/research-app/notifications.mjs';
@@ -17,7 +15,7 @@ const result = await build({
     import {mountResearchManagement} from './src/server/research-app/management.mjs';
     import {accountPanelStates} from './src/server/research-app/account-panel-states.mjs';
     window.ORDER_ACCOUNT_WORKFLOWS={openAccountNotification,states:accountPanelStates, management:mountResearchManagement, panel:opts=>mountResearchAccountPanel({...opts,bindToolbarMenu:bindQuantityMenu})};
-    ${menu.replace(/^export /gm, '')}
+    import {bindQuantityMenu} from './src/server/order-engine/browser/quantity-menu.mjs';
     window.ORDER_NOTIFICATION_SETTINGS = {
       mount: mountNotificationPreferences,
       inbox(options) {return mountResearchNotifications({...options, bindToolbarMenu:bindQuantityMenu});}

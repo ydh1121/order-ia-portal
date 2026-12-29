@@ -202,7 +202,15 @@ test('a backdrop holds zero until its longer sheet exit and reverses from the pa
 
 test('reservation wheel enhances the existing select and preserves its original form payload',async()=>{
  const f=fixture('<form><label>일<select name="reserve-day" class="pw-wheel" size="5"><option value="28">28일</option><option value="29" selected>29일</option><option value="30">30일</option></select></label></form>',true);
- try{const select=f.d.querySelector('select'),column=f.d.querySelector('.r3-native-wheel');assert.ok(column);assert.equal(new f.w.FormData(f.d.querySelector('form')).get('reserve-day'),'29');column.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));assert.equal(select.value,'30');assert.equal(new f.w.FormData(f.d.querySelector('form')).get('reserve-day'),'30');select.innerHTML='<option value="28" selected>28일</option>';await tick();assert.equal(column.querySelectorAll('[role=option]').length,1);assert.equal(column.getAttribute('aria-activedescendant'),column.firstChild.id);assert.equal(new f.w.FormData(f.d.querySelector('form')).get('reserve-day'),'28');}finally{f.close();}
+ try{const select=f.d.querySelector('select'),column=f.d.querySelector('.r3-native-wheel');assert.ok(column);assert.equal(new f.w.FormData(f.d.querySelector('form')).get('reserve-day'),'29');
+  const scroll=options=>column.dispatchEvent(new f.w.WheelEvent('wheel',{bubbles:true,cancelable:true,clientX:5,clientY:5,deltaY:74,...options}));
+  assert.equal(scroll(),true,'unfocused date leaves page scrolling alone');
+  column.focus();assert.equal(scroll({shiftKey:true}),true);assert.equal(scroll({clientX:240}),true);
+  assert.equal(scroll(),false,'only the focused date under the pointer handles the wheel');
+  column.querySelector('[role=option][aria-selected=true]').focus();
+  select.dispatchEvent(new f.w.Event('change',{bubbles:true}));
+  assert.equal(f.d.activeElement,column,'refresh retains focus only inside this wheel');
+  column.dispatchEvent(new f.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));assert.equal(select.value,'30');assert.equal(new f.w.FormData(f.d.querySelector('form')).get('reserve-day'),'30');select.innerHTML='<option value="28" selected>28일</option>';await tick();assert.equal(column.querySelectorAll('[role=option]').length,1);assert.equal(column.getAttribute('aria-activedescendant'),column.firstChild.id);assert.equal(new f.w.FormData(f.d.querySelector('form')).get('reserve-day'),'28');}finally{f.close();}
 });
 
 test('deck FLIP retains the same cards and interrupts from their current painted rectangles',async()=>{

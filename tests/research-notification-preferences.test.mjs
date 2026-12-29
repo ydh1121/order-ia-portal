@@ -171,14 +171,15 @@ test('browser asset selection excludes source adapters and every published modul
   // a physical neighbour of the old brand source in the browser asset list.
   const sharedPanels = ['account-panels', 'business-directory', 'customer-operations', 'issued-pass',
     'management', 'notification-preferences-ui', 'notifications', 'passes', 'saved-quote-panel', 'service-center'];
-  const bridges = ['brand-account-menu', 'bottom-sheet', 'order-menu', 'quote-controls'];
+  const bridges = ['brand-account-menu', 'bottom-sheet', 'order-menu', 'quantity-menu', 'quote-controls'];
   for (const name of [...bridges.flatMap(module=>['order-engine/browser/'+module+'.mjs','web/'+module+'.mjs']),
-    ...sharedPanels.map(panel => 'order-engine/browser/' + panel + '.mjs')]) {
+    'web/notification-preferences-ui.mjs', ...sharedPanels.map(panel => 'order-engine/browser/' + panel + '.mjs')]) {
     const response = await serveResearchAsset(researchAssetBase + name);
     assert.equal(response.status, 200, name);
     assert.match(response.headers.get('Content-Type'), /^text\/javascript/);
     const body = await response.text(), filename = path.join(repository, 'src/server', name);
-    if (sharedPanels.some(panel => name.endsWith('/' + panel + '.mjs'))) assert.equal(body, await readFile(filename, 'utf8'));
+    if (name === 'web/notification-preferences-ui.mjs') assert.equal(body, "export * from '../order-engine/browser/notification-preferences-ui.mjs';");
+    else if (sharedPanels.some(panel => name.endsWith('/' + panel + '.mjs'))) assert.equal(body, await readFile(filename, 'utf8'));
     virtual.set(filename, body);
   }
   for (const module of bridges) {

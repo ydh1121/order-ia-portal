@@ -2,6 +2,7 @@ import {installModalScroll,modalScrollCss} from './modal-scroll.mjs';
 import {mountSelectionControls,selectionControlsCss,directionalControlsCss} from './selection-controls.mjs';
 import {browserFunction} from '../browser-source.mjs';
 import {createCommonMotion,createCommonControlPaint} from '../r3-common-motion.mjs';
+import {createScrollMotion} from '../order-engine/browser/bottom-sheet.mjs';
 import {installProductAdminMotion,productAdminMotionCss} from '../product-admin-motion.mjs';
 import {installProductWorkflowMotion,productWorkflowMotionCss} from '../product-workflow-motion.mjs';
 import {mountAsyncMotion,asyncMotionCss} from '../r3-async-motion.mjs';
@@ -16,7 +17,7 @@ export function productUiScriptParts(){
  return [
   '('+browserFunction(installProductUiRegistry)+')(window,{'+definitions({modalScroll:installModalScroll,selections:mountSelectionControls,controlPaint:createCommonControlPaint})+',common:',
   browserFunction(createCommonMotion),
-  ','+definitions({admin:installProductAdminMotion,workflow:installProductWorkflowMotion,async:mountAsyncMotion,evidence:createEvidenceEditor})+'});'
+  ','+definitions({scroll:createScrollMotion,admin:installProductAdminMotion,workflow:installProductWorkflowMotion,async:mountAsyncMotion,evidence:createEvidenceEditor})+'});'
  ];
 }
 export function getProductUiBootstrap(){
@@ -32,7 +33,7 @@ export function installProductUiRegistry(win=window,factories={}){
  const disposeSelections=factories.selections?.(win.document);
  const controlPaint=factories.controlPaint?.(win.document);
  win.ORDER_COMMON_MOTION=factories.common?.(win,controlPaint)||win.ORDER_COMMON_MOTION;
- factories.admin?.(win,controlPaint);
+ factories.admin?.(win,controlPaint,factories.scroll?.(win));
  win.ORDER_ASYNC_MOTION={mount:factories.async};
  win.ORDER_EVIDENCE_EDITOR=factories.evidence;
  factories.workflow?.(win);

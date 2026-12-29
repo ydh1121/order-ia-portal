@@ -6,6 +6,7 @@ receipt/billing workflows. These checks measure the same implementation with
 non-proportional chart values and controlled layout acknowledgements.
 """
 import json
+import subprocess
 import hashlib
 import os
 import re
@@ -18,7 +19,12 @@ ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'artifacts/motion21/admin'
 OUT.mkdir(parents=True,exist_ok=True)
 COMMON = common_motion_source(ROOT)
-ADMIN=(ROOT/'src/server/product-admin-motion.mjs').read_text().replace("import {createCommonControlPaint} from './r3-common-motion.mjs';",'').replace('export function ','function ').replace('export const ','const ')
+ADMIN=subprocess.check_output(['node','--input-type=module','-e',"""
+import {createScrollMotion} from './src/server/order-engine/browser/bottom-sheet.mjs';
+import {installProductAdminMotion,productAdminMotionCss} from './src/server/product-admin-motion.mjs';
+console.log(createScrollMotion.toString(), installProductAdminMotion.toString(),
+            'const productAdminMotionCss='+JSON.stringify(productAdminMotionCss)+';');
+"""],cwd=ROOT,text=True)
 WORKFLOW=(ROOT/'src/server/product-workflow-motion.mjs').read_text().replace('export function ','function ').replace('export const ','const ')
 HTML='''<style>
 *{box-sizing:border-box}body{margin:20px;font:14px/1.5 system-ui;color:#192438;background:#f6f8fb}button,a,select{font:inherit}button{min-height:36px}
@@ -156,6 +162,7 @@ def run(browser,width,reduced):
     evidence={'width':width,'reducedMotion':reduced,'source':{'kind':'dummy','commercial':False,'persistent':False},'sourceHashes':{name:hashlib.sha256((ROOT/'src/server'/name).read_bytes()).hexdigest() for name in ['r3-common-motion.mjs','order-engine/browser/notification-preferences-ui.mjs','product-admin-motion.mjs','product-workflow-motion.mjs']},'samples':{}}
     try:
         page.set_content(HTML)
+        page.add_style_tag(path=str(ROOT/'src/server/order-engine/browser/account-controls.css'))
         page.add_script_tag(content=COMMON+'\n'+ADMIN+'\n'+WORKFLOW+'\n'+HARNESS)
         idle(page)
         if os.environ.get('R3_GOOEY_ONLY')=='1':

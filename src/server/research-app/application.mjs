@@ -280,7 +280,7 @@ export async function mountResearchApplication(config, environment) {
       finish=value=>{brandListeners.delete(observe);signal.removeEventListener('abort',abort);resolve(value);};
       brandListeners.add(observe);signal.addEventListener('abort',abort,{once:true});
     });
-    if(await brandMenu.requestClose()===false)finish(false);
+    if(await brandMenu.requestClose({focus:false})===false)finish(false);
     else if(brandMenu.inspect().phase==='closed')finish(true);
     return completed;
   }
@@ -465,6 +465,11 @@ export async function mountResearchApplication(config, environment) {
     const scene=introScene||await loadScene(purchaseEntry?{...next,screen:'store-purchase',state:'select'}:next);if(sequence!==epoch||disposed)return;
     if(next.state==='default'&&scene.state!==next.state){next={...next,state:scene.state};route=next;}
     clearPage();page.innerHTML=scene.html;removeDocumentChrome(page);
+    // The opening wheel reads the retained date from this output at mount.
+    if(fixtureSelecting && next.screen==='business' && next.state==='filled' && adapter.fixture?.inspect().source.kind==='dummy'){
+      const date=page.querySelector('.business-fields .opening-date output');
+      if(date)date.textContent='2022/04/18';
+    }
     for(const style of scene.styles||[]){const node=doc.createElement('style');node.textContent=style;page.prepend(node);}
     if(isServiceCenter(next)){
       pageDispose=mountServiceCenter(page,next,{adapter,navigate,back,review:customerReview,bindToolbarMenu:environment.bindToolbarMenu});
@@ -687,7 +692,7 @@ export async function mountResearchApplication(config, environment) {
   function hideHeaderBack(current){
     // The full notification reader owns its single return to the filtered inbox.
     if(pageRoute?.screen==='profile'&&pageRoute.state==='notification-detail')return true;
-    if(current.screen==='saved-quote'&&pageRoute)current=pageRoute;
+    if(pageRoute&&['auth','account','sheet'].includes(current.kind))current=pageRoute;
     return current.screen==='account-settings'&&current.state==='closed'||current.kind==='quote'||['onboarding','quote-result'].includes(current.screen)||
       current.screen==='quote-wait'&&['entry','comparing','delayed','fast-response','slow-response'].includes(current.state);
   }

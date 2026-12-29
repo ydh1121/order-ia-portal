@@ -255,15 +255,13 @@ ${dialDiscs(dialPress)}{fill:#0d1522}
   #order-app-page .ob.member .ob-art{min-height:0}
   #order-app-page .ob.member .ob-art-caption{flex:none}
 }
-/* One viewport anchor for the intro and the shared dial. The quote buttons
-   use the same safe-area offsets and cannot slide beneath the bell. */
 #order-single{
   --dial-right:max(env(safe-area-inset-right,0px),clamp(18px,6.4%,40px),calc(50% - 280px));
   --dial-bottom:max(25px,env(safe-area-inset-bottom,0px))
 }
 #order-app-page .ob.member .ob-quick.pm-gooey-menu,
 #order-single .research-quick{
-  position:fixed;top:auto;left:auto;right:var(--dial-right);bottom:var(--dial-bottom);z-index:12
+  position:fixed;top:auto;left:auto;right:var(--dial-right);bottom:calc(var(--dial-bottom) + var(--bar-lift,0px));z-index:12
 }
 #order-single[data-member-tools]::after{content:"";display:block;height:calc(64px + var(--dial-bottom))}
 /* On narrow screens the last footer link also needs to clear the open fan. */

@@ -4,6 +4,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import {createRequire,registerHooks} from 'node:module';
 import {gzipSync} from 'node:zlib';
 import {deriveVerifier,issueSession} from '../src/server/owner-session.mjs';
+import {reviewPolicy} from '../src/server/research-app/service-policies.mjs';
 import {onRequest} from '../functions/ia/[[path]].js';
 
 const {JSDOM}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
@@ -111,9 +112,11 @@ test('only the current opaque frame controls a 30 minute, commit-bound synthetic
     assert.equal(bind(w).sent.length,0);assert.equal(bind(frame().contentWindow,origin).sent.length,0);
     const a=bind(frame().contentWindow);
     assert.equal(a.sent[0],'{"active":false,"unread":false}');
-    a.send('examples');assert.equal(a.sent.length,1);
-    a.send('ready');button.click();assert.equal(a.sent[1],'"fill"');
-    a.send('signed-in');assert.equal(button.hidden,true);a.send('read');
+    a.send('examples');a.send('policies');assert.equal(a.sent.length,1);
+    a.send('ready');a.send('policies');
+    assert.deepEqual(JSON.parse(a.sent.pop()).policies,['required','privacy','optional'].map(reviewPolicy));
+    button.click();assert.equal(a.sent[1],'"fill"');
+    a.send('signed-in');assert.equal(button.hidden,true);a.send('read');a.send('policies');
     a.send('examples');a.send('examples');assert.equal(a.sent.length,3);
     const {examples}=JSON.parse(a.sent[2]);
     assert.deepEqual(Object.keys(examples).sort(),['businesses','cases','notifications','preferences','purchases','quotes']);

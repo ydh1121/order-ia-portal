@@ -24,7 +24,7 @@ try:
             frame = page.locator("#frame").element_handle().content_frame()
             result=frame.evaluate("""()=>{const h=document.querySelector('#order-app-header'),b=h.querySelector('[data-app-back]'),hr=h.getBoundingClientRect(),r=b.getBoundingClientRect(),g=b.querySelector('svg')?.getBoundingClientRect();const tag=h.querySelector('[data-authenticated]');return {height:hr.height,hidden:b.hidden,member:tag?.dataset.authenticated==='true',button:[r.x-hr.x,r.y-hr.y,r.width,r.height],glyph:g?[g.x-hr.x,g.y-hr.y,g.width,g.height]:null,signup:!h.querySelector('[data-app-auth]').hidden};}""")
             assert result["member"]==member,(screen,result)
-            if screen=="onboarding":
+            if screen in ("onboarding","signup"):
                 assert result["hidden"] and result["height"]==78,result
             else:
                 assert result["button"]==[18,78,44,44] and result["glyph"]==[18,90,20,20] and result["height"]==122,(screen,result)
