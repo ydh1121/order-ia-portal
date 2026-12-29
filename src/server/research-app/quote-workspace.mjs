@@ -1,4 +1,5 @@
 import {mountSiteDirectoryChoice as mountChoice,sameQuoteBusiness} from '../order-engine/browser/business-directory.mjs';
+import {calculatorPeriods} from '../order-engine/browser/calculator-period.mjs';
 import {mountQuoteCompany} from './company-footer.mjs';
 import {mountToolbarSelect} from './toolbar-select.mjs';
 import {readQuotePreview} from './quote-preview-client.mjs';
@@ -223,7 +224,7 @@ function isExampleSite(s){
             candidate.simpleQuote.sharedRegion='서울특별시 종로구';
           }
           if(screen==='q2'&&state==='unknown'){candidate.simpleQuote.specUnknown=true;candidate.simpleQuote.unknownMonthly={qty:'100',unit:'tray',budget:''};}
-          if(screen==='q4'){candidate.simpleQuote.orderKind=state==='missing'?'':'FLEX';candidate.simpleQuote.flexBasis=state==='missing'?'':'DAILY';}
+          if(screen==='q4')candidate.simpleQuote.orderKind=state==='missing'?'':'FLEX';
         }else if(screen==='q4'||screen==='q3'&&!['no-sites','member-empty'].includes(state)){
           // These are editable model fixtures, never asserted address/DNS proof.
           const site={...blankSite(),name:state==='long-name'?'오더 연구 매장 서울 종로구 중앙시장 본점 별관 2층 식자재 입고 담당 사업장':'연구 매장 1',contactPhone:'010-1234-5678',email:'',basicInfoDraft:true};
@@ -242,6 +243,11 @@ function isExampleSite(s){
           }));
         }
       }
+    }
+    // Only a preset scenario simulates choosing a method. Never fill in a saved buyer draft.
+    if(simpleMode&&screen==='q4'&&candidate.simpleQuote?.orderKind&&candidate.simpleQuote.flexBasis===''){
+      const {orderKind}=candidate.simpleQuote;
+      candidate={...candidate,simpleQuote:{...candidate.simpleQuote,flexBasis:calculatorPeriods.defaults[orderKind]??''}};
     }
     const previousExamples=new Map(exampleSites);
     exampleSites.clear();
@@ -381,8 +387,6 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
     regular=services.installRegularGlobals?services:services.regular;
     if(!regular?.hasRegularGlobals?.(win))releaseGlobals=regular?.installRegularGlobals?.(win);
     environment=createResearchQuoteEnvironment(content,{mode,services:{...services,repository},onNavigate,onState,namespace,fixtureScope,partition:repository.partition});
-    environment.periodOptions=modules.calculatorPeriods;
-    environment.sharedCountLimit=99999;
     await modules.mountOrderEditor({environment,quoteMode:mode,issuedQuotes:environment.issuedQuotes,
       onModeRequest:toSimple=>onNavigate({type:'mode',mode:toSimple?'simple':'detailed',page:'form'}),quoteProvider:services.quoteProvider||null,onAuthRequest:services.onAuthRequest||null},editor=>{app=editor;});
     if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');

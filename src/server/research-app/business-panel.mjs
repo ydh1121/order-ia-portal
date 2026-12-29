@@ -1,4 +1,4 @@
-import {mountBusinessDirectory,openBusinessRecord} from '../order-engine/browser/business-directory.mjs';
+import {mountBusinessDirectory,openBusinessRecord,prepareBusinessLogo} from '../order-engine/browser/business-directory.mjs';
 const ASSET_PREFIX = '/ia/research-assets/';
 let sequence = 0;
 
@@ -39,36 +39,16 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
     else {const fallback = document.createElement('button'); fallback.type = 'button'; fallback.className = 'btn secondary'; fallback.textContent = label; holder.append(fallback);}
     const result = holder.firstElementChild; listen(result, 'click', callback); return result;
   };
-  const prepareFields=({$,form,mountFolders})=>{
-    let logo='',editingId;
-    const holder=document.createElement('div');
-    if(body)$('business-title').after(holder);
+  const prepareFields=fields=>{
     const scope=adapter.context?.actor?.id||adapter.context?.id||(adapter.fixture?'sample':instance);
     const logoKey=id=>'order:store-logo:'+scope+':'+id;
     const readLogo=id=>{try{return window.sessionStorage.getItem(logoKey(id))||'';}catch{return '';}};
-    if(body)mountFolders((mark,id)=>{
-      const image=readLogo(id);
-      if(/^data:image\/jpeg;base64,/.test(image)){const img=document.createElement('img');img.src=image;img.alt='';mark.replaceChildren(img);}
-    });
-    const scoped={...adapter};
-    scoped.roleRequest=async(path,data,...args)=>{
-      const snapshot=logo;
-      const result=await adapter.roleRequest(path,data,...args);
-      if(body&&path==='/businesses'&&data?.id&&data.id===editingId&&result?.id===editingId){
-        try{if(snapshot&&!data.deleted)window.sessionStorage.setItem(logoKey(data.id),snapshot);else window.sessionStorage.removeItem(logoKey(data.id));}
-        catch{$('business-status').textContent='이 기기에 로고를 저장할 수 없어요.';}
-      }
-      return result;
+    const writeLogo=(id,value)=>{
+      if(value)window.sessionStorage.setItem(logoKey(id),value);
+      else window.sessionStorage.removeItem(logoKey(id));
     };
-    return {adapter:scoped,button,confirmActions:['research-business-cancel','research-business-confirm'],readLogo:()=>logo,
-      onRestore(id){
-        editingId=id;logo=body?readLogo(id):'';
-        if(body)window.ORDER_AVATAR_PICKER?.(holder,{src:logo,label:'사업장 로고',signal:controller.signal,onChange:value=>{if(id===editingId)logo=value;}});
-      },
-      syncFields(){
-        for (const input of form.querySelectorAll('input')) U?.syncField?.(input);
-      }
-    };
+    return {...prepareBusinessLogo(fields,{adapter,body,signal:controller.signal,readLogo,writeLogo,syncField:input=>U?.syncField?.(input)}),
+      button,confirmActions:['research-business-cancel','research-business-confirm']};
   };
 
   dispose.ready = (async () => {

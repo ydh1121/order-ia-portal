@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash,randomBytes} from 'node:crypto';
 import {createRequire,registerHooks} from 'node:module';
 import {gzipSync} from 'node:zlib';
+import {readFileSync} from 'node:fs';
 import {deriveVerifier,issueSession} from '../src/server/owner-session.mjs';
 import {reviewPolicy} from '../src/server/research-app/service-policies.mjs';
 import {onRequest} from '../functions/ia/[[path]].js';
@@ -14,6 +15,8 @@ const html='<script type="application/json" id="qa-lab-identity">{}</script><scr
 const bytes=gzipSync(JSON.stringify({type,commit,html}));
 const digest=createHash('sha256').update(bytes).digest('hex');
 const asset='/ia/research-releases/qa-shell/'+digest+'.json.gz';
+const catalogue='/vendor/research/nts-industry-2025-edfa839b2a2d90fc.json';
+const catalogueBytes=readFileSync(new URL('../public'+catalogue,import.meta.url));
 let env,cookie,hook;
 before(async()=>{
   // Only the reviewed pack is synthetic. Exercise the real OWNER gate and asset verifier.
@@ -24,6 +27,12 @@ before(async()=>{
   env={IA_OWNER_LOGIN_ENABLED:'true',IA_OWNER_EMAIL:'owner@example.invalid',IA_OWNER_SESSION_KEY:randomBytes(32).toString('base64url'),
     IA_OWNER_PASSWORD_VERIFIER:await deriveVerifier(randomBytes(24).toString('base64url')),
     ASSETS:{fetch(request){
+      if (new URL(request.url).pathname===catalogue) {
+        assert.equal(request.url,origin+catalogue);
+        assert.equal(request.redirect,'manual');
+        assert.equal(request.headers.has('cookie'),false);
+        return new Response(catalogueBytes);
+      }
       assert.equal(new URL(request.url).pathname,asset);
       assert.equal(request.redirect,'manual');
       assert.equal(request.headers.has('cookie'),false);
@@ -119,7 +128,12 @@ test('only the current opaque frame controls a 30 minute, commit-bound synthetic
     a.send('signed-in');assert.equal(button.hidden,true);a.send('read');a.send('policies');
     a.send('examples');a.send('examples');assert.equal(a.sent.length,3);
     const {examples}=JSON.parse(a.sent[2]);
-    assert.deepEqual(Object.keys(examples).sort(),['businesses','cases','notifications','preferences','purchases','quotes']);
+    assert.deepEqual(Object.keys(examples).sort(),['businessClasses','businesses','cases','notifications','preferences','purchases','quotes']);
+    assert.deepEqual(Object.keys(examples.businessClasses).sort(),['business-sector','business-type']);
+    const labels=examples.businessClasses['business-type'];
+    assert.ok(labels.some(([name,terms])=>name==='제과점업'&&terms.includes('빵집')));
+    assert.ok(!JSON.stringify(examples.businessClasses).includes('"rows"'));
+    assert.ok(!labels.some(([name])=>/^\d{6}$/.test(name)));
     assert.equal(examples.quotes.length,6);
     assert.equal(examples.quotes.filter(q=>Date.parse(q.expires_at)>Date.now()).length,2);
     assert.equal(examples.businesses.length,8);

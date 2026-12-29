@@ -1,4 +1,5 @@
-import {researchAssets, researchCustomerUI} from './assets.gen.mjs';
+import {researchCustomerUI} from './assets.gen.mjs';
+import {researchAssets} from '#order/research-inputs';
 import {quoteCommit, quoteFiles, quoteSourceHashes} from '../r3-product-sources.mjs';
 import {REGULAR_IANA_REFERENCE_PROVENANCE,ianaTransportExpression} from './regular-iana-reference.mjs';
 

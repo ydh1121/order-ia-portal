@@ -8,6 +8,7 @@ import {mountSelectionControls} from '../src/server/product-ui/selection-control
 import {createEvidenceEditor} from '../src/server/r3-evidence-client.mjs';
 import {researchEvidencePageSource} from '../src/server/research-app/evidence-fixture-source.mjs';
 import {installResearchWorkflowPolish} from '../src/server/research-app/workflow-polish.mjs';
+import {quoteInput} from '#order/research-inputs';
 import {installQaFixtureAdapter} from '../src/server/r3-ui/qa-fixture-adapter.mjs';
 import {installProductAdapter} from '../src/server/product-app-adapter.mjs';
 import {mountAsyncMotion} from '../src/server/r3-async-motion.mjs';
@@ -19,6 +20,11 @@ import {sharedCoreScript} from '../src/server/product-ui/assets.gen.mjs';
 import {researchScene,listResearchRows} from '../src/server/research-app/page.mjs';
 import {mountResearchDrawer,mountConsultationPassDetail} from '../src/server/research-app/drawer.mjs';
 const {JSDOM,VirtualConsole}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
+// Resolve the browser dependencies of the sealed registration module in a data URL.
+const businessSource=quoteInput('web/business-verification.mjs').replace(
+  /'\.\/(bottom-sheet|quote-controls|notification-preferences-ui)\.mjs'/g,
+  (_,name)=>JSON.stringify(new URL('../src/server/order-engine/browser/'+name+'.mjs',import.meta.url).href));
+const {createBusinessClassification}=await import('data:text/javascript;base64,'+Buffer.from(businessSource).toString('base64'));
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 async function until(check,label='response'){const end=Date.now()+3000;while(!check()&&Date.now()<end)await tick();assert.ok(check(),label);}
 const button=(root,text)=>[...root.querySelectorAll('button')].find(node=>node.textContent===text);
@@ -38,7 +44,7 @@ async function setup(t){
   w.createImageBitmap=async()=>({width:4,height:4,close(){}});
   w.eval(sharedCoreScript);w.eval('('+installProductWorkflowMotion.toString()+')(window);window.ORDER_EVIDENCE_EDITOR='+createEvidenceEditor.toString()+';');
   w.eval('window.__adapter=('+installQaFixtureAdapter.toString()+')({screen:"signature",state:"empty",fixture:{persona:"buyer"}},'+installProductAdapter.toString()+')');const adapter=w.__adapter;await adapter.ready;
-  const installed=installResearchWorkflowPolish(w),motion=mountAsyncMotion(root),owned=[];
+  const installed=installResearchWorkflowPolish(w,{createBusinessClassification}),motion=mountAsyncMotion(root),owned=[];
   t.after(()=>{for(const dispose of owned.reverse())dispose();installed.destroy();motion.destroy();adapter.fixture.dispose();w.close();assert.deepEqual(errors,[]);});
   return {w,root,adapter,motion,owned,workflow:w.ORDER_WORKFLOW_MOTION};
 }
@@ -107,6 +113,16 @@ test('the immutable official catalogue populates the original Korean consonant p
   assert.deepEqual(options(),['숙박 및 음식점업','제조업','도매 및 소매업','농업, 임업 및 어업','교육서비스업','보건업 및 사회복지 서비스업']);
   sector.value='광업';sector.dispatchEvent(new v.w.Event('input',{bubbles:true}));
   assert.deepEqual(options(),['광업']);
+  sector.value='빵집';
+  sector.dispatchEvent(new v.w.Event('input',{bubbles:true}));
+  assert.equal(options()[0],'숙박 및 음식점업');
+  sector.dispatchEvent(new v.w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));
+  assert.equal(v.w.document.getElementById(sector.getAttribute('aria-activedescendant')).textContent,'숙박 및 음식점업');
+  sector.dispatchEvent(new v.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  assert.equal(sector.value,'숙박 및 음식점업');
+  assert.equal(sector.getAttribute('aria-expanded'),'false');
+  assert.equal(v.w.document.activeElement,sector);
+  assert.equal(reads,1);
 });
 test('business entry keeps native values and selection while focused prompts and digit slots lead to a separate verified upload step',async t=>{
   const v=await setup(t),bytes=readFileSync(new URL('../public/vendor/research/nts-industry-2025-edfa839b2a2d90fc.json',import.meta.url));

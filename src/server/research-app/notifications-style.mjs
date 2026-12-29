@@ -1,6 +1,5 @@
 import {notificationCss} from '../order-engine/browser/notifications.mjs';
 export const researchNotificationsCss = notificationCss + `
-#order-single .research-account-panel .account-login-summary{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:0 0 16px}.account-login-summary dt{color:#526176;font-size:12px}#order-single .research-account-panel .account-login-summary dd{margin:0;min-width:0;text-align:left;font-weight:650;overflow-wrap:anywhere}
 .research-notification-push [role=switch]{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;color:inherit;border:0;background:transparent}
 
 .research-notification-push{margin-top:18px;padding-top:16px;border-top:1px solid var(--obm-separator,#e9e9e5)}

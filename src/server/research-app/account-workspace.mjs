@@ -1,33 +1,7 @@
-import {identity as renderIdentity,personal as renderPersonal} from '../order-engine/browser/account-panels.mjs';
+import {accountPresentation,showDevice,element,icon} from '../order-engine/browser/account-panels.mjs';
 import {managementPreview as preview} from './management.mjs';
 import {mountToolbarSelect} from './toolbar-select.mjs';
 import {bindLongMemo} from './evidence-presentation.mjs';
-
-function element(parent,tag,className='',text){
-  const node=parent.ownerDocument.createElement(tag);
-  if(className)node.className=className;
-  if(text!==undefined)node.textContent=text;
-  return node;
-}
-
-function icon(parent,name){
-  const paths={
-    phone:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1M10 19h4',
-    reveal:'M2 12Q12 -4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
-    conceal:'M3 3l18 18M9 5q7-2 13 7l-3 4M5 8l-3 4q6 9 13 7M9 10q-1 6 5 5',
-    desktop:'M2 4h20v13H2zM12 17v4M8 21h8',
-    document:'M5 3h10l4 4v14H5zM14 3v5h5M9 12h6M9 16h4',
-    clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2',
-    done:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12l3 3 5-6',
-    logout:'M10 4H4v16h6M9 12h12m-5-5 5 5-5 5',
-    retry:'M4 10a8 8 0 1 1 2 8M4 4v6h6'
-  };
-  const ns='http://www.w3.org/2000/svg',doc=parent.ownerDocument;
-  const svg=doc.createElementNS(ns,'svg'),path=doc.createElementNS(ns,'path');
-  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
-  svg.classList.add('account-symbol');path.setAttribute('d',paths[name]);svg.append(path);
-  return svg;
-}
 
 // Selection is private to one adapter lifetime. Never put personal message
 // identifiers in a review URL, and never choose a different post if it vanishes.
@@ -60,65 +34,26 @@ function sessions({container,signal,adapter}){
           current.persona!=='guest'&&scope.actor?.authenticated===true
         : current?.authenticated===true;
       if(!connected){status.textContent='로그인 상태를 다시 확인해 주세요.';return;}
-      const agent=win.navigator.userAgent;
-      const platform=/iPhone|iPod/.test(agent)?'iPhone':/iPad/.test(agent)?'iPad':
-        /Android/.test(agent)?'Android':/Windows/.test(agent)?'Windows':/Macintosh/.test(agent)?'Mac':/Linux/.test(agent)?'Linux':'현재 기기';
-      const browser=/Edg/.test(agent)?'Edge':/Firefox|FxiOS/.test(agent)?'Firefox':/SamsungBrowser/.test(agent)?'Samsung Internet':
-        /Chrome|CriOS/.test(agent)?'Chrome':/Safari/.test(agent)?'Safari':'웹 브라우저';
-      const card=element(root,'article','account-device');
-      card.append(icon(root,/iPhone|iPad|Android/.test(platform)?'phone':'desktop'),
-        element(root,'strong','',platform),element(root,'small','',browser),element(root,'span','','이 기기'));
-      root.replaceChildren(card);
+      showDevice(root,win);
     }catch{if(!owner.signal.aborted)status.textContent='기기 정보를 불러올 수 없어요. 잠시 후 다시 시도해 주세요.';}
   })();
   return dispose;
 }
 
-function identity({root,identity,current,signal,adapter}){
-  renderIdentity({root,identity,mountAvatar:box=>mountAvatar(root,box,current,signal,adapter)});
-}
-
-function mountAvatar(root,box,current,signal,adapter){
-  const holder=element(root,'div','account-avatar');
-  box.prepend(holder);
-  const win=root.ownerDocument.defaultView;
+function profilePhoto(win,adapter,current){
   // A local picture is scoped to this browser tab, lab actor and profile.
   const key=JSON.stringify(['order:avatar',adapter.context?.mode,adapter.context?.runId,adapter.context?.actor?.id,current.profile.email]);
   const read=()=>{try{return win.sessionStorage.getItem(key)||'';}catch{return '';}};
-  const message=element(root,'small','account-avatar-note');
-  message.setAttribute('role','status');
-  if(box.classList.contains('account-identity'))box.after(message);else holder.after(message);
-  if(win.ORDER_AVATAR_PICKER)win.ORDER_AVATAR_PICKER(holder,{src:read(),label:'프로필 사진',profile:true,signal,
-    onChange(src){
-      if(signal.aborted)return;
+  return {read,write(src){
       try{
         if(src)win.sessionStorage.setItem(key,src);else win.sessionStorage.removeItem(key);
-        message.textContent=src?'이 탭에서만 사진이 표시돼요.':'';
-      }catch{message.textContent='사진을 이 기기에 저장할 수 없어요.';}
-    }});
-  else holder.remove();
-}
-
-function provider(card,key,link,profile){
-  const label=card.querySelector('strong'),body=element(card,'div','account-provider-meta');
-  const mark=element(card,'span','account-provider-logo');mark.setAttribute('aria-hidden','true');
-  if(['kakao','naver','google'].includes(key))mark.dataset.provider=key;
-  else mark.hidden=true;
-  body.append(label,...card.querySelectorAll('p'));
-  const stamp=link?.connectedAt||link?.linkedAt||profile.connectedAt?.[key];
-  if(typeof stamp==='string'&&Number.isFinite(Date.parse(stamp))){
-    const time=element(card,'time','',new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(stamp))+' 연결');
-    time.dateTime=stamp;body.append(time);
-  }
-  card.prepend(mark,body);
-}
-
-function personal({root,form,current,adapter,signal,name,phone}){
-  renderPersonal({root,form,current,signal,name,phone,mountAvatar:box=>mountAvatar(root,box,current,signal,adapter)});
+        return src?'이 탭에서만 사진이 표시돼요.':'';
+      }catch{return '사진을 이 기기에 저장할 수 없어요.';}
+  }};
 }
 
 export const accountWorkspace={
-  identity,provider,personal,sessions,preview,
+  ...accountPresentation,profilePhoto,sessions,preview,
   notificationPreview(adapter,navigate){
     return {streamlined:true,onRequestDetail:item=>{
       inboxCategory.delete(adapter);return openPost(adapter,navigate)(item);

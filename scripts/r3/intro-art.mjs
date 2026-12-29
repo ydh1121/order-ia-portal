@@ -3,6 +3,8 @@ import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {memberReview} from '../../src/server/r3-ui/member-review.gen.mjs';
 
+export {researchAssets} from '../../src/server/research-app/assets.gen.mjs';
+
 // Only the build reads raw product sources. The Worker serves the sealed scenes.
 // Only explicitly accepted customer files can enter the current release.
 export const panelEntries=['business-directory.mjs','issued-pass.mjs','management.mjs','notification-preferences-ui.mjs','notifications.mjs','saved-quote-panel.mjs','customer-operations.mjs','service-center.mjs','passes.mjs','account-panels.mjs'];

@@ -27,6 +27,7 @@ import {mountResearchSavedQuotePanel} from './saved-quote-panel.mjs';
 import {mountResearchArrowMotion,mountResearchTouchPress,mountResearchSheetViewport} from './interaction-polish.mjs';
 import {mountResearchNotifications} from './notifications.mjs';
 import {installResearchWorkflowPolish} from './workflow-polish.mjs';
+import {createBusinessClassification} from '../web/business-verification.mjs';
 import {mountResearchListFilter} from './toolbar-select.mjs';
 import {installResearchPasses} from './passes.mjs';
 import {createProviderIncidents} from './provider-incidents.mjs';
@@ -48,7 +49,7 @@ export async function mountResearchApplication(config, environment) {
   mountResearchTouchPress(doc,signal);
   mountResearchSheetViewport(root,signal);
   installReview(win,signal);installAvatar(win);
-  const workflowPolish=installResearchWorkflowPolish(win),releasePasses=installResearchPasses(win,environment.bindToolbarMenu);
+  const workflowPolish=installResearchWorkflowPolish(win,{createBusinessClassification}),releasePasses=installResearchPasses(win,environment.bindToolbarMenu);
   let route=researchRoute(config.initial), pageRoute=null, epoch=0, pageDispose=null, sharedDispose=null, workspace=null, priceWorkspace=null, brandMenu=null, authSheet=null, drawerDispose=null, disposed=false,started=false,reviewSelecting=false,fixtureSelecting=false,navigating=0,activeAccountPanel=null,authReturn=null;
   const isQuoteLock=state=>state==='locked'||state==='locked-guest';
   // The mounted preview retains its own scenario flag. Reusing its controller

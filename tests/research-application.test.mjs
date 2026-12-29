@@ -538,6 +538,14 @@ test('auth sheets reuse the regular email parser and shared transient error with
    assert.deepEqual({value:input.value,placeholder:input.placeholder,type:input.type,start:input.selectionStart,end:input.selectionEnd,direction:input.selectionDirection},before);
    for(const password of f.doc.querySelectorAll('input[name*=password]'))assert.equal(password.value,'NativeOnly!2026');
    assert.equal(field.querySelector('.research-field-error'),null,'auth email errors use the existing field message, never a second message inside the editor');assert.equal(providerCalls,0);
+   type(input,'sample@na');
+   assert.equal(input.getAttribute('aria-invalid'),'false');
+   assert.deepEqual([...field.querySelectorAll('[role=option]')].map(node=>node.textContent),['sample@naver.com','sample@nate.com']);
+   type(input,'review@example.com');
+   assert.equal(input.dataset.domainState,'UNCHECKED');
+   assert.equal(input.getAttribute('aria-busy'),'false');
+   assert.equal(field.querySelector('.ui-email-field .ui-feedback-sr').textContent,'','waiting for validation is not a failure');
+   type(input,'');assert.equal(input.getAttribute('aria-expanded'),'false');assert.equal(providerCalls,0);
    assert.equal(JSON.stringify(fixture.inspect().data),beforeData);assert.equal(mutations(),beforeMutations);assert.deepEqual(f.failures,[]);
   }finally{await f.close();}
  }

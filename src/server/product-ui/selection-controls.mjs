@@ -51,7 +51,7 @@ export function mountSelectionControls(doc) {
 // from its current position on a fast uncheck and needs no timer or event.
 // Older active screen bodies retain more-specific local focus rules. Keep the
 // markup and frozen styles intact; this stylesheet is mounted only in live UI.
-const retainedButton = '#order-single :is(.ob button,.obm-brand .obm-trigger,.obm-panel button,.integrated-provider,.otp-digit,.opening-date-sheet .wheel-column,.file-drop,.consult-date-dialog .qa-calendar-grid button,.qa-quote *,.journey-page button,[data-order-result] button):focus-visible';
+const retainedButton = '#order-single :is(.ob button,.obm-brand .obm-trigger,.integrated-provider,.otp-digit,.opening-date-sheet .wheel-column,.file-drop,.consult-date-dialog .qa-calendar-grid button,.qa-quote *,.journey-page button,[data-order-result] button):focus-visible';
 const retainedStack = '#order-single .qa-quote .qf-stack:focus-within';
 const withoutError = ':not(:where([aria-invalid=true],.is-error,.has-error,.is-over,[aria-invalid=true] *,.is-error *,.has-error *))';
 export const retainedControlFocusCss = `

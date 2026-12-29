@@ -1,5 +1,6 @@
 import {browserFunction} from './browser-source.mjs';
 import {readVerifiedPart} from './private-review-part.mjs';
+import {businessClassPath,businessChoices,readBusinessCatalogue} from './research-app/business-picker.mjs';
 import {memberReview} from './r3-ui/member-review.gen.mjs';
 import {installQaFixtureAdapter} from './r3-ui/qa-fixture-adapter.mjs';
 import {readReviewPolicies} from './research-app/page.mjs';
@@ -117,9 +118,17 @@ function runMemberReview(commit,protocol,examples,policies){
   restore();
 }
 
-async function parentPage(nonce,width){
+async function parentPage(nonce,width,assets,origin){
   const policies=(await readReviewPolicies()).replaceAll('<','\\u003c');
-  const examples=JSON.stringify(buyerExamples()).replaceAll('<','\\u003c');
+  // Use the same pinned local asset as the application. Only signed-in
+  // examples receive ordered choices, never tax codes or a transport handle.
+  const sample=buyerExamples();
+  try {
+    const request=new Request(new URL(businessClassPath,origin),{redirect:'manual',headers:{'Accept-Encoding':'identity'}});
+    const data=await readBusinessCatalogue(await assets.fetch(request));
+    sample.businessClasses=businessChoices(data).options;
+  } catch { /* Registration permits manual input if the catalogue is unavailable. */ }
+  const examples=JSON.stringify(sample).replaceAll('<','\\u003c');
   return `<!doctype html><html lang="ko"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>오더 · 합성 회원 검수</title>
@@ -158,7 +167,7 @@ export async function serveMemberReview(request,env,url,base,nonce){
         return '<script nonce="'+nonce+'"';
       });
       if(count!==4)throw Error('Unexpected review script set');
-    }else html=await parentPage(nonce,url.searchParams.get('width'));
+    }else html=await parentPage(nonce,url.searchParams.get('width'),env.ASSETS,url.origin);
     return new Response(request.method==='HEAD'?null:html,{headers});
   }catch{
     return new Response(request.method==='HEAD'?null:'합성 회원 검수 화면을 불러올 수 없습니다.',{status:503,headers:{...base,'Content-Type':'text/plain; charset=utf-8'}});
