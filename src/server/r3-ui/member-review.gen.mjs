@@ -1,2 +1,2 @@
 // Generated with seal-r3-product.mjs --customer-ui --member-review.
-export const memberReview={"commit":"9e7e0adfd2ef47d7941d72554e89e72c60163771","digest":"7249d325fd24b116a4b8e2ad70378754fece46c960d2294d8a6af95a2cd2cfeb"};
+export const memberReview={"commit":"c4514e8d9bf2a838a03e48a8b75222b22d4da2b8","digest":"fdf8c98634a7cdba21478f4102ba221428a6bcf65f92d77827ff8d8c21abbe2e"};
