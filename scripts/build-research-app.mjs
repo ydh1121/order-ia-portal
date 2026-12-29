@@ -36,11 +36,9 @@ const commonControlPaintSource='// Generated from the existing common control pa
 const hash=value=>createHash('sha256').update(value).digest('hex'),identities={};
 // Only product-owned UI files are selected. Validate the checked-in bytes
 // during both the local build and CI, without reaching a mutable remote.
-import {quoteInput} from '#order/research-inputs';
+import {quoteInput,browserEntries as uiNames,panelEntries as panels} from '#order/research-inputs';
 const uiManifest='src/server/order-engine/SOURCE.json';
 const {customerUI}=JSON.parse(await readFile(path.join(root,uiManifest)));
-const panels=['business-directory.mjs','issued-pass.mjs','management.mjs','notification-preferences-ui.mjs','notifications.mjs','saved-quote-panel.mjs'];
-const uiNames=['account-controls.css','address-ui.mjs','bottom-sheet.mjs','brand-account-menu.mjs','calculator-period.mjs','contact-ui.mjs','intro-pagination.mjs','quantity-menu.mjs','spinning-counter.mjs','quote-controls.css','quote-controls.mjs',...panels];
 if(!/^[a-f0-9]{40}$/.test(customerUI?.commit)||customerUI.files.length!==uiNames.length)throw Error('Missing customer UI revision');
 // Check the candidate even when the generated research index is up to date.
 quoteInput('web/index.html');

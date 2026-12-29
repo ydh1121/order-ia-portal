@@ -1,3 +1,4 @@
+import {identity as renderIdentity,personal as renderPersonal} from '../order-engine/browser/account-panels.mjs';
 import {managementPreview as preview} from './management.mjs';
 import {mountToolbarSelect} from './toolbar-select.mjs';
 import {bindLongMemo} from './evidence-presentation.mjs';
@@ -74,9 +75,7 @@ function sessions({container,signal,adapter}){
 }
 
 function identity({root,identity,current,signal,adapter}){
-  const box=element(root,'header','account-identity');
-  identity.before(box);box.append(identity);
-  mountAvatar(root,box,current,signal,adapter);
+  renderIdentity({root,identity,mountAvatar:box=>mountAvatar(root,box,current,signal,adapter)});
 }
 
 function mountAvatar(root,box,current,signal,adapter){
@@ -115,36 +114,7 @@ function provider(card,key,link,profile){
 }
 
 function personal({root,form,current,adapter,signal,name,phone}){
-  form.className='account-personal-form';
-  const group=title=>{
-    const section=element(root,'fieldset','account-personal-section');
-    section.append(element(root,'legend','',title));form.append(section);
-    return section;
-  };
-  const basic=group('기본 정보'),picture=element(root,'div','account-picture');
-  mountAvatar(root,picture,current,signal,adapter);
-  if(picture.querySelector('button'))basic.append(picture);
-  basic.append(name);
-  const contact=group('연락처');
-  const row=element(root,'div','account-email-row'),summary=element(root,'dl','account-login-summary');
-  const label=current.capabilities?.emailLogin===false?'연락 이메일':'로그인 이메일';
-  const email=String(current.profile.email||'').trim();
-  const value=element(root,'dd','','미등록');
-  summary.append(element(root,'dt','',label),value);row.append(summary);
-  if(email){
-    const toggle=element(root,'button','account-email-toggle');
-    toggle.type='button';
-    const concealed=Array.from(email.split('@')[0]).slice(0,1).join('')+'•••@•••••';
-    const show=visible=>{
-      value.textContent=visible?email:concealed;
-      toggle.setAttribute('aria-label',label+(visible?' 숨기기':' 보기'));
-      toggle.replaceChildren(icon(root,visible?'conceal':'reveal'));
-    };
-    show(false);
-    toggle.onclick=()=>{if(!signal.aborted)show(value.textContent!==email);};
-    row.append(toggle);
-  }
-  contact.append(row,phone);
+  renderPersonal({root,form,current,signal,name,phone,mountAvatar:box=>mountAvatar(root,box,current,signal,adapter)});
 }
 
 export const accountWorkspace={

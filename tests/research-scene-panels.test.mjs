@@ -3,6 +3,7 @@ import test from 'node:test';
 import {createRequire} from 'node:module';
 import {webcrypto} from 'node:crypto';
 import {mountResearchScenePanel} from '../src/server/research-app/scene-panels.mjs';
+import {installResearchPasses} from '../src/server/research-app/passes.mjs';
 import {installProductUiRegistry} from '../src/server/product-ui/bootstrap.mjs';
 import {researchScene} from '../src/server/research-app/page.mjs';
 import {createProductUiLab} from './helpers/product-ui-lab.mjs';
@@ -71,6 +72,8 @@ test('late scene loading and a throwing module cannot leave active listeners or 
 
 test('the actual authored pass grid and deck run inside the panel without simulating receipt in product mode', async t => {
   const v = setup(t), source = await authored(v, 'passes', 'grid'), notices = [];
+  const owner = installResearchPasses(v.w);
+  t.after(() => owner.destroy());
   assert.equal(source.module.id, 'passes');
   const panel = v.mount({...source, api: {reduced: () => true, select() {assert.fail('changing grid or deck does not replace its parent');}, toast: message => notices.push(message)}});
   assert.equal(await panel.ready, true); const root = v.container.firstElementChild, stage = root.querySelector('.pass-stage'), cards = [...stage.children];

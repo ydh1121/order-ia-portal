@@ -17,7 +17,8 @@ const require=createRequire(join(resolve(process.env.R3_BUILD_TEST_TOOLS||'tests
 const {build}=require('esbuild'),{JSDOM}=require('jsdom');
 const text=path=>gunzipSync(Buffer.from(quoteFiles[path],'base64')).toString();
 const served=path=>researchCustomerUI.inputs.some(item=>item.source===path)?quoteInput(path):
-  path==='web/business-directory.mjs'?served('order-engine/browser/business-directory.mjs'):Object.hasOwn(researchAssets,path)
+  !Object.hasOwn(researchAssets,path)&&researchCustomerUI.files.some(row=>row.source===path)
+  ?served('order-engine/'+researchCustomerUI.files.find(row=>row.source===path).path):Object.hasOwn(researchAssets,path)
   ?gunzipSync(Buffer.from(researchAssets[path],'base64')).toString():extendQuoteSource(path,text(path));
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const sealedBefore=digest(JSON.stringify(quoteFiles));
@@ -52,7 +53,7 @@ function setup(){
   win.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new win.Event('close'));};
   win.eval(bundle.outputFiles[0].text);
   const root=win.document.getElementById('quote-workspace'),navigate=[];
-  const services={storage:{crypto:webcrypto,locks:win.navigator.locks},context:{authenticated:false},fetcher:win.fetch};
+  const services={storage:{crypto:webcrypto,locks:win.navigator.locks},context:{actor:{authenticated:true},authenticated:false},fetcher:win.fetch};
   return {dom,win,root,failures,calls,navigate,services,
     mount:(mode='simple',extra={})=>win.QuoteWorkspaceTest.mountResearchQuote(root,{mode,template:getResearchQuoteMarkup(),styles:false,partition:'a'.repeat(64),namespace:'test-account',services,onNavigate:value=>navigate.push(value),...extra}),
     close(){dom.window.close();}
@@ -71,20 +72,22 @@ test('research endpoint keeps sealed business modules exact and fails closed on 
   for(const path of ['web/quantity-contract.mjs','web/cadence-contract.mjs','web/q4-validation.mjs','web/address-contract.mjs','web/quote-result.mjs'])assert.equal(getResearchQuoteSource(path,served(path)),served(path),path);
   const original=served('web/app.mjs'),adapted=getResearchQuoteSource('web/app.mjs',original);
   // The active quote uses the product templates, numeric and cadence UI.
-  assert.ok(getResearchQuoteMarkup().includes(quoteInput('web/index.html').split('<section id="page-form"')[1].split('<footer class="quote-company">')[0]));
+  assert.ok(getResearchQuoteMarkup().includes(quoteInput('web/index.html').split('<section id="page-form"')[1].split('<div id="order-app-quote">')[0]));
   for(const name of ['numeric-input','simple-quote-ui','simple-region-ui','quote-mode-switch']){
     const file='web/'+name+'.mjs';
     assert.equal(getResearchQuoteSource(file,served(file)),quoteInput(file));
   }
-  const mapped=adapted
-    .replace("code==='PREFERRED_DATE_INVALID'?'preferredDate':",'')
-    .replace("PREFERRED_DATE_INVALID:'납품 희망 시기를 확인해 주세요.',",'');
-  for(const [from,to]of [['function simpleVerdict()','const buyerTotal='],['function complete(','function changeOpen('],['function finishAddress()','function openDetailed()']]){
-    const begin=original.indexOf(from),end=original.indexOf(to,begin);assert.ok(begin>=0&&end>begin,from);assert.ok(mapped.includes(original.slice(begin,end)),from);
+  assert.equal(adapted,original,'no product editor source transformation');
+  for(const name of ['main','q4-review','common-ui','quote-result-screen','date-field','storage','brand','order-menu','introduction']){
+    const path='web/'+name+'.mjs';
+    const file=researchCustomerUI.files.find(item=>item.source===path);
+    if(file)assert.equal(digest(getResearchQuoteSource(path,served(path))),file.sha256,path);
+    else assert.equal(getResearchQuoteSource(path,served(path)),quoteInput(path),path);
   }
   assert.equal((projected.match(/missingCurrentPrice\(simple,line,/g)||[]).length,1);
   assert.ok(!adapted.includes('missingCurrentPrice('));
-  assert.throws(()=>getResearchQuoteSource('web/app.mjs',original.replace('const addressEditor=createAddressEditor({','const addressEditor = createAddressEditor({')),/SOURCE_MISMATCH/);
+  assert.doesNotMatch(adapted,/applyScenario|isExampleSite|order-qa\d|__qa_fixture/);
+  assert.ok(quoteInput('web/main.mjs').includes('mountOrderEditor'));
   assert.equal(digest(JSON.stringify(quoteFiles)),sealedBefore);
   assert.doesNotMatch(getResearchQuoteMarkup(),/<header class="header"|<script|<iframe/);
   assert.match(getResearchQuoteStyleSource('web/styles.css',served('web/styles.css')),/^@scope \(\[data-research-quote\], \[data-consult-calendar-scope\]\)/);
@@ -926,7 +929,7 @@ test('quote import and disposal preserve the already installed application conta
 for(const mode of ['simple','detailed']){
   test(mode+' changing only the expanded step never advances the mirror revision',async()=>{
     const f=setup();try{
-      const workspace=await f.mount(mode,{services:{...f.services,context:{authenticated:true}}});
+      const workspace=await f.mount(mode,{services:{...f.services,context:{actor:{authenticated:true},authenticated:true}}});
       for(const [field,value]of [['housing','1'],['size','대란'],['pack','30']])f.root.querySelector('[data-pick="'+field+'"][data-value="'+value+'"]').click();
       await idle(workspace);workspace.navigate({step:'q2'});
       const qty=f.root.querySelector('[data-line-qty]');qty.value='100';qty.dispatchEvent(new f.win.InputEvent('input',{bubbles:true,inputType:'insertText',data:'100'}));await idle(workspace);
@@ -943,7 +946,7 @@ for(const mode of ['simple','detailed']){
   test(mode+' Q2 keeps both copies on conflict and never offers internal draft actions',async()=>{
     const f=setup();try{
       const writes=[];
-      const services={...f.services,context:{authenticated:true},draftRequest:async(path,body)=>{
+      const services={...f.services,context:{actor:{authenticated:true},authenticated:true},draftRequest:async(path,body)=>{
         if(!body)return {revision:0,data:null};
         writes.push(body);throw Object.assign(Error('changed'),{status:409});
       }};
@@ -967,7 +970,7 @@ for(const mode of ['simple','detailed']){
 test('research save failures allow a plain retry and remove the entire notice on success',async()=>{
   const f=setup();try{
     const writes=[];let unavailable=true;
-    const services={...f.services,context:{authenticated:true},draftRequest:async(path,body)=>{
+    const services={...f.services,context:{actor:{authenticated:true},authenticated:true},draftRequest:async(path,body)=>{
       if(!body)return {revision:0,data:null};
       writes.push(body);
       if(unavailable)throw Object.assign(Error('unavailable'),{status:503});
@@ -1012,10 +1015,31 @@ test('authenticated research sync and mode copy use regular storage only, picker
   }finally{f.close();}
 });
 
+// Exercise the two served ESM entries in each isolated DOM, including their
+// shared lock and issued-pass imports. Archived scene scripts are not the entry.
+let resultBundle;
+async function resultEntries(win){
+ const {serveResearchAsset,researchAssetBase}=await import('../src/server/research-app/page.mjs');
+ resultBundle??=build({
+  stdin:{contents:"export {mountQuoteResult} from './web/quote-result-screen.mjs'; export {modules} from './runtime/sharedQuoteResult.mjs';"},
+  bundle:true,write:false,platform:'browser',format:'iife',globalName:'ResultEntries',target:'es2022',logLevel:'silent',
+  plugins:[{name:'served-result',setup(builder){
+   builder.onResolve({filter:/^\./},args=>({path:posix.normalize(posix.join(posix.dirname(args.importer),args.path)),namespace:'result'}));
+   builder.onLoad({filter:/.*/,namespace:'result'},async({path})=>{
+    const response=await serveResearchAsset(researchAssetBase+path);
+    assert.equal(response.status,200,path);
+    return {contents:await response.text(),loader:'js'};
+   });
+  }}]
+ });
+ const {mountQuoteResult,modules}=win.eval((await resultBundle).outputFiles[0].text+'\nResultEntries');
+ return {mount:mountQuoteResult,review:modules.find(row=>row.id==='quote-result')};
+}
+
 test('result recompare keeps the native modal and gives initial focus only to an active document or user activation',async()=>{
  const {researchScene}=await import('../src/server/research-app/page.mjs');
- const source=getResearchQuoteSource('web/quote-result-screen.mjs',served('web/quote-result-screen.mjs'));
  const scene=await researchScene('quote-result','recompare');
+ assert.equal(scene.family,'sharedQuoteResult');
  for(const entry of ['quote','review'])for(const [focused,activated] of [[false,false],[true,false],[false,true]]){
   const dom=new JSDOM('<main><div data-review-result></div></main>',{runScripts:'outside-only',pretendToBeVisual:true});
   const w=dom.window,doc=w.document,root=doc.querySelector('main'),host=root.querySelector('[data-review-result]');
@@ -1026,11 +1050,12 @@ test('result recompare keeps the native modal and gives initial focus only to an
   w.HTMLDialogElement.prototype.showModal=function(){opens.push({dialog:this,inert:this.hasAttribute('inert')});this.open=true;if(!this.hasAttribute('inert'))this.querySelector('button').focus();};
   w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
   try{
+   const {mount,review}=await resultEntries(w);
    if(entry==='quote'){
-    const mount=w.eval(source.replace(/^export /gm,'')+'\nmountQuoteResult'),view=mount(host,{brand:false,reducedMotion:()=>true});
+    const view=mount(host,{brand:false,reducedMotion:()=>true});
     dispose=()=>view.clear();view.show({state:'expired',issued:Date.parse('2026-11-14T00:00:00+09:00'),end:Date.parse('2026-11-21T00:00:00+09:00')});view.chooseConditions();
    }else{
-    w.eval(scene.mount);dispose=w.ORDER_DESIGN_MODULES.find(r=>r.id==='quote-result').mount(root,'recompare',{select(){}});
+    dispose=review.mount(root,'recompare',{select(){}});
    }
    const dialog=doc.querySelector('dialog');assert.ok(dialog?.open,entry);
    assert.equal(dialog.getAttribute('aria-label'),'어떤 조건으로 다시 비교할까요?');
@@ -1052,8 +1077,9 @@ test('result footer keeps native labels for every action, including both deliver
  w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
  try{
    const scene=await researchScene('quote-result','saving');
-   w.eval(scene.mount);
-   const dispose=w.ORDER_DESIGN_MODULES.find(r=>r.id==='quote-result').mount(root,'saving',{select:(...args)=>actions.push(args)});
+   assert.equal(scene.family,'sharedQuoteResult');
+   const {review}=await resultEntries(w);
+   const dispose=review.mount(root,'saving',{select:(...args)=>actions.push(args)});
    const button=name=>root.querySelector('.oq-actions [data-action='+name+']');
    const select=state=>root.dispatchEvent(new w.CustomEvent('r3-result-state',{detail:{state}}));
    const slot=button('recompare');
@@ -1106,7 +1132,7 @@ test('wait completion shares the BLOUB fade cursor and ignores paused, disposed 
  }finally{dom.window.close();}
 });
 
-test('result graph and exact amount use one decelerating 1.2 second animation',()=>{
+test('result graph and exact amount use one decelerating 1.2 second animation',async()=>{
  const dom=new JSDOM('<main></main>',{runScripts:'outside-only',pretendToBeVisual:true});
  const w=dom.window,host=w.document.querySelector('main');
  let frame;
@@ -1114,8 +1140,7 @@ test('result graph and exact amount use one decelerating 1.2 second animation',(
  w.matchMedia=()=>({matches:false});
  w.performance.now=()=>0;
  try{
-  const path='web/quote-result-screen.mjs',source=getResearchQuoteSource(path,served(path));
-  const mount=w.eval(source.replace(/^export /gm,'')+'\nmountQuoteResult');
+  const {mount}=await resultEntries(w);
   const view=mount(host,{brand:false});
   view.show({state:'saving',current:'12000',proposed:'10000',difference:'2000'});
   const bar=host.querySelector('[data-kind=proposed]');
@@ -1129,13 +1154,12 @@ test('result graph and exact amount use one decelerating 1.2 second animation',(
  }finally{dom.window.close();}
 });
 
-test('result guide counts its first view even if the user leaves without tapping',()=>{
+test('result guide counts its first view even if the user leaves without tapping',async()=>{
  const dom=new JSDOM('<main></main>',{runScripts:'outside-only',pretendToBeVisual:true});
  const w=dom.window,host=w.document.querySelector('main');
  w.matchMedia=()=>({matches:true});
  try{
-  const path='web/quote-result-screen.mjs',source=getResearchQuoteSource(path,served(path));
-  const mount=w.eval(source.replace(/^export /gm,'')+'\nmountQuoteResult');
+  const {mount}=await resultEntries(w);
   let impressions=0;
   const options={brand:false,reducedMotion:()=>true,get guide(){return !impressions;},onGuideSeen(){impressions++;}};
   const model={state:'saving',current:'1200',proposed:'1100',difference:'100'};
@@ -1159,8 +1183,7 @@ test('issued and expiry dates appear together only when disclosed on the regular
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
  w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
  try{
-  const path='web/quote-result-screen.mjs',source=getResearchQuoteSource(path,served(path));
-  const mount=w.eval(source.replace(/^export /gm,'')+'\nmountQuoteResult');
+  const {mount,review}=await resultEntries(w);
   const actions=[],view=mount(host,{brand:false,reducedMotion:()=>true,onAction:action=>actions.push(action)});
   const issued=Date.parse('2026-11-14T00:00:00+09:00'),end=Date.parse('2026-11-21T00:00:00+09:00');
   for(const start of [undefined,NaN,end,end+1,issued]){
@@ -1185,10 +1208,14 @@ test('issued and expiry dates appear together only when disclosed on the regular
   host.querySelector('.oq-expired-details').click();
   const ticket=host.querySelector('.oq-previous-pass');
   assert.match(ticket.textContent,/11,940,000 원/);
-  view.show({state:'unverified'});assert.equal(host.querySelector('.oq-expired-details').hidden,true);
+  view.show({state:'unverified'});
+  assert.ok(host.querySelector('.oq-lock'));
+  assert.equal(host.querySelector('.oq-expired-details'),null,'relocking removes the previous-quote action');
+  assert.doesNotMatch(host.innerHTML,/11,?940,?000/);
   assert.equal(ticket.textContent,'','a detached ticket retains no historical prices after relocking');
   view.clear();const scene=await researchScene('quote-result','expired');
-  w.eval(scene.mount);const dispose=w.ORDER_DESIGN_MODULES.find(r=>r.id==='quote-result').mount(root,'expired',{select(){}});
+  assert.equal(scene.family,'sharedQuoteResult');
+  const dispose=review.mount(root,'expired',{select(){}});
   assert.equal(host.querySelector('.oq-note').textContent,'견적 유효기간\n2026.11.14 ~ 2026.11.21');
   const bars=[...host.querySelectorAll('.oq-series:not([hidden])')];assert.equal(bars.length,2);
   assert.deepEqual(bars.map(bar=>bar.querySelector('.oq-price').textContent),['12,540,000 원','11,940,000 원']);
@@ -1347,7 +1374,7 @@ test('disposing a focused simple Q3 site count releases its blur validator befor
     // detached node without firing that event, so deliver it at the same boundary.
     simple.dispose();
     count.dispatchEvent(new f.win.FocusEvent('blur'));
-    const detailed=await f.mount('detailed',{step:'q3',services:{...f.services,context:{authenticated:true}}});
+    const detailed=await f.mount('detailed',{step:'q3',services:{...f.services,context:{actor:{authenticated:true},authenticated:true}}});
     f.root.querySelector('#add-site').click();
     assert.equal(f.root.querySelector('#site-editor-dialog').open,true);
     detailed.dispose();
@@ -1388,9 +1415,14 @@ test('New from an issued receipt asks before resetting a saved draft and Cancel 
 test('Q3 guest and empty directory use the same real editor only where available',async()=>{
  for(const mode of ['simple','detailed'])for(const authenticated of [false,true]){
   const f=setup();try{
-   const requests=[],context={authenticated,endpoints:{role:'/__qa_fixture/role'}};
+   const requests=[],context={actor:{authenticated},authenticated,endpoints:{role:'/__qa_fixture/role'}};
    const adapter={context,ready:Promise.resolve(),async roleRequest(path){requests.push(path);return {businesses:[]};}};
    const workspace=await f.mount(mode,{fixtureScope:true,services:{...f.services,adapter,context}});
+   if(mode==='detailed'&&!authenticated){
+    assert.equal(workspace.navigate({step:'q3'}),false,'a guest cannot enter the detailed editor');
+    assert.equal(f.root.querySelector('#site-editor-dialog').open,false);
+    assert.deepEqual(requests,[]);workspace.dispose();continue;
+   }
    const result=await workspace.applyScenario({screen:'q3',state:authenticated?'member-empty':'guest'});
    assert.equal(result.ok,true);await settle();
    const add=f.root.querySelector('#add-site'),picker=f.root.querySelector('[data-order-saved-business-open]');
@@ -1575,7 +1607,7 @@ test('Q3 incomplete highlights empty dropdowns or real editor issues without cha
 test('Q3 member long name, nested address search and new-site scenarios keep the real editor',async()=>{
  for(const [mode,state] of [['simple','long-name'],['simple','new-site'],['detailed','address-search']]){
   const f=setup();try{
-   const context={authenticated:true,endpoints:{role:'/__qa_fixture/role'}},name='오더 연구 매장 서울 종로구 중앙시장 본점 별관 2층 식자재 입고 담당 사업장';
+   const context={actor:{authenticated:true},authenticated:true,endpoints:{role:'/__qa_fixture/role'}},name='오더 연구 매장 서울 종로구 중앙시장 본점 별관 2층 식자재 입고 담당 사업장';
    const adapter={context,ready:Promise.resolve(),async roleRequest(){return {businesses:state==='long-name'?[{id:'qa-review-jongno',profile:{name,region:'서울 종로구'}}]:[]};}};
    const workspace=await f.mount(mode,{fixtureScope:true,services:{...f.services,adapter,context}});
    const result=await workspace.applyScenario({screen:'q3',state});assert.ok(result.ok,result.status);

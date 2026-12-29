@@ -29,21 +29,6 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
   box-sizing:border-box;overflow-anchor:none;
   height:calc(616px + var(--sheet-extension,0px))
 }
-#order-single .product-auth-sheet .auth-sheet:has(form[data-submit-action]) .sheet-title{margin-block:10px 24px;padding-right:0;text-align:center}
-#order-single .product-auth-sheet .auth-sheet .integrated-providers{gap:12px}
-#order-single .product-auth-sheet .auth-sheet .auth-separator{margin-block:16px;font-size:12px;line-height:18px}
-#order-single .product-auth-sheet .auth-layout .auth-options{margin-block:2px 24px}
-#order-single .product-auth-sheet .auth-layout .auth-separator{margin-block:24px}
-#order-single .product-auth-sheet .auth-layout .auth-footer{margin-top:22px}
-#order-single .product-auth-sheet [data-submit-action=submit-signup] .field.is-floating{margin-bottom:10px}
-#order-single .product-auth-sheet [data-submit-action=submit-signup] .password-meter{margin-bottom:10px}
-#order-single .product-auth-sheet [data-submit-action=submit-signup] .consent-block{margin-block:8px 10px}
-@media(max-height:635px){
-  #order-single .product-auth-sheet .auth-sheet:has(form[data-submit-action]) .sheet-title{margin-top:6px}
-  #order-single .product-auth-sheet .auth-sheet .auth-separator{margin-block:12px}
-  #order-single .product-auth-sheet .auth-layout .auth-footer{margin-top:12px}
-  #order-single .product-auth-sheet form[data-submit-action] .field.is-floating:not(.shows-message) .input-shell{height:56px;min-height:56px}
-}
 #order-single .obm-panel .obm-page[data-obm-page="profile.account"]:has(.recovery-enrolment){width:min(290px,var(--obm-page-limit))}
 .ds .recovery-enrolment>p{min-height:3em}
 .ds .mf-actions:has(>.recovery-enrolment){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -210,11 +195,6 @@ export function installResearchAuthPolish(win,revealSheetField){
   if(win.ORDER_RESEARCH_AUTH_POLISH)return win.ORDER_RESEARCH_AUTH_POLISH;
   const motions=new WeakMap(),pendingViews=new WeakMap();
   const recoveryForms=new WeakMap(),challenges=new WeakMap(),successSteps=new WeakMap(),loginFailures=new WeakMap();
-  const methods=[
-    {value:'send-login-code',label:'이메일 로그인 코드',button:'인증코드 전송'},
-    {value:'send-temporary-password',label:'임시 비밀번호',button:'임시 비밀번호 받기'},
-    {value:'send-reset',label:'새 비밀번호 설정',button:'재설정 안내 받기'}
-  ];
   const signupExpiry=new WeakMap();
   function mountOptionalChoice(root,signal){
     for(const choice of root.querySelectorAll('[data-opt-choice],[data-provider-issue]'))mountPopup(root,choice,signal);
@@ -516,16 +496,6 @@ export function installResearchAuthPolish(win,revealSheetField){
     if(api.screen==='password'&&submit){
       const title=root.querySelector('.sheet-title h1');
       root.querySelector('[role=dialog]').setAttribute('aria-label',title.textContent);
-      const group=win.document.createElement('fieldset'),legend=win.document.createElement('legend');
-      group.className='recovery-methods';legend.textContent='복구 방법';group.append(legend);
-      for(const method of methods){
-        const label=win.document.createElement('label'),input=win.document.createElement('input');
-        input.type='radio';input.name='recovery-method';input.value=method.value;
-        input.checked=method.value==='send-reset';
-        label.append(input,method.label);group.append(label);
-      }
-      const sync=()=>{const checked=group.querySelector(':checked');submit.textContent=methods.find(method=>method.value===checked.value).button;};
-      group.addEventListener('change',sync,{signal});sync();submit.before(group);
     }
     recoveryForms.set(root,api);
     signal.addEventListener('abort',()=>recoveryForms.delete(root),{once:true});

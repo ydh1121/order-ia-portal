@@ -1,3 +1,4 @@
+import {runtimes} from '../src/server/product-ui/runtime.gen.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -84,7 +85,9 @@ test('actual research pass runtime loads the current adapter, retains cards acro
 });
 test('the first tap after a touch swipe opens the front order even when onboarding ran first',async t=>{
   const v=await setup(t,'passes','deck');
-  v.w.eval((await researchScene('onboarding','guest-1','email')).mount);
+  // Replay the historical global owner. The live product carousel is now
+  // an ES module and does not install or replace these legacy controls.
+  v.w.eval(runtimes.onboarding);
   const previous=v.w.ORDER_CUSTOMER_CONTROLS;
   assert.equal(typeof previous?.swipeDeck,'function');
   await v.mount().ready;

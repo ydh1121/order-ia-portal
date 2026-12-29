@@ -1,3 +1,5 @@
+import {mountIntroScene} from '../src/server/order-engine/browser/intro-pagination.mjs';
+import {createCompanySheet} from '../src/server/order-engine/browser/bottom-sheet.mjs';
 import {captureIntroductionMode,morphIntroductionModes,onboardingCardResizeSource} from '../src/server/product-ui/onboarding-card-resize.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -64,11 +66,16 @@ test('live intro controls resize and keep their clickable contents through scrol
 test('research onboarding adapts current behavior without mutating the frozen renderer',()=>{
   const original=runtimes.onboarding,adapted=researchSceneSource('onboarding',original);
   assert.ok(original.includes("'<h2>사업자 정보</h2><dl>'"));
-  assert.equal(researchOnboardingMarkup('<section class="ob-drawer"><h2>사업자 정보</h2><dl></dl></section>'),'<section class="ob-drawer"><dl></dl></section>');
-  assert.ok(adapted.includes('restoreCompanyHeader'));assert.ok(adapted.includes('unsubscribeNotice?.()'));
-  assert.ok(adapted.includes('resizeModes({shell,from:fromTray'));
+  const {current}=catalog.find(row=>row.id==='onboarding/guest-1/email');
+  const scene=JSDOM.fragment(researchOnboardingMarkup(gunzipSync(Buffer.from(frames[current],'base64')).toString()));
+  assert.ok(scene.querySelector('.ob-drawer dl'));
+  assert.equal(scene.querySelector('.ob-drawer h2'),null);
+  assert.ok(adapted.includes("import {mountIntroScene} from '../web/intro-pagination.mjs'"));
+  assert.ok(createCompanySheet.toString().includes('restoreCompanyHeader'));
+  assert.ok(mountIntroScene.toString().includes('unsubscribeNotice?.()'));
+  assert.ok(mountIntroScene.toString().includes('resizeModes({shell,from:fromTray'));
   assert.ok(onboardingCardResizeSource(original).includes('r3-return-to-mode'));
-  assert.ok(!adapted.includes('Promise.all(fades.map(a=>a.finished)).then(arrive'));
+  assert.ok(!mountIntroScene.toString().includes('Promise.all(fades.map(a=>a.finished)).then(arrive'));
   assert.equal(runtimes.onboarding,original);
 });
 

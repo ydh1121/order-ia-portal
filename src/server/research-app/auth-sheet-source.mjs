@@ -1,6 +1,6 @@
 import {mountResearchRegistration,createQaRecoveryClient} from './recovery-registration.mjs';
 import {mountRecoveryRegistration} from '../product-ui/account-recovery.mjs';
-import {linkStrength} from './strength-motion.mjs';
+import {createAccountViews,linkStrength} from '../order-engine/browser/account-access.mjs';
 import {browserFunction} from '../browser-source.mjs';
 import {revealSheetField} from '../order-engine/browser/bottom-sheet.mjs';
 import {installResearchAuthPolish} from './auth-polish.mjs';
@@ -125,11 +125,9 @@ export function researchAuthSheetSource(source){
   result=result.replaceAll('영문·숫자·특수문자를 포함해 10자 이상 입력해 주세요.','영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요.')
     .replaceAll('이메일 양식을 확인해 주세요.','이메일 양식을 확인해 주세요')
     .replaceAll('비밀번호를 한 번 더 입력해 주세요.','비밀번호를 입력해 주세요')
-    .replace('[선택] 시세 변동 알림·소식·혜택 받기','<span>[선택] 광고성 웹 푸시 수신 동의</span>')
     .replace('계란 시세가 바뀌면 알려드려요. 시세 변동 알림을 받으실까요?','할인 행사와 이벤트에 관한 광고를 웹 푸시로 수신할 수 있습니다.');
   result=signupSource(result,replaceOne,replaceSyntax);
   // Viewing the privacy notice never grants a processing or advertising consent.
-  result=replaceOne(result,"[필수] 이용약관·개인정보 처리방침 동의","<span>[필수] 오더 서비스 이용약관 동의</span>");
   result=replaceOne(result,"[필수] 내용을 확인하고 동의해주세요","[필수] 오더 서비스 이용약관에 동의합니다");
   result=replaceOne(result,"[선택] 소식과 혜택을 받아볼게요","[선택] 광고성 웹 푸시 수신 동의");
   result=replaceOne(result,"if(a==='open-terms')openTerms(api,{draft:captureSignup(root),checks:{}},'required');",
@@ -145,5 +143,55 @@ export function researchAuthSheetSource(source){
     "signupPresentation.reader(content,policy,fixture,c.signal,session);status.hidden=true;check.dataset.policyVersion=policy.version;");
   result=replaceOne(result,"session.draft.required=true;session.draft.marketing=check.checked;",
     "session.draft.required=true;session.draft.adUse=Boolean(session.checks.adUse??session.draft.adUse);session.draft.marketing=check.checked;");
+  // Replace the archived form bodies once. Only the review host owns the
+  // response examples, optional notice, service calls and route transitions.
+  const form=(id,render)=>{
+    const pattern=new RegExp("(registry\\.push\\(\\{id:'"+id+"',[^\\n]*render\\(s,o=\\{\\}\\) \\{\\n)([\\s\\S]*?)(?=\\n  \\},mount\\(root,s,api=\\{\\}\\) \\{)",'g');
+    result=replaceSyntax(result,pattern,(_,head,body)=>head+render(body));
+  };
+  form('login',()=>`    const body=s==='success'?'<div class="auth-layout compact"><div class="auth-complete" role="status"><span class="success-mark">'+icon('check',32)+'</span><h2>로그인했어요</h2></div></div>':accountViews.login({
+      email:{value:s==='filled'?'my@order.ooo':s==='email-error'?'my.order.ooo':'',error:s==='email-error'?'이메일 양식을 확인해 주세요':''},
+      password:{value:s==='filled'?EXAMPLE_PASSWORD:'',error:s==='error'?'비밀번호가 틀렸어요':''},
+      warning:s==='limited'?note('시도가 많아요. 잠시 후 다시 시도해 주세요.','error'):'',
+      submit:s==='loading'?spinner:s==='limited'?'잠시 후 재시도':'로그인',disabled:s==='loading'||s==='limited'
+    });
+    return scene(s==='loading'?frozenFixture(body):body,'로그인',{...o,sheetState:s==='closed'?'closed':'open'});`);
+  form('signup',body=>{
+    const notice=body.match(/<section class="consent-choice" data-opt-choice [^\n]*?<\/section>/g);
+    if(notice?.length!==1)throw Error('RESEARCH_AUTH_NOTICE_SOURCE_CHANGED');
+    return `    const filled=s==='filled';
+    const content=s==='success'?success('이메일을 확인해 주세요','받은 메일의 인증번호와 만료 시각을 확인해 주세요. 만료되면 새 인증번호를 받을 수 있어요.','open-otp'):accountViews.signup({
+      email:{value:filled?'my@order.ooo':s==='email-error'?'my.order.ooo':'',error:s==='email-error'?'이메일 양식을 확인해 주세요':''},
+      password:{value:filled?EXAMPLE_PASSWORD:'',error:s==='mismatch'?'비밀번호는 10자 이상 입력해 주세요.':''},
+      level:filled?strength(EXAMPLE_PASSWORD):0,agreed:filled,missing:s==='terms',optional:\`${notice[0]}\`,
+      submit:s==='loading'?spinner:'이메일 인증하기',disabled:s==='loading'
+    });
+    return scene(s==='loading'?frozenFixture(content):content,'회원가입',o);`;
+  });
+  form('otp',()=>`    if(s==='verified')return scene('<div class="auth-complete" role="status"><span class="success-mark">'+icon('check')+'</span><h2>회원가입이 완료됐어요</h2></div>','회원가입 완료',o);
+    return scene(accountViews.otp({
+      errorId:U.uid('otp-error'),invalid:s==='error',expired:s==='expired',digits:s==='partial'?'123':'',
+      pending:s==='sending',resend:s==='sending'?spinner:'인증번호 다시 받기'
+    }),'인증번호 입력',o);`);
+  result=replaceSyntax(result,/    const clearError=\(\)=>\{if\(fields\.every\(input=>input\.disabled\)\)return;[\s\S]*?(?=    root\.addEventListener\('click',e=>\{)/g,
+    '    accountViews.bindOtp(root,fields,c.signal);\n');
+  form('password',()=>`    const request=s==='request'||s==='request-error';
+    const content=request?accountViews.recovery({email:{error:s==='request-error'?'이메일 양식을 확인해 주세요':'',value:s==='request-error'?'my.order.ooo':''}}):
+      s==='sent'||s==='complete'?'<div data-submit-action="submit-password"><div class="sheet-title"><h1>비밀번호 재설정</h1></div>'+
+      (s==='sent'?success('메일함을 확인해 주세요','가입 정보와 일치하면 재설정 안내를 보내드려요.','show-password'):success('비밀번호를 바꿨어요','새 비밀번호로 로그인해 주세요.','login'))+'</div>':
+      accountViews.newPassword({
+        password:{value:s==='strong'?EXAMPLE_PASSWORD:s==='weak'?'abc':''},
+        level:s==='strong'?strength(EXAMPLE_PASSWORD):s==='weak'?1:0,
+        confirm:{value:s==='strong'?EXAMPLE_PASSWORD:'',error:s==='error'?'입력한 비밀번호가 달라요.':''}
+      });
+    return scene(content,'비밀번호 재설정',o);`);
+  const recover='const c=new AbortController(),dispose=commonAuthMount(root,s,api);mountMeter(root,c,api);';
+  result=replaceOne(result,recover,recover+'accountViews.bindRecovery(root,c.signal);');
+  result=replaceSyntax(result,/    if\(signupForm&&state!=='loading'&&!signupForm\.querySelector\('\.integrated-providers'\)\)\{\n[^\n]*\n    \}\n/g,'');
+  result=replaceOne(result,String.raw`const meetsPasswordRule = value => value.length >= 10 && /[a-z]/i.test(value) && /[0-9]/.test(value) && /[^a-z0-9\s]/i.test(value);`,
+    ()=>`const accountViews=(${browserFunction(createAccountViews)})({
+    field,button,note,social:purpose=>social(purpose),meter:level=>meter(level),arrow:icon('next',17)
+  });
+  const meetsPasswordRule=accountViews.meetsPasswordRule;`);
   return 'window.ORDER_QA_DEVICE=()=>('+browserFunction(createQaRecoveryClient)+')(window);\n('+browserFunction(installResearchAuthMotion)+')(window);\n('+browserFunction(installResearchAuthPolish)+')(window,'+browserFunction(revealSheetField)+');\n'+result;
 }

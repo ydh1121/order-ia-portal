@@ -70,16 +70,25 @@ test('the served quote controls and sheet gesture belong to one pinned product c
   const {customerUI} = await regularServiceSourceIdentity();
   assert.match(customerUI.commit, /^[0-9a-f]{40}$/);
   assert.deepEqual(customerUI.files.map(item => item.source).sort(), [
-    'web/account-controls.css', 'web/address-ui.mjs', 'web/bottom-sheet.mjs',
-    'web/brand-account-menu.mjs', 'web/business-directory.mjs', 'web/calculator-period.mjs', 'web/contact-ui.mjs', 'web/intro-pagination.mjs', 'web/issued-pass.mjs',
-    'web/management.mjs', 'web/notification-preferences-ui.mjs', 'web/notifications.mjs',
-    'web/quantity-menu.mjs', 'web/quote-controls.css', 'web/quote-controls.mjs',
-    'web/saved-quote-panel.mjs', 'web/spinning-counter.mjs'
+    'web/account-access.css','web/account-access.mjs','web/account-controls.css','web/account-panels.mjs',
+    'web/address-ui.mjs','web/bottom-sheet.mjs','web/brand-account-menu.mjs','web/business-directory.mjs',
+    'web/calculator-period.mjs','web/contact-ui.mjs','web/customer-operations.mjs','web/intro-pagination.mjs',
+    'web/issued-pass.mjs','web/magnetic-action.mjs','web/management.mjs','web/notification-preferences-ui.mjs',
+    'web/notifications.mjs','web/order-menu.mjs','web/passes.mjs','web/quantity-menu.mjs',
+    'web/quote-controls.css','web/quote-controls.mjs','web/saved-quote-panel.mjs','web/service-center.mjs',
+    'web/spinning-counter.mjs',
   ]);
   assert.deepEqual(customerUI.inputs.map(item=>item.source).sort(), [
-    'web/app.mjs','web/common-ui.mjs','web/index.html','web/numeric-input.mjs',
-    'web/q4-review.mjs','web/quote-form.css','web/quote-mode-switch.mjs',
-    'web/simple-quote-contract.mjs','web/simple-quote-ui.mjs','web/simple-region-ui.mjs','web/styles.css'
+    'web/address-contract.mjs','web/address-service.mjs','web/allocation-ui.mjs','web/app.mjs',
+    'web/approved-schedule.mjs','web/brand.mjs','web/business-verification.css','web/business-verification.mjs',
+    'web/cadence-contract.mjs','web/code1-jelly.mjs','web/common-ui.mjs','web/date-field.css',
+    'web/date-field.mjs','web/index.html','web/introduction.css','web/introduction.mjs',
+    'web/main.mjs','web/numeric-input.mjs','web/order-date.mjs','web/q2-cost.mjs',
+    'web/q4-date.mjs','web/q4-planning.mjs','web/q4-review.mjs','web/q4-validation.mjs',
+    'web/quantity-contract.mjs','web/quote-document.mjs','web/quote-form.css','web/quote-mode-switch.mjs',
+    'web/quote-result-screen.mjs','web/quote-result.mjs','web/region-reference.mjs','web/simple-quote-contract.mjs',
+    'web/simple-quote-ui.mjs','web/simple-region-ui.mjs','web/spinning-counter.css','web/storage.mjs',
+    'web/styles.css',
   ]);
   for(const {source,sha256} of customerUI.inputs){
     const original=quoteInput(source);

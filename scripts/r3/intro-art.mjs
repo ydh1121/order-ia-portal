@@ -4,7 +4,10 @@ import {gunzipSync} from 'node:zlib';
 import {memberReview} from '../../src/server/r3-ui/member-review.gen.mjs';
 
 // Only the build reads raw product sources. The Worker serves the sealed scenes.
-export const quoteEntries=['index.html','app.mjs','styles.css','quote-form.css','common-ui.mjs','numeric-input.mjs','quote-mode-switch.mjs','simple-quote-ui.mjs','simple-region-ui.mjs','simple-quote-contract.mjs','q4-review.mjs'];
+// Only explicitly accepted customer files can enter the current release.
+export const panelEntries=['business-directory.mjs','issued-pass.mjs','management.mjs','notification-preferences-ui.mjs','notifications.mjs','saved-quote-panel.mjs','customer-operations.mjs','service-center.mjs','passes.mjs','account-panels.mjs'];
+export const browserEntries=[...panelEntries,...['account-controls.css','address-ui.mjs','bottom-sheet.mjs','brand-account-menu.mjs','calculator-period.mjs','intro-pagination.mjs','quantity-menu.mjs','spinning-counter.mjs','quote-controls.css','quote-controls.mjs','contact-ui.mjs','account-access.mjs','account-access.css','order-menu.mjs','magnetic-action.mjs']];
+export const quoteEntries=['address-contract.mjs','address-service.mjs','allocation-ui.mjs','app.mjs','approved-schedule.mjs','brand.mjs','business-verification.css','business-verification.mjs','cadence-contract.mjs','code1-jelly.mjs','common-ui.mjs','date-field.css','date-field.mjs','index.html','introduction.css','introduction.mjs','main.mjs','numeric-input.mjs','order-date.mjs','q2-cost.mjs','q4-date.mjs','q4-planning.mjs','q4-review.mjs','q4-validation.mjs','quantity-contract.mjs','quote-document.mjs','quote-form.css','quote-mode-switch.mjs','quote-result-screen.mjs','quote-result.mjs','region-reference.mjs','simple-quote-contract.mjs','simple-quote-ui.mjs','simple-region-ui.mjs','spinning-counter.css','storage.mjs','styles.css'];
 let originals;
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 export function quoteInput(source){

@@ -159,7 +159,138 @@ export function createResearchQuoteEnvironment(root,{mode,services={},onNavigate
   const observer=Original=>Original&&class extends Original{constructor(callback,options){super(alive(callback),options);observers.add(this);}disconnect(){observers.delete(this);super.disconnect();}};
   const local=services.repository?.storageOptions.localStorage||scopedStorage(services.storage?.localStorage||window.localStorage,'order.app.'+namespace+':');
   const session=services.repository?.storageOptions.sessionStorage||scopedStorage(services.storage?.sessionStorage||window.sessionStorage,'order.app.'+namespace+':');
-  const environment={document:scopedDocument,window:scopedWindow,location,history,localStorage:local,sessionStorage:session,fetch:fetcher,
+  let surface;
+const sampleRoad='서울 종로구 세종대로 175';
+// Project the two QA examples as filled drafts only while their values match.
+// No provider selection, mail proof or submission permission is fabricated.
+const exampleSites=new Map();
+function exampleFields(s){
+  return JSON.stringify([s.name,s.contactPhone,s.storePhone,s.email,surface.addressFields(s)]);
+}
+function isExampleSite(s){
+  return environment.fixtureScope&&exampleSites.has(s.id)&&exampleSites.get(s.id)===exampleFields(s);
+}
+  const environment={document:scopedDocument,
+    isMember:()=>context.actor?.authenticated===true,
+    menuTrigger:()=>document.getElementById('research-order-trigger'),handlesEntryMotion:true,
+    modeNoticeKey:'order_ia_r3_notice_'+partition,
+    get draftSync(){return quoteSync;},
+    connectEditor(value){if(fixtureScope)surface=value;},
+    unverifiedDraft:fixtureScope?isExampleSite:null,
+    onAddressOpen(site,status){
+      if(!fixtureScope||site.road!==sampleRoad||status.state!=='UNVERIFIED')return;
+      const query=scopedDocument.getElementById('address-query');
+      query.focus({preventScroll:true});
+      query.dispatchEvent(new window.Event('input',{bubbles:true}));
+      scopedDocument.getElementById('address-selected-title').textContent='예시 주소';
+    },
+    async applyScenario({screen='q1',state='before',payload=null}={}){
+    if(!environment.fixtureScope)throw Error('QUOTE_SCENARIO_SCOPE_REQUIRED');
+    const {document,quoteMode,simpleMode,guardPendingEdits,blank,empty,blankSite,blankAllocation,regionSelection,
+      addressFields,quoteDraftBridge,show,q4BodyExpanded,changeOpen,err,$,q3ReadInputs,q3PaintAddress,q3SyncSaveAction,
+      addSite,editSite,q3PaintErrors,openRegularQ4,simpleVerdict,orderVerdict,errorAt}=surface;
+    if(environment.disposed)return {ok:false,status:'DISPOSED'};
+    if(screen==='quote-review'||screen==='review')screen=simpleMode?'q2':'q4';
+    if(!['q1','q2','q3','q4'].includes(screen))throw Error('QUOTE_SCENARIO_SCREEN');
+    if(document.querySelector('dialog[open]')||!guardPendingEdits('scenario'))return {ok:false,status:'SCENARIO_REMOUNT_REQUIRED'};
+    const missingOrder=!simpleMode&&screen==='q4'&&['missing','missing-dialog'].includes(state);
+    let candidate=payload;
+    const useExamples=!payload&&!simpleMode&&screen==='q4';
+    if(!candidate){
+      candidate={...blank(),allocationRevision:0,open:screen};
+      const noSpec=screen==='q1'&&['before','guest','error'].includes(state)||screen==='q2'&&state==='empty';
+      if(!noSpec){
+        const line={...empty(),housing:'1',size:'대란',pack:'30',qty:screen==='q2'&&state==='error'?'':'100',price:screen==='q2'&&state==='error'?'':'5000',qtyUnit:'tray'};
+        // The mixed review example is one known SKU. A fresh UUID on each
+        // mount breaks the aria-controls path for every saved position inside
+        // its order panel. Real drafts and supplied payloads keep their IDs.
+        if(useExamples&&state==='mixed')line.id='sku-review-mixed-large-30';
+        candidate.lines=[line];candidate.current=line.id;
+        if(screen==='q2'&&state==='mixed'&&!simpleMode){
+          candidate.lines.push({...empty(),housing:'2',size:'특란',pack:'10',qty:'',price:'',qtyUnit:'pack'});
+        }
+        if(screen==='q2'&&state==='single'&&!simpleMode){
+          const site={...blankSite(),name:'연구 매장 1',contactPhone:'010-1234-5678'};
+          candidate.locations=[site];
+          candidate.allocations=[{...blankAllocation(line.id,site.id),mode:'ONCE',modeExplicit:true,
+            oneTimeDeliveryQty:line.qty,qty:line.qty,qtySource:'user'}];
+        }
+        if(screen==='q2'&&state==='unknown'&&!simpleMode)line.price='';
+        if(simpleMode){
+          if(screen==='q2'&&state==='single'){line.qty='1';candidate.simpleQuote.orderKind='ONCE';}
+          if(screen!=='q3'){
+            candidate.simpleQuote.sharedRegionSelection=regionSelection('1100000000','1111000000');
+            candidate.simpleQuote.sharedRegion='서울특별시 종로구';
+          }
+          if(screen==='q2'&&state==='unknown'){candidate.simpleQuote.specUnknown=true;candidate.simpleQuote.unknownMonthly={qty:'100',unit:'tray',budget:''};}
+          if(screen==='q4'){candidate.simpleQuote.orderKind=state==='missing'?'':'FLEX';candidate.simpleQuote.flexBasis=state==='missing'?'':'DAILY';}
+        }else if(screen==='q4'||screen==='q3'&&!['no-sites','member-empty'].includes(state)){
+          // These are editable model fixtures, never asserted address/DNS proof.
+          const site={...blankSite(),name:state==='long-name'?'오더 연구 매장 서울 종로구 중앙시장 본점 별관 2층 식자재 입고 담당 사업장':'연구 매장 1',contactPhone:'010-1234-5678',email:'',basicInfoDraft:true};
+          if(screen==='q3'&&state==='open')Object.assign(site,{road:sampleRoad,postal:'03172',addressState:'UNVERIFIED'});
+          candidate.locations=[site];
+          if(screen!=='q3')candidate.allocations=[{...blankAllocation(line.id,site.id),modeExplicit:!missingOrder,qty:missingOrder?'':'10',qtySource:'user'}];
+          if(screen==='q4'&&['mixed','closed'].includes(state)){
+            const second={...blankSite(),name:'연구 매장 2',contactPhone:'010-2345-6789'};candidate.locations.push(second);
+            candidate.allocations.push({...blankAllocation(line.id,second.id),mode:'ONCE',modeExplicit:true,oneTimeDeliveryQty:'20',qty:'20',qtySource:'user'});
+          }
+          if(useExamples)candidate.locations.forEach((row,i)=>Object.assign(row,{
+            road:i?'서울 중구 세종대로 110':sampleRoad,postal:i?'04524':'03172',
+            region:i?'서울특별시 중구':'서울특별시 종로구',detail:'검토용 매장 '+(i+1)+'호',
+            dropoff:'매장 입구',storePhone:'02-0000-000'+(i+1),email:'order-qa'+(i+1)+'@example.com',
+            addressState:'UNVERIFIED',basicInfoDraft:true
+          }));
+        }
+      }
+    }
+    const previousExamples=new Map(exampleSites);
+    exampleSites.clear();
+    if(useExamples)for(const row of candidate.locations)exampleSites.set(row.id,exampleFields(row));
+    const restored=await quoteDraftBridge.restore(candidate,{isCurrent:()=>!environment.disposed});
+    if(!restored.ok){exampleSites.clear();for(const [id,value]of previousExamples)exampleSites.set(id,value);}
+    if(!restored.ok||environment.disposed)return restored;
+    if(!show('form',false))return {ok:false,status:'SCENARIO_NAVIGATION_BLOCKED'};
+    // Expand the saved row and expose only its real Q4 verdict. Do not
+    // simulate submitting the entire quote or promote the Q3 address draft.
+    environment.showMissingOrder=missingOrder;
+    const {state:S,simpleUI}=surface;
+    if(missingOrder&&S.lines[0])q4BodyExpanded.set(S.lines[0].id,true);
+    changeOpen(screen);
+    if(screen==='q2')err('err-q2','');
+    if(screen==='q3'&&simpleMode&&state==='incomplete')simpleUI.revealRegions(false);
+    if(screen==='q3'&&['new-site','new-site-save','duplicate-site'].includes(state)&&!$('add-site').hidden){
+      $('add-site').click();
+      if(state!=='new-site'){
+        const profile=await environment.siteDirectory?.example(state==='duplicate-site');
+        if(!profile||environment.disposed||!surface.siteEditing)return {ok:false,status:'DIRECTORY_EXAMPLE_UNAVAILABLE'};
+        Object.assign(surface.siteEditing,addressFields(profile));
+        $('site-name').value=profile.name;OrderPhone.set($('site-contact-phone'),profile.contactPhone);
+        OrderEmailUI.instance($('site-email')).reset(profile.email);
+        q3ReadInputs();q3PaintAddress();q3SyncSaveAction();
+      }
+    }
+    if(screen==='q3'&&state==='address-search'){
+      if(simpleMode)addSite();else editSite(S.locations[0]?.id);
+      $('q3-address-slot').click();
+    }
+    if(screen==='q1'&&state==='edit')document.querySelector('[data-edit]')?.click();
+    if(screen==='q3'&&['open','incomplete','long-name'].includes(state)&&!simpleMode){
+      editSite(S.locations[0]?.id);
+      if(state==='incomplete')q3PaintErrors(OrderSiteContract.issues(surface.siteEditing),{focus:false});
+    }
+    if(screen==='q4'&&['open','missing-dialog'].includes(state)&&!simpleMode&&S.allocations[0])openRegularQ4(S.allocations[0].id,document.querySelector('[data-edit-allocation]'));
+    if(['q3','q4'].includes(screen)&&state==='closed')changeOpen('');
+    if(!missingOrder&&(state==='error'||state==='missing')){
+      const issue=(simpleMode?simpleVerdict():orderVerdict('full')).fieldErrors.find(value=>value.stage===screen);
+      if(issue)errorAt(screen,issue.message);
+      // Show a missing day in this review fixture without making preferred
+      // dates mandatory for live quotes.
+      if(screen==='q4'&&state==='missing'&&simpleMode)simpleUI.showDateError();
+    }
+    environment.notify({mode:quoteMode,page:surface.page,step:surface.state.open,scenario:{screen,state}});
+    return {ok:true,status:'SCENARIO_READY',screen,state};
+  },
+window:scopedWindow,location,history,localStorage:local,sessionStorage:session,fetch:fetcher,
     siteDirectory:mountSiteDirectoryChoice(root,{mode,context,adapter:services.adapter,signal:controller.signal}),
     openBusinessDirectory:()=>onNavigate({type:'application',screen:'store-settings',state:'list'}),
     requestDetailedLogin:()=>onNavigate({type:'mode',mode:'detailed'}),
@@ -184,7 +315,7 @@ export function createResearchQuoteEnvironment(root,{mode,services={},onNavigate
         navigation(target);
       }
     },
-    readQuotePreview:options=>readQuotePreview(services.adapter,{...options,storage:local,crypto:window.crypto,mode}),
+    readQuotePreview:fixtureScope?null:options=>readQuotePreview(services.adapter,{...options,storage:local,crypto:window.crypto,mode}),
     externalHeader,fixtureScope,canFocus,showModal,addressService:services.addressService||services.regular?.addressService||services.address,
     storageOptions:{...services.storage,localStorage:local,sessionStorage:session,locks:services.storage?.locks||window.navigator.locks,crypto:services.storage?.crypto||window.crypto,now:services.now||Date.now,...services.repository?.storageOptions,partition,keyPrefix:'order_application_quote_v1_'},
     setTimeout(fn,ms,...args){let id;id=window.setTimeout(()=>{timers.delete(id);if(!disposed)fn(...args);},ms);timers.add(id);return id;},
@@ -198,7 +329,7 @@ export function createResearchQuoteEnvironment(root,{mode,services={},onNavigate
       for(const id of timers)window.clearTimeout(id);for(const id of frames)window.cancelAnimationFrame(id);for(const item of observers)item.disconnect();
       timers.clear();frames.clear();observers.clear();for(const cleanup of cleanups.reverse())cleanup();listeners.length=0;
       for(const [key,{before,value}]of globals)if(window[key]===value){if(before)Object.defineProperty(window,key,before);else delete window[key];}
-      globals.clear();pagehide.clear();cleanups.length=0;quoteSync=null;
+      globals.clear();pagehide.clear();cleanups.length=0;quoteSync=null;surface=null;exampleSites.clear();
     },
     get disposed(){return disposed;},
     inspect:()=>({disposed,timers:timers.size,frames:frames.size,observers:observers.size,listeners:listeners.length,globals:globals.size,modalHistory:modalState(historyState)}),
@@ -207,14 +338,13 @@ export function createResearchQuoteEnvironment(root,{mode,services={},onNavigate
 }
 
 const defaultModules=async()=>{
-  const [app,review,ui,integrations,menu,controls]=await Promise.all([
-    import('/ia/research-assets/web/app.mjs'),import('/ia/research-assets/web/q4-review.mjs'),
-    import('/ia/research-assets/web/common-ui.mjs'),
+  const [entry,integrations,menu,controls]=await Promise.all([
+    import('/ia/research-assets/web/main.mjs'),
     import('/ia/research-assets/research/quote-integrations.mjs'),
     import('/ia/research-assets/web/quantity-menu.mjs'),
     import('/ia/research-assets/web/quote-controls.mjs'),
   ]);
-  return {...app,...review,...ui,...integrations,bindQuantityMenu:menu.bindQuantityMenu,focusQuotePhoneField:controls.focusQuotePhoneField,mountQuoteModePresentation:controls.mountQuoteModePresentation};
+  return {...entry,...integrations,bindQuantityMenu:menu.bindQuantityMenu,focusQuotePhoneField:controls.focusQuotePhoneField,mountQuoteModePresentation:controls.mountQuoteModePresentation};
 };
 
 export async function mountResearchQuote(root,options={}){
@@ -236,7 +366,7 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
   const layout=doc.createElement('template');layout.innerHTML=markup;
   if(layout.content.querySelector('script,iframe,header.header'))throw Error('QUOTE_TEMPLATE_OWNS_APPLICATION_SHELL');
   const footer=layout.content.querySelector('template[data-quote-company]');footer?.remove();
-  const content=doc.createElement('div');content.dataset.researchQuote=mode;content.append(layout.content.cloneNode(true));root.replaceChildren(content);
+  const content=doc.createElement('div');content.dataset.researchQuote=mode;content.dataset.quoteScope='';content.append(layout.content.cloneNode(true));root.replaceChildren(content);
   const links=[];
   if(styles)for(const name of ['styles.css','date-field.css','spinning-counter.css','quote-form.css','quote-controls.css']){
     const link=doc.createElement('link');link.rel='stylesheet';link.href=ASSET_BASE+'web/'+name;link.dataset.researchQuoteStyle=name;doc.head.append(link);links.push(link);
@@ -252,11 +382,11 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
     if(!regular?.hasRegularGlobals?.(win))releaseGlobals=regular?.installRegularGlobals?.(win);
     environment=createResearchQuoteEnvironment(content,{mode,services:{...services,repository},onNavigate,onState,namespace,fixtureScope,partition:repository.partition});
     content.addEventListener('click',modules.focusQuotePhoneField);
-    modules.installRegularQuoteUI(environment);
-    app=modules.createOrderApp({quoteMode:mode,issuedQuotes:environment.issuedQuotes,
-      onModeRequest:toSimple=>onNavigate({type:'mode',mode:toSimple?'simple':'detailed',page:'form'}),quoteProvider:services.quoteProvider||null,onAuthRequest:services.onAuthRequest||null,researchEnvironment:environment});
-    const review=modules.createQ4Review({bridge:app.regularBridge,researchEnvironment:environment});app.connectQ4(review);
-    await app.boot();if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');
+    environment.periodOptions=modules.calculatorPeriods;
+    environment.sharedCountLimit=99999;
+    await modules.mountOrderEditor({environment,quoteMode:mode,issuedQuotes:environment.issuedQuotes,
+      onModeRequest:toSimple=>onNavigate({type:'mode',mode:toSimple?'simple':'detailed',page:'form'}),quoteProvider:services.quoteProvider||null,onAuthRequest:services.onAuthRequest||null},editor=>{app=editor;});
+    if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');
     releaseCompany=mountQuoteCompany(root,content,footer,services.companyApi);
     releaseModePresentation=modules.mountQuoteModePresentation(content,environment);
     // Mount only after the picker opens, so the shared listbox belongs to the native modal.
@@ -278,15 +408,15 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
       if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');
     }
     let disposed=false;
-    const notify=()=>{if(!disposed)onState({...app.researchBridge.inspect(),snapshot:app.researchBridge.snapshot()});};
-    const navigate=options=>{const result=app.researchBridge.navigate(options);notify();return result;};
+    const notify=()=>{if(!disposed)onState({...app.editor.inspect(),snapshot:app.editor.snapshot()});};
+    const navigate=options=>{const result=app.editor.navigate(options);notify();return result;};
     const abort=()=>controller.dispose();
     controller={mode,fixtureScope,app,sync,repository,ready:Promise.resolve(app),navigate,
-      snapshot:()=>app.researchBridge.snapshot(),inspect:()=>({...app.researchBridge.inspect(),lifecycle:environment.inspect()}),
-      canLeave:()=>app.researchBridge.canLeave(),prepareNavigation:()=>app.researchBridge.prepareNavigation(),save:()=>app.researchBridge.save(),
+      snapshot:()=>app.editor.snapshot(),inspect:()=>({...app.editor.inspect(),lifecycle:environment.inspect()}),
+      canLeave:()=>app.editor.canLeave(),prepareNavigation:()=>app.editor.prepareNavigation(),save:()=>app.editor.save(),
       async restoreDraft(record){if(record?.mode!==mode)return {ok:false,status:'MODE_MISMATCH'};const result=await repository.restore(mode,app.quoteDraftBridge,{expectedRevision:record.revision,expectedToken:record.versionToken,signal,isCurrent:()=>!disposed});notify();return result;},
       async applyScenario(value){
-        const result=await app.researchBridge.applyScenario(value);
+        const result=await environment.applyScenario(value);
         if(fixtureScope&&result.ok&&value.screen==='q3'&&businessPicker&&
             ['open','long-name','member-saved','member-empty','saved-picker','no-sites'].includes(value.state)){
           await businessPicker.refreshAvailability();
@@ -300,12 +430,12 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
         notify();return result;
       },
       back(){if(!environment.inspect().modalHistory)return false;environment.history.back();return true;},
-      async flush(){const saved=await app.researchBridge.flushDraft();return saved.ok&&sync?sync.flush():saved;},
-      dispose(){if(disposed)return;disposed=true;signal?.removeEventListener('abort',abort);content.removeEventListener('order-quote-committed',notify);content.removeEventListener('change',notify);releaseCompany?.();releaseModePresentation?.();app.researchBridge.dispose();regular?.releaseWithin?.(content);releaseGlobals?.();if(ownsRepository)repository.dispose();for(const link of links)link.remove();content.remove();ownedRoots.delete(root);},
+      async flush(){const saved=await app.editor.flushDraft();return saved.ok&&sync?sync.flush():saved;},
+      dispose(){if(disposed)return;disposed=true;signal?.removeEventListener('abort',abort);content.removeEventListener('order-quote-committed',notify);content.removeEventListener('change',notify);releaseCompany?.();releaseModePresentation?.();app.editor.dispose();regular?.releaseWithin?.(content);releaseGlobals?.();if(ownsRepository)repository.dispose();for(const link of links)link.remove();content.remove();ownedRoots.delete(root);},
     };
     ownedRoots.set(root,controller);content.addEventListener('order-quote-committed',notify);content.addEventListener('change',notify);signal?.addEventListener('abort',abort,{once:true});
     navigate({step,page:'form'});return controller;
-  }catch(error){releaseCompany?.();releaseModePresentation?.();app?.researchBridge?.dispose();environment?.dispose();regular?.releaseWithin?.(content);releaseGlobals?.();if(ownsRepository)repository?.dispose();for(const link of links)link.remove();content.remove();throw error;}
+  }catch(error){releaseCompany?.();releaseModePresentation?.();app?.editor?.dispose();environment?.dispose();regular?.releaseWithin?.(content);releaseGlobals?.();if(ownsRepository)repository?.dispose();for(const link of links)link.remove();content.remove();throw error;}
 }
 
 export {researchQuoteCss} from './quote-style.mjs';

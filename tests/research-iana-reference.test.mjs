@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {after, test} from 'node:test';
-import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
+import {mkdtemp, mkdir, writeFile, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -103,7 +103,10 @@ test('actual quote contact boot reuses shared contact owner and reads the same b
   const shared=await (await serveResearchAsset(researchAssetBase+'bridge/contact-ui.mjs')).text();
   const quote=await (await serveResearchAsset(researchAssetBase+'web/contact-ui.mjs')).text();
   const referencePath=researchAssetBase+'assets/iana-reference.json';
-  assert.ok(shared.includes(referencePath));assert.ok(quote.includes(referencePath));
+  // The host owns the pinned transport. Importing the unmodified product
+  // module below must retain that same owner, including its reference URL.
+  assert.ok(shared.includes(referencePath));
+  assert.equal(quote,await readFile(new URL('../src/server/order-engine/browser/contact-ui.mjs',import.meta.url),'utf8'));
   await mkdir(join(directory,'bridge'),{recursive:true});
   await writeFile(join(directory,'bridge/contact-ui.mjs'),shared.split('\n').map(line=>
     line.startsWith('import ')?line.replaceAll(researchAssetBase,pathToFileURL(directory+'/').href):line).join('\n'));
