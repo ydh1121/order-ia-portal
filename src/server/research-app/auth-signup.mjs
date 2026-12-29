@@ -28,8 +28,7 @@ function signupPresentation(win,accountViews){
     if(check?.checked)return true;
     if(check){
       check.setAttribute('aria-invalid','true');
-      check.focus({preventScroll:true});
-      check.closest('label').scrollIntoView({block:'nearest'});
+      accountViews.reportConsentError(root,check);
     }
     return false;
   }
@@ -134,7 +133,7 @@ export function signupSource(source,replaceOne,replaceSyntax){
   result=replaceOne(result,"required:root.querySelector('[name=required-consent]').checked",
     "required:root.querySelector('[name=required-consent]').checked,privacyAck:Boolean(root.querySelector('[name=privacy-ack]')?.checked)");
   const requiredGuard="if(!agreed){consent.focus({preventScroll:true});return;}";
-  result=replaceOne(result,requiredGuard,requiredGuard+'if(!signupPresentation.acknowledged(root))return;');
+  result=replaceOne(result,requiredGuard,'if(!agreed){accountViews.reportConsentError(root,consent);return;}if(!signupPresentation.acknowledged(root))return;');
   result=replaceSyntax(result,/if\(a==='allow-notices'\|\|a==='skip-notices'\)\{[\s\S]*?\n      \}/g,
     "if(a==='allow-notices'||a==='skip-notices'){accountViews.answerNotice(root,a);return;}");
   result=replaceSyntax(result,/const choice=root\.querySelector\('\[data-opt-choice\]'\);\n        if\(!root\.querySelector\('\[name=marketing-consent\]'\)[^\n]+\n[^\n]+\n        \}/g,
