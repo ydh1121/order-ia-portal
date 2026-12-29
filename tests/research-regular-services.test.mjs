@@ -1,4 +1,5 @@
-import {getResearchQuoteSource} from '../src/server/research-app/quote-source-adapter.mjs';
+import {quoteInput} from '#order/research-inputs';
+import {getResearchQuoteSource,getResearchQuoteMarkup} from '../src/server/research-app/quote-source-adapter.mjs';
 import {researchAssets} from '../src/server/research-app/assets.gen.mjs';
 import assert from 'node:assert/strict';
 import {after, test} from 'node:test';
@@ -9,7 +10,7 @@ import {pathToFileURL} from 'node:url';
 import {createRequire} from 'node:module';
 import {createHash, webcrypto} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
-import {quoteFiles, quoteTemplate} from '../src/server/r3-product-sources.mjs';
+import {quoteFiles} from '../src/server/r3-product-sources.mjs';
 import {researchAssetBase, serveResearchAsset} from '../src/server/research-app/page.mjs';
 import {mountSheetGesture, revealSheetField} from '../src/server/order-engine/browser/bottom-sheet.mjs';
 import {regularContactModuleSource, regularServiceSourceIdentity} from '../src/server/research-app/regular-service-assets.mjs';
@@ -69,12 +70,35 @@ test('the served quote controls and sheet gesture belong to one pinned product c
   const {customerUI} = await regularServiceSourceIdentity();
   assert.match(customerUI.commit, /^[0-9a-f]{40}$/);
   assert.deepEqual(customerUI.files.map(item => item.source).sort(), [
-    'web/account-controls.css', 'web/address-ui.mjs', 'web/bottom-sheet.mjs',
-    'web/brand-account-menu.mjs', 'web/business-directory.mjs', 'web/calculator-period.mjs', 'web/contact-ui.mjs', 'web/intro-pagination.mjs', 'web/issued-pass.mjs',
-    'web/management.mjs', 'web/notification-preferences-ui.mjs', 'web/notifications.mjs',
-    'web/quantity-menu.mjs', 'web/quote-controls.css', 'web/quote-controls.mjs',
-    'web/saved-quote-panel.mjs', 'web/spinning-counter.mjs'
+    'web/account-access.css','web/account-access.mjs','web/account-controls.css','web/account-panels.mjs',
+    'web/address-ui.mjs','web/bottom-sheet.mjs','web/brand-account-menu.mjs','web/business-directory.mjs',
+    'web/calculator-period.mjs','web/contact-ui.mjs','web/customer-operations.mjs','web/intro-pagination.mjs',
+    'web/issued-pass.mjs','web/magnetic-action.mjs','web/management.mjs','web/notification-preferences-ui.mjs',
+    'web/notifications.mjs','web/order-menu.mjs','web/passes.mjs','web/quantity-menu.mjs',
+    'web/quote-controls.css','web/quote-controls.mjs','web/saved-quote-panel.mjs','web/service-center.mjs',
+    'web/spinning-counter.mjs',
   ]);
+  assert.deepEqual(customerUI.inputs.map(item=>item.source).sort(), [
+    'web/address-contract.mjs','web/address-service.mjs','web/allocation-ui.mjs','web/app.mjs',
+    'web/approved-schedule.mjs','web/brand.mjs','web/business-verification.css','web/business-verification.mjs',
+    'web/cadence-contract.mjs','web/code1-jelly.mjs','web/common-ui.mjs','web/date-field.css',
+    'web/date-field.mjs','web/index.html','web/introduction.css','web/introduction.mjs',
+    'web/main.mjs','web/numeric-input.mjs','web/order-date.mjs','web/q2-cost.mjs',
+    'web/q4-date.mjs','web/q4-planning.mjs','web/q4-review.mjs','web/q4-validation.mjs',
+    'web/quantity-contract.mjs','web/quote-document.mjs','web/quote-form.css','web/quote-mode-switch.mjs',
+    'web/quote-result-screen.mjs','web/quote-result.mjs','web/region-reference.mjs','web/simple-quote-contract.mjs',
+    'web/simple-quote-ui.mjs','web/simple-region-ui.mjs','web/spinning-counter.css','web/storage.mjs',
+    'web/styles.css',
+  ]);
+  for(const {source,sha256} of customerUI.inputs){
+    const original=quoteInput(source);
+    assert.equal(createHash('sha256').update(original).digest('hex'),sha256,source);
+    if(source.endsWith('.mjs')){
+      const response=await serveResearchAsset(researchAssetBase+source);
+      assert.equal(response.status,200,source);
+      assert.equal(await response.text(),getResearchQuoteSource(source,original).replaceAll('/ia/research-assets/',researchAssetBase),source);
+    }
+  }
   for (const {source, path, sha256} of customerUI.files) {
     const assetPath=Object.hasOwn(researchAssets,source)?source:'order-engine/'+path;
     const asset = await serveResearchAsset(researchAssetBase + assetPath);
@@ -558,7 +582,7 @@ test('business management saves full controllers and the original Q3 picker cons
       save: async (next, {canCommit}) => {assert.equal(canCommit(), true); state = structuredClone(next); return {ok: true};}, render() {},
       blankSite: () => ({status: 'NONE'}), addressFields: f.services.core.address.addressFields, addressStatus: f.services.core.address.addressStatus, simpleMode: false})};
     const template = f.document.createElement('template');
-    template.innerHTML = quoteTemplate;
+    template.innerHTML = getResearchQuoteMarkup();
     const stage = template.content.querySelector('#section-q3');
     stage.dataset.open = 'true';
     f.document.body.append(stage);

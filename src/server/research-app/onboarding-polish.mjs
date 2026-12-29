@@ -1,11 +1,6 @@
 import {browserFunction} from '../browser-source.mjs';
-import {simpleBoltPath} from './order-menu.mjs';
-import {introArt} from '#order/intro-art';
-import {introSlide, introOffset, introDuration, mountIntroPagination} from '../order-engine/browser/intro-pagination.mjs';
-import {createCompanySheet} from './company-footer.mjs';
-import {actionPressScale} from './interaction-polish.mjs';
-import {onboardingCardResizeSource} from '../product-ui/onboarding-card-resize.mjs';
-import {onboardingMarketChartSource} from '../product-ui/onboarding-market-chart.mjs';
+import {introArt,quoteInput} from '#order/research-inputs';
+import {introMarkup} from '../order-engine/browser/intro-pagination.mjs';
 import {onboardingGooeyCss} from '../product-ui/onboarding-gooey-style.mjs';
 
 const once=(source,before,after)=>{if(source.split(before).length!==2)throw Error('RESEARCH_ONBOARDING_SOURCE_CHANGED:'+before.slice(0,80));return source.replace(before,after);};
@@ -85,283 +80,42 @@ export function researchGooeySource(source){
 `);
 }
 
+// Only the screen key, header and review shortcuts come from the catalogue.
+// All visible steps, company information and their actions belong to the pinned product.
+const targets={simple:'simple-r3/',detailed:'detailed-r3/'};
+function customerStyles(){
+  const styles=quoteInput('web/introduction.css').split('/* Introduction */')[1]?.split('/* End introduction */')[0];
+  if(!styles?.includes('/* Introduction layout */'))throw Error('RESEARCH_INTRO_SOURCE_MISSING');
+  return styles.split('/* Introduction layout */');
+}
 export function researchOnboardingMarkup(html){
-  // Use the pinned product slide for direct entry and the swipe neighbour.
-  // Only the published artwork URLs and the surrounding session belong here.
-  const step=Number(html.match(/data-intro-step="([123])"/)?.[1]);
-  if(step){
-    const art=step===1?html.match(/<img class="ob-art"[^>]* data-intro-art[^>]*>/)?.[0]:
-      introImage(step===2?'farm-delivery':'multiple-stores');
-    if(!art)throw Error('RESEARCH_INTRO_ART_MISSING');
-    html=section(html,'<div class="ob-copy">','<nav class="ob-pages"',introSlide(step).replace('<img data-intro-art>',()=>art));
-  }
-  html=html.replace(/data-intro-icon="search"><g data-icon-lens>.*?<\/g>/g,
-    'data-intro-icon="bolt"><g data-icon-lens data-icon-bolt><path d="'+simpleBoltPath+'"/></g>');
-  return html.replaceAll('.ob.member:has(.step-4)', '.ob.member[data-intro-step="4"]').replace('<h2>사업자 정보</h2>','').replaceAll('<dd>등록 필요</dd>','<dd>미등록</dd>')
-    .replace('<small>비회원도 가능해요</small>','').replace('<small>회원만 가능해요</small>','');
+  const match=html.match(/<section class="ob (member|guest) [^"]*" data-intro-step="([1-4])">/);
+  if(!match)throw Error('RESEARCH_INTRO_FRAME_MISSING');
+  const step=Number(match[2]),member=match[1]==='member';
+  const opened=match[0].includes('footer-open');
+  const brand=html.match(/<span class="ob-dots-logo"[^>]*>(<svg[\s\S]+?<\/svg>)/)?.[1];
+  const header=html.match(/<header>[\s\S]+?<\/header>/)?.[0];
+  const quick=html.match(/<nav class="ob-quick"[\s\S]+?<\/nav>/)?.[0];
+  const name=['egg-cup','farm-delivery','multiple-stores'][step-1];
+  const art=step===1?html.match(/<img class="ob-art"[^>]* data-intro-art[^>]*>/)?.[0]:
+    name?'<img class="ob-art" width="287" height="226" alt="" data-intro-art src="'+introArt(name)+'">':'';
+  if(!header||!brand||(member&&!quick)||(name&&!art))throw Error('RESEARCH_INTRO_ART_MISSING');
+  const prefix=html.slice(0,match.index).replace(/<style id="r3-qa-interaction-intro">[\s\S]+?<\/style>/,
+    ()=>'<style id="r3-qa-interaction-intro">'+customerStyles()[0]+'</style>');
+  const frame=introMarkup({member,step,opened,brand,header,quick,art,targets});
+  return prefix+frame+html.slice(html.lastIndexOf('</section>')+'</section>'.length);
 }
 
-function introImage(name){
-  return '<img class="ob-art" width="287" height="226" alt="" data-intro-art src="'+introArt(name)+'">';
-}
-
-// Keep the original hit area and native activation. A pointer never positions
-// button text, even when a press starts near the edge of the control.
-function introductionButtons(source){
-  source=once(source,'let px=0,py=0,surfaceAnim=', 'let surfaceAnim=');
-  source=section(source,'  const shift=(x,y,scale=1)=>','  const opts={signal:listeners.signal};',`  const pressedTransform='scale(${actionPressScale})';
-  function stopAnimations(){
-    surfaceAnim?.cancel();labelAnim?.cancel();surfaceAnim=labelAnim=null;
-  }
-  function reset(){
-    stopAnimations();pressed=false;pressId=null;
-    surface.style.transform=label.style.transform='';button.dataset.magneticAction='rest';
-  }
-  function down(e){
-    if(button.disabled||pressed||button.dataset.magneticAction==='pull'||quiet())return;
-    if(e.type==='keydown'){
-      if(e.repeat||e.isComposing||e.defaultPrevented||![' ','Enter'].includes(e.key))return;
-      pressId=e.key;
-    }else{
-      if(e.button!==0||e.isPrimary===false)return;
-      pressId=e.pointerId;
-    }
-    const a=view.getComputedStyle(surface).transform,b=view.getComputedStyle(label).transform;
-    stopAnimations();pressed=true;
-    surface.style.transform=label.style.transform=pressedTransform;
-    surfaceAnim=surface.animate?.([{transform:a},{transform:surface.style.transform}],{duration:90,easing:'ease-out'});
-    labelAnim=label.animate?.([{transform:b},{transform:label.style.transform}],{duration:90,easing:'ease-out'});
-    button.dataset.magneticAction='pressed';
-  }
-  function release(e){
-    if(!pressed||(e.key??e.pointerId)!==pressId)return;
-    const a=view.getComputedStyle(surface).transform,b=view.getComputedStyle(label).transform;
-    const remaining=Math.max(0,90-(surfaceAnim?.currentTime??90));
-    reset();
-    if(!quiet()){
-      // Even on a quick tap the two siblings complete one identical press.
-      const frames=from=>[
-        {transform:from},
-        ...(remaining?[{transform:pressedTransform,offset:remaining/(remaining+150)}]:[]),
-        {transform:'none'}
-      ];
-      const timing={duration:remaining+150,easing:'ease-out'};
-      surfaceAnim=surface.animate?.(frames(a),timing);
-      labelAnim=label.animate?.(frames(b),timing);
-    }
-  }
-  function activateLogin(open){
-    if(button.dataset.magneticAction==='pull')return;
-    if(pressed)release({key:pressId});
-    if(quiet()||!labelAnim?.finished){open();return;}
-    // Reuse the release already in progress. Do not shrink or fade the
-    // label again between native activation and the bottom sheet opening.
-    button.dataset.magneticAction='pull';
-    labelAnim.finished.then(()=>{
-      if(button.dataset.magneticAction!=='pull')return;
-      reset();open();
-    },()=>{});
-  }
-  function setLabel(value){if(label.textContent!==value)label.textContent=value;}
-`);
-  source=once(source,"button.addEventListener('pointermove',lean,opts);","button.addEventListener('keydown',down,opts);button.addEventListener('keyup',release,opts);");
-  source=once(source,'const control={setLabel,reset,destroy(){','const control={activateLogin,setLabel,reset,destroy(){');
-  return once(source,"        const [target,s]=b.dataset.mfGo.split('/');",`        const [target,s]=b.dataset.mfGo.split('/');
-        if(b.classList.contains('ob-login')&&magnetic?.activateLogin){
-          magnetic.activateLogin(()=>{if(!ctl.signal.aborted&&b.isConnected)api.select(target,s);});
-          return;
-        }`);
-}
-
-// A preview has no mounted controls. It comes from the same cached scene
-// as the committed page, so the image, cards and caption survive the handoff.
-function introSwipe(stage,api,signal,offsetFor,durationFor){
-  const doc=stage.ownerDocument,win=doc.defaultView,cache=new Map();
-  let main,step,neighbor,content=[],distance=0,frame=0,revision=0;
-  const enabled=()=>api.introPreview&&!api.reduced?.()&&stage.clientWidth>0;
-  function prepare(n){
-    if(n<1||n>4||cache.has(n))return;
-    const item={};cache.set(n,item);
-    item.ready=api.introPreview(n).then(html=>{
-      if(signal.aborted)return;
-      const template=doc.createElement('template');template.innerHTML=html;
-      const scene=template.content.querySelector('.ob .ob-main.step-'+n);
-      if(!scene)throw Error('INTRO_SOURCE_UNAVAILABLE');
-      const pane=doc.createElement('div');
-      pane.className='ob-neighbor step-'+n;
-      pane.dataset.introNeighbor=String(n);
-      pane.inert=true;pane.setAttribute('aria-hidden','true');
-      pane.append(scene.querySelector('.ob-copy'),scene.querySelector('.ob-visual'));
-      item.pane=pane;
-      for(const image of pane.querySelectorAll('img'))image.decode?.().catch(()=>{});
-      return pane;
-    }).catch(()=>{cache.delete(n);});
-  }
-  function clear(){
-    ++revision;
-    if(frame)win.cancelAnimationFrame(frame);
-    frame=0;distance=0;
-    for(const el of content)el.style.removeProperty('transform');
-    neighbor?.remove();neighbor=null;
-    stage.removeAttribute('data-intro-sliding');
-  }
-  function start(node,n){
-    clear();main=node;step=n;
-    content=[main.querySelector('.ob-copy'),main.querySelector('.ob-visual')];
-    if(enabled()){prepare(n-1);prepare(n+1);}
-  }
-  function paint(dx,target){
-    const width=stage.clientWidth,side=Math.sign(target-step),pane=cache.get(target)?.pane;
-    distance=dx;stage.dataset.introSliding='';
-    if(neighbor!==pane){
-      neighbor?.remove();neighbor=pane;
-      if(pane)stage.append(pane);
-    }
-    for(const el of content)el.style.transform='translate3d('+dx+'px,0,0)';
-    if(pane)pane.style.transform='translate3d('+(dx+side*width)+'px,0,0)';
-  }
-  function drag(dx){
-    if(!enabled())return;
-    const n=step-Math.sign(dx),width=stage.clientWidth;
-    if(frame)clear();
-    const stamp=++revision;
-    prepare(n);
-    const item=cache.get(n);
-    // A small, bounded resistance at the ends. No page wraps around.
-    const offset=offsetFor(dx,width,item);
-    paint(offset,n);
-    if(item&&!item.pane)item.ready.then(pane=>{if(pane&&stamp===revision)paint(offset,n);});
-  }
-  function settle(n,arrive){
-    const commit=Number.isInteger(n)&&n!==step&&n>=1&&n<=4;
-    if(!enabled()||(!commit&&!distance)){clear();if(commit)arrive();return;}
-    if(frame)win.cancelAnimationFrame(frame);
-    const stamp=++revision,target=commit?n:step-Math.sign(distance);
-    const run=()=>{
-      if(stamp!==revision||signal.aborted)return;
-      if(commit&&!cache.get(target)?.pane){clear();arrive();return;}
-      const width=stage.clientWidth,from=distance,to=commit?Math.sign(step-n)*width:0;
-      const duration=durationFor(from,to,width);
-      const begin=win.performance.now();
-      function tick(now){
-        if(stamp!==revision||signal.aborted)return;
-        const t=api.reduced?.()?1:Math.min(1,Math.max(0,now-begin)/duration);
-        paint(to+(from-to)*(1-t)**3,target);
-        if(t<1){frame=win.requestAnimationFrame(tick);return;}
-        frame=0;
-        if(commit)arrive();else clear();
-      }
-      tick(begin);
-    };
-    if(commit){prepare(n);cache.get(n).ready.then(run);}else run();
-  }
-  signal.addEventListener('abort',clear,{once:true});
-  return {start,drag,settle,clear};
-}
-
-export function researchOnboardingSource(source){
-  source=introductionButtons(source);
-  // The same outlined lightning silhouette appears on both controls. An
-  // upward charge precedes a quick downstroke and a soft return to rest.
-  source=once(source,'  const lens = simple',`  if(simple)return '<svg aria-hidden="true" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" data-intro-icon="bolt"><g data-icon-lens data-icon-bolt><path d="${simpleBoltPath}"/></g></svg>';
-  const lens = simple`);
-  source=once(source,'[[0,0,0],[2,-1,6],[-2,2,-6],[1,-1,4],[0,0,0]]','[[0,0,0],[.8,-1.6,6],[1.2,-2,8],[-1,1.6,-5],[.3,-.5,2],[0,0,0]]');
-  source=once(source,'duration:page?800:1000','duration:page?800:640');
-  // Remove guest captions from the runtime renderer as well as first paint.
-  // Keep needs-login and the original login destination for feedback pins.
-  source=once(source,"+(!member?'<small>'+(simple?'비회원도 가능해요':'회원만 가능해요')+'</small>':'')",'');
-  source=onboardingMarketChartSource(onboardingCardResizeSource(source),{keepBell:true});
-  // Slides 1–3 replace the CTA tray, unlike the 3↔4 member morph. Restore
-  // the corresponding control so another arrow key still reaches the scene.
-  source=once(source,'      const restore=main.contains(document.activeElement);',`      const restore=main.contains(document.activeElement);
-      const trayIndex=[...stage.querySelectorAll('.ob-tasks button')].indexOf(document.activeElement);`);
-  source=once(source,'      if(focusedMode||restore)(focusedMode||main).focus({preventScroll:true});',`      if(focusedMode||restore)(focusedMode||main).focus({preventScroll:true});
-      else if(trayIndex>=0)nextTray.querySelectorAll('button')[trayIndex]?.focus({preventScroll:true});`);
-  source=once(source,'<dd>등록 필요</dd>','<dd>미등록</dd>');
-  // Only login and the primary inline action use separate press layers.
-  // Member 2 and the two mode cards press as one piece.
-  source=once(source,"      if(prefix==='guest'&&step===4)return null;","      if(prefix==='member'&&(step===2||step===4))return null;");
-  source=once(source,"prefix==='member'?'.ob-mode.detail':'.ob-mode.simple'","prefix==='member'?'.ob-mode.detail':'.ob-login'");
-
-  // Let the browser pan a magnified page without advancing the carousel.
-  // The slide is replaced on every step, so track zoom on the stable shell.
-  source=once(source,"    on(shell,'pointerdown',e=>{",`
-    const viewport=w.visualViewport;
-    function syncIntroZoom(){
-      const zoomed=viewport?.scale>1.01;
-      shell.toggleAttribute('data-intro-zoomed',zoomed);
-      if(zoomed)endDrag();
-    }
-    if(viewport){syncIntroZoom();on(viewport,'resize',syncIntroZoom);}
-    on(shell,'pointerdown',e=>{
-      if(e.pointerType==='touch'&&(e.isPrimary===false||viewport?.scale>1.01)){
-        endDrag();return;
-      }`);
-  // A touch implicitly captures its initial child (art, text or a dot).
-  // When the main surface takes over, the child's bubbling capture loss
-  // must not terminate the new gesture. Vertical scrolling still cancels.
-  source=once(source,"on(shell,'lostpointercapture',e=>{if(drag?.id===e.pointerId)endDrag();});",
-    "on(shell,'lostpointercapture',e=>{if(drag?.id===e.pointerId&&drag.capture===e.target)endDrag();});");
-  // Use the existing axis arbitration and route owner. The navigation,
-  // login tray and footer never participate in the horizontal translation.
-  source=once(source,'    function endDrag(){',`    const swipe=(${browserFunction(introSwipe)})(stage,api,ctl.signal,${browserFunction(introOffset)},${browserFunction(introDuration)});
-    swipe?.start(main,step);
-    function endDrag(released=false){
-      if(!released&&drag?.axis==='x'&&!drag.dot)swipe?.settle();`);
-  source=once(source,'      exiting=false;endDrag();','      exiting=false;endDrag();swipe?.start(main,step);');
-  source=once(source,'    const go=n=>{','    const go=(n,slide=false)=>{');
-  source=once(source,'      if(exiting||n===step||n<1||n>4)return;',
-    '      if(exiting||n===step||n<1||n>4){if(slide)swipe?.settle();return;}');
-  source=once(source,"      Promise.resolve(api.select('onboarding',prefix+'-'+n)).then(ok=>{if(ok===false&&request===stepRequest)exiting=false;},()=>{if(request===stepRequest)exiting=false;});",`
-      const restore=()=>{if(request===stepRequest){exiting=false;swipe?.settle();}};
-      const arrive=()=>{
-        if(!ctl.signal.aborted&&request===stepRequest)Promise.resolve(api.select('onboarding',prefix+'-'+n)).then(ok=>{if(ok===false)restore();},restore);
-      };
-      if(slide&&swipe)swipe.settle(n,arrive);else arrive();`);
-  source=once(source,"e.target.closest('button:not([data-mf-intro])')","exiting||e.target.closest('button:not([data-mf-intro])')&&!(swipe&&e.target.closest('.ob-mode.card'))");
-  source=once(source,"      e.preventDefault();\n    });\n    on(w,'pointerup'",
-    "      e.preventDefault();if(!drag.dot)swipe?.drag(e.clientX-drag.x);\n    });\n    on(w,'pointerup'");
-  source=once(source,'const last=endDrag(),dx=','const last=endDrag(true),dx=');
-  source=once(source,'go(Number(closest.dataset.mfIntro));','go(Number(closest.dataset.mfIntro),true);');
-  source=once(source,'        }else go(step+(dx<0?1:-1));\n      }});',
-    '        }else go(step+(dx<0?1:-1),true);\n      }else if(last.axis&&!dot)swipe?.settle();});');
-  source=section(source,'window.ORDER_INTRO_PAGINATION=','window.ORDER_INTRO_ICON=',
-    'window.ORDER_INTRO_PAGINATION=('+browserFunction(mountIntroPagination)+');\n');
-  // Keep the authored icon trajectories. Idle starts are independently spaced
-  // 2–3 s apart, including playback. A click fits one complete cycle inside
-  // the button, including when activated without a preceding pointerdown.
-  source=once(source,'Promise.all(active.map(a=>a.finished)).then(schedule,()=>{});', 'schedule();');
-  source=once(source,"    button.addEventListener('pointerdown',play,{signal:signal.signal});",`    button.addEventListener('click',()=>{
-      play();
-      for(const motion of active)motion.playbackRate=motion.effect.getTiming().duration/260;
-    },{signal:signal.signal});`);
-
-  // Mode selection plays the card icon in place. Never stretch a copy of
-  // the button over the page. Inline actions have no icon and proceed directly.
-  source=once(source,"if(b.classList.contains('ob-mode')&&['simple-r3','detailed-r3'].includes(target)){",`if(b.classList.contains('ob-mode')){
-          if(exiting)return;
-          const selectMode=()=>{
-            if(ctl.signal.aborted||!b.isConnected)return;
-            Promise.resolve(api.select(target,s)).then(accepted=>{if(accepted===false||target==='login')exiting=false;},()=>{exiting=false;});
-          };
-          exiting=true;`);
-  source=once(source,"if(!exiting){exiting=true;modeMorph(b,false,()=>{if(!ctl.signal.aborted)api.select(target,s);});}",`const lens=b.querySelector('[data-icon-lens]')?.getAnimations?.()[0];
-          if(lens)lens.finished.then(selectMode,()=>{if(api.reduced?.())selectMode();else exiting=false;});
-          else selectMode();`);
-  // The retained header sits outside the page. Measure the whole page, not
-  // only the inset illustration column above the inline CTAs.
-  // Do not measure a returning member card partway through its entry
-  // animation. Back owns the transition until the original bounds are met.
-  source=once(source,"if(button){exiting=false;button.focus({preventScroll:true});modeMorph(button,true,()=>{});}",`if(button){
-        const grid=button.closest('.ob-mode-grid');
-        if(grid)grid.style.animation='none';
-        exiting=false;button.focus({preventScroll:true});modeMorph(button,true,()=>{});
-      }`);
-  source=once(source,"const from=button.getBoundingClientRect(),to=main.getBoundingClientRect();",
-    "const from=button.getBoundingClientRect(),to=root.getBoundingClientRect();");
-  source=once(source,"borderRadius:radius,opacity:.92","borderRadius:radius,opacity:button.querySelector('[data-intro-icon]') ? .32 : .92");
-  source=once(source,"'<h2>사업자 정보</h2><dl>'","'<dl>'");
-  source=once(source,"      if(badge){badge.textContent=count>99?'99+':String(count);badge.hidden=!count;}",`      if(badge){
+function installIntroduction(mountIntroScene,targets){
+  const noticeIcon = '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ob-notice-icon"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg>';
+  const marketNoticeIcon = "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"ob-market-notice-icon\" aria-hidden=\"true\" focusable=\"false\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path data-shape=\"egg\" d=\"M9.7 21C5 21 2.1 18.1 2.1 14.1C2.1 9.3 5.9 2 10.3 2C13.9 2 17.3 7.1 18.2 11.5\"/><path data-currency=\"KRW\" stroke-width=\"1.2\" d=\"M5.2 8.2L7.5 15.8L10 9.5L12.4 15.8L14.7 8.2M4.9 10.8H14.9M5.8 13.4H14\"/><path data-shape=\"price-trend\" d=\"M12 20.6L15.5 16.8L17.9 18.6L21.8 13.2\"/></svg>";
+  function mountQuick(root,api,ctl,quick,brandMenu,on){
+    const w=root.ownerDocument.defaultView;
+    let quickMenu=null;
+    function noticeState(snapshot){
+      if(!quick)return;
+      const count=Number.isSafeInteger(snapshot?.unread)&&snapshot.unread>0?snapshot.unread:0,badge=quick.querySelector('.quick-unread');
+      if(badge){
         badge.classList.add('t-badge');badge.hidden=false;badge.setAttribute('aria-hidden','true');
         let dot=badge.querySelector('.t-badge-dot');if(!dot){dot=document.createElement('span');dot.className='t-badge-dot';badge.replaceChildren(dot);}
         const label=count>99?'99+':String(count),open=String(count>0);
@@ -376,30 +130,34 @@ export function researchOnboardingSource(source){
           dot.textContent=label;dot.dataset.capped=String(count>99);
         }
         if(badge.dataset.open!==open)badge.dataset.open=open;
-      }`);
-  source=once(source,'    if(quick){\n      noticeState(brandMenu?.inspect());',`    const unsubscribeNotice=api.applicationHeader?.subscribe?.(noticeState);
+      }
+      quick.setAttribute('aria-label','알림'+(count?' · 읽지 않은 알림 '+count+'개':''));
+      quick.disabled=!api.loginRequired&&snapshot?.authenticated!==true;
+      if(quick.disabled||['open','opening'].includes(snapshot?.phase))quickMenu?.close();
+    }
+
+    const unsubscribeNotice=api.applicationHeader?.subscribe?.(noticeState);
     if(quick){
-      noticeState(brandMenu?.inspect());`);
-  // Keep one set of icons, labels and animation timings. Guest-only status
-  // screens replace all member actions before attaching the controller.
-  source=once(source,'quick.disabled=snapshot?.authenticated!==true;',
-    'quick.disabled=!api.loginRequired&&snapshot?.authenticated!==true;');
-  source=once(source,'],{trigger:quick,container:quick.parentElement,signal:ctl.signal,reduced:api.reduced});',
-    '].map(item=>item&&api.loginRequired?{...item,run:api.loginRequired}:item),{trigger:quick,container:quick.parentElement,signal:ctl.signal,reduced:api.reduced});');
-  // Lift the original notification controller into a single callable
-  // owner. Other member pages use the very same permissions, destinations,
-  // badge motion, pass order and chart handlers as the intro.
-  const notices=source.slice(source.indexOf('    let quickMenu=null;'),source.indexOf('    const brandMenu=api.applicationHeader?.menu'));
-  const dial=source.slice(source.indexOf('    const unsubscribeNotice='),source.indexOf("    on(window,'message'",source.indexOf('    const unsubscribeNotice=')));
-  if(!notices.includes('function noticeState(')||!dial.includes('function syncQuick('))throw Error('RESEARCH_DIAL_OWNER_CHANGED');
-  source=once(source,notices,'');
-  source=once(source,'onStateChange(snapshot){noticeState(snapshot);context.onStateChange?.(snapshot);}', 'onStateChange(snapshot){context.onStateChange?.(snapshot);}');
-  source=once(source,dial,`    const {quickMenu,unsubscribeNotice}=mountQuick(root,api,ctl,quick,brandMenu,on);
-`);
-  source=once(source,'  function mount(root,state,api) {',`  function mountQuick(root,api,ctl,quick,brandMenu,on){
-    const w=root.ownerDocument.defaultView;
-${notices}
-${dial}
+      noticeState(brandMenu?.inspect());
+      // The retained notification button owns the two connected destinations.
+      // Its account menu remains the source of permissions and unread state.
+      let deliveryRole;
+      function syncQuick(){
+        // Retained member slides can change the review persona without remounting.
+        const delivery=['supplier','campaign'].includes(api.adapter?.context?.persona);
+        if(deliveryRole===delivery)return;
+        quickMenu?.destroy();deliveryRole=delivery;
+        if(brandMenu)quickMenu=w.ORDER_ADMIN_MOTION?.mountGooey?.(root,[
+        deliveryRole?{id:'delivery-request',label:'배송 요청',icon:"<svg aria-hidden=\"true\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 17H2V5h12v12H8M14 9h4l4 5v3h-2m-6 0h2\"/><circle cx=\"6\" cy=\"17\" r=\"2.2\"/><circle cx=\"18\" cy=\"17\" r=\"2.2\"/></svg>",run:()=>api.select('delivery-request','ready')}:{id:'order-pass',label:'오더 패스',icon:"<svg class=\"ob-notice-icon\" data-order-pass-icon aria-hidden=\"true\" focusable=\"false\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.5 4.5h15A2.5 2.5 0 0 1 22 7v2.5a2.5 2.5 0 0 0 0 5V17a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17v-2.5a2.5 2.5 0 0 0 0-5V7a2.5 2.5 0 0 1 2.5-2.5Z\"/><path d=\"M16 5v2m0 4v2m0 4v2M12.5 13c0 4.2-6 4.2-6 0 0-2 1.45-5 3-5s3 3 3 5Z\"/></svg>",run:()=>brandMenu.open('manage.research.passes.grid',{title:'오더 패스'})},
+        {id:'market-price',label:'계란 시세',icon:marketNoticeIcon,run:()=>w.ORDER_OPEN_EGG_MARKET({
+          root,trigger:quick,readChart:api.readMarketChart,signal:ctl.signal,onNotifications:()=>brandMenu.open('notifications')
+        })},
+        deliveryRole?null:{id:'pass-order',label:'주문',icon:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h3l2.2 11.2h10.6l2.2-8H6.2"/><circle cx="9" cy="19.5" r="1"/><circle cx="17.2" cy="19.5" r="1"/></svg>',run:()=>w.ORDER_OPEN_PASS_ORDER({root,trigger:quick,adapter:api.adapter,signal:ctl.signal,onPasses:()=>brandMenu.open('manage.quotes')})}
+      ].map(item=>item&&api.loginRequired?{...item,run:api.loginRequired}:item),{trigger:quick,container:quick.parentElement,signal:ctl.signal,reduced:api.reduced});
+      }
+      syncQuick();on(root,'r3-onboarding-state',syncQuick);
+    }
+
     return {quickMenu:{close:()=>quickMenu?.close(),destroy:()=>quickMenu?.destroy()},unsubscribeNotice};
   }
   window.ORDER_MOUNT_RESEARCH_DIAL=(root,nav,api,ctl)=>{
@@ -412,27 +170,28 @@ ${dial}
     const {quickMenu,unsubscribeNotice}=mountQuick(root,api,ctl,quick,api.applicationHeader.menu,on);
     on(ctl.signal,'abort',()=>{unsubscribeNotice?.();quickMenu.destroy();});
   };
-  function mount(root,state,api) {`);
-  source=once(source,'    let paused=[];','');
-  source=section(source,'    const controller=w.ORDER_QA_SHEET?.(modal,[grip]',"    on(shell,'click',e=>{",`    const show=${browserFunction(createCompanySheet)}({
-      shell,stage,api,signal:ctl.signal,
-      pause(){quickMenu?.close();endDrag();magnetic?.reset();modeIcons?.pause();pill?.pause();brandMenu?.pause();},
-      resume(){modeIcons?.resume();pill?.resume();brandMenu?.resume();}
+  function mount(root,state,api){
+    const reviewQuick=(root,api,ctl,quick,brandMenu,on)=>{
+      const shell=root.querySelector('.ob'),context=api.brandAccount||window.ORDER_BRAND_ACCOUNT_CONTEXT||{};
+    on(window,'message',e=>{
+      if(api.mode==='product')return;
+      if(e.source!==parent||e.data?.scope!=='ORDER_R3_HOST'||e.data.type!=='memberArrival'||!brandMenu)return;
+      shell.dataset.memberArrival='true';
+      if(context.authenticated===true)brandMenu.arrival();
     });
-`);
-  source=once(source,"const [target,s]=b.dataset.mfGo.split('/');",`const [target,s]=b.dataset.mfGo.split('/');
-        if(target==='terms'&&!shade.hidden){
-          const height=modal.getBoundingClientRect().height;
-          show(false,{immediate:true,restoreFocus:false});
-          root.dispatchEvent(new CustomEvent('order:footer-terms',{bubbles:true,detail:{height,restore(){if(!ctl.signal.aborted){show(true,{immediate:true});b.focus({preventScroll:true});}}}}));
-        }`);
-  source=once(source,'return ()=>{endDrag();clearTimeout(clickReset);cancelMode();','return ()=>{if(api.applicationHeader)brandMenu?.resume();unsubscribeNotice?.();endDrag();clearTimeout(clickReset);cancelMode();');
-  source=once(source,"    if(state==='company')show(true);","    on(root,'order:research-leave',()=>{if(!shade.hidden)show(false);});\n    if(state==='company')show(true);");
-  return source;
+      return mountQuick(root,api,ctl,quick,brandMenu,on);
+    };
+    return mountIntroScene(root,state,{...api,targets,mountQuick:reviewQuick,
+      returnEvent:'r3-return-to-mode',stateEvent:'r3-onboarding-state',leaveEvent:'order:research-leave'});
+  }
+  return {id:'onboarding',mount};
 }
 
-// The actual buttons and their SVG backgrounds are siblings. Target one
-// matching disc for each control, leaving the badge and other actions alone.
+export function researchOnboardingSource(){
+  return "import {mountIntroScene} from '../web/intro-pagination.mjs';\nexport const modules=[("+
+    browserFunction(installIntroduction)+")(mountIntroScene,"+JSON.stringify(targets)+")];";
+}
+
 const dialDiscs=state=>['>.pm-gooey-trigger',...[1,2,3].map(n=>'.pm-gooey-action:nth-child('+n+')')]
   .map((target,i)=>'#order-single .pm-gooey-menu:has('+target+state+') .pm-gooey-surface circle:nth-child('+(i+1)+')').join(',\n');
 const dialPress=':is(:active,[data-touch-pressed])';
@@ -440,83 +199,27 @@ const dialPress=':is(:active,[data-touch-pressed])';
 export const researchOnboardingCss=String.raw`
 #order-single #order-app-header .obm-brand[data-authenticated=false]{gap:4px}
 #order-single #order-app-header .obm-brand .obm-trigger:is(:hover,:active){background:transparent;box-shadow:none}
-#order-app-page .ob{isolation:auto}
-#order-app-page .ob .ob-main{touch-action:pan-y}
-#order-app-page .ob[data-intro-zoomed] .ob-main{touch-action:auto}
-#order-single .ob footer>[data-company-open]{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 12px;background:none;border:0;box-shadow:none;font-family:inherit;font-size:13px;line-height:20px;font-weight:500;color:#617387;cursor:pointer}
-@media(hover:hover){#order-single .ob footer>[data-company-open]:hover{color:#315de6}}
+.ob .ob-quick{position:absolute;z-index:1;right:clamp(18px,6.4%,40px);bottom:156px;display:flex;flex-direction:column;align-items:end;gap:9px}
+.ob.member[data-intro-step="4"] .ob-quick{bottom:25px}
+.ob .ob-quick>button{width:46px;height:46px;border:1px solid #e5e8ef;border-radius:100%;background:white;color:var(--ob-blue);display:grid;place-items:center;box-shadow:0 1px 4px #20272b12;cursor:pointer}
+.ob .ob-notice-icon{display:block;width:22px;height:22px}
+.ob .ob-quick-items{display:grid;gap:3px;padding:6px;background:white;border:1px solid #dcdfe2;border-radius:12px;box-shadow:0 4px 20px #0002}
+.ob .ob-quick-items button{border:0;border-radius:8px;padding:8px 14px;background:white;color:var(--ob-ink);font-size:14px;text-align:left;cursor:pointer}
+.ob .ob-quick-items button:hover,.ob .ob-quick-items button:focus-visible{background:#eef4ff}
+.ob .ob-quick-items{background:transparent;border:0;box-shadow:none;gap:9px;align-items:end}
+.ob .ob-quick-items button{border-radius:999px;min-height:42px;padding:0 17px;background:#292f32;color:white;box-shadow:0 2px 8px #0002}
+.ob .ob-quick-items button:hover,.ob .ob-quick-items button:focus-visible{background:#46515b}
+ .ob .ob-quick-items{animation:none}.ob .ob-quick-items button{transform-origin:bottom right;animation:ob-dial .28s cubic-bezier(.23,.9,.44,1.14) both}.ob .ob-quick-items button:first-child{animation-delay:45ms}
+.ob .ob-quick-items button { animation:none; }
+.ob .ob-quick>button { position:relative; }
+.ob .quick-unread { position:absolute; top:-3px; right:-3px; min-width:18px; padding:0 4px; border:2px solid white; border-radius:12px; background:#bf2e43; color:white; font:600 11px/16px system-ui; font-variant-numeric:tabular-nums; }
+@media(prefers-reduced-motion:no-preference){@keyframes ob-dial{from{opacity:0;transform:translateY(18px) scale(.55)}to{opacity:1;transform:none}}}
 #order-app-quote:not([hidden]):has(#page-form.active:not([hidden])){display:flex;flex-direction:column}
 #order-app-quote .quote-company{width:100%;max-width:none;margin:auto 0 0;padding:12px 0 max(16px,env(safe-area-inset-bottom));box-sizing:border-box}
 #order-single #order-app-quote [data-research-quote] .main:has(#page-form.active:not([hidden])){padding-bottom:0}
 #order-app-quote .quote-company footer{text-align:center}
 #order-app-quote:not(:has(#page-form.active:not([hidden]))) .quote-company{display:none}
 #order-app-quote .ob-drawer{box-sizing:border-box;scrollbar-width:none}
-@media(hover:hover) and (pointer:fine){
-  #order-app-page .ob :is(.ob-login,.ob-mode.detail):hover>[data-magnetic-material]{background-color:var(--action-hover-blue)!important;border-color:var(--action-hover-blue)!important}
-}
-#order-app-page .ob.footer-open .ob-stage>:not(header){filter:none;transform:none;border-radius:0}
-#order-single .ob .ob-shade{position:fixed;inset:0;z-index:100;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgb(22 29 36 / 35%);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);overflow:hidden}
-#order-single .ob .ob-shade::backdrop{background:transparent}
-#order-single .ob .ob-drawer{max-height:82dvh;animation:none;font-family:var(--font)}
-#order-app-page .ob .ob-art-caption,#order-app-page .ob .ob-art-caption .ob-art-detail,#order-app-page .ob .ob-art-caption small{font-size:14px;line-height:24px}
-/* The member artboards already include the introduction copy's top inset.
-   The shared live header occupies its original 78px grid row. */
-#order-app-page .ob .ob-main{padding-top:0}
-#order-app-page .ob.member :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3){grid-template-rows:177px minmax(328px,1fr) 91px}
-#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy{padding-top:46px}
-#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy h1{height:71px}
-#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy p{height:45px}
-#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-visual{padding-top:32px}
-#order-app-page .ob .ob-art{width:min(100%,287px);height:226px;object-fit:contain}
-#order-app-page .ob .ob-copy,#order-app-page .ob .ob-art-caption{--ob-muted:#6b7684}
-#order-app-page .ob .ob-art-caption{margin-top:12px}
-#order-app-page .ob .ob-art-caption small{margin-top:0}
-#order-app-page .ob .ob-mode.card:active{transform:none}
-@media(max-height:720px){#order-app-page .ob.member :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3){grid-template-rows:151px minmax(268px,1fr) 54px}#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy{padding-top:20px}#order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-visual{padding-top:12px}#order-app-page .ob .ob-art{height:170px}}
-/* Preserve the 5px dots and 25px spring. The visible dot isn't the hit area. */
-#order-app-page .ob .ob-pages{padding-inline:6px}
-#order-app-page .ob .ob-pages button:not([aria-current]){width:24px}
-/* A compact phone still needs the entire login or mode tray in view. */
-@media(max-height:605px){
-  #order-app-page .ob.member :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3){grid-template-rows:145px minmax(217px,1fr) 48px}
-  #order-app-page .ob :is(.ob-main,.ob-neighbor):is(.step-1,.step-2,.step-3) .ob-copy{padding-top:14px}
-  #order-app-page .ob .ob-main .ob-pages{margin-top:0}
-  #order-app-page .ob .ob-art{height:121px}
-}
-#order-app-page .ob.member .ob-neighbor.step-4{grid-template-rows:auto minmax(270px,1fr) 90px}
-/* The fourth guest page uses the same three rows as the illustrations.
-   Its shorter title leaves room for the cards within the visual row. */
-#order-app-page .ob.guest :is(.ob-main,.ob-neighbor){grid-template-rows:177px minmax(342px,1fr) 91px}
-#order-app-page .ob.guest .step-4 .ob-visual{padding-top:58px}
-#order-app-page .ob .ob-stage[data-intro-sliding]{overflow-x:clip}
-#order-app-page .ob .ob-neighbor{position:absolute;inset:0;grid-area:1/1/2/2;display:grid;pointer-events:none;user-select:none}
-/* Fit the tallest caption and both mode cards in the same row. Below
-   568px the minimum sizes take precedence and the page scrolls vertically. */
-@media(max-height:815px){
-  #order-app-page .ob.guest :is(.ob-main,.ob-neighbor){grid-template-rows:151px minmax(268px,1fr) 54px}
-  #order-app-page .ob.guest :is(.ob-main,.ob-neighbor) .ob-copy{padding-top:20px}
-  #order-app-page .ob.guest :is(.ob-main,.ob-neighbor) .ob-visual{padding-top:12px}
-  #order-app-page .ob.guest .ob-art{height:clamp(170px,calc(100dvh - 509px),226px)}
-  #order-app-page .ob.guest :is(.ob-main,.ob-neighbor).step-4 .ob-visual{padding-top:0}
-  #order-app-page .ob.guest .ob-mode-grid{max-width:380px}
-  #order-app-page .ob.guest .ob-pages{margin-top:0}
-}
-@media(max-height:661px){
-  #order-app-page .ob.guest .ob-stage{grid-template-rows:minmax(382px,1fr) auto 52px}
-  #order-app-page .ob.guest .ob-stage>footer{padding-top:4px}
-  #order-app-page .ob.guest :is(.ob-main,.ob-neighbor){grid-template-rows:145px minmax(189px,1fr) 48px}
-  #order-app-page .ob.guest :is(.ob-main,.ob-neighbor) .ob-copy{padding-top:14px}
-  #order-app-page .ob.guest .ob-art{height:clamp(93px,calc(100dvh - 473px),170px)}
-}
-#order-app-page .ob.member .step-2 .ob-art-caption small{font-size:10px}
-#order-app-page .ob.member .ob-tasks .ob-mode.simple{border-width:2px}
-#order-app-page .ob .ob-mode.card.simple{background:#fff;border-width:3px;color:var(--ob-blue)}
-#order-app-page .ob .ob-mode.card.detail{background:var(--ob-blue);border-color:var(--ob-blue);color:#fff}
-/* Both titles share a baseline below a 60px illustration row. */
-#order-app-page .ob .ob-mode.card [data-intro-icon=bolt]{width:60px;height:60px;stroke-width:2}
-#order-app-page .ob .ob-mode.card span:not(:has(svg,span)){position:relative;top:2px}
-#order-app-page .ob .ob-mode.card [data-intro-icon=file-search]{width:60px;height:60px}
-#order-app-page .ob .ob-mode.card:not(:disabled,[aria-disabled=true]){cursor:pointer}
 ${onboardingGooeyCss}
 /* The bell and each action stay distinct on primary buttons and white cards. */
 #order-single .pm-gooey-menu{--pm-gooey-surface:#192638;-webkit-tap-highlight-color:transparent}
@@ -619,6 +322,9 @@ html:has(#order-single[data-member-tools]){scroll-padding-bottom:calc(96px + env
 :is(#order-app-page .ob,#order-single .research-quick) .quick-unread .t-badge-dot{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;padding:0;border:0;border-radius:999px;font:600 11px/1 var(--font,Pretendard);font-variant-numeric:tabular-nums}
 :is(#order-app-page .ob,#order-single .research-quick) .quick-unread .t-badge-dot[data-capped=true]{font-size:9px}
 `;
+
+
+export function researchIntroLayout(){return customerStyles()[1];}
 
 // Reuse the approved footer, its policy links, and only the drawer's own
 // styles. The calculator never mounts the introduction or its account menu.

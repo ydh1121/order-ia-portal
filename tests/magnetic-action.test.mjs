@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import {mountMagneticAction} from '../src/server/order-engine/browser/magnetic-action.mjs';
 const {JSDOM}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
 
-test('hover holds the button material still, press compresses one border, and the native action fires once',()=>{
+test('the active introduction keeps label and material aligned on hover and press, and invokes one native click',()=>{
   const dom=new JSDOM('<button style="border:1px solid rgb(20, 40, 60);background:rgb(245, 245, 245)"><span>상세 견적</span></button>',{pretendToBeVisual:true});
   const w=dom.window,button=w.document.querySelector('button'),child=button.firstChild;
   w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});
@@ -13,11 +13,18 @@ test('hover holds the button material still, press compresses one border, and th
   const control=mountMagneticAction(button),material=button.querySelector('[data-magnetic-material]'),label=button.querySelector('[data-magnetic-label]');
   const pointer=(type,x,y)=>{const event=new w.MouseEvent(type,{clientX:x,clientY:y,button:0,bubbles:true});Object.defineProperty(event,'pointerType',{value:'mouse'});button.dispatchEvent(event);};
   pointer('pointermove',170,50);
-  assert.equal(material.style.transform,'');assert.notEqual(label.style.transform,'');
+  // The active introduction keeps the label pinned on hover, as in the
+  // existing scene-motion browser test. Check both edges, not just centre.
+  assert.equal(material.style.transform,'');assert.equal(label.style.transform,'');
+  pointer('pointermove',30,150);
+  assert.equal(material.style.transform,'');assert.equal(label.style.transform,'');
   assert.equal(button.style.borderColor,'transparent');assert.equal(material.style.borderTopColor,'rgb(20, 40, 60)');
-  pointer('pointerdown',170,50);assert.equal(material.style.transform,'scale(.98)');
+  pointer('pointerdown',170,50);
+  assert.equal(material.style.transform,'scale(0.98)');
+  assert.equal(label.style.transform,material.style.transform);
   pointer('pointerup',170,50);button.click();assert.equal(clicks,1);assert.equal(material.style.transform,'');
-  pointer('pointermove',45,50);pointer('pointercancel',45,50);assert.equal(label.style.transform,'');
+  pointer('pointermove',45,50);pointer('pointerdown',45,50);pointer('pointercancel',45,50);
+  assert.equal(label.style.transform,'');assert.equal(material.style.transform,'');assert.equal(clicks,1);
   control.destroy();assert.equal(button.firstChild,child);assert.equal(button.style.borderColor,'rgb(20, 40, 60)');
   assert.equal(button.querySelector('[data-magnetic-material]'),null);dom.window.close();
 });

@@ -7,7 +7,7 @@ import {renderResearchApplication,researchScene,serveResearchAsset,researchAsset
 
 const require=createRequire(new URL('./build-tools/package.json',import.meta.url));
 const {build}=require('esbuild'),{JSDOM,VirtualConsole}=require('jsdom');
-const paths=['bridge/contact-ui.mjs','bridge/business-directory.mjs','web/region-reference.mjs','web/address-contract.mjs','web/address-service.mjs','web/address-ui.mjs','src/engine/validation/email.mjs','src/engine/validation/phone.mjs'];
+const paths=['runtime/onboarding.mjs','runtime/sharedQuoteResult.mjs','bridge/contact-ui.mjs','bridge/business-directory.mjs','web/region-reference.mjs','web/address-contract.mjs','web/address-service.mjs','web/address-ui.mjs','src/engine/validation/email.mjs','src/engine/validation/phone.mjs'];
 // Read the application boundary directly, so this regression also runs before
 // generating a new sealed release. The quote factory still uses its real adapter.
 const contents="export {mountResearchApplication} from './src/server/research-app/application.mjs';\nexport {mountResearchQuote} from './src/server/research-app/quote-workspace.mjs';\n"+
@@ -48,7 +48,10 @@ async function setup(){
   const config=JSON.parse(doc.getElementById('order-app-config').textContent),environment=win.ORDER_CREATE_RESEARCH_ENV(config);
   environment.regular={loadModule:path=>Promise.resolve(win.QuoteModalTest.serviceModules[path]),crypto:webcrypto};
   environment.loadBusinessModule=path=>Promise.resolve(win.QuoteModalTest.serviceModules[path]);
-  environment.loadScene=async route=>{const source=await researchScene(route.screen,route.state,route.variant);assert.ok(source,route.screen);const previous=win.ORDER_DESIGN_MODULES;win.ORDER_DESIGN_MODULES=[];try{win.eval(source.mount);return {modules:win.ORDER_DESIGN_MODULES.slice(),scene:{screen:source.row.screen,state:source.row.state,html:source.html,styles:[]}};}finally{win.ORDER_DESIGN_MODULES=previous;}};
+  environment.loadScene=async route=>{const source=await researchScene(route.screen,route.state,route.variant);assert.ok(source,route.screen);const previous=win.ORDER_DESIGN_MODULES;win.ORDER_DESIGN_MODULES=[];try{
+   const module=win.QuoteModalTest.serviceModules['runtime/'+source.family+'.mjs'];
+   if(!module)win.eval(source.mount);
+   return {modules:module?.modules||win.ORDER_DESIGN_MODULES.slice(),scene:{screen:source.row.screen,state:source.row.state,html:source.html,styles:[]}};}finally{win.ORDER_DESIGN_MODULES=previous;}};
   const app=await win.QuoteModalTest.mountResearchApplication(config,environment);await settle();
   return {win,doc,app,failures,nativeModals,
     holdWrites(){assert.equal(gate,null);let release;const held={entered:false,promise:new Promise(resolve=>{release=resolve;})};gate=held;return {get entered(){return held.entered;},release(){if(gate===held)gate=null;release();}};},

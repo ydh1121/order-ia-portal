@@ -1,3 +1,4 @@
+import {mountTouchPress} from '../order-engine/browser/quote-controls.mjs';
 import {sharedArrowCss,directionArrow} from '../order-engine/browser/notification-preferences-ui.mjs';
 
 /** Shared directional affordance for product controls, including panels mounted
@@ -42,40 +43,9 @@ export function mountResearchArrowMotion(document, {signal} = {}) {
 // Rubber-band and content transitions have their own timing. Button text and
 // its surface must be pressed by the same amount, exactly once.
 export const actionPressScale=0.98;
-const activeAction='#order-single :is(.btn,.otp-meta .signup-mail-resend,.ob.member .ob-mode,.ob.guest .ob-mode.card,.ob-login,.stage-submit,.ui-choice,.q4-item-controls button,.ui-transaction-action,.code1-text-action,.oq-actions button,.research-q2-lock button,.mf-mode-cards>button,.qa-admin .qa-number-pad button,#page-form .primary):not(:disabled,[aria-disabled=true],[data-magnetic-action])';
-const blueAction='#order-single :is(.btn.primary,.otp-meta .signup-mail-resend,.oq-actions .oq-primary[data-action=recompare],.ob-login,.ob .ob-mode.detail,.stage-submit,.ui-transaction-action--primary,#page-form .primary):not(:disabled,[aria-disabled=true])';
-// The dial presses its icon and background disc separately. Scaling the
-// translating button itself would also change its distance from the trigger.
-const touchAction=activeAction+',#order-single .pm-gooey-menu :is(.pm-gooey-trigger,.pm-gooey-action):not(:disabled,[aria-disabled=true])';
-const outlineMode='#order-single .ob .ob-mode.simple:not(:disabled,[aria-disabled=true])';
-// Some touch engines synthesize :active only after touchend. Use the same
-// press rule from first contact, without changing native activation or scroll.
-export function mountResearchTouchPress(document, signal) {
-  const view = document.defaultView, options = {capture:true, passive:true, signal};
-  let held = null;
-  function clear() {
-    held?.button.removeAttribute('data-touch-pressed');
-    held = null;
-  }
-  document.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'touch' || !event.isPrimary || event.button !== 0) return;
-    clear();
-    const button = event.target.closest?.('button');
-    if (!button?.matches(touchAction) || button.closest('[inert]')) return;
-    held = {button, pointerId:event.pointerId};
-    button.setAttribute('data-touch-pressed','');
-  }, options);
-  document.addEventListener('pointermove', event => {
-    if (held?.pointerId !== event.pointerId) return;
-    const {left, top, right, bottom} = held.button.getBoundingClientRect();
-    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) clear();
-  }, options);
-  for (const type of ['pointerup','pointercancel','lostpointercapture']) {
-    document.addEventListener(type, event => {if (held?.pointerId === event.pointerId) clear();}, options);
-  }
-  view.addEventListener('blur', clear, {signal});
-  document.addEventListener('visibilitychange', clear, {signal});
-  signal.addEventListener('abort', clear, {once:true});
+const activeAction='#order-single :is(.research-q2-lock button,.mf-mode-cards>button,.qa-admin .qa-number-pad button):not(:disabled,[aria-disabled=true],[data-magnetic-action])';
+export function mountResearchTouchPress(document,signal){
+  return mountTouchPress(document,signal,activeAction+',#order-single .pm-gooey-menu :is(.pm-gooey-trigger,.pm-gooey-action):not(:disabled,[aria-disabled=true])');
 }
 
 // Opaque equivalent of rgb(22 29 36 / 35%) over the white application header.
@@ -265,11 +235,8 @@ export const researchInteractionCss = String.raw`
   }
 }
 @media(hover:hover) and (pointer:fine){
-  ${blueAction}:hover{background-color:var(--action-hover-blue);color:white}
   #order-single .oq-actions .oq-secondary[data-action=consult]:not(:disabled,[aria-disabled=true]):hover{background-color:#e7ecf3}
-  ${outlineMode}:hover{color:var(--action-hover-blue);border-color:currentColor}
 }
-${outlineMode}:is(:active,[data-touch-pressed]){color:var(--action-hover-blue);border-color:currentColor}
 @media(prefers-reduced-motion:no-preference){
   ${activeAction}{transition-property:scale,background-color,color,border-color;transition-duration:150ms}
   ${activeAction}:is(:active,[data-touch-pressed]){scale:var(--action-press-scale);transform:none}

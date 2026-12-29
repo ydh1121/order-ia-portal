@@ -169,8 +169,10 @@ test('browser asset selection excludes source adapters and every published modul
   const virtual = new Map([[path.join(repository, 'src/server/research-app/inspector-panels.mjs'), getResearchInspectorPanelsModule()]]);
   // Resolve the actual ESM bridge and its direct customer module. Neither is
   // a physical neighbour of the old brand source in the browser asset list.
-  const sharedPanels = ['business-directory', 'issued-pass', 'management', 'notification-preferences-ui', 'notifications', 'saved-quote-panel'];
-  for (const name of ['order-engine/browser/brand-account-menu.mjs', 'web/brand-account-menu.mjs',
+  const sharedPanels = ['account-panels', 'business-directory', 'customer-operations', 'issued-pass',
+    'management', 'notification-preferences-ui', 'notifications', 'passes', 'saved-quote-panel', 'service-center'];
+  const bridges = ['brand-account-menu', 'bottom-sheet', 'order-menu', 'quote-controls'];
+  for (const name of [...bridges.flatMap(module=>['order-engine/browser/'+module+'.mjs','web/'+module+'.mjs']),
     ...sharedPanels.map(panel => 'order-engine/browser/' + panel + '.mjs')]) {
     const response = await serveResearchAsset(researchAssetBase + name);
     assert.equal(response.status, 200, name);
@@ -179,8 +181,13 @@ test('browser asset selection excludes source adapters and every published modul
     if (sharedPanels.some(panel => name.endsWith('/' + panel + '.mjs'))) assert.equal(body, await readFile(filename, 'utf8'));
     virtual.set(filename, body);
   }
-  assert.equal(virtual.get(path.join(repository, 'src/server/web/brand-account-menu.mjs')),
-    await readFile(path.join(repository, 'src/server/order-engine/browser/customer-brand-account-menu.mjs'), 'utf8'));
+  for (const module of bridges) {
+    const directory = path.join(repository, 'src/server/order-engine/browser');
+    const file = module + '.mjs';
+    assert.equal(virtual.get(path.join(directory, file)), "export * from '../../web/"+file+"';");
+    const origin = module === 'brand-account-menu' ? 'customer-' + file : file;
+    assert.equal(virtual.get(path.join(repository, 'src/server/web', file)), await readFile(path.join(directory, origin), 'utf8'));
+  }
   for (const file of virtual.keys()) publicFiles.add(file);
   assert.ok(!names.includes('research/notification-fixture-source.mjs')); assert.ok(!names.includes('research/onboarding-polish.mjs'));
   for (const name of ['notifications', 'notification-preferences-ui', 'notification-preferences-contract', 'interaction-polish']) assert.ok(names.includes('research/' + name + '.mjs'), name);

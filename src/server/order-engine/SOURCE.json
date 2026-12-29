@@ -58,72 +58,17 @@
     }
   ],
   "customerUI": {
-    "commit": "baa2540855586a14baddf4ab800026e84bae5931",
+    "commit": "19b9a8241cac5569760c854c63d88d793fc638e1",
     "files": [
-      {
-        "path": "browser/account-controls.css",
-        "source": "web/account-controls.css",
-        "sha256": "a64ebb896dc1fda832678e6b68a93058f3dee81e3ce0e38950a810b93533ac65"
-      },
-      {
-        "path": "browser/address-ui.mjs",
-        "source": "web/address-ui.mjs",
-        "sha256": "10557a313fa4ab934a94afd1bef993326d39fd3a34227d24978176c81b3761d8"
-      },
-      {
-        "path": "browser/bottom-sheet.mjs",
-        "source": "web/bottom-sheet.mjs",
-        "sha256": "6a9b36a28899ebbeec090c0edd6a86a5908cb385bc1ad1d468e31c2b03c23745"
-      },
-      {
-        "path": "browser/customer-brand-account-menu.mjs",
-        "source": "web/brand-account-menu.mjs",
-        "sha256": "8a7ea9dba6b026f936aa4f9310f38fc8b39c92c76365e540463e2d67a935764d"
-      },
-      {
-        "path": "browser/calculator-period.mjs",
-        "source": "web/calculator-period.mjs",
-        "sha256": "a381a202edf21200f8c955f2681a983f729ede87103636d87195453c84da9775"
-      },
-      {
-        "path": "browser/intro-pagination.mjs",
-        "source": "web/intro-pagination.mjs",
-        "sha256": "9ba8d194c0ba0b1d472dc69b2f0891c3eeb77ba2e8f674adda486858dd693f34"
-      },
-      {
-        "path": "browser/quantity-menu.mjs",
-        "source": "web/quantity-menu.mjs",
-        "sha256": "ffb698c0840aa81c9562c269912c8e4b2b6617dc6d609ccbd34650818b6be5da"
-      },
-      {
-        "path": "browser/spinning-counter.mjs",
-        "source": "web/spinning-counter.mjs",
-        "sha256": "3f71f76225132baf31494d04bf05eaa03858bc41480ec06077c993a34db44b44"
-      },
-      {
-        "path": "browser/quote-controls.css",
-        "source": "web/quote-controls.css",
-        "sha256": "a375e24eefd8ba5507fd3dbf5c53f604f507bfc307d0acd73190fa10519104fc"
-      },
-      {
-        "path": "browser/quote-controls.mjs",
-        "source": "web/quote-controls.mjs",
-        "sha256": "54183ec78979f248a5c1e3b28f0e79716f18f37dbe16960c7bebba6acac4381c"
-      },
       {
         "path": "browser/business-directory.mjs",
         "source": "web/business-directory.mjs",
         "sha256": "8b0e68348032f9e3c94a408cc9835da20fb3fa210fb333e65f794e09d01beb39"
       },
       {
-        "path": "browser/contact-ui.mjs",
-        "source": "web/contact-ui.mjs",
-        "sha256": "c89b6c87e7a10619f47f8a4baa826e3ed6a1cfe924d6072108245a31ad3745d7"
-      },
-      {
         "path": "browser/issued-pass.mjs",
         "source": "web/issued-pass.mjs",
-        "sha256": "d62ed5320da7ee01ba96fb37aae340ca6e186ea6b724a0dfed6a8ec58b75139c"
+        "sha256": "c9ae190b7e505e431ce7e3ca4ef1b2e8ad723f7dad6f0fcf5862c31e8f972b4b"
       },
       {
         "path": "browser/management.mjs",
@@ -144,6 +89,353 @@
         "path": "browser/saved-quote-panel.mjs",
         "source": "web/saved-quote-panel.mjs",
         "sha256": "e437e44bef7da0bdd1831ec7fff8621d9c3cd92527a6c227af740ecd8c9547c2"
+      },
+      {
+        "path": "browser/customer-operations.mjs",
+        "source": "web/customer-operations.mjs",
+        "sha256": "c1dcee428a2576dc1edc4df1040552608795bcd3b2d81859e1c15315c019a49d"
+      },
+      {
+        "path": "browser/service-center.mjs",
+        "source": "web/service-center.mjs",
+        "sha256": "6d4ecfc1e1e9ccaf848525a7187a67245a7485885d783f5cd44a3924e6e4eed0"
+      },
+      {
+        "path": "browser/passes.mjs",
+        "source": "web/passes.mjs",
+        "sha256": "760561e1c1b57467c859a5db67738158368031a4f5e09fe7e48c5c15ec02fa6c"
+      },
+      {
+        "path": "browser/account-panels.mjs",
+        "source": "web/account-panels.mjs",
+        "sha256": "2afd6895c674172c564adfe60bf14f3bf973d9ea213b488424bcb6fe5c671115"
+      },
+      {
+        "path": "browser/account-controls.css",
+        "source": "web/account-controls.css",
+        "sha256": "a64ebb896dc1fda832678e6b68a93058f3dee81e3ce0e38950a810b93533ac65"
+      },
+      {
+        "path": "browser/address-ui.mjs",
+        "source": "web/address-ui.mjs",
+        "sha256": "10557a313fa4ab934a94afd1bef993326d39fd3a34227d24978176c81b3761d8"
+      },
+      {
+        "path": "browser/bottom-sheet.mjs",
+        "source": "web/bottom-sheet.mjs",
+        "sha256": "0d90bd7d6407a2dd2dcd583946d47a616083139dbb9f9d962b269c4188c634a2"
+      },
+      {
+        "path": "browser/customer-brand-account-menu.mjs",
+        "source": "web/brand-account-menu.mjs",
+        "sha256": "8a7ea9dba6b026f936aa4f9310f38fc8b39c92c76365e540463e2d67a935764d"
+      },
+      {
+        "path": "browser/calculator-period.mjs",
+        "source": "web/calculator-period.mjs",
+        "sha256": "a381a202edf21200f8c955f2681a983f729ede87103636d87195453c84da9775"
+      },
+      {
+        "path": "browser/intro-pagination.mjs",
+        "source": "web/intro-pagination.mjs",
+        "sha256": "e2fe27f5c0e3249942cbc8c41aefa5b6c4f039d877b5e9fb07bd7a02afd1bc40"
+      },
+      {
+        "path": "browser/quantity-menu.mjs",
+        "source": "web/quantity-menu.mjs",
+        "sha256": "ffb698c0840aa81c9562c269912c8e4b2b6617dc6d609ccbd34650818b6be5da"
+      },
+      {
+        "path": "browser/spinning-counter.mjs",
+        "source": "web/spinning-counter.mjs",
+        "sha256": "3f71f76225132baf31494d04bf05eaa03858bc41480ec06077c993a34db44b44"
+      },
+      {
+        "path": "browser/quote-controls.css",
+        "source": "web/quote-controls.css",
+        "sha256": "638e7ffcc6b2fa35a277497116e8736aad21e4db2dfcca66bc65f420b486cbd1"
+      },
+      {
+        "path": "browser/quote-controls.mjs",
+        "source": "web/quote-controls.mjs",
+        "sha256": "58f03493e06c410fac33b4aa2b8304a394e05604a2165447307cb2ee7bc3e494"
+      },
+      {
+        "path": "browser/contact-ui.mjs",
+        "source": "web/contact-ui.mjs",
+        "sha256": "03a494a6cd9d0f8495af92fbc277496f1f1ff7f5147e9f8369904e3c09a33e7c"
+      },
+      {
+        "path": "browser/account-access.mjs",
+        "source": "web/account-access.mjs",
+        "sha256": "58838ef2e159a5dbd7d1f75d4dda25386545863d7dfe1409154444c622b03fce"
+      },
+      {
+        "path": "browser/account-access.css",
+        "source": "web/account-access.css",
+        "sha256": "4683d831f3afd780cb668fb738be6ad282388d519651dd6e8dad3e7d4d74b1ad"
+      },
+      {
+        "path": "browser/order-menu.mjs",
+        "source": "web/order-menu.mjs",
+        "sha256": "8b40c65a4194e30573636874a532cc441d75dbe434037bc2947294b4dad96fe5"
+      },
+      {
+        "path": "browser/magnetic-action.mjs",
+        "source": "web/magnetic-action.mjs",
+        "sha256": "3bac3fbb3a9be4c68de4ea896b6dfd5c2d949d1814a60a4f153d0e3e43037ffb"
+      }
+    ],
+    "inputs": [
+      {
+        "source": "web/address-contract.mjs",
+        "sha256": "533dd5ea4a125bd4e75cd60596b9514311a31321069649b02fcd5daaacdd5fff"
+      },
+      {
+        "source": "web/address-service.mjs",
+        "sha256": "1240e681754fcd332c92524bbcfa4a7e068e9b753fce51ff03cc041be15b5b2f"
+      },
+      {
+        "source": "web/allocation-ui.mjs",
+        "sha256": "322379bfbbaac0ebae2ea0e948d402905e3f79b94922b47416627f24f2dd25e4"
+      },
+      {
+        "source": "web/app.mjs",
+        "sha256": "962e5f1987543426a63ecaedf49fead23f11712071f661e8b7317852213a613e"
+      },
+      {
+        "source": "web/approved-schedule.mjs",
+        "sha256": "898dc8ef556ede5405d81d123c9f9acd7789d8ad1a2dcdae1a42a2b04156235e"
+      },
+      {
+        "source": "web/brand.mjs",
+        "sha256": "3499a71de29863d73f61e029d629dd3bdb4b712750ef5dad190fa79faa19888e"
+      },
+      {
+        "source": "web/business-verification.css",
+        "sha256": "4c4feae89c936033cc1049e953537d1d6a3a1953e4c1ec36d44c1f543d924522"
+      },
+      {
+        "source": "web/business-verification.mjs",
+        "sha256": "916383512efd55665648b567f6c219ea4eb75bb14d96066042a36d6c014e39a8"
+      },
+      {
+        "source": "web/cadence-contract.mjs",
+        "sha256": "4936847af4b5264f2f3750fca93b5748d3cca6b521ab81f4612866b15d426cbf"
+      },
+      {
+        "source": "web/code1-jelly.mjs",
+        "sha256": "898187ee1488416cd2a18c205ca8636f5651c53a27eb5986a32a8d61a0f1ddff"
+      },
+      {
+        "source": "web/common-ui.mjs",
+        "sha256": "4fa431e59da50ee27e57496505b84df7917059f4beabf9bcc5b398fa8c3d8638"
+      },
+      {
+        "source": "web/date-field.css",
+        "sha256": "c3a18fe1c21843a3b45d617e91812a43d3095d3ec7271376282c4043c48c4be2"
+      },
+      {
+        "source": "web/date-field.mjs",
+        "sha256": "b464e7b87a898f70c3c3568fba6c2f47478660b9402bed83de819b86add4d430"
+      },
+      {
+        "source": "web/index.html",
+        "sha256": "b20c3840d3131fd00223a6eb78c3f5cf947a3bde3facd0c978045ff920bb5276"
+      },
+      {
+        "source": "web/introduction.css",
+        "sha256": "ace45bcec11c15d67bfb230c2b8582073a38250f16ea1b42612ac21ac5783bf5"
+      },
+      {
+        "source": "web/introduction.mjs",
+        "sha256": "744b1f3c420849336f97335e4c3897c4d1db6e8595415ac0ea78d61a4dd4dc1b"
+      },
+      {
+        "source": "web/main.mjs",
+        "sha256": "cf81e85b3365e85c272eca76c04edaa42783c362a50645cde23dde93a23d67e9"
+      },
+      {
+        "source": "web/numeric-input.mjs",
+        "sha256": "ff0878119cd6feb32cf6b0dddd1069f6d11e73dbd712fc9ece50f57e40227f02"
+      },
+      {
+        "source": "web/order-date.mjs",
+        "sha256": "ac35ccc51ed2a5317a2434050c3a2328fed2e001cf0df9f2f667e8e93989ee93"
+      },
+      {
+        "source": "web/q2-cost.mjs",
+        "sha256": "fa884ae8e94d78b0e5d2cb8e397420ea5bce1283758efdc4e96dae229f833da9"
+      },
+      {
+        "source": "web/q4-date.mjs",
+        "sha256": "6dcca28d88f1c93ee5464684e2b871213e0386e6f4563255d10966a08d872eeb"
+      },
+      {
+        "source": "web/q4-planning.mjs",
+        "sha256": "6e294a4b348dd3fdb07fea94d7f3b3de23e2ecd5aed98edc2211bdcc22bfd33f"
+      },
+      {
+        "source": "web/q4-review.mjs",
+        "sha256": "c9e0590c8ddfd7b322ab57cc4303d952c8a31eb507946683308d0152f42a9ee9"
+      },
+      {
+        "source": "web/q4-validation.mjs",
+        "sha256": "e3227ef72029b07d83e319bad68018e2fbccb688d62cb0d0d0fa1db8d043f72c"
+      },
+      {
+        "source": "web/quantity-contract.mjs",
+        "sha256": "6cdc8663ad794648a44d7ed4a1173a02d6d500ab8756e28c1e5e34fdecf03ab1"
+      },
+      {
+        "source": "web/quote-document.mjs",
+        "sha256": "362b9b68a1721b811852ed0697e49139bf51f98df8b8957f16b224b70881c0a9"
+      },
+      {
+        "source": "web/quote-form.css",
+        "sha256": "ea47a896caf4f4da524747a815fea6a71d7245cc657586f881424293a293b9df"
+      },
+      {
+        "source": "web/quote-mode-switch.mjs",
+        "sha256": "ad48ba09d8925b794c29c4760572a84c57fed5162134b68db25f2a2d11e6ab94"
+      },
+      {
+        "source": "web/quote-result-screen.mjs",
+        "sha256": "4790ec5a221602f5b51aba05533efedb5002e0a24f445faf5b8de1974b409c84"
+      },
+      {
+        "source": "web/quote-result.mjs",
+        "sha256": "d1f984537ca75c66ff3d1cab1213fa272aed416bfb950473281918d38c665bac"
+      },
+      {
+        "source": "web/region-reference.mjs",
+        "sha256": "513a3e2773dcf32a147cbcbb0aadd9795ccc6de095269e747ec3d132743aa5dc"
+      },
+      {
+        "source": "web/simple-quote-contract.mjs",
+        "sha256": "df919a23209af0f637a748a843c09ab602253ea291fc63ab864441ad1b850136"
+      },
+      {
+        "source": "web/simple-quote-ui.mjs",
+        "sha256": "9fc624f5f17d119fd9b5af26fd24c73fa3887cc4686d2f348ddfaf51c5dce97f"
+      },
+      {
+        "source": "web/simple-region-ui.mjs",
+        "sha256": "7ff6e0dfe50bfc7cf4cc37aec19529f39d8efaae527c9a72d29cf119285787ee"
+      },
+      {
+        "source": "web/spinning-counter.css",
+        "sha256": "6088ed5972e97ba41ba23f5657fe28ddba7036805aa24c865359ebbfdc6b431c"
+      },
+      {
+        "source": "web/storage.mjs",
+        "sha256": "ed78ac3ff62027652c88c30c757c6ddc9d76752772876e8ac5c962697ba036b5"
+      },
+      {
+        "source": "web/styles.css",
+        "sha256": "d1b5403ec149b41987e7626a41bd3caaea8611a373bda7a37ec27e512415d1f2"
+      }
+    ],
+    "dependencies": [
+      {
+        "source": "web/assets/CODE1_jelly_interactive.svg",
+        "sha256": "162b77755b41ba108a2e165cb026ded5323a64b6852ddba95fb3f33a5b843171"
+      },
+      {
+        "source": "web/assets/egg-cup.webp",
+        "sha256": "e04ba4e9bb9c5ff781c6f7943b7a90973634e12fe3e443d7e57365940da864f8"
+      },
+      {
+        "source": "web/assets/farm-delivery.webp",
+        "sha256": "9f6b4feceb860b7709a7d97e6f8c7134f0d6b0b0b9b566f8c304e71eba727432"
+      },
+      {
+        "source": "web/assets/multiple-stores.webp",
+        "sha256": "fb4f57a22102e95da64ce5e44cb13681daa29acd69a7eaa1ff73720273d59c2e"
+      },
+      {
+        "source": "web/assets/pretendard-variable-9599f12fd42f.woff2",
+        "sha256": "9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4"
+      },
+      {
+        "source": "src/browser/engine.mjs",
+        "sha256": "68c08241d1c94e126c47cfe76b2aa5487221c7fa6794a80152b5f49203b9adf7"
+      },
+      {
+        "source": "src/engine/adapters/dns-browser.mjs",
+        "sha256": "717664ef5ddb7ab88ec2bcfacb14810461b692df20a9b9918a196c68e3e1554e"
+      },
+      {
+        "source": "src/engine/adapters/email-browser.mjs",
+        "sha256": "c74c6f432487f26599ab0805ce4ff4fc08a4a634812607c5bf5abede8b6de024"
+      },
+      {
+        "source": "src/engine/adapters/iana-browser.mjs",
+        "sha256": "cd7d27425a80144808b1ae584be4c708efa83800741dbb25b27d20324d36f54f"
+      },
+      {
+        "source": "src/engine/adapters/phone-browser.mjs",
+        "sha256": "82b1ab1c517d3b3b36805bcf130577b482cf5f728649c61cf97c78ed2e104c96"
+      },
+      {
+        "source": "src/engine/adapters/quote-request.mjs",
+        "sha256": "a622b3ac4cdfdfada37d338c23f53ee7f69bbcf99839e20dc3ca5b31037eb07a"
+      },
+      {
+        "source": "src/engine/calculation/allocation.mjs",
+        "sha256": "a1cc0bf7d4d317ab74e49e36d16853842c00d75644fafba7655fcd0d7f817dbb"
+      },
+      {
+        "source": "src/engine/calculation/calendar-forecast.mjs",
+        "sha256": "f01e456eaa6ee817db732d2d38f251e9bd647925ad83e7342179a94f1cc866a3"
+      },
+      {
+        "source": "src/engine/calculation/civil-date.mjs",
+        "sha256": "eb547557d128cd894e2681ce05956d27e13813cd609e9c0815cbc5712cb27289"
+      },
+      {
+        "source": "src/engine/calculation/exact.mjs",
+        "sha256": "0eb1e5d0a90c654835d1fdae541572e6c34656254e3eaa1d8e17ed1ef6fea7f4"
+      },
+      {
+        "source": "src/engine/calculation/period.mjs",
+        "sha256": "30322f2fdec3770e0316493236c8607331327a8c8d21cbf96ba79fb05f8f9bc9"
+      },
+      {
+        "source": "src/engine/calculation/quote.mjs",
+        "sha256": "ea328f2e9ab8f25d6eae02a016c29f258e470bb70583ff55e528f69190b6d2a0"
+      },
+      {
+        "source": "src/engine/calculation/start-date.mjs",
+        "sha256": "8654c3d716ce461edad751163d77b1e988f28731a0b5bd96e144fb4eacc99453"
+      },
+      {
+        "source": "src/engine/contracts/quote-response.mjs",
+        "sha256": "fe377d039af25388cef7fa94736a918e7988f03d54d04fb792c57b646c035ff2"
+      },
+      {
+        "source": "src/engine/contracts/result.mjs",
+        "sha256": "ec4f39abe6bdbab7a0b53f7f3af88fc172fbc628cc48b1931a92e76f7f4759ad"
+      },
+      {
+        "source": "src/engine/reference/kr-holidays.mjs",
+        "sha256": "71607e6e2e24d5ff0ea2fbb81db9d5fffe30688a2af97b1aeb20d031d2d2b180"
+      },
+      {
+        "source": "src/engine/reference/phone-rules.mjs",
+        "sha256": "eb0df1c35dd484156e29f0091e284f7f0dc159c94d3827571cf42779d2ef367f"
+      },
+      {
+        "source": "src/engine/validation/email-dns.mjs",
+        "sha256": "a8af5398aabc1e82c32386d053bebe2161ef5fa6a804899c156765a86a110fed"
+      },
+      {
+        "source": "src/engine/validation/email.mjs",
+        "sha256": "9e12af8168cccde3577764d851d555937eef5dee899b7c47443c07e516a78078"
+      },
+      {
+        "source": "src/engine/validation/phone.mjs",
+        "sha256": "6ce75f4ca23726880c9469fffb8e33eda94acd7fd19fc81383b7d1359fc3a180"
       }
     ]
   }

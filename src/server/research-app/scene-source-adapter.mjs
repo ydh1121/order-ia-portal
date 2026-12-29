@@ -1,6 +1,5 @@
 import {browserFunction} from '../browser-source.mjs';
 import {playQuoteCompletion} from './quote-completion.mjs';
-import {researchQuoteResultSource} from './quote-source-adapter.mjs';
 import {researchOnboardingSource} from './onboarding-polish.mjs';
 import {researchPassesSource,researchDeliveryPassSource} from './passes-source.mjs';
 import {researchBusinessClassificationSource} from './business-classification-source.mjs';
@@ -24,9 +23,13 @@ export function researchSceneSource(screen,source){
     source=once(source,"requestEpoch++;quote=null;const offer=selected();","requestEpoch++;quote=null;const offer=selected();api.purchaseView?.select(offer);");
     source=once(source,"order=result.items.find(item=>item.id===adapter.selectedPurchaseId);if(!order){setStatus(status,'주문을 먼저 선택해 주세요.');", "order=result.items.find(item=>item.id===adapter.selectedPurchaseId);api.purchaseView?.order(order);if(!order){setStatus(status,'주문을 먼저 선택해 주세요.');");
     source=once(source,"order=result.item;render();setStatus(status,'결제 결과를 확인했어요.');","order=result.item;render();api.purchaseView?.order(order);setStatus(status,'결제 결과를 확인했어요.');");
-    // Feed the scoped order list to the presentation from the existing
-    // owner. Initial reads and successful changes use this same render path.
-    source=once(source,'select.value=selected;sync();};','select.value=selected;sync();api.customerView?.orders?.(orders);};');
+    // The owner's API, capabilities and mutation guards remain sealed. The
+    // current order pages inject the same presentation used in the member UI.
+    const controls=source.match(/      const sync=\(\)=>\{const item=current\(\),actions=allowed\(item\);section\.hidden=!orders\.length;[^]*?select\.value=selected;sync\(\);\};/g);
+    if(controls?.length!==1)throw Error('RESEARCH_ORDER_CONTROLS_SOURCE_CHANGED');
+    source=once(source,controls[0],
+      '      const {sync,render}=api.customerView?.controls?.(()=>{const item=current();return {item,orders,actions:allowed(item)};})||(()=>{\n'+
+      controls[0]+'\n        return {sync,render};\n      })();');
     source=once(source,"form.inert=true;select.value='';documents.hidden=true;","api.customerView?.loading?.();form.inert=true;select.value='';documents.hidden=true;");
     // For every product scene (including newly inserted controls) use the
     // shared centered press. Keep field sync and the form controllers intact.
@@ -34,12 +37,7 @@ export function researchSceneSource(screen,source){
     if(binding?.length!==1||!binding[0].includes('window.OrderMagneticAction(button,'))throw Error('RESEARCH_PRODUCT_BUTTON_SOURCE_CHANGED');
     source=once(source,binding[0],'    const applyShared=scope=>{');
   }
-  if(screen==='onboarding'){
-    source=once(source,'const brandMenu=w.mountBrandAccountMenu?.(brand,','const brandMenu=api.applicationHeader?.menu||w.mountBrandAccountMenu?.(brand,');
-    source=once(source,'brandMenu?.destroy();ctl.abort();','if(!api.applicationHeader)brandMenu?.destroy();ctl.abort();');
-    source=once(source,"run:()=>brandMenu.open('manage.quotes')","run:()=>brandMenu.open('manage.research.passes.grid',{title:'오더 패스'})");
-    source=researchOnboardingSource(source);
-  }
+  if(screen==='onboarding')return researchOnboardingSource();
   if(screen==='quoteWait'){
     const mount="    const runner=mountScene(host,montages,createWait,(phase,data)=>{";
     source=once(source,mount,`    const title=host.querySelector('h1'),pending=[...title.childNodes];
@@ -63,10 +61,6 @@ export function researchSceneSource(screen,source){
     else {start(`);
     source=once(source,"if(!ended && id===serial && result)api.select?.('quote-result',result.canView===true?'saving':'locked');",
       "if(!ended&&id===serial&&result)finish(result.canView===true?'saving':'locked');");
-  }
-  if(screen==='quote-result'){
-    source=researchQuoteResultSource(source);
-    source=once(source,'const view=mount(host,{','const view=mount(host,{brand:false,');
   }
   if(screen==='business'){
     source=researchBusinessFieldCopy(researchBusinessClassificationSource(source));

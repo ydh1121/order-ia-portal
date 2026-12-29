@@ -17,7 +17,7 @@ import {getProductAuthSheetBootstrap} from '../src/server/product-auth-sheet.mjs
 import {researchAuthSheetSource} from '../src/server/research-app/auth-sheet-source.mjs';
 const require=createRequire(new URL('./build-tools/package.json',import.meta.url));
 const {build}=require('esbuild'),{JSDOM,VirtualConsole}=require('jsdom');
-const paths=['bridge/contact-ui.mjs','bridge/business-directory.mjs','web/region-reference.mjs','web/address-contract.mjs','web/address-service.mjs','web/address-ui.mjs','src/engine/validation/email.mjs','src/engine/validation/phone.mjs','research/price-integrations.mjs'];
+const paths=['runtime/onboarding.mjs','runtime/sharedQuoteResult.mjs','bridge/contact-ui.mjs','bridge/business-directory.mjs','web/region-reference.mjs','web/address-contract.mjs','web/address-service.mjs','web/address-ui.mjs','src/engine/validation/email.mjs','src/engine/validation/phone.mjs','research/price-integrations.mjs'];
 const contents=`export {mountResearchApplication} from '${researchAssetBase}research/application.mjs';\n`+paths.map((path,i)=>`import * as service${i} from '${researchAssetBase+path}';`).join('\n')+'\nexport const serviceModules={'+paths.map((path,i)=>JSON.stringify(path)+':service'+i).join(',')+'};';
 const compiled=await build({stdin:{contents,resolveDir:process.cwd()},bundle:true,write:false,platform:'browser',format:'iife',globalName:'ResearchTest',target:'es2022',logLevel:'silent',plugins:[{
  name:'served-research-application',setup(builder){
@@ -49,7 +49,10 @@ async function setup(initial={screen:'onboarding',state:'guest-2'},prepareEnviro
  environment.regular={loadModule:path=>Promise.resolve(win.ResearchTest.serviceModules[path]),crypto:webcrypto};
  environment.loadBusinessModule=path=>Promise.resolve(win.ResearchTest.serviceModules[path]);
  environment.priceWorkspace={loadModule:path=>Promise.resolve(win.ResearchTest.serviceModules[path.startsWith(researchAssetBase)?path.slice(researchAssetBase.length):path])};
- environment.loadScene=async route=>{const source=await researchScene(route.screen,route.state,route.variant);assert.ok(source,route.screen);const previous=win.ORDER_DESIGN_MODULES;win.ORDER_DESIGN_MODULES=[];try{win.eval(source.mount);return {modules:win.ORDER_DESIGN_MODULES.slice(),scene:{screen:source.row.screen,state:source.row.state,html:source.html,styles:[]}};}finally{win.ORDER_DESIGN_MODULES=previous;}};
+ environment.loadScene=async route=>{const source=await researchScene(route.screen,route.state,route.variant);assert.ok(source,route.screen);const previous=win.ORDER_DESIGN_MODULES;win.ORDER_DESIGN_MODULES=[];try{
+   const module=win.ResearchTest.serviceModules['runtime/'+source.family+'.mjs'];
+   if(!module)win.eval(source.mount);
+   return {modules:module?.modules||win.ORDER_DESIGN_MODULES.slice(),scene:{screen:source.row.screen,state:source.row.state,html:source.html,styles:[]}};}finally{win.ORDER_DESIGN_MODULES=previous;}};
  prepareEnvironment(environment,win);
  const app=await win.ResearchTest.mountResearchApplication(config,environment);await settle();
  return {win,doc,app,environment,failures,async close(){app.dispose();await settle();dom.window.close();}};

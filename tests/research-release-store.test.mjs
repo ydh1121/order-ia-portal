@@ -282,7 +282,7 @@ test('current Worker assets, page and HTML exports use the same sealed Node byte
   const source=await import('../src/server/research-app/page.mjs');
   const current=source.researchBuild,base=source.researchAssetBase,rows=(await source.listResearchRows()).filter(value=>['onboarding/guest-1/email','q1/before/email','q2/empty/email','q2/filled/email','notifications/list/email'].includes(value.id));
   assert.equal(rows.length,5);
-  const assetNames=['research/bootstrap.js','research/quote-integrations.mjs','bridge/business-directory.mjs'],assets={};
+  const assetNames=['research/bootstrap.js','research/quote-integrations.mjs','bridge/business-directory.mjs','web/app.mjs','web/quote-form.css'],assets={};
   for(const name of assetNames){const response=await source.serveResearchAsset(base+name);assert.equal(response.status,200);assets[name]={body:await response.text(),type:response.headers.get('Content-Type')};}
   const html=await source.renderResearchApplication(RESEARCH_RELEASE_NONCE,new URLSearchParams({screen:'onboarding',state:'guest-1'}));
   const original={format:RESEARCH_RELEASE_FORMAT,build:current,rows,shell:{nonce:RESEARCH_RELEASE_NONCE,html:html.replace('<head>','<head><!-- sealed-node-shell -->')},assets};
@@ -291,6 +291,9 @@ test('current Worker assets, page and HTML exports use the same sealed Node byte
     const {build}=createRequire(new URL('./build-tools/package.json',import.meta.url))('esbuild'),output=join(directory,'worker.mjs');
     await build({entryPoints:[fileURLToPath(new URL('../src/server/research-app/page.mjs',import.meta.url))],outfile:output,bundle:true,platform:'node',format:'esm',target:'es2022',keepNames:true,logLevel:'silent',plugins:[{
       name:'immutable-release-index-fixture',setup(builder){
+        // Keep the Node collector's file URLs relative to its real module.
+        // The temp bundle still serializes the app and serves the sealed assets.
+        builder.onResolve({filter:/^#order\/research-inputs$/},()=>({path:fileURLToPath(new URL('../scripts/r3/intro-art.mjs',import.meta.url)),external:true}));
         builder.onResolve({filter:/^\.\.\/research-release-runtime-index\.gen\.mjs$/},()=>({path:'index',namespace:'sealed-fixture'}));
         builder.onLoad({filter:/.*/,namespace:'sealed-fixture'},()=>({contents:'export const researchReleases='+JSON.stringify(f.index)+';',loader:'js'}));
       }

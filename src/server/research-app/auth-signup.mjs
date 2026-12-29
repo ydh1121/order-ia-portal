@@ -1,9 +1,9 @@
 import {runtimes} from '../product-ui/runtime.gen.mjs';
 import {browserFunction} from '../browser-source.mjs';
-import {createStrengthMeter} from './strength-motion.mjs';
+import {createStrengthMeter} from '../order-engine/browser/account-access.mjs';
 
 /** Keep review examples and transient inputs local to one mounted form. */
-function signupPresentation(win,bell){
+function signupPresentation(win,bell,accountViews){
   const ui=win.QAUI;
   const privacyCaption='[필수] 개인정보 수집 및 이용 안내를 확인했습니다';
 
@@ -53,27 +53,6 @@ function signupPresentation(win,bell){
         if(session.draft)session.draft.adUse=value;
       });
     }
-  }
-  function mountPrivacyAck(root,terms,signal,restore,state,sample){
-    const doc=root.ownerDocument,required=root.querySelector('[name=required-consent]');
-    const row=doc.createElement('label'),check=doc.createElement('input'),text=doc.createElement('span');
-    row.className='check-row privacy-ack';
-    check.type='checkbox';check.name='privacy-ack';check.required=true;
-    text.textContent=privacyCaption;
-    row.append(check,text);
-    const arrow=terms.cloneNode(true);
-    arrow.dataset.action='read-privacy';arrow.dataset.section='privacy.4.2';
-    arrow.setAttribute('aria-label','개인정보 수집 및 이용 안내 보기');
-    function sync(){
-      if(required.checked)terms.after(row,arrow);
-      else {check.checked=false;check.removeAttribute('aria-invalid');row.remove();arrow.remove();}
-    }
-    required.addEventListener('change',sync,{signal});
-    check.addEventListener('change',()=>check.removeAttribute('aria-invalid'),{signal});
-    // Only the read-only QA fixtures for an already sent form can start checked.
-    check.checked=Boolean(restore?.privacyAck||(sample&&['loading','notices'].includes(state)));
-    sync();
-    if(restore?.returnAction==='read-privacy')(required.checked?arrow:terms).focus({preventScroll:true});
   }
   function acknowledged(root){
     const check=root.querySelector('[name=privacy-ack]');
@@ -182,21 +161,10 @@ function signupPresentation(win,bell){
     const email=root.querySelector('[name=email]');
     const choice=root.querySelector('[data-opt-choice]'),label=root.querySelector('.meter-label');
     const doc=root.ownerDocument;
-    const marketing=root.querySelector('[name=marketing-consent]').closest('label');
-    const use=adUse(marketing,restore?.adUse,signal),terms=root.querySelector('[data-action=open-terms]');
-    // Keep the links outside their labels. Reading a policy must never
-    // change a checkbox, and each arrow has its own keyboard return target.
-    for(const [row,action,name,section] of [
-      [terms.closest('label'),'open-terms','이용약관 및 개인정보처리방침 보기'],
-      [use,'read-ad-use','마케팅 목적 개인정보 수집 및 이용 내용 보기','optional.5.3'],
-      [marketing,'read-optional','광고성 웹 푸시 수신 내용 보기','optional.5.4']
-    ]){
-      const arrow=section?terms.cloneNode(true):terms;
-      arrow.className='consent-details';arrow.dataset.action=action;
-      arrow.setAttribute('aria-label',name);arrow.disabled=state==='loading';
-      if(section)arrow.dataset.section=section;
-      row.after(arrow);
-      if(restore?.returnAction===action)arrow.focus({preventScroll:true});
+    root.querySelector('[name=ad-use]').checked=Boolean(restore?.adUse);
+    for(const arrow of root.querySelectorAll('.consent-details')){
+      arrow.disabled=state==='loading';
+      if(restore?.returnAction===arrow.dataset.action)arrow.focus({preventScroll:true});
     }
     const media=doc.createElement('div');media.className='notice-image';
     media.innerHTML='<span class="notice-disc">'+bell+'<span class="quick-unread t-badge" data-open="true"><span class="t-badge-dot">1</span></span></span>';
@@ -230,8 +198,10 @@ function signupPresentation(win,bell){
         if(sheet)sheet.tabIndex=0;
       }
     }
-    mountPrivacyAck(root,terms,signal,restore,state,sample);
-    let started=Boolean(password.value)||sample,checking=false,preview=sample;
+    accountViews.bindPrivacy(root,signal,{
+      checked:restore?.privacyAck||(sample&&['loading','notices'].includes(state)),
+      returnAction:restore?.returnAction
+    });
     const meter=root.querySelector('.password-meter');
     function showSample(active){
       const level=active?'3':'0',track=meter.querySelector('.liquid-segments');
@@ -240,53 +210,15 @@ function signupPresentation(win,bell){
       track.setAttribute('aria-valuetext',active?'사용할 수 있는 조합이에요':'비밀번호를 입력해 주세요');
       track.querySelectorAll('i').forEach((bar,index)=>bar.classList.toggle('filled',active&&index<3));
     }
-    if(preview&&meter)showSample(true);
-    const requirements=[['영문',v=>/[a-z]/i.test(v)],['숫자',v=>/[0-9]/.test(v)],['특수문자',v=>/[^a-z0-9\s]/i.test(v)],['10자 이상',v=>v.length>=10]];
-    let parts;
-    function describe(shake=false){
-      if(!label)return;
+    accountViews.bindPasswordRules(root,signal,{reduced:api.reduced});
+    if(sample&&meter){
+      showSample(true);
       label.hidden=state==='loading';
-      if(label.hidden)return;
-      if(!started){label.textContent='비밀번호를 입력해 주세요';return;}
-      if(!parts){
-        label.replaceChildren();
-        parts=requirements.map(([text],i)=>{
-          const part=doc.createElement('span');
-          part.textContent=text;
-          label.append(part,[', ',', ','를 포함해 ',' 입력해 주세요.'][i]);
-          return part;
-        });
-      }
-      // Keep the same sentence and geometry before and after the tenth character.
-      parts.forEach((part,i)=>{
-        const next=preview||requirements[i][1](password.value)?'met':checking?'missing':'pending';
-        if(part.dataset.requirement!==next)part.dataset.requirement=next;
-        if(shake&&part.dataset.requirement==='missing'&&!api.reduced?.()){
-          part.animate?.([0,-2,2,-1,1,0].map(x=>({transform:'translateX('+x+'px)'})),{duration:240,easing:'ease-in-out'});
-        }
-      });
+      if(!label.hidden)accountViews.ruleSpans(label).forEach(part=>part.dataset.requirement='met');
+      const clear=()=>{if(!password.value)showSample(false);};
+      password.addEventListener('focus',clear,{signal,once:true});
+      root.querySelector('[data-action=submit-signup]').addEventListener('click',clear,{signal,once:true});
     }
-    function edit(event){
-      if(event.isComposing)return;
-      if(preview&&meter&&!password.value)showSample(false);
-      started=true;preview=false;
-      if(event.type!=='focus')checking=false;
-      describe();
-    }
-    function checkRequirements(){
-      if(password.disabled||password.readOnly)return;
-      if(preview&&meter)showSample(false);
-      started=true;preview=false;
-      const first=!checking;
-      checking=true;
-      describe(first);
-    }
-    for(const name of ['focus','input','change','compositionend'])password.addEventListener(name,edit,{signal});
-    password.addEventListener('blur',event=>{
-      if(password.value&&event.relatedTarget?.dataset?.action!=='password-visibility')checkRequirements();
-    },{signal});
-    root.querySelector('[data-action=submit-signup]').addEventListener('click',checkRequirements,{signal});
-    describe();
 
     // Signup uses a longer timeout for the shared email format warning.
     function holdMessage(input,expected,delay){
@@ -313,24 +245,9 @@ function signupPresentation(win,bell){
     }
     holdMessage(email,'이메일 양식을 확인해 주세요',2500);
 
-    // Submission also focuses the first invalid input. Only an explicit
-    // return to editing should dismiss its message and restore the caret.
-    function resumeEditing({target}){
-      if(target!==email&&target!==password)return;
-      if(!target.disabled&&!target.readOnly&&target.getAttribute('aria-invalid')==='true')
-        ui.setFieldError(target,'');
-    }
-    let tabbing=false;
-    root.addEventListener('keydown',event=>{tabbing=event.key==='Tab';},{capture:true,signal});
-    root.addEventListener('keyup',()=>{tabbing=false;},{signal});
-    root.addEventListener('focusin',event=>{if(tabbing)resumeEditing(event);tabbing=false;},{signal});
-    root.addEventListener('click',resumeEditing,{signal});
-
-    // A blur must not steal the next tap or trigger submission validation.
-    email.addEventListener('blur',()=>{
-      if(email.value.trim()&&!email.disabled&&!email.readOnly)
-        ui.setFieldError(email,win.OrderEmail.parse(email.value).valid?'':'이메일 양식을 확인해 주세요');
-    },{signal});
+    accountViews.bindSignupEditing(root,signal,{
+      setFieldError:ui.setFieldError,validEmail:value=>win.OrderEmail.parse(value).valid
+    });
   }
 
   function markMissing(root,check,api){
@@ -372,7 +289,7 @@ export function signupSource(source,replaceOne,replaceSyntax){
   const bell=runtimes.onboarding.match(/const noticeIcon = '(<svg[^\n]*?<\/svg>)';/)?.[1];
   if(!bell?.includes('ob-notice-icon'))throw Error('ONBOARDING_NOTICE_ICON_CHANGED');
   let result=replaceOne(source,'  function captureSignup(root) {',
-    '  const signupPresentation=('+browserFunction(signupPresentation)+')(w,'+JSON.stringify(bell)+');\n  function captureSignup(root) {');
+    '  const signupPresentation=('+browserFunction(signupPresentation)+')(w,'+JSON.stringify(bell)+',accountViews);\n  function captureSignup(root) {');
   result=replaceOne(result,'const strength = value => !value ? 0 : meetsPasswordRule(value) ? (value.length >= 15 ? 4 : 3) : value.length < 6 ? 1 : 2;',
     ()=>'const strength='+browserFunction(createStrengthMeter)+'(meetsPasswordRule);');
   const mount='const dispose=commonAuthMount(root,s,api),c=new AbortController();mountMeter(root,c,api);';
@@ -387,9 +304,6 @@ export function signupSource(source,replaceOne,replaceSyntax){
   // Retain the previous QA route, showing a length error on the one editable
   // credential. Reset still owns its separate new-password/confirmation pair.
   result=replaceOne(result,"['mismatch','비밀번호 불일치']","['mismatch','비밀번호 길이 오류']");
-  result=replaceOne(result,"required:true,help:passwordRule,value:filled?EXAMPLE_PASSWORD:''",
-    "required:true,value:filled?EXAMPLE_PASSWORD:'',error:s==='mismatch'?'비밀번호는 10자 이상 입력해 주세요.':''");
-  result=replaceSyntax(result,/\$\{field\('비밀번호 확인','password-confirm','한 번 더 입력해 주세요',\{[^{}]*error:s==='mismatch'[^{}]*\}\)\}/g,'');
   result=replaceOne(result,",confirm:root.querySelector('[name=password-confirm]').value",'');
   result=replaceOne(result,",['password-confirm','confirm']",'');
   result=replaceOne(result,"p=root.querySelector('[name=password]'),q=root.querySelector('[name=password-confirm]')","p=root.querySelector('[name=password]')");
@@ -430,13 +344,6 @@ export const signupCss=String.raw`
 .ds .provider-incidents strong{color:var(--danger,#d33443)}
 .ds .provider-incidents time{font-size:13px;color:#586574}
 .ds .product-auth-sheet .auth-sheet :is(.consent-block,.terms-page) .check-row:not(.order-choice-row) input[type=checkbox]{width:20px;height:20px;min-width:20px;flex:none;align-self:center;margin:0;padding:0;vertical-align:middle}
-.ds .product-auth-sheet .auth-sheet .consent-block{display:grid;grid-template-columns:minmax(0,1fr) var(--order-choice-target,44px);grid-auto-rows:auto;align-items:center;container-type:inline-size}
-.ds .product-auth-sheet .auth-sheet .consent-block .privacy-ack:has([aria-invalid=true]){color:var(--order-control-error,#d33443)}
-.ds .product-auth-sheet .auth-sheet .consent-block .check-row{min-width:0;min-height:var(--order-choice-target,44px);padding:2px 0;font-size:13px;line-height:max(20px,1.5em);word-break:keep-all;overflow-wrap:anywhere}
-.ds .product-auth-sheet .auth-sheet .consent-block .consent-details{display:flex;align-items:center;justify-content:flex-end;padding:0 7px 0 0;height:var(--order-choice-target,44px);contain:layout paint;border:0;background:none;color:var(--order-control-neutral,#617387)}
-@container(max-width:304px){.ds .product-auth-sheet .auth-sheet .consent-block .check-row{font-size:12px}}
-.ds .product-auth-sheet .auth-sheet .consent-block .consent-details:enabled:hover{color:var(--order-control-active,#315de6)}
-.ds .product-auth-sheet .auth-sheet .consent-block .consent-details:disabled{color:var(--order-control-disabled,#8b95a1)}
 /* Only the shared chevron wrapper moves after enhancement. */
 .ds .product-auth-sheet .auth-sheet .consent-block .consent-details .order-arrow-direction svg{transform:none;transition:none}
 @media(prefers-reduced-motion:no-preference){
