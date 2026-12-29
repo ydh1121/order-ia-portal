@@ -7,7 +7,6 @@ import {gunzipSync} from 'node:zlib';
 import {quoteFiles} from '../src/server/r3-product-sources.mjs';
 import {researchAssets,researchCustomerUI} from '../src/server/research-app/assets.gen.mjs';
 import {quoteInput} from '#order/research-inputs';
-import {quoteInputSource} from '../src/server/quote-input-flow.mjs';
 import {extendQuoteSource} from '../src/server/r3-product-extensions.mjs';
 import {getResearchQuoteSource,getResearchQuoteMarkup,getResearchQuoteStyleSource,getResearchQuoteIntegrationSource} from '../src/server/research-app/quote-source-adapter.mjs';
 import {regularContactModuleSource} from '../src/server/research-app/regular-service-assets.mjs';
@@ -66,9 +65,8 @@ const until=async predicate=>{for(let i=0;i<100&&!predicate();i++)await new Prom
 test('research endpoint keeps sealed business modules exact and fails closed on changed integration seams',()=>{
   const file='web/simple-quote-contract.mjs',originalContract=served(file);
   const projected=getResearchQuoteSource(file,originalContract);
-  // Apart from the retained period options and single-region scalar, per-site records,
-  // calculations, validation and legacy migration stay byte-identical.
-  assert.equal(projected.replace(String.raw`&&!(value.regionsDiffer===false&&typeof value.siteCount==='string'&&/^[1-9]\d{2,4}$/.test(value.siteCount))`,''),quoteInputSource(file,originalContract));
+  assert.equal(projected,originalContract,'quantity and cadence use the unmodified product contract');
+  assert.equal(digest(projected),researchCustomerUI.inputs.find(item=>item.source===file).sha256);
   for(const path of ['web/quantity-contract.mjs','web/cadence-contract.mjs','web/q4-validation.mjs','web/address-contract.mjs','web/quote-result.mjs'])assert.equal(getResearchQuoteSource(path,served(path)),served(path),path);
   const original=served('web/app.mjs'),adapted=getResearchQuoteSource('web/app.mjs',original);
   // The active quote uses the product templates, numeric and cadence UI.

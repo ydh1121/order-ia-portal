@@ -1,14 +1,11 @@
 import {resolveSiteRegion} from '../order-engine/browser/business-directory.mjs';
 import {quoteInput} from '#order/research-inputs';
-import {quoteInputSource} from '../quote-input-flow.mjs';
 import {researchCustomerUI} from './assets.gen.mjs';
-import {calculatorPeriods} from '../product-ui/calculator-period.mjs';
 import {browserFunction} from '../browser-source.mjs';
 import {savedBusinessPickerSource} from '../r3-saved-business-client.mjs';
 import {createQuoteDraftSync,mountQuoteDraftSync} from '../r3-quote-draft-client.mjs';
 
 // The application consumes the pinned customer entry as ordinary ES modules.
-// Older private drafts also contain intervals not enabled by the public engine.
 export const researchQuoteSourceVersion='product-entry-v2';
 export const researchQuoteOrigin=researchCustomerUI.commit;
 const once=(source,marker,replacement)=>{
@@ -38,15 +35,6 @@ const matchMedia=researchEnvironment?.matchMedia??globalThis.matchMedia.bind(glo
 
 export function getResearchQuoteSource(path,source){
   if(typeof source!=='string')throw TypeError('RESEARCH_QUOTE_SOURCE_REQUIRED');
-  if(path==='web/simple-quote-contract.mjs'){
-
-    // Existing saved private orders also accept the historical non-weekly intervals.
-    source=quoteInputSource(path,source);
-    // A shared delivery region has a scalar count, not one record per
-    // store. Preserve the per-address limit and legacy migration verbatim.
-    return once(source,'if(!countValid(value.siteCount))fail(',
-      String.raw`if(!countValid(value.siteCount)&&!(value.regionsDiffer===false&&typeof value.siteCount==='string'&&/^[1-9]\d{2,4}$/.test(value.siteCount)))fail(`);
-  }
   return source;
 }
 
@@ -108,7 +96,7 @@ function mountQuoteSaveNotice(host,getSync){
 
 /** Existing business/draft integrations, with the same scoped lifetime/IO. */
 export function getResearchQuoteIntegrationSource(){
-  return `export const calculatorPeriods=${JSON.stringify(calculatorPeriods)};\nexport const createQuoteDraftSync=${browserFunction(createQuoteDraftSync)};
+  return `export const createQuoteDraftSync=${browserFunction(createQuoteDraftSync)};
 export function mountSavedBusinessPicker(app,researchEnvironment,mountFilter){${environmentBindings}
   return (${savedBusinessPickerSource()})(app,researchEnvironment,mountFilter);
 }

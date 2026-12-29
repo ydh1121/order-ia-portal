@@ -27,10 +27,11 @@ import {mountResearchSavedQuotePanel} from './saved-quote-panel.mjs';
 import {mountResearchArrowMotion,mountResearchTouchPress,mountResearchSheetViewport} from './interaction-polish.mjs';
 import {mountResearchNotifications} from './notifications.mjs';
 import {installResearchWorkflowPolish} from './workflow-polish.mjs';
+import {createBusinessClassification} from '../web/business-verification.mjs';
 import {mountResearchListFilter} from './toolbar-select.mjs';
 import {installResearchPasses} from './passes.mjs';
 import {createProviderIncidents} from './provider-incidents.mjs';
-import {mountResearchQuickTools} from './quick-tools.mjs';
+import {positionQuickTools} from './quick-tools.mjs';
 import {mountResearchPurchase} from './store-purchase.mjs';
 import {mountResearchOrderMenu} from './order-menu.mjs';
 
@@ -48,7 +49,7 @@ export async function mountResearchApplication(config, environment) {
   mountResearchTouchPress(doc,signal);
   mountResearchSheetViewport(root,signal);
   installReview(win,signal);installAvatar(win);
-  const workflowPolish=installResearchWorkflowPolish(win),releasePasses=installResearchPasses(win,environment.bindToolbarMenu);
+  const workflowPolish=installResearchWorkflowPolish(win,{createBusinessClassification}),releasePasses=installResearchPasses(win,environment.bindToolbarMenu);
   let route=researchRoute(config.initial), pageRoute=null, epoch=0, pageDispose=null, sharedDispose=null, workspace=null, priceWorkspace=null, brandMenu=null, authSheet=null, drawerDispose=null, disposed=false,started=false,reviewSelecting=false,fixtureSelecting=false,navigating=0,activeAccountPanel=null,authReturn=null;
   const isQuoteLock=state=>state==='locked'||state==='locked-guest';
   // The mounted preview retains its own scenario flag. Reusing its controller
@@ -764,4 +765,45 @@ export async function mountResearchApplication(config, environment) {
   // Preserve header geometry, but publish no guest controls while the
   // session or initial scene is unresolved (including failed startup).
   started=true;mountFields();syncSignup();header.removeAttribute('data-app-pending');return app;
+}
+
+// A document-level dial is only needed away from the introduction. Keep the
+// retained intro's exact button and leave modal focus with its own owner.
+function mountResearchQuickTools({root,api,loadScene,authenticated,signal}){
+  const doc=root.ownerDocument,win=doc.defaultView;
+  // Ended sessions keep the same dial geometry, without subscribing to the
+  // previous account or exposing its unread count, role or destinations.
+  const visitor={
+    reduced:api.reduced,
+    applicationHeader:{menu:{inspect:()=>({unread:0})}},
+    loginRequired:()=>api.select('login','empty')
+  };
+  let life,menu,owner,key,epoch=0;
+  function clear(){
+    life?.abort();life=null;menu?.remove();menu=null;owner=null;key=null;
+    root.removeAttribute('data-member-tools');
+  }
+  async function sync({detail:route}){
+    const current=++epoch;
+    const ended=route.screen==='session-access'||route.screen==='account-settings'&&route.state==='closed';
+    const dialApi=ended?visitor:api;
+    if(signal.aborted||(!ended&&!authenticated())||route.screen==='onboarding'||root.querySelector('#order-app-page .quick-pin')||route.screen==='account-settings'&&route.state==='withdraw'||root.querySelector('.ob .ob-quick')||
+      ['auth','sheet'].includes(route.kind)||!win.ORDER_ADMIN_MOTION?.mountGooey){clear();return;}
+    const next=dialApi.applicationHeader.menu;
+    const nextKey=dialApi.adapter?.context?.persona;
+    if(life&&owner===next&&key===nextKey)return;
+    clear();
+    if(!next)return;
+    if(!win.ORDER_MOUNT_RESEARCH_DIAL){
+      try{await loadScene({screen:'onboarding',state:'member-1',variant:'email'});}catch{return;}
+    }
+    if(current!==epoch||signal.aborted||(!ended&&!authenticated())||!win.ORDER_MOUNT_RESEARCH_DIAL||root.querySelector('[data-product-gooey]'))return;
+    owner=next;key=nextKey;life=new win.AbortController();
+    menu=doc.createElement('nav');menu.className='research-quick';menu.setAttribute('aria-label','빠른 메뉴');
+    root.append(menu);root.dataset.memberTools='';
+    win.ORDER_MOUNT_RESEARCH_DIAL(root,menu,dialApi,life);
+    positionQuickTools(root,menu,life);
+  }
+  win.addEventListener('order:research-route',sync,{signal});
+  signal.addEventListener('abort',clear,{once:true});
 }

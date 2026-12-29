@@ -343,6 +343,16 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve the PR80 interaction evidence before the desktop inbox inset moved.
+  ['72a965ffcb22640244efd803891f1c91840bc4fe06ebc7076d713c15f503816e',{
+   pack:'6c5d0f17998ebfe9f0817e4cebbdd563cdcbd28c4b3175998a9b0b9968f55fb1',
+   simple:'cbdf0b87dd266d9162d8185e152a5cf25761b1696d17e240023c48a8eda2ada4',detailed:'f285ac0adb85ecf49434329b07fc5e6ca601e038a1a64a377a379f02a0694920'
+  }],
+  // Retain the deployed PR79 customer release and its complete approved catalogs.
+  ['fc2c898cd44351a0835cb20869e78ba2e65acf1f79660332524b652f6a8b6d91',{
+   pack:'3425888f45756031ab2dc4fb8a640b77413d2723cb0124b2395a4f6093ba5d6c',
+   simple:'300873cbc0e6fd27ad55a014130e22e97607d6be589409c91c5cf73d7fd1b9dd',detailed:'4057174fda5ba9b1609faea6e7d4c93ba9c815ba536d162ff853c3ccd54b252d'
+  }],
   // Keep the deployed PR78 customer release and both catalogs byte for byte.
   ['12945254ecbdf698c1e6337df064c33fddbfda0b15f8dcae3587bc7cbffab8b8',{
    pack:'15a0d2abaf8f30caf66261829f7a66173d9d1903b581b67b9d8e3a5b834d704a',

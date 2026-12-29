@@ -68,12 +68,8 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .auth-separator{color:#6b7684}
 .ds .product-auth-sheet .auth-sheet .field.shows-message .inline-field-state{font-size:16px;line-height:24px;font-weight:500}
 .ds .product-auth-sheet .auth-sheet .field.shows-message :is(input,textarea){caret-color:transparent!important}
-/* The regular email editor retains the input inside its own suggestion owner.
-   Keep the auth field's existing value/label geometry after that late mount. */
 .ds .product-auth-sheet .auth-sheet .field.is-floating [data-action=password-visibility]{min-width:44px}
-.ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell>.ui-email-field>input{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:0;height:100%;padding:25px 38px 8px 14px;border:0;border-radius:inherit;outline:0;background:transparent;font-size:15px;font-weight:500;line-height:24px;color:var(--ink);box-shadow:none}
-@container(max-width:350px){.ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell>.ui-email-field>input{font-size:14px}}
-@media(pointer:coarse),(max-width:600px){.ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell input:is([name=email],[name=password],[name=new-password],[name=password-confirm]){font-size:16px}}
+@media(pointer:coarse),(max-width:600px){.ds .product-auth-sheet .auth-sheet .field.is-floating .input-shell input:is([name=password],[name=new-password],[name=password-confirm]){font-size:16px}}
 .ds .product-auth-sheet .auth-sheet .ui-feedback-sr:not([hidden]){position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important;pointer-events:none!important}
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row{display:flex;align-items:center;gap:8px;line-height:1.5}
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row input{flex:0 0 auto;accent-color:var(--blue)}

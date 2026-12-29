@@ -1,7 +1,13 @@
 import {browserFunction} from './browser-source.mjs';
-import {readVerifiedPart} from './private-review-part.mjs';
+import {digest,readVerifiedPart} from './private-review-part.mjs';
+import {catalog,frames,cssGzip,cssHash} from './product-ui/catalog.gen.mjs';
+import {activeCatalogFocusCss,selectionControlsCss,directionalControlsCss} from './product-ui/selection-controls.mjs';
+import {orderToolbarFocusCss} from './research-app/order-menu.mjs';
+import {managementCss} from './research-app/management.mjs';
+import {businessClassPath,businessChoices,readBusinessCatalogue} from './research-app/business-picker.mjs';
 import {memberReview} from './r3-ui/member-review.gen.mjs';
 import {installQaFixtureAdapter} from './r3-ui/qa-fixture-adapter.mjs';
+import {reviewMarketSource} from './research-app/price-source-adapter.mjs';
 import {readReviewPolicies} from './research-app/page.mjs';
 import {reviewBuyerExamples} from './research-app/environment.mjs';
 import {reviewFixtureLabels,reviewInboxes} from './research-app/notification-fixture-source.mjs';
@@ -31,15 +37,89 @@ function buyerExamples(){
     order.target=reviewFixtureLabels(order.target);
     order.shipmentOrigin=reviewFixtureLabels(order.shipmentOrigin);
   }
+  // The dial's order wallet and the saved-quote collection use different
+  // existing views. Project neither the scheduled copies nor the saved list here.
+  const wallet=JSON.parse(reviewFixtureLabels(JSON.stringify(installQaFixtureAdapter(undefined,undefined,'buyer-wallet'))));
+  const passOrderOptions=installQaFixtureAdapter(undefined,undefined,'buyer-pass-order-options');
+  for(const pass of passOrderOptions.passes){
+    pass.site=reviewFixtureLabels(pass.site);
+    for(const offer of pass.offers)offer.label=reviewFixtureLabels(offer.label);
+  }
   const {quotes}=reviewBuyerExamples({screen:'saved-quote',state:'list'},now);
   const businesses=reviewBuyerExamples({screen:'store-settings',state:'list'},now);
   const notifications=reviewInboxes(orders[0].createdAt).buyer;
-  return {quotes,businesses,purchases,cases,notifications,preferences:defaultNotificationPreferences()};
+  return {quotes,businesses,purchases,wallet,passOrderOptions,cases,notifications,preferences:defaultNotificationPreferences()};
+}
+
+// The existing OWNER channel carries only the reviewed pages, never a URL or a runtime.
+let guide;
+async function buyerPriceGuide(){
+  async function verified(encoded,hash){
+    const stream=new Blob([Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))]).stream();
+    const bytes=await new Response(stream.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    if(await digest(bytes)!==hash)throw Error('Unverified catalogue entry');
+    return new TextDecoder().decode(bytes);
+  }
+  const pages={};
+  for(const state of ['overview','validity','conditions']){
+    const {current}=catalog.find(row=>row.id==='price-policy/'+state+'/email');
+    const html=await verified(frames[current],current);
+    // The parent view owns the header, as in research-app/application.mjs.
+    pages[state]=html.replace(' id="order-single"','').replace(/<header class="page-head">[^]*?<\/header>/,'');
+  }
+  const css=await verified(cssGzip,cssHash);
+  const rules=(start,end,source=css)=>{
+    const i=source.indexOf(start),j=source.indexOf(end,i);
+    if(i<0||j<=i)throw Error('Missing catalogue style');
+    return source.slice(i,j);
+  };
+  const base=activeCatalogFocusCss(rules(':root{--ink:','.ds .page-head{').replace(':root',':scope'))+
+    rules('.ds .page-title{','.ds .brand{')+rules('.ds .btn{display','.ds .btn.wide{')+
+    rules('@media(prefers-reduced-motion:reduce){.ds *', '@supports(height:1cap)');
+  const style='@scope (#member-view > [data-price-guide]){'+base+':scope{--type-weight-title:700}'+
+    rules('.ds .mf-page{width','.ds .mf-sr{')+rules('.ds .mf-actions{','.ds .mf-tag{')+
+    rules('.ds .mf-kv{','.ds .mf-status{')+rules('.ds .mf-inline-tabs{','.ds .mf-time-grid')+
+    ':scope '+managementCss.match(/\.mf-inline-tabs \[aria-current=page\]\{[^}]+\}/)[0]+'}';
+  const result={priceGuide:JSON.stringify({pages,style})};
+  // The grid and deck share the same sealed navigation sheet. Never send the scene's HTML.
+  try{
+    const {passSearchTagCss}=await import('./product-ui/pass-search-tag.mjs');
+    const {productPanelCss}=await import('./product-account-panels.mjs');
+    const {mountResearchScenePanel}=await import('./research-app/scene-panels.mjs');
+    const {current}=catalog.find(row=>row.id==='passes/grid/email');
+    const html=await verified(frames[current],current);
+    const nav=html.match(/<style id="r3-navigation">([^]*?)<\/style>/)[1];
+    const panel=String(mountResearchScenePanel).match(/\.research-scene-panel>\.page\{[a-z0-9%;:-]+\}/)[0];
+    // The toolbar's .obm-panel ancestor sits above this sheet's @scope root.
+    // Inherit the menu's existing theme. Only the catalogue document owns :root.
+    result.passStyle=orderToolbarFocusCss+
+      rules('.obm-panel .product-panel-body{','.obm-panel .product-panel-body .ops-form-grid',productPanelCss)+
+      rules('.obm-panel .product-panel-body .btn{','.obm-panel .product-panel-body :is(.ops-table-wrap',productPanelCss)+
+      rules('.obm-panel .product-panel-body h1,','.obm-panel .product-panel-body .note{',productPanelCss)+
+      '@scope (.obm-panel .obm-panel-content:has(>.research-scene-panel[data-app-screen=passes])){'+panel+base.slice(base.indexOf('.ds{'))+
+      ':scope{--type-weight-title:700}'+
+      rules('.ds .icon-btn{','.ds .btn{display')+rules('.ds .btn.wide{','.ds .btn.is-loading{')+
+      rules('.ds .row{','.ds .stack{')+rules('.ds .empty{','.ds .check-row{')+
+      rules('.ds .segmented{','.ds .spinner{')+passSearchTagCss+
+      '.order-toolbar-choice{--ink:var(--text-primary)}'+
+      rules(':root{','label.order-choice-row',selectionControlsCss).replace(':root',':scope')+directionalControlsCss+
+      rules('.ds input::placeholder{','.ds .field-icon{')+rules('.ds .row-copy small{','.ds .avatar{')+
+      rules('.ds .row>*,.ds .split>*','.ds .chip{flex-shrink:0')+
+      rules('.ds .sr-only{','.ds .profile-trigger{',nav)+
+      rules('.ds .search-input-wrap,','.ds .profile-trigger .avatar{',nav)+
+      rules('.ds .quote-search-row .row-copy{min-width:', '.ds .menu-line[aria-disabled',nav)+
+      rules('@container(max-width:350px){.ds .order-pass{','.ds .nav-sample{',nav)+
+      rules('.ds .pass-toolbar,.ds .site-chips', '.ds .account-trigger{',nav)+
+      rules('@keyframes pass-detail-enter','.ds .consult-ticket{',nav)+
+      rules('@media(prefers-reduced-motion:reduce){.ds .expanded-pass:not([hidden]),.ds .consult-ticket-detail','.ds .customer-panel-page',nav)+'}';
+  }catch{ /* A missing pass sheet must not affect the verified price guide. */ }
+  return result;
 }
 
 // The owner session stays on the server. This tab remembers only synthetic
 // sign-in time and read state for this exact product commit.
-function runMemberReview(commit,protocol,examples,policies){
+function runMemberReview(commit,protocol,examples,policies,createResearchPriceStore){
+  let market;
   const key='order.member-review.v1.'+commit,ttl=30*60*1000;
   const stage=document.querySelector('main'),status=document.getElementById('status');
   const fill=document.getElementById('fill'),hint=document.getElementById('hint');
@@ -61,6 +141,7 @@ function runMemberReview(commit,protocol,examples,policies){
     if(member)timer=setTimeout(()=>{if(!expire())render();},Math.max(0,member.at+ttl-Date.now()));
   }
   function dispose(){
+    market?.destroy();market=null;
     clearTimeout(timer);ready=false;examplesSent=false;
     port?.close();port=null;frame?.remove();frame=null;
   }
@@ -87,11 +168,25 @@ function runMemberReview(commit,protocol,examples,policies){
     if(!frame||event.source!==frame.contentWindow||event.origin!=='null'||event.data!==protocol||event.ports.length!==1||expire())return;
     port?.close();ready=false;
     const channel=port=event.ports[0];
-    channel.onmessage=({data})=>{
+    channel.onmessage=async({data})=>{
       if(port!==channel||expire())return;
       if(data==='signed-out'){reset();return;}
       if(data==='policies'){
         if(!member&&ready)channel.postMessage({policies});
+        return;
+      }
+      if(data?.chart&&member&&examplesSent&&Number.isSafeInteger(data.id)){
+        const params=new URLSearchParams();
+        for(const key of ['shell','grade','from','to']){
+          const value=data.chart[key];
+          if(typeof value==='string'&&value&&value.length<=64)params.set(key,value);
+        }
+        let chart=null;
+        try{
+          market??=createResearchPriceStore({scenario:'normal',now:new Date().toISOString()});
+          chart=await market.request('/workspace/chart?'+params);
+        }catch{ /* Use the retained error and retry state. */ }
+        if(port===channel&&member&&!expire())channel.postMessage({chart,id:data.id});
         return;
       }
       if(data==='examples'){
@@ -117,9 +212,20 @@ function runMemberReview(commit,protocol,examples,policies){
   restore();
 }
 
-async function parentPage(nonce,width){
+async function parentPage(nonce,width,assets,origin){
   const policies=(await readReviewPolicies()).replaceAll('<','\\u003c');
-  const examples=JSON.stringify(buyerExamples()).replaceAll('<','\\u003c');
+  // Use the same pinned local asset as the application. Only signed-in
+  // examples receive ordered choices, never tax codes or a transport handle.
+  const sample=buyerExamples();
+  const approved=await (guide??=buyerPriceGuide().catch(()=>null));
+  sample.priceGuide=approved?.priceGuide||null;
+  sample.passStyle=approved?.passStyle||'';
+  try {
+    const request=new Request(new URL(businessClassPath,origin),{redirect:'manual',headers:{'Accept-Encoding':'identity'}});
+    const data=await readBusinessCatalogue(await assets.fetch(request));
+    sample.businessClasses=businessChoices(data).options;
+  } catch { /* Registration permits manual input if the catalogue is unavailable. */ }
+  const examples=JSON.stringify(sample).replaceAll('<','\\u003c');
   return `<!doctype html><html lang="ko"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>오더 · 합성 회원 검수</title>
@@ -134,7 +240,7 @@ iframe{flex:none;margin-inline:auto;border:0;width:${width?width+'px':'100%'};he
 @media(max-width:480px){header{font-size:13px;gap:8px;padding-inline:8px}button{padding-inline:8px}span{text-align:center}}
 </style>
 <header><strong id="status" role="status">비회원</strong><span>합성 검수 · 실제 정보 입력 금지</span><button type="button" id="fill" disabled>테스트 계정 입력</button><span id="hint" hidden>프로필 → 로그아웃</span></header>
-<main></main><script nonce="${nonce}">(${browserFunction(runMemberReview)})('${memberReview.commit}','${type}',${examples},${policies})</script></html>`;
+<main></main><script nonce="${nonce}">(${browserFunction(runMemberReview)})('${memberReview.commit}','${type}',${examples},${policies},${reviewMarketSource()})</script></html>`;
 }
 
 export async function serveMemberReview(request,env,url,base,nonce){
@@ -158,7 +264,7 @@ export async function serveMemberReview(request,env,url,base,nonce){
         return '<script nonce="'+nonce+'"';
       });
       if(count!==4)throw Error('Unexpected review script set');
-    }else html=await parentPage(nonce,url.searchParams.get('width'));
+    }else html=await parentPage(nonce,url.searchParams.get('width'),env.ASSETS,url.origin);
     return new Response(request.method==='HEAD'?null:html,{headers});
   }catch{
     return new Response(request.method==='HEAD'?null:'합성 회원 검수 화면을 불러올 수 없습니다.',{status:503,headers:{...base,'Content-Type':'text/plain; charset=utf-8'}});

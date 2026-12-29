@@ -1,4 +1,4 @@
-import {industrySearch} from './business-picker.mjs';
+import {businessClassPath,businessChoices,readBusinessCatalogue} from './business-picker.mjs';
 import {bindLongMemo,enablePageRail,evidencePresentationCss,fileUpIcon,isolatedSiteEditor,mountReviewTrigger,pickSite,siteCard} from './evidence-presentation.mjs';
 import {mountDocumentViewer,recoveryDocumentCss} from './recovery-document-viewer.mjs';
 import {signatureReceiptMarkup} from './signature-receipt.mjs';
@@ -66,32 +66,21 @@ export function createDocumentSignaturePad(win,makePad,options={}){
   return pad;
 }
 
-export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:readClasses}={}){
+export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:readClasses,createBusinessClassification}={}){
   if(win.ORDER_RESEARCH_WORKFLOW_POLISH)return win.ORDER_RESEARCH_WORKFLOW_POLISH;
   const doc=win.document,workflow=win.ORDER_WORKFLOW_MOTION,editor=win.ORDER_EVIDENCE_EDITOR;
   if(!workflow||typeof editor!=='function'||typeof win.QAUI?.icon!=='function'||typeof win.QAUI?.field!=='function')throw Error('RESEARCH_WORKFLOW_DEPENDENCY_MISSING');
   const originals={mountBusiness:workflow.mountBusiness,mountEvidence:workflow.mountEvidence,signaturePad:workflow.signaturePad},active=new Set(),signaturePads=new WeakMap(),evidenceContexts=new WeakMap(),exampleFiles=new WeakSet();
-  const businessClasses={sectors:[],industries:[],rows:[]};let classesPromise;
-  function loadBusinessClasses(){
-    if(classesPromise)return classesPromise;
-    classesPromise=(async()=>{
-      let data;if(readClasses)data=await readClasses();else{
-        const response=await win.fetch('/vendor/research/nts-industry-2025-edfa839b2a2d90fc.json',{credentials:'omit',cache:'force-cache'});if(!response.ok)throw Error('BUSINESS_CLASSIFICATION_UNAVAILABLE');
-        const bytes=await response.arrayBuffer();if(bytes.byteLength>131072)throw Error('BUSINESS_CLASSIFICATION_INVALID');const hash=Array.from(new Uint8Array(await win.crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');if(hash!=='edfa839b2a2d90fc279aea102b447beccf1623dd04a440aaa3fa5381303fc1b4')throw Error('BUSINESS_CLASSIFICATION_INVALID');data=JSON.parse(new win.TextDecoder().decode(bytes));
-      }
-      if(data.format!=='order-business-classification/v1'||data.rows?.length!==1542||data.rows.some(row=>row.length!==3||!/^\d{6}$/.test(row[0])||row.slice(1).some(value=>typeof value!=='string'||!value)))throw Error('BUSINESS_CLASSIFICATION_INVALID');
-      // These are exact NTS sector names. Meals served in schools and care facilities
-      // belong to education and health, even when those sites do not sell food.
-      const mealSectors=['숙박 및 음식점업','제조업','도매 및 소매업','농업, 임업 및 어업','교육서비스업','보건업 및 사회복지 서비스업'];
-      const sectorRank=value=>{const index=mealSectors.indexOf(value);return index<0?mealSectors.length:index;};
-      const industryRank=value=>/제과점업/.test(value)?0:/한식 일반 음식점업/.test(value)?1:/빵류 제조업/.test(value)?2:/달걀|계란|조란|기타 비가공 식품 도매/.test(value)?3:/음식점|식료품|급식|빵류/.test(value)?4:5;
-      businessClasses.rows=data.rows;businessClasses.suggest=industrySearch(data.rows);
-      const sectors=[...new Set(data.rows.map(row=>row[1]))].sort((a,b)=>sectorRank(a)-sectorRank(b));
-      const industries=[...new Set(data.rows.map(row=>row[2]))].sort((a,b)=>industryRank(a)-industryRank(b));
-      businessClasses.sectors.splice(0,businessClasses.sectors.length,...sectors);
-      businessClasses.industries.splice(0,businessClasses.industries.length,...industries);
+  const businessClasses={sectors:[],industries:[],rows:[]};
+  let classesPromise;
+  function loadBusinessClasses() {
+    if (!classesPromise) classesPromise=(async()=>{
+      const data=readClasses?await readClasses():await readBusinessCatalogue(
+        await win.fetch(businessClassPath,{credentials:'omit',cache:'force-cache'}),win);
+      Object.assign(businessClasses,businessChoices(data));
       return businessClasses;
-    })().catch(error=>{classesPromise=null;throw error;});return classesPromise;
+    })().catch(error=>{classesPromise=null;throw error;});
+    return classesPromise;
   }
   const style=doc.createElement('style');style.dataset.researchWorkflowPolish='';style.textContent=researchWorkflowPolishCss+evidenceScreenCss+recoveryDocumentCss+evidencePresentationCss;doc.head.append(style);
   const el=(tag,text,className)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;};
@@ -215,10 +204,9 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
       root.querySelector('[data-action=open-case-business]')?.remove();
       const actions=root.querySelector('.bottom-actions');if(actions&&typeof api.select==='function'){const retry=el('button','다시 시도','btn primary');retry.type='button';retry.addEventListener('click',()=>api.select('business','empty'),{signal:life.signal});actions.append(retry);}
     }
-    for(const input of fields?.querySelectorAll('[name="business-sector"],[name="business-type"]')||[])input.addEventListener('focus',()=>{
-      let note=input.closest('.business-combobox,.field')?.querySelector('[data-business-classification]');if(!note){note=el('small','국세청 업종 목록을 불러오는 중이에요.');note.dataset.businessClassification='';input.closest('.business-combobox,.field')?.append(note);}
-      loadBusinessClasses().then(()=>{if(life.signal.aborted)return;note.remove();if(doc.activeElement===input&&!input.disabled)input.dispatchEvent(new win.Event('input',{bubbles:true}));}).catch(()=>{if(!life.signal.aborted)note.textContent='업종 목록을 불러오지 못했어요. 등록증에 적힌 명칭을 직접 입력해 주세요.';});
-    },{once:true,signal:life.signal});
+    if (fields&&options.state) {
+      createBusinessClassification(root,async()=> (await loadBusinessClasses()).options,life.signal);
+    }
     let business;
     const proxy=Object.create(adapter||null);proxy.request=async(...args)=>{
       if(args[0]==='/business-verifications'){
@@ -635,5 +623,5 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
     const observer=new win.MutationObserver(enhance);observer.observe(container,{subtree:true,childList:true,attributes:true,attributeFilter:['width','height']});enhance();on(container,'click',e=>{if(e.target.closest('button')&&!viewer.contains(e.target))close();},{capture:true});
     life.add(()=>{if(disposed)return;disposed=true;observer.disconnect();gallery.dispose();base?.();});return life.dispose;
   };
-  const result={businessClasses,loadBusinessClasses,destroy(){for(const dispose of [...active])dispose();businessClasses.rows=[];businessClasses.sectors.splice(0);businessClasses.industries.splice(0);Object.assign(workflow,originals);win.ORDER_EVIDENCE_EDITOR=editor;style.remove();delete win.ORDER_RESEARCH_WORKFLOW_POLISH;}};win.ORDER_RESEARCH_WORKFLOW_POLISH=result;return result;
+  const result={businessClasses,loadBusinessClasses,destroy(){for(const dispose of [...active])dispose();delete businessClasses.options;businessClasses.rows=[];businessClasses.sectors.splice(0);businessClasses.industries.splice(0);Object.assign(workflow,originals);win.ORDER_EVIDENCE_EDITOR=editor;style.remove();delete win.ORDER_RESEARCH_WORKFLOW_POLISH;}};win.ORDER_RESEARCH_WORKFLOW_POLISH=result;return result;
 }

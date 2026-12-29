@@ -5,11 +5,6 @@ export {ordersForDelivery,mountManagement as mountResearchManagement,mountManage
 export const managementCss = sharedCss + `
 #order-app-page .mf-inline-tabs [aria-current=page]{color:var(--blue,#315de6);font-weight:700;box-shadow:inset 0 -2px currentColor}
 ${businessDirectoryCss}
-.ds .avatar-field{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:18px 0}
-.ds .avatar-field button{background:none;border:0;display:inline-flex;align-items:center;gap:12px;color:#345ce3;font:inherit;font-weight:650;font-size:14px;padding:0}
-.ds .avatar-field button+button{color:#657188}.ds .avatar-field button[hidden],.ds .avatar-field small:empty{display:none}
-.ds .avatar-field button span{width:58px;height:58px;background:#eef3ff;color:#345de1;display:grid;place-items:center;border-radius:18px;overflow:hidden}
-.ds .avatar-field button img,.ds .mgmt-business .site-sign img{width:100%;height:100%;object-fit:cover}
 /* The registration date uses the 180px picker. Keep the selected day inside its highlight. */
 .ds .opening-date-sheet .wheel-column.r3-wheel{height:100%!important;min-height:0}
 @media(forced-colors:none){.ds .opening-date-sheet .wheel-column.r3-wheel:focus-visible{outline:revert}}

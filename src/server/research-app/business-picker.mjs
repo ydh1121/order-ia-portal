@@ -14,24 +14,50 @@ const classes=[
   ['농업','농업 축산업',[['양계','채란 양계장 산란계 계란농장'],['기타 축산','축산']]]
 ];
 const norm=s=>s.toLowerCase().replace(/\s+/g,'');
-export function industrySearch(rows){
+const initials=s=>[...s].map(ch=>{const n=ch.charCodeAt(0)-44032;return n>=0&&n<=11171?'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[Math.floor(n/588)]:ch;}).join('');
+export const businessClassPath='/vendor/research/nts-industry-2025-edfa839b2a2d90fc.json';
+
+export async function readBusinessCatalogue(response,win=globalThis) {
+  if (!response.ok||response.redirected) throw Error('BUSINESS_CLASSIFICATION_UNAVAILABLE');
+  const bytes=await response.arrayBuffer();
+  if (bytes.byteLength>131072) throw Error('BUSINESS_CLASSIFICATION_INVALID');
+  const hash=Array.from(new Uint8Array(await win.crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
+  if (hash!=='edfa839b2a2d90fc279aea102b447beccf1623dd04a440aaa3fa5381303fc1b4') throw Error('BUSINESS_CLASSIFICATION_INVALID');
+  return JSON.parse(new win.TextDecoder().decode(bytes));
+}
+
+// Preserve the original rule order before the official text and initial
+// matches. Only ordered label / search term / context tuples leave this host.
+export function businessChoices(data) {
+  if(data?.format!=='order-business-classification/v1'||data.rows?.length!==1542||data.rows.some(row=>row.length!==3||!/^\d{6}$/.test(row[0])||row.slice(1).some(value=>typeof value!=='string'||!value)))throw Error('BUSINESS_CLASSIFICATION_INVALID');
+  // These are exact NTS sector names. Meals served in schools and care facilities
+  // belong to education and health, even when those sites do not sell food.
+  const mealSectors=['숙박 및 음식점업','제조업','도매 및 소매업','농업, 임업 및 어업','교육서비스업','보건업 및 사회복지 서비스업'];
+  const sectorRank=value=>{const index=mealSectors.indexOf(value);return index<0?mealSectors.length:index;};
+  const industryRank=value=>/제과점업/.test(value)?0:/한식 일반 음식점업/.test(value)?1:/빵류 제조업/.test(value)?2:/달걀|계란|조란|기타 비가공 식품 도매/.test(value)?3:/음식점|식료품|급식|빵류/.test(value)?4:5;
+  const sectors=[...new Set(data.rows.map(row=>row[1]))].sort((a,b)=>sectorRank(a)-sectorRank(b));
+  const industries=[...new Set(data.rows.map(row=>row[2]))].sort((a,b)=>industryRank(a)-industryRank(b));
+  const rows=data.rows;
   const rules=classes.map(([sector,keys,items])=>{
     const pool=rows.filter(r=>norm(r[1]).startsWith(norm(sector)));
     return {sector:pool[0]?.[1],keys,items:items.map(([name,aliases])=>[pool.find(r=>norm(r[2]).includes(norm(name)))?.[2],aliases]).filter(([v])=>v)};
   });
-  return (input,list,defaults)=>{
-    const q=norm(input.value),value=input.closest('.business-fields')?.querySelector('[name=business-sector]')?.value;
-    const sector=input.name==='business-sector';
-    const candidates=[],matches=keys=>keys.split(' ').some(k=>k.includes(q));
-    for(const rule of rules){
-      if(!rule.sector)continue;
-      const related=!!value&&(norm(rule.sector)===norm(value)||rule.keys.split(' ').includes(norm(value)));
-      if(sector&&q&&matches(rule.keys))candidates.push(rule.sector);
-      for(const [name,aliases] of rule.items){
-        if((q&&(matches(aliases)||norm(name).includes(q)))||(!q&&!sector&&related))candidates.push(sector?rule.sector:name);
-      }
+  const sectorOptions=[],industryOptions=[];
+  for (const {sector,keys,items} of rules) {
+    if (!sector) continue;
+    const related=[norm(sector),...keys.split(' ')];
+    const matches=keys.split(' ');
+    for (const [name,aliases] of items) {
+      const terms=[...aliases.split(' '),norm(name)];
+      matches.push(...terms);
+      industryOptions.push([name,terms,related]);
     }
-    if(!candidates.length)return defaults;
-    return [...new Set([...candidates,...defaults])].filter(name=>list.includes(name)).slice(0,6);
+    sectorOptions.push([sector,matches,[]]);
+  }
+  const defaults=value=>[value,[norm(value),norm(initials(value))]];
+  const options={
+    'business-sector':sectorOptions.concat(sectors.map(defaults)),
+    'business-type':industryOptions.concat(industries.map(defaults))
   };
+  return {rows,sectors,industries,options};
 }
