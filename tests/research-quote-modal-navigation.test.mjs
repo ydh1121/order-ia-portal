@@ -15,6 +15,8 @@ const contents="export {mountResearchApplication} from './src/server/research-ap
   '\nexport const serviceModules={'+paths.map((path,i)=>JSON.stringify(path)+':service'+i).join(',')+'};';
 const compiled=await build({stdin:{contents,resolveDir:process.cwd()},bundle:true,write:false,platform:'browser',format:'iife',globalName:'QuoteModalTest',target:'es2022',logLevel:'silent',plugins:[{
   name:'actual-research-quote-modal-boundary',setup(builder){
+    // The product form is served under web/ by the same asset loader as the release.
+    builder.onResolve({filter:/^\.\.\/web\/business-verification\.mjs$/,namespace:'file'},args=>({path:args.path.slice(3),namespace:'research'}));
     builder.onResolve({filter:/^\/ia\/research-assets\//},args=>({path:args.path.startsWith(researchAssetBase)?args.path.slice(researchAssetBase.length):args.path.slice('/ia/research-assets/'.length),namespace:'research'}));
     builder.onResolve({filter:/^\./,namespace:'research'},args=>({path:posix.normalize(posix.join(posix.dirname(args.importer),args.path)),namespace:'research'}));
     builder.onLoad({filter:/.*/,namespace:'research'},async args=>{const response=await serveResearchAsset(researchAssetBase+args.path);assert.equal(response.status,200,args.path);return {contents:await response.text(),loader:'js'};});
