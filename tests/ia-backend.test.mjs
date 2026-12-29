@@ -343,6 +343,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Retain the deployed PR80 review and both catalogs before the compact sheet adjustment.
+  ['4c82679798d1579b5b7eae1c62bcc98c6742b45a98519429a9506fd958fdd039',{
+   pack:'0a74419e5bdfcaffaa9dafd161ad8d129dcc6ad9b7960d269222485b9a74e30c',
+   simple:'df9f4127ada1dbd7148ed29ab72efae6593cdbc9187c6c63e3c0ceb69baf1760',detailed:'bd0a42bb30ade6ada865d3638b60b9de8ce35520c0f629a499667db7e62771a4'
+  }],
   // Preserve the PR80 interaction evidence before the desktop inbox inset moved.
   ['72a965ffcb22640244efd803891f1c91840bc4fe06ebc7076d713c15f503816e',{
    pack:'6c5d0f17998ebfe9f0817e4cebbdd563cdcbd28c4b3175998a9b0b9968f55fb1',
