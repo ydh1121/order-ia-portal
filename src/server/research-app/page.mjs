@@ -7,6 +7,7 @@ import {purchaseCss} from './store-purchase.mjs';
 import {managementCss} from './management.mjs';
 import {researchAccountPanelStates as accountPanelStates} from './account-panel-states.mjs';
 import {signatureReceiptMarkup} from './signature-receipt.mjs';
+import {quickToolsColumn} from './quick-tools.mjs';
 import {openPassOrder,passOrderCss} from '../product-ui/pass-order.mjs';
 import {catalog,frames,cssGzip} from '../product-ui/catalog.gen.mjs';
 import {productFontCss} from '../product-fonts.mjs';
@@ -312,10 +313,7 @@ const customerColumnCss=String.raw`
 @media(min-width:481px){
   @scope (html[data-product-screen]:not([data-product-screen^="admin-"],[data-product-screen^="supplier-"],[data-product-screen="price-workspace"],[data-product-screen="member-email-templates"],[data-product-screen="receipt"]:has(#order-app-page[data-admin-workspace="receipt"]))){
     #order-single{
-      --customer-width:480px;
-      --customer-inset:24px;
-      --dial-right:max(env(safe-area-inset-right,0px),calc((100% - var(--customer-width))/2 + var(--customer-inset)));
-      box-sizing:border-box;max-width:var(--customer-width);margin-inline:auto;
+${quickToolsColumn}      box-sizing:border-box;max-width:var(--customer-width);margin-inline:auto;
     }
     #order-single #order-app-header,
     #order-single:has(#order-app-quote:not([hidden])) #order-app-header{

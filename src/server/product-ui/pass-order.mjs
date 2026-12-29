@@ -69,7 +69,7 @@ export function openPassOrder({root, trigger, adapter, signal, onPasses}) {
     if(quote){get('total').textContent=amounts.format(quote.total)+'원';get('date').textContent=quote.serviceDate.replaceAll('-','.');}
     const action=get('action');action.hidden=!['cart','review','submit','retry','resume','done'].includes(phase);
     action.textContent=phase==='done'?'닫기':phase==='retry'?'다시 불러오기':phase==='resume'?'주문 결과 확인':review?(busy?'접수 중…':command?'주문 결과 확인':'주문 접수'):(busy?'금액 확인 중…':'주문 금액 확인');
-    action.disabled=busy||(editing&&!count);
+    action.disabled=busy||(editing&&(!count||adapter.orderReadOnly===true));
     get('passes').hidden=!onPasses||!['empty','done'].includes(phase);
   }
   function changeQuantity(delta){
@@ -114,7 +114,7 @@ export function openPassOrder({root, trigger, adapter, signal, onPasses}) {
     finally{busy=false;if(!disposed)paint();}
   }
   async function advance(){
-    if(busy||disposed)return;
+    if(busy||disposed||adapter.orderReadOnly===true&&phase!=='retry')return;
     if(phase==='done'){dismiss();return;}
     if(phase==='retry'){await load();return;}
     busy=true;
@@ -151,7 +151,7 @@ export function openPassOrder({root, trigger, adapter, signal, onPasses}) {
 }
 
 export const passOrderCss=`
-#pass-order-dialog{box-sizing:border-box;position:fixed;inset:0;width:min(456px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);padding:24px;margin:auto;border:0;border-radius:20px;background:#fff;color:#20272b;box-shadow:0 20px 64px #1824342e;font-family:inherit}
+#pass-order-dialog{box-sizing:border-box;position:fixed;inset:0;width:min(456px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);padding:24px;margin:auto;border:0;border-radius:20px;background:#fff;color:#20272b;box-shadow:0 20px 64px #1824342e;font-family:inherit;font-size:15px}
 #pass-order-dialog::backdrop{background:rgb(22 29 36 / 38%);backdrop-filter:blur(3px)}
 #pass-order-dialog [hidden]{display:none!important}
 #pass-order-dialog *{box-sizing:border-box}
@@ -181,8 +181,18 @@ export const passOrderCss=`
 #pass-order-dialog [data-action]{margin-top:20px;background:#315dde;color:white}
 #pass-order-dialog [data-action]:disabled{background:#edf0f4;color:#657181}
 #pass-order-dialog [data-passes]{background:#f0f3f7;color:#364454}
-#pass-order-dialog button:disabled,#pass-order-dialog select:disabled{cursor:default}
+#pass-order-dialog button:disabled,#pass-order-dialog select:disabled{cursor:default;opacity:1}
 #pass-order-dialog :focus-visible{outline:0}@media(forced-colors:active){#pass-order-dialog :focus-visible{outline:2px solid Highlight;outline-offset:2px}}
 @media(max-width:360px){#pass-order-dialog{padding:16px}#pass-order-dialog .po-item{padding:10px;gap:6px}#pass-order-dialog .po-stepper button{width:36px}}
 @media(prefers-reduced-motion:no-preference){#pass-order-dialog .po-stepper{animation:po-step-in .18s ease-out}@keyframes po-step-in{from{opacity:.3;transform:scale(.88);transform-origin:right}to{opacity:1;transform:scale(1)}}}
 `;
+
+// Standalone hosts lack the native select styling from the shared motion sheet.
+export const orderSelectCss=String.raw`@scope (#pass-order-dialog,#egg-market-chart){
+@supports(appearance:base-select) and selector(::picker(select)){
+ select:not([multiple]):not([size]),select:not([multiple]):not([size])::picker(select){appearance:base-select}
+ select:not([multiple]):not([size])::picker(select){transform-origin:var(--r3-menu-origin,top) left;position-try-fallbacks:flip-block;opacity:0;transform:scale(var(--dropdown-pre-scale,.97));border:1px solid #cbd4df;border-radius:10px;padding:4px;max-height:min(20rem,45dvh);overflow:auto;transition:opacity var(--dropdown-close-dur,150ms) ease-out,transform var(--dropdown-close-dur,150ms) var(--dropdown-ease,ease-out),display var(--dropdown-close-dur,150ms) allow-discrete,overlay var(--dropdown-close-dur,150ms) allow-discrete}
+ select:not([multiple]):not([size])::picker(select):popover-open{opacity:1;transform:scale(1);transition-duration:var(--dropdown-open-dur,250ms)}
+ @starting-style{select:not([multiple]):not([size])::picker(select):popover-open{opacity:0;transform:scale(var(--dropdown-pre-scale,.97))}}
+}
+}`;

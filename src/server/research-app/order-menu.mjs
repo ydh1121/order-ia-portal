@@ -48,6 +48,9 @@ export function mountResearchOrderMenu({brand,adapter,signal,getRoute,onChoose,b
 
 /** Select only declarations owned by the pinned regular stylesheet. The host
  * adds its member-only wordmark/icons and right-aligned toolbar placement. */
+const toolbarField=':is(#order-single,.obm-panel.ds) .order-toolbar-choice';
+export const orderToolbarFocusCss=`${toolbarField}>.order-toolbar-trigger:focus-visible{outline:0}@media(forced-colors:active){${toolbarField}>.order-toolbar-trigger:focus-visible{outline:2px solid Highlight;outline-offset:2px}}`;
+
 export function researchOrderMenuCss(regularCss, {toolbarOnly=false}={}){
   const rule=(selector)=>{
     const literal=selector.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
@@ -68,7 +71,7 @@ export function researchOrderMenuCss(regularCss, {toolbarOnly=false}={}){
     return name+':'+match[1];
   };
   const panel='#order-single .research-order-stack',row='#order-single .research-order-row';
-  const field=':is(#order-single,.obm-panel.ds) .order-toolbar-choice',menu='[data-order-toolbar-menu].ui-quantity-menu';
+  const field=toolbarField,menu='[data-order-toolbar-menu].ui-quantity-menu';
   const stack=toolbarOnly?'':String.raw`
 #order-single .research-order-menu{position:relative;flex:none;font:inherit;letter-spacing:inherit;color:inherit}
 #order-single .research-order-menu[hidden],#order-single .research-order-menu [hidden]{display:none!important}
@@ -113,7 +116,7 @@ ${field}>select[hidden]{${rule('.order-toolbar-choice>select[hidden]')}}
 ${field}>select::picker-icon{${rule('.order-toolbar-choice>select::picker-icon')}}
 ${field} .order-toolbar-chevron{${rule('.order-toolbar-choice .order-toolbar-chevron')}}
 ${field}>.order-toolbar-chevron{${rule('.order-toolbar-choice>.order-toolbar-chevron')}}
-${field}>.order-toolbar-trigger:focus-visible{outline:0}@media(forced-colors:active){${field}>.order-toolbar-trigger:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
+${orderToolbarFocusCss}
 ${menu}{${rule('.ui-quantity-menu')};${rule(menu)}}
 ${menu}[hidden]{display:none!important}
 ${menu} [role=option]{${rule('.ui-quantity-menu [role="option"]')};box-sizing:border-box}

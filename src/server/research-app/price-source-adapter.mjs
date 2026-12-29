@@ -101,6 +101,17 @@ function createPriceLifetime(view){
     }};
 }
 
+const priceStoreSource='function createResearchPriceStore(options){return createPriceWorkspaceQaTransport(createPriceWorkspaceModel(),priceWorkspaceReference,{...options,seedMarketHistory:true});}';
+
+// The protected preview needs the same in-memory publications, without
+// mounting the staff workspace or exposing a transport to the buyer.
+export function reviewMarketSource(){
+  return '(()=>{const priceWorkspaceReference='+js(defaultPriceRows)+
+    ',createPriceWorkspaceModel='+browserFunction(createPriceWorkspaceModel)+
+    ',createPriceWorkspaceQaTransport='+browserFunction(createPriceWorkspaceQaTransport)+
+    ';return '+priceStoreSource+';})()';
+}
+
 /** Collected before bundling, then served from the immutable research pack. */
 export async function getResearchPriceModuleSource(){
   const response=r3ProductAsset('/ia/r3-product/web/common-ui.mjs');
@@ -112,7 +123,7 @@ export async function getResearchPriceModuleSource(){
     'export const priceWorkspaceReference='+js(defaultPriceRows)+';',
     'export const priceWorkspaceFragment='+js(getResearchPriceWorkspaceFragment())+';',
     ...[createPriceWorkspaceModel,createPriceWorkspaceQaTransport].map(fn=>'const '+fn.name+'='+browserFunction(fn)+';'),
-    'export function createResearchPriceStore(options){return createPriceWorkspaceQaTransport(createPriceWorkspaceModel(),priceWorkspaceReference,{...options,seedMarketHistory:true});}',
+    'export '+priceStoreSource,
     'export function createResearchPriceIntegration(view){',
     'const lifetime=('+browserFunction(createPriceLifetime)+')(view);',
     'const {window,document,fetch,setTimeout,clearTimeout,setInterval,clearInterval,requestAnimationFrame,cancelAnimationFrame,ResizeObserver,MutationObserver}=lifetime;',

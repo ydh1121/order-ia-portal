@@ -14,11 +14,15 @@ export const qaFixtureContract={
 export function installQaFixtureAdapter(session={},installProductAdapter,projection){
  const now='2026-11-20T00:00:00.000Z';
  const offer={id:'qa-offer-30',versionId:'qa-price-1',label:'QA 검토용 계란 · 30구',unitPrice:6000,minQuantity:30,shipmentOrigin:'QA 샘플 출고처',productId:'qa-egg-30',unit:'tray',supplierId:'qa-farm',grade:'large',packing:'packed'};
+ const passOrderOption=eligible=>({id:'qa-existing-quote',siteId:'qa-site',site:'QA 샘플 사업장',issuedAt:now,offers:eligible.map(({id,label,minQuantity,unit})=>({id,label,minQuantity,unit}))});
+ if(projection==='buyer-pass-order-options')return {passes:[passOrderOption([offer])]};
  const purchase=(id,status,quantity,channel='store')=>({id,revision:1,status,createdAt:now,updatedAt:now,offerId:offer.id,quoteId:'qa-quote-'+id,product:offer.label,quantity,trays:quantity,unitPrice:offer.unitPrice,total:quantity*offer.unitPrice,paid:['PAID','DISPATCHED','RECEIVED'].includes(status)?quantity*offer.unitPrice:0,refunded:0,cancelledTrays:0,paymentMethod:status==='AWAITING_CARD'?'card':'cash',channel,date:now.slice(0,10),targetId:channel==='campaign'?'qa-campaign':'qa-store',target:channel==='campaign'?'QA 공동구매':'QA 샘플 사업장',supplierId:offer.supplierId,shipmentOrigin:offer.shipmentOrigin,serviceDate:'2026-11-21',carrier:status==='DISPATCHED'?'farm':'',tracking:'',receiptId:['PAID','DISPATCHED','RECEIVED'].includes(status)?'qa-receipt-'+id:null});
  const samplePurchases=[purchase('qa-order-cash','AWAITING_CASH',30),purchase('qa-order-paid','PAID',40),purchase('qa-order-shipped','DISPATCHED',35),purchase('qa-order-card','AWAITING_CARD',30),purchase('qa-order-campaign','PAID',60,'campaign')];
  // The private review host needs only this isolated sample, before any
  // adapter, storage or browser state exists. No session field selects it.
+ const buyerWorkspace=empty=>({quotes:empty?[]:[{id:'qa-existing-quote',org_id:'qa-store',site_id:'qa-site',productName:'QA 검토용 발급 견적',serviceDate:'2026-11-21',expires_at:'2027-12-31T00:00:00.000Z'}],businesses:[{org_id:'qa-store',site_id:'qa-site',businessName:'QA 샘플 사업장'}],products:[]});
  if(projection==='buyer-purchases')return samplePurchases;
+ if(projection==='buyer-wallet')return {purchases:{items:samplePurchases},workspace:buyerWorkspace(false)};
  if(typeof installProductAdapter!=='function')throw Error('QA_PRODUCT_ADAPTER_REQUIRED');
  window.ORDER_APP_ADAPTER?.fixture?.dispose?.();
  const copy=value=>JSON.parse(JSON.stringify(value));
@@ -106,7 +110,7 @@ export function installQaFixtureAdapter(session={},installProductAdapter,project
    if(body.action!=='read')fail('QA_FIXTURE_UNSUPPORTED',501);
    const item=data.notifications.find(item=>item.id===body.id);if(!item)fail('NOT_FOUND',404);revision(body,item.revision);item.readAt=now;item.revision++;return {id:item.id,revision:item.revision,readAt:item.readAt};
   }
-  if(path==='/pass-order-options'&&!body){const eligible=data.offers.filter(item=>item.id===offer.id);return {passes:controls.scenario==='empty'||!capabilities().create||!eligible.length?[]:[{id:'qa-existing-quote',siteId:'qa-site',site:'QA 샘플 사업장',issuedAt:now,offers:eligible.map(({id,label,minQuantity,unit})=>({id,label,minQuantity,unit}))}]};}
+  if(path==='/pass-order-options'&&!body){const eligible=data.offers.filter(item=>item.id===offer.id);return {passes:controls.scenario==='empty'||!capabilities().create||!eligible.length?[]:[passOrderOption(eligible)]};}
   if(path==='/purchases'&&!body)return purchases();
   if(body?.sourcePassId!==undefined&&(body.sourcePassId!=='qa-existing-quote'||body.siteId!=='qa-site'||body.offerId!==offer.id||controls.scenario==='empty'))fail('PASS_UNAVAILABLE',409);
   if(path==='/purchase-quote'&&body){
@@ -154,7 +158,7 @@ export function installQaFixtureAdapter(session={},installProductAdapter,project
  function role(path,body){
   if(path==='/session'&&!body)return product(path,body);
   requireMember();
-  if(path==='/workspace'&&!body)return {quotes:controls.scenario==='empty'?[]:[{id:'qa-existing-quote',org_id:'qa-store',site_id:'qa-site',productName:'QA 검토용 발급 견적',serviceDate:'2026-11-21',expires_at:'2027-12-31T00:00:00.000Z'}],businesses:[{org_id:'qa-store',site_id:'qa-site',businessName:'QA 샘플 사업장'}],products:[]};
+  if(path==='/workspace'&&!body)return buyerWorkspace(controls.scenario==='empty');
   if(path===''||path==='/'){
    const grants=[{actor_id:context.actor.id,role:controls.persona.toUpperCase(),org_id:controls.persona==='supplier'?'qa-farm':'qa-store',site_id:controls.persona==='buyer'?'qa-site':'',active:1}];
    if(!body)return {grants,cases:copy(data.cases),next:null};

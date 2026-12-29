@@ -69,6 +69,21 @@ if(process.argv.includes('--customer-ui')){
   const web=review.sourceFiles.filter(row=>row.path.startsWith('web/'));
   for(const row of web)if(!identity.files.some(file=>file.path===row.path.slice(4)&&file.sha256===row.sha256))
     throw Error('Different product UI: '+row.path);
+  // These customer controls belong to the authenticated UI. Verify the
+  // buyer bundle's imports, then pin the same files for the research shell.
+  for(const target of ['product-ui/pass-order.mjs','product-ui/egg-market-chart.mjs',
+    'product-ui/egg-market-chart-style.mjs','r3-customer-controls.mjs','research-app/quick-tools.mjs']){
+   const source='src/browser/'+target.split('/').at(-1),bytes=git('show',commit+':'+source);
+   if(!review.sourceFiles.some(row=>row.path===source&&row.sha256===hash(bytes))||
+      identity.files.some(row=>row.path===source||row.sha256===hash(bytes)))
+    throw Error('Unexpected buyer-only UI: '+source);
+   if(target==='product-ui/pass-order.mjs'){
+    const motion=await readFile(new URL('../src/server/r3-common-motion.mjs',import.meta.url),'utf8');
+    const css=motion.slice(motion.indexOf('@supports(appearance:base-select)'),motion.indexOf('.r3-tag-removing{'));
+    if(!css.startsWith('@supports(')||!bytes.includes(css))throw Error('Native select source changed');
+   }
+   verified.set('../'+target,bytes);
+  }
   const pack=gzipSync(JSON.stringify({type:'ORDER_MEMBER_REVIEW_V1',commit,html,inputs}),{level:9});
   const digest=hash(pack),name=new URL('../public/ia/research-releases/qa-shell/'+digest+'.json.gz',import.meta.url);
   const old=await readFile(name).catch(error=>{if(error.code!=='ENOENT')throw error;});
