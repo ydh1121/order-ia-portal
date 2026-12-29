@@ -58,7 +58,7 @@
     }
   ],
   "customerUI": {
-    "commit": "ee6025b3bc8d80d0ca9a879f1eafa9474c74258c",
+    "commit": "58e60ceb6ef7dfe1152e692980b2e39ee52313e7",
     "files": [
       {
         "path": "browser/business-directory.mjs",
@@ -93,7 +93,7 @@
       {
         "path": "browser/customer-operations.mjs",
         "source": "web/customer-operations.mjs",
-        "sha256": "daa8dccddfa5822c54d3e889a54c92ffe37bc60dbd1ee2b3faac92dca97cd58b"
+        "sha256": "06acec0ebd04a6f5a1725f0fbbb34554972eca3a3803955c770fcadb50bf63e1"
       },
       {
         "path": "browser/service-center.mjs",
@@ -201,7 +201,7 @@
       },
       {
         "source": "web/app.mjs",
-        "sha256": "39fa74a78ae9640f562a5d3aefcd53c2f1d1ec2816407b227c1fdbea05f6d282"
+        "sha256": "e32cdc31d1f6d121a813c9b0613ab561d7425a75ebb68eb8870d4dfb3f6b3add"
       },
       {
         "source": "web/approved-schedule.mjs",
@@ -213,7 +213,7 @@
       },
       {
         "source": "web/business-verification.css",
-        "sha256": "5b02b358125e869f6625030992e95b978e19bf45d1e67e6929d2150d5a3537b1"
+        "sha256": "d355db73d0185627f5d6abfc41a36d691c26f77cd721aac16ecf5e3e8cca2e81"
       },
       {
         "source": "web/business-verification.mjs",
@@ -249,7 +249,7 @@
       },
       {
         "source": "web/introduction.mjs",
-        "sha256": "d92c0574d2777a853bc0cd1c5d9becc2bfcc60db40aa8da581bd1bd0b8b1d0fc"
+        "sha256": "1a0bd1e6450a053c8c82d2d7e5c1817d3aeb0aa35dac8874084683af96aba1d4"
       },
       {
         "source": "web/main.mjs",

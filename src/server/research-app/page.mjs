@@ -328,7 +328,6 @@ const customerColumnCss=String.raw`
     #order-single #order-app-quote [data-research-quote] .main{
       width:calc(100% - 2 * var(--customer-inset));max-width:none;margin-inline:auto
     }
-    #order-single #order-app-page .customer.cu-page .cu-columns{display:flex;flex-direction:column;align-items:stretch;gap:20px}
     #order-single[data-member-tools] [data-order-result] .oq-actions{
       width:auto;inset-inline:var(--customer-inset) calc(var(--customer-inset) + 58px)
     }
