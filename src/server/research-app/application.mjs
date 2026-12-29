@@ -545,7 +545,10 @@ export async function mountResearchApplication(config, environment) {
       catch{if(sequence===epoch&&!disposed)notify('화면을 불러오지 못했어요. 다시 시도해 주세요.');return false;}
       if(sequence!==epoch||disposed)return false;
     }
-    if(pageDispose?.beforeLeave && (!['account','sheet','auth'].includes(next.kind) || scenario) && (scenario || next.screen!==pageRoute?.screen || next.state!==pageRoute?.state)){
+    // Back to an account panel restores the page that opened it. A reader
+    // or management detail must not remain interactive behind the panel.
+    const restoreAccountParent=!history&&next.kind==='account'&&pageRoute?.kind==='page'&&next.parent?.screen&&next.parent.screen!==pageRoute.screen;
+    if(pageDispose?.beforeLeave && (restoreAccountParent || !['account','sheet','auth'].includes(next.kind) || scenario) && (scenario || next.screen!==pageRoute?.screen || next.state!==pageRoute?.state)){
       if(!await pageDispose.beforeLeave() || sequence!==epoch || disposed){if(!history)updateLocation(true);return false;}
     }
     const resetsQuote=next.kind==='quote'&&(restartQuote||scenario||workspace?.mode!==next.mode);
@@ -613,7 +616,9 @@ export async function mountResearchApplication(config, environment) {
     drawerDispose?.();drawerDispose=null;
     if(['auth','account','sheet'].includes(next.kind)){
       const parent=researchRoute(next.parent||{},route);
-      if(!pageRoute||pinPage(pageRoute)||pageRoute.screen==='account-settings'&&pageRoute.state==='withdraw'&&next.screen==='profile')await mountPage(parent,sequence);
+      if(!pageRoute||restoreAccountParent||pinPage(pageRoute)||pageRoute.screen==='account-settings'&&pageRoute.state==='withdraw'&&next.screen==='profile'){
+        if(await mountPage(parent,sequence)===false)return false;
+      }
       if(sequence!==epoch)return false;
       route=next;
       if(next.kind==='auth'){
@@ -664,6 +669,7 @@ export async function mountResearchApplication(config, environment) {
       if(next.screen==='account-settings'&&next.state==='withdraw')withdrawalParent=route.kind==='account'?route.parent:null;
       const previousRoute=route;route=next;
       if((!retained||next.screen==='profile'&&next.state==='notification-detail')&&await mountPage(next,sequence,{restartQuote,introScene,priceSelected,quoteFixtureScope,resumeIssued})===false){route=previousRoute;if(!history)updateLocation(true);return false;}
+      if(!scenario&&previousRoute.screen==='saved-quote'&&next.screen==='onboarding')page.querySelector('.ob-main')?.focus({preventScroll:true});
       // New documents must not inherit the list's scroll offset. Retained tabs,
       // dialogs, calculator panels and browser history keep their own position.
       if(history&&!retained&&sequence===epoch&&!disposed&&win.scrollY&&next.kind==='page'&&
@@ -677,6 +683,7 @@ export async function mountResearchApplication(config, environment) {
     const returning=route.screen==='quote-result'&&(quoteVerification||resumeIssued);
     if(route.kind!=='auth'&&!pinLookup(route)&&route.screen!=='business')quoteVerification=null;
     syncHeader(route);
+    if(history&&!scenario&&route.screen==='notifications'&&doc.activeElement===doc.body)back.focus({preventScroll:true});
     if(verifying||returning){
       if(win.scrollY)win.scrollTo({top:0,behavior:'instant'});
       const control=verifying?back:(route.kind==='quote'?quote:page).querySelector('[data-order-result] [data-action=verify]');

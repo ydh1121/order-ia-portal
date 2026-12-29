@@ -24,6 +24,20 @@ def check_mobile_back_rows(page, context):
         header = frame.locator('#order-app-header')
         expect(header).to_have_attribute('data-app-route', route, timeout=20000)
         back = header.locator('[data-app-back]')
+        if screen == 'profile/menu':
+            # The account popover belongs to the intro. Opening and dismissing
+            # it must not insert a navigation row into the underlying page.
+            menu = frame.locator('.obm-panel:visible')
+            expect(menu).to_be_visible()
+            expect(frame.locator('#intro-member-simple')).to_be_visible()
+            expect(back).to_be_hidden()
+            expect(header).to_have_css('height', '78px')
+            menu.locator('[data-obm-item]:visible').first.press('Escape')
+            expect(menu).to_have_count(0)
+            expect(frame.locator('.obm-trigger:focus')).to_be_visible()
+            expect(back).to_be_hidden()
+            expect(header).to_have_css('height', '78px')
+            continue
         expect(back).to_be_visible()
         # A QA route change can leave the pointer over the next screen's back
         # button. Inspect the unhovered layout after its arrow has settled.
@@ -78,6 +92,9 @@ def inspect_board(page, context, qa):
     first_read = entries.first.get_attribute('data-read')
     assert first != wanted
 
+    if qa:
+        reader = view.locator('#order-app-page')
+        history_length = reader.evaluate('el => el.ownerDocument.defaultView.history.length')
     posted = []
     def collect(request):
         if request.method == 'POST' and request.url.split('?')[0].endswith('/api/ia/product/notifications'):
@@ -122,6 +139,8 @@ def inspect_board(page, context, qa):
             expect(entries.first).to_have_attribute('data-notification-id', first)
             expect(entries.first).to_have_attribute('data-read', 'true')
             expect(chosen).to_have_attribute('data-read', 'true')
+            expect(entries.first).to_be_focused()
+            assert reader.evaluate('el => el.ownerDocument.defaultView.history.length') == history_length
             assert not posted, posted
         else:
             detail_page.get_by_role('button', name='이전 메뉴').click()

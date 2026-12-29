@@ -58,7 +58,7 @@
     }
   ],
   "customerUI": {
-    "commit": "c4514e8d9bf2a838a03e48a8b75222b22d4da2b8",
+    "commit": "a12dea8a62fd8d2fb478c52d0a8dc771d7e9ce44",
     "files": [
       {
         "path": "browser/business-directory.mjs",
@@ -83,7 +83,7 @@
       {
         "path": "browser/notifications.mjs",
         "source": "web/notifications.mjs",
-        "sha256": "b6be962d09049066440e1035898efc5b122e39afd5aea146b6e8b1dcd7d02f46"
+        "sha256": "c696a3fc1f11db93257d3687f35d8bd3c00b48fa57cc3476de277cd7a4190e9f"
       },
       {
         "path": "browser/saved-quote-panel.mjs",
@@ -133,7 +133,7 @@
       {
         "path": "browser/calculator-period.mjs",
         "source": "web/calculator-period.mjs",
-        "sha256": "a381a202edf21200f8c955f2681a983f729ede87103636d87195453c84da9775"
+        "sha256": "0008836ea00acf02ec86061fadf9492dd86514fc7cb7c45341288f7862caa316"
       },
       {
         "path": "browser/intro-pagination.mjs",
@@ -249,7 +249,7 @@
       },
       {
         "source": "web/introduction.mjs",
-        "sha256": "45cd7fc119a280e08ad4c4232c65b172e7d38e3a69377c4c1a5194b3349548a2"
+        "sha256": "cbbcfd53bb82b1b2fe2b9c393f70b182cc873256472c567c9f887c5c0ee56951"
       },
       {
         "source": "web/main.mjs",
@@ -333,7 +333,7 @@
       },
       {
         "source": "web/styles.css",
-        "sha256": "56cb04f46cc39ef8bcbf2bd1a59378eed3e96c25af39a1f4d3c84f6373ed594e"
+        "sha256": "3213c56320b223fc945d67f531990b4c2ce41115ebb450fcd334640edf910897"
       }
     ],
     "dependencies": [
