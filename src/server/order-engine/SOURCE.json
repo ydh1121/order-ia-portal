@@ -58,7 +58,7 @@
     }
   ],
   "customerUI": {
-    "commit": "f6c9aaf38b71e12521cebe41752bdaf12bd86a6d",
+    "commit": "b79c9a562d2a486a38ce271644339319833f6505",
     "files": [
       {
         "path": "browser/business-directory.mjs",
@@ -83,7 +83,7 @@
       {
         "path": "browser/notifications.mjs",
         "source": "web/notifications.mjs",
-        "sha256": "c696a3fc1f11db93257d3687f35d8bd3c00b48fa57cc3476de277cd7a4190e9f"
+        "sha256": "edcd64c9fc79e3ca7486904d645d9d60f685cafde0eb42342cf543823eee06a1"
       },
       {
         "path": "browser/saved-quote-panel.mjs",

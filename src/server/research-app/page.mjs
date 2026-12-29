@@ -319,8 +319,7 @@ ${quickToolsColumn}      box-sizing:border-box;max-width:var(--customer-width);m
     #order-single:has(#order-app-quote:not([hidden])) #order-app-header{
       --header-gutter:var(--customer-inset);box-sizing:border-box;width:100%;padding-inline:var(--header-gutter);margin-inline:0
     }
-    #order-single .research-notifications[data-notifications-mode="full"],
-        #order-single #order-app-page>.qa-screen>.page:not(.ops-page){
+    #order-single #order-app-page>.qa-screen>.page:not(.ops-page){
       box-sizing:border-box;width:100%;max-width:100%;padding-inline:var(--customer-inset)
     }
     #order-single #order-app-quote [data-research-quote] .main{
