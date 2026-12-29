@@ -14,7 +14,7 @@ ${root} .ops-funnel{gap:4px}
 ${root} .ops-funnel button{min-height:var(--aw-control);gap:8px;padding:4px 0;font-size:14px;color:var(--aw-ink)}
 ${root} .ops-funnel button strong{font-size:14px;width:max-content;justify-self:end}
 ${root} .ops-funnel button[aria-pressed=true]{color:var(--aw-blue);font-weight:700}
-${root} .ops-funnel button:focus-visible{outline:2px solid var(--aw-blue);outline-offset:2px}
+${root} :is(.ops-funnel button,.pm-motion-nav a,.pm-motion-nav button):focus-visible{outline:revert;outline-offset:revert}
 ${root} .ops-funnel button:disabled{pointer-events:none}
 ${root} .ops-chart-output{font-size:14px;color:var(--aw-ink);font-weight:600}
 @media(hover:hover){

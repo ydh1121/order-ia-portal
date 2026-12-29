@@ -27,7 +27,7 @@ export function accountWorkspaceCss(vectors){
 #order-single .obm-panel .account-avatar .avatar-photo span svg{width:100%;height:100%}
 #order-single .obm-panel .account-avatar .avatar-photo>svg{position:absolute;right:-2px;bottom:-2px;width:28px;height:28px;box-sizing:border-box;border:2px solid white;border-radius:50%;padding:4px;background:#424e62;color:white;pointer-events:none}
 #order-single .obm-panel .account-avatar .avatar-photo:is(:hover,:focus-visible)>svg{background:#315de6}
-#order-single .obm-panel .account-avatar .avatar-photo:focus-visible{outline:2px solid #315de6;outline-offset:4px}
+#order-single .obm-panel .account-avatar .avatar-photo:focus-visible{outline:revert;outline-offset:revert}
 #order-single .obm-panel .account-avatar button+button{grid-column:3;justify-self:end;justify-content:center;font-size:14px;min-height:44px;min-width:44px}
 #order-single .obm-panel .account-avatar small{grid-column:1/-1;color:var(--panel-muted);font-size:12px}
 #order-single .obm-panel .research-account-panel .account-identity:has(.avatar-photo){grid-template-columns:72px minmax(0,1fr);align-items:center;gap:4px 16px}

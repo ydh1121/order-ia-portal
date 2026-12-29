@@ -48,106 +48,17 @@ export function mountResearchTouchPress(document,signal){
   return mountTouchPress(document,signal,activeAction+',#order-single .pm-gooey-menu :is(.pm-gooey-trigger,.pm-gooey-action):not(:disabled,[aria-disabled=true])');
 }
 
-// Opaque equivalent of rgb(22 29 36 / 35%) over the white application header.
-const sheetChrome='#adb0b2';
-
-// The original gestures freeze document scrolling while a sheet is open.
-// A document-positioned overlay must retain that position even when opened
-// from the footer of a long form. The visual viewport can pan during editing.
-export function mountResearchSheetViewport(root,signal){
-  const doc=root.ownerDocument,win=doc.defaultView;
-  if(!win.matchMedia?.('(any-pointer:coarse)')?.matches)return;
-  const page=doc.scrollingElement||doc.documentElement,vp=win.visualViewport;
-  const events=[[win,'scroll'],[win,'resize'],[vp,'scroll'],[vp,'resize']];
-  // A QA preview frame doesn't own the surrounding browser UI. In the
-  // standalone view insert a temporary hint ahead of any existing theme.
-  const theme=doc.createElement('meta');
-  theme.name='theme-color';theme.content=sheetChrome;
-  function tint(active){
-    if(win!==win.top||active===theme.isConnected)return;
-    doc.documentElement.toggleAttribute('data-research-sheet',active);
-    if(active)doc.head.insertBefore(theme,doc.head.querySelector('meta[name=theme-color]'));
-    else theme.remove();
-  }
-  function update(){
-    // Measure the actual containing block. During rubber-band scrolling
-    // its top can be positive, and the visual viewport can pan separately.
-    root.style.setProperty('--sheet-origin',-root.getBoundingClientRect().top+'px');
-    const pan=vp?.offsetTop||0;
-    root.style.setProperty('--sheet-pan',Math.abs(pan)+'px');
-    root.style.setProperty('--sheet-floor',Math.max(0,pan+(vp?.height||0))+'px');
-    // Floating Safari controls can report identical svh/lvh, including a
-    // zero safe-area inset. Extend the actual dark scroll surface by the
-    // remaining screen space without moving the grip or adding a strip.
-    const travel=Math.max(0,(win.screen?.height||0)-win.innerHeight);
-    root.style.setProperty('--sheet-chrome-travel',Math.min(160,travel)+'px');
-  }
-  function clear(){
-    tint(false);
-    for(const [target,name] of events)target?.removeEventListener(name,update);
-    root.style.removeProperty('--sheet-origin');
-    root.style.removeProperty('--sheet-pan');
-    root.style.removeProperty('--sheet-floor');
-    root.style.removeProperty('--sheet-chrome-travel');
-  }
-  function sync(){
-    if(page.style.overflow!=='hidden'){clear();return;}
-    tint(Boolean(root.querySelector('.ob.footer-open,.product-auth-sheet,.r3-bottom-panel:not([hidden]),[data-withdraw-dialog][open]')));
-    update();
-    for(const [target,name] of events)target?.addEventListener(name,update,{passive:true,signal});
-  }
-  const lock=new win.MutationObserver(sync);
-  lock.observe(page,{attributes:true,attributeFilter:['style']});
-  signal.addEventListener('abort',()=>{lock.disconnect();clear();},{once:true});
-  sync();
-}
+export {mountSheetViewport as mountResearchSheetViewport} from '../order-engine/browser/bottom-sheet.mjs';
 
 export const researchInteractionCss = String.raw`
 #order-single{--action-hover-blue:#284fbd;--action-press-scale:${actionPressScale}}
-#order-single .ob .ob-drawer{--sheet-paper:#292f31}
-#order-single .product-auth-sheet .auth-sheet{border-bottom-left-radius:0;border-bottom-right-radius:0;box-shadow:0 -12px 40px #101a2a12}
 #order-single .functional-drawer{box-shadow:0 -8px 40px #191f2812}
 #order-single .r3-bottom-panel{--sheet-paper:var(--paper,#fff)}
-/* One dimmer per sheet. Apply the filter directly on the surface sampling
-   the page, leaving the moving sheet and its grip sharp. */
-#order-single :is(.sheet-dim,.r3-panel-dim,.drawer-dim),
-#order-single .ob .ob-shade::before{
-  background:rgb(22 29 36 / 35%);
-  -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)
-}
-/* The gesture and opening animation translate only in Y. In particular
-   ordinary modal zooms and inherited transitions must not move the rim. */
-#order-single :is(.ob-drawer,.auth-sheet,.functional-drawer,.r3-bottom-panel){
-  transform-origin:center bottom;transition:none;translate:none;scale:none
-}
 #order-single .auth-sheet.t-modal.is-open{transform:none}
-/* Let the actual scrolling content extend beneath floating browser controls.
-   At the end of the scroll, the matching inset brings the last control back
-   into the dynamic viewport. No overlay strip or shadow fill.
-   The browser owns compositing outside its web content area. */
 @media (any-pointer:coarse){
-  /* Safari can derive status-bar color from the root canvas when the
-     sampled page edge uses a backdrop filter. Keep the body and the real
-     scrolling panel surfaces independent of this browser hint. */
-  @supports (-webkit-touch-callout:none){
-    html[data-research-sheet]{background-color:${sheetChrome}}
-    #order-single .ob .ob-shade{--company-travel:var(--sheet-chrome-travel,0px)}
-  }
-  #order-single{
-    /* Dynamic and large heights can coincide with floating Safari chrome.
-       Retain the full toolbar travel when dynamic insets collapse. */
-    --sheet-underlap:max(env(safe-area-inset-bottom,0px),env(safe-area-max-inset-bottom,0px),
-      100lvh - 100svh,100lvh - 100dvh);
-    --sheet-cap:calc(max(env(safe-area-inset-top,0px),env(safe-area-max-inset-top,0px),
-      100lvh - 100svh,var(--sheet-underlap)) + var(--sheet-pan,0px))
-  }
-  /* Remove only the introduction's intermediate clipping and positioning
-     contexts while open. Keep the same DOM, focus owner and footer events. */
-  #order-app-page>.qa-screen:has(.ob.footer-open),
-  #order-single .ob.footer-open{
+  #order-app-page>.qa-screen:has(.ob.footer-open){
     position:static;overflow:visible;isolation:auto;container-type:normal
   }
-  #order-single .product-auth-sheet,#order-single .ob .ob-shade,
   #order-single>.research-drawer:not([data-research-consult-entry]){
     position:absolute;inset:var(--sheet-origin,0px) 0 auto;
     /* On rotation CSS may resize one frame before the viewport event. */
@@ -155,48 +66,12 @@ export const researchInteractionCss = String.raw`
     height:var(--sheet-viewport);
     min-height:0;overflow:visible;background:transparent
   }
-  #order-single .product-auth-sheet>.auth-scene{overflow:visible}
-  /* Include the underlap inside the company surface itself. The dark
-     drawer is never painted outside its composited parent in WebKit. */
-  #order-single .ob .ob-shade{
-    --company-extension:max(var(--sheet-underlap),var(--company-travel,0px));
-    height:calc(var(--sheet-viewport) + var(--company-extension));
-    -webkit-backdrop-filter:none;backdrop-filter:none
-  }
-  #order-single .ob .ob-shade::before{
-    content:"";position:absolute;inset:0;pointer-events:none
-  }
-  /* The existing dim itself spans both exposed chrome margins. Never
-     animate a second tint or paint the page background to match it. */
-  #order-single :is(.product-auth-sheet,[data-withdraw-dialog])>.sheet-dim,
-  #order-single .ob .ob-shade::before,
-  #order-single :is(.r3-panel-dim,.drawer-dim){
-    top:calc(-1 * var(--sheet-cap))!important;bottom:calc(-1 * var(--sheet-underlap))!important;
-    height:auto!important;max-height:none;overscroll-behavior:none
-  }
-  #order-single .ob .ob-shade::before{bottom:0!important}
-  #order-single .ob .ob-drawer{position:absolute;inset:auto 0 0;width:100%;box-sizing:border-box}
   /* In the connected consultation route only the sheet and dimmer remain.
      Keep the inline consultation picker in the page's normal flow. */
   #order-single>.research-drawer:not([data-research-consult-entry]) :is(.qa-screen,.drawer-scene){
     position:static;overflow:visible;container-type:normal;min-height:0;height:0;background:transparent
   }
   #order-single>.research-drawer:not([data-research-consult-entry]) :is(.drawer-dim,.functional-drawer){position:absolute!important}
-}
-#order-single :is(.ob-drawer,.product-auth-sheet .auth-sheet,.r3-bottom-panel){
-  --sheet-extension:var(--sheet-underlap,0px);
-  overscroll-behavior-y:none;scroll-padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--sheet-extension))
-}
-#order-single .ob .ob-drawer{
-  --sheet-extension:var(--company-extension,var(--sheet-underlap,0px));
-  /* Policy disclosure scrolls inside the open sheet without raising its grip. */
-  height:calc(22rem + var(--sheet-extension));box-sizing:border-box;
-  bottom:0;max-height:calc(82dvh + var(--sheet-extension));
-  padding-bottom:calc(max(20px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension))
-}
-#order-single .product-auth-sheet .auth-sheet{
-  bottom:calc(-1 * var(--sheet-extension));max-height:calc(100% - 20px + var(--sheet-extension));
-  padding-bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension))
 }
 #order-single .r3-bottom-panel{
   bottom:calc(-1 * var(--sheet-extension))!important;
@@ -207,13 +82,24 @@ export const researchInteractionCss = String.raw`
   max-height:calc(min(740px,85dvh) + var(--sheet-extension));
   padding-bottom:calc(max(30px,env(safe-area-inset-bottom,0px)) + var(--sheet-extension))
 }
-/* Keep the drag surface in the same scrollport as the body so the existing
-   pointer capture and dismissal animation continue to move the whole sheet. */
-#order-single :is(.ob-drawer,.functional-drawer,.r3-bottom-panel,[data-withdraw-dialog] .auth-sheet){
+#order-single :is(.functional-drawer,.r3-bottom-panel,[data-withdraw-dialog] .auth-sheet){padding-top:0}
+#order-single .r3-panel-dim{
+  background:rgb(22 29 36 / 35%);
+  -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)
+}
+@media (any-pointer:coarse){
+  #order-single .r3-panel-dim{
+    top:calc(-1 * var(--sheet-cap))!important;bottom:calc(-1 * var(--sheet-underlap))!important;
+    height:auto!important;max-height:none;overscroll-behavior:none
+  }
+}
+#order-single .r3-bottom-panel{
+  transform-origin:center bottom;transition:none;translate:none;scale:none;
+  --sheet-extension:var(--sheet-underlap,0px);
+  overscroll-behavior-y:none;scroll-padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--sheet-extension));
   scroll-padding-top:48px
 }
-#order-single :is(.functional-drawer,.r3-bottom-panel,[data-withdraw-dialog] .auth-sheet){padding-top:0}
-#order-single :is(.ob-drawer>.ob-grip,.functional-drawer>.drawer-handle,.r3-bottom-panel>.r3-panel-handle,[data-withdraw-dialog] .auth-sheet>.sheet-handle){
+#order-single .r3-bottom-panel>.r3-panel-handle{
   position:sticky;top:0;left:auto;transform:none;z-index:5;display:grid;place-items:center;width:100%;
   min-height:32px;margin:0 auto;border-radius:0;background-color:var(--sheet-paper,#fff);
   box-shadow:-40px 0 var(--sheet-paper,#fff),40px 0 var(--sheet-paper,#fff)

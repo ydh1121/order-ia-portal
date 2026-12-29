@@ -344,7 +344,7 @@ const defaultModules=async()=>{
     import('/ia/research-assets/web/quantity-menu.mjs'),
     import('/ia/research-assets/web/quote-controls.mjs'),
   ]);
-  return {...entry,...integrations,bindQuantityMenu:menu.bindQuantityMenu,focusQuotePhoneField:controls.focusQuotePhoneField,mountQuoteModePresentation:controls.mountQuoteModePresentation};
+  return {...entry,...integrations,bindQuantityMenu:menu.bindQuantityMenu,mountQuoteModePresentation:controls.mountQuoteModePresentation};
 };
 
 export async function mountResearchQuote(root,options={}){
@@ -381,7 +381,6 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
     regular=services.installRegularGlobals?services:services.regular;
     if(!regular?.hasRegularGlobals?.(win))releaseGlobals=regular?.installRegularGlobals?.(win);
     environment=createResearchQuoteEnvironment(content,{mode,services:{...services,repository},onNavigate,onState,namespace,fixtureScope,partition:repository.partition});
-    content.addEventListener('click',modules.focusQuotePhoneField);
     environment.periodOptions=modules.calculatorPeriods;
     environment.sharedCountLimit=99999;
     await modules.mountOrderEditor({environment,quoteMode:mode,issuedQuotes:environment.issuedQuotes,

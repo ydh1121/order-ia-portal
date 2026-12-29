@@ -1,8 +1,8 @@
 import {mountResearchRegistration,createQaRecoveryClient} from './recovery-registration.mjs';
 import {mountRecoveryRegistration} from '../product-ui/account-recovery.mjs';
-import {createAccountViews,linkStrength} from '../order-engine/browser/account-access.mjs';
+import {createAccountViews,linkStrength,mountOptionalChoice} from '../order-engine/browser/account-access.mjs';
 import {browserFunction} from '../browser-source.mjs';
-import {revealSheetField} from '../order-engine/browser/bottom-sheet.mjs';
+import {fitAuthEditor,revealSheetField} from '../order-engine/browser/bottom-sheet.mjs';
 import {installResearchAuthPolish} from './auth-polish.mjs';
 import {installResearchAuthMotion} from './auth-motion.mjs';
 import {signupSource} from './auth-signup.mjs';
@@ -93,43 +93,13 @@ export function researchAuthSheetSource(source){
 
   result=replaceOne(result,'비밀번호를 확인해 주세요.','비밀번호가 틀렸어요');
   result=replaceOne(result,'이메일을 확인해 주세요.','등록된 이메일 정보가 없어요');
-  result=replaceOne(result,"const c=new AbortController(),session=pendingTermsSession,check=root.querySelector('[name=terms-check]');",`const c=new AbortController(),session=pendingTermsSession||(api.reviewScenario&&(s==='missing'||api.consentReview)?{checks:{required:['privacy','optional'].includes(s),privacy:s==='optional'},review:true}:null),check=root.querySelector('[name=terms-check]');
-    root.dataset.termsContext=session?'consent':'read';
-    if(session?.draft){session.checks.required??=session.draft.required;session.checks.privacy??=Boolean(session.draft.privacyAck);session.checks.optional??=session.draft.marketing;}`);
-  result=replaceOne(result,"if(session?.draft&&interactive(api))check.checked=session.checks[s]??(s==='optional'?session.draft.marketing:session.draft.required);",
-    "if(session&&interactive(api))check.checked=Boolean(session.checks[s==='missing'?'required':s]);");
-  result=replaceOne(result,"if(session)session.checks[s]=check.checked;","if(session)session.checks[policyId]=check.checked;");
-  result=replaceOne(result,"if(!ready)return;","if(!ready)return;if(!session){api.select('login','closed');return;}");
-  result=replaceOne(result,"if(session?.draft){if(s==='optional')session.draft.marketing=check.checked;else session.draft.required=true;}",`session.checks[policyId]=check.checked;
-        const missing=!session.checks.required?'required':policyId!=='required'&&!session.checks.privacy?'privacy':null;
-        if(missing){
-          if(missing===policyId)signupPresentation.markMissing(root,check,api);
-          else {session.missing=missing;openTerms(api,session,missing);}
-          return;
-        }
-        if(policyId!=='optional'){openTerms(api,session,policyId==='required'?'privacy':'optional');return;}
-        session.draft??={email:'',password:''};
-        session.draft.privacyAck=Boolean(session.checks.privacy);
-        session.draft.required=true;session.draft.marketing=check.checked;session.draft.offer=!check.checked;`);
-  result=replaceOne(result,"root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}},{signal:c.signal});",
-    `root.querySelectorAll('.terms-invalid').forEach(el=>el.classList.remove('terms-invalid'));}
-      if(!ready||!session)return;session.checks[policyId]=check.checked;
-      done.disabled=check.required&&!check.checked;
-      if(!session.checks.required)session.checks.privacy=false;
-      if(session.draft){session.draft.required=Boolean(session.checks.required);session.draft.privacyAck=Boolean(session.checks.privacy);session.draft.marketing=Boolean(session.checks.optional);}
-      if(check.checked&&check.required)openTerms(api,session,policyId==='required'?'privacy':'optional');},{signal:c.signal});`);
-  result=replaceOne(result,'[필수] 내용을 확인하고 동의해요','[필수] 내용을 확인하고 동의해주세요');
   result=replaceSyntax(result,/function mountMeter\(root,c,api\) \{[\s\S]*?\n  \}\n  function exitSheet\(/g,
     ()=>"function mountMeter(root,c,api){return "+browserFunction(linkStrength)+"(root,c,api,{strength,meterText,uid:key=>U.uid(key)}); }\n  function exitSheet(");
   result=result.replaceAll("meetsPasswordRule(p.value)?'':passwordRule", "meetsPasswordRule(p.value)?'':p.value&&Array.from(p.value).length<10?'비밀번호는 10자 이상 입력해 주세요.':passwordRule");
   result=result.replaceAll('영문·숫자·특수문자를 포함해 10자 이상 입력해 주세요.','영문, 숫자, 특수문자를 포함해 10자 이상 입력해 주세요.')
     .replaceAll('이메일 양식을 확인해 주세요.','이메일 양식을 확인해 주세요')
-    .replaceAll('비밀번호를 한 번 더 입력해 주세요.','비밀번호를 입력해 주세요')
-    .replace('계란 시세가 바뀌면 알려드려요. 시세 변동 알림을 받으실까요?','할인 행사와 이벤트에 관한 광고를 웹 푸시로 수신할 수 있습니다.');
+    .replaceAll('비밀번호를 한 번 더 입력해 주세요.','비밀번호를 입력해 주세요');
   result=signupSource(result,replaceOne,replaceSyntax);
-  // Viewing the privacy notice never grants a processing or advertising consent.
-  result=replaceOne(result,"[필수] 내용을 확인하고 동의해주세요","[필수] 오더 서비스 이용약관에 동의합니다");
-  result=replaceOne(result,"[선택] 소식과 혜택을 받아볼게요","[선택] 광고성 웹 푸시 수신 동의");
   result=replaceOne(result,"if(a==='open-terms')openTerms(api,{draft:captureSignup(root),checks:{}},'required');",
     `if(btn?.classList.contains('consent-details')){
         const draft=captureSignup(root);draft.returnAction=a;
@@ -137,14 +107,24 @@ export function researchAuthSheetSource(source){
         openTerms(api,{draft,checks:{},jump},a==='read-privacy'?'privacy':jump?'optional':'required');
       }`);
   result=replaceOne(result,"marketing:root.querySelector('[name=marketing-consent]').checked", "adUse:root.querySelector('[name=ad-use]').checked,marketing:root.querySelector('[name=marketing-consent]').checked");
-  result=replaceOne(result,"signupPresentation.rail(root,api,policyId);",
-    "signupPresentation.rail(root,api,policyId);signupPresentation.policyOptions(root,session,check,policyId,c.signal);");
-  result=replaceOne(result,"status.hidden=true;check.dataset.policyVersion=policy.version;",
-    "signupPresentation.reader(content,policy,fixture,c.signal,session);status.hidden=true;check.dataset.policyVersion=policy.version;");
-  result=replaceOne(result,"session.draft.required=true;session.draft.marketing=check.checked;",
-    "session.draft.required=true;session.draft.adUse=Boolean(session.checks.adUse??session.draft.adUse);session.draft.marketing=check.checked;");
+  // Reuse the product reader. Only the calling session and approved response
+  // source belong to the host.
+  result=replaceSyntax(result,/(registry\.push\(\{id:'terms',[^\n]*?)render\(s,o=\{\}\) \{[\s\S]*?\n  \}\}\);\n  w\.QA_ACCOUNT=/g,
+    (_,meta)=>meta+`render:accountViews.terms,mount(root,s,api={}) {
+    const session=pendingTermsSession||(api.reviewScenario&&(s==='missing'||api.consentReview)?{checks:{required:['privacy','optional'].includes(s),privacy:s==='optional'},review:true}:null);
+    const adapter=api.adapter||w.ORDER_APP_ADAPTER;
+    const dispose=accountViews.bindTerms(root,s,{
+      reduced:api.reduced,loadPolicy:api.loadPolicy||((id,{signal})=>adapter?.request?.('/policies/'+id,null,signal)),
+      isPreview:policy=>Boolean(adapter?.fixture)&&policy?.status==='fixture'&&policy?.fixture?.kind==='dummy'&&policy?.fixture?.commercial===false,
+      openTerms:(session,state)=>openTerms(api,session,state),returnFromTerms:session=>returnFromTerms(api,session),
+      mountScrollIndex:w.ORDER_ADMIN_MOTION?.mountScrollIndex
+    },session,interactive(api));
+    applyPendingFocus(root,api);
+    return()=>{dispose();if(session&&pendingTermsSession!==session&&pendingSignupRestore!==session.draft)session.draft=null;};
+  }});
+  w.QA_ACCOUNT=`);
   // Replace the archived form bodies once. Only the review host owns the
-  // response examples, optional notice, service calls and route transitions.
+  // response examples, service calls and route transitions.
   const form=(id,render)=>{
     const pattern=new RegExp("(registry\\.push\\(\\{id:'"+id+"',[^\\n]*render\\(s,o=\\{\\}\\) \\{\\n)([\\s\\S]*?)(?=\\n  \\},mount\\(root,s,api=\\{\\}\\) \\{)",'g');
     result=replaceSyntax(result,pattern,(_,head,body)=>head+render(body));
@@ -156,14 +136,12 @@ export function researchAuthSheetSource(source){
       submit:s==='loading'?spinner:s==='limited'?'잠시 후 재시도':'로그인',disabled:s==='loading'||s==='limited'
     });
     return scene(s==='loading'?frozenFixture(body):body,'로그인',{...o,sheetState:s==='closed'?'closed':'open'});`);
-  form('signup',body=>{
-    const notice=body.match(/<section class="consent-choice" data-opt-choice [^\n]*?<\/section>/g);
-    if(notice?.length!==1)throw Error('RESEARCH_AUTH_NOTICE_SOURCE_CHANGED');
+  form('signup',()=>{
     return `    const filled=s==='filled';
     const content=s==='success'?success('이메일을 확인해 주세요','받은 메일의 인증번호와 만료 시각을 확인해 주세요. 만료되면 새 인증번호를 받을 수 있어요.','open-otp'):accountViews.signup({
       email:{value:filled?'my@order.ooo':s==='email-error'?'my.order.ooo':'',error:s==='email-error'?'이메일 양식을 확인해 주세요':''},
       password:{value:filled?EXAMPLE_PASSWORD:'',error:s==='mismatch'?'비밀번호는 10자 이상 입력해 주세요.':''},
-      level:filled?strength(EXAMPLE_PASSWORD):0,agreed:filled,missing:s==='terms',optional:\`${notice[0]}\`,
+      level:filled?strength(EXAMPLE_PASSWORD):0,agreed:filled,missing:s==='terms',
       submit:s==='loading'?spinner:'이메일 인증하기',disabled:s==='loading'
     });
     return scene(s==='loading'?frozenFixture(content):content,'회원가입',o);`;
@@ -190,8 +168,8 @@ export function researchAuthSheetSource(source){
   result=replaceSyntax(result,/    if\(signupForm&&state!=='loading'&&!signupForm\.querySelector\('\.integrated-providers'\)\)\{\n[^\n]*\n    \}\n/g,'');
   result=replaceOne(result,String.raw`const meetsPasswordRule = value => value.length >= 10 && /[a-z]/i.test(value) && /[0-9]/.test(value) && /[^a-z0-9\s]/i.test(value);`,
     ()=>`const accountViews=(${browserFunction(createAccountViews)})({
-    field,button,note,social:purpose=>social(purpose),meter:level=>meter(level),arrow:icon('next',17)
+    field,button,note,head,uid:id=>U.uid(id),social:purpose=>social(purpose),meter:level=>meter(level),arrow:icon('next',17)
   });
   const meetsPasswordRule=accountViews.meetsPasswordRule;`);
-  return 'window.ORDER_QA_DEVICE=()=>('+browserFunction(createQaRecoveryClient)+')(window);\n('+browserFunction(installResearchAuthMotion)+')(window);\n('+browserFunction(installResearchAuthPolish)+')(window,'+browserFunction(revealSheetField)+');\n'+result;
+  return 'window.ORDER_QA_DEVICE=()=>('+browserFunction(createQaRecoveryClient)+')(window);\n('+browserFunction(installResearchAuthMotion)+')(window);\n('+browserFunction(installResearchAuthPolish)+')(window,'+browserFunction(fitAuthEditor)+','+browserFunction(revealSheetField)+','+browserFunction(mountOptionalChoice)+');\n'+result;
 }

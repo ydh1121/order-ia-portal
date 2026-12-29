@@ -46,18 +46,22 @@ server.listen(0,'127.0.0.1',()=>console.log('http://127.0.0.1:'+server.address()
 
 def measure(page, width, content=None, desk=False):
     page.set_viewport_size({"width": width, "height": 900})
+    # Let the shared dial react to resizing before measuring the settled row.
+    page.evaluate("() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))")
     metrics = page.evaluate("""selector=>{
       const box=x=>{const r=x.getBoundingClientRect();return [r.left,r.right]};
       const node=s=>document.querySelector(s);
       const visible=s=>[...document.querySelectorAll(s)].find(x=>x.getBoundingClientRect().width>0);
       const back=visible('[data-app-back] svg path, [data-app-back] svg polyline');
       const dial=visible('.ob-quick,.research-quick');
-      const action=visible('.form-primary-actions .to-result,.oq-actions,.oq-lock-consult');
+      const action=visible('.form-primary-actions #to-result,.oq-actions,.oq-lock-consult');
       return {
         route:document.documentElement.dataset.productScreen,
         root:box(node('#order-single')),header:box(node('#order-app-header')),
         brand:box(node('[data-app-brand]')),content:selector?box(visible(selector)):null,
         back:back?box(back):null,dial:dial?box(dial):null,action:action?box(action):null,
+        separateRows:action&&dial&&(action.getBoundingClientRect().bottom<=dial.getBoundingClientRect().top||
+          action.getBoundingClientRect().top>=dial.getBoundingClientRect().bottom),
         documentWidth:document.documentElement.scrollWidth
       };
     }""", content)
@@ -77,10 +81,12 @@ def measure(page, width, content=None, desk=False):
         assert metrics["content"] == inner, metrics
     if metrics["back"]:
         assert abs(metrics["back"][0] - inner[0]) <= 2, metrics
+    if content == "#page-form":
+        assert metrics["action"], metrics
     if metrics["dial"]:
         assert metrics["dial"][1] == inner[1], metrics
         if metrics["action"]:
-            assert metrics["dial"][0] - metrics["action"][1] >= 10, metrics
+            assert metrics["separateRows"] or metrics["dial"][0] - metrics["action"][1] >= 10, metrics
 
 
 def visit(page, screen, state, mode="simple"):
@@ -127,7 +133,7 @@ def check(page, url):
         ("quote-result", "locked", None),
         ("quote-result", "new-detail", None),
         ("customer-orders", "list", ".page-title"),
-        ("passes", "grid", ".pass-toolbar"),
+        ("passes", "grid", ".passes-page .pass-stage"),
         ("notifications", "list", ".research-notifications-heading"),
     ]:
         visit(page, screen, state)

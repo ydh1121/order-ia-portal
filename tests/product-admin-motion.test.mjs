@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
+import {createScrollMotion} from '../src/server/order-engine/browser/bottom-sheet.mjs';
 import {installProductAdminMotion,productAdminMotionCss} from '../src/server/product-admin-motion.mjs';
 import {createCommonControlPaint} from '../src/server/r3-common-motion.mjs';
 import {mountReviewControls} from '../scripts/r3/authored/admin-common.mjs';
@@ -23,7 +24,7 @@ function setup(t,{reduced=true,html='<main id="app"></main>'}={}){
   w.ResizeObserver=class{constructor(fn){this.fn=fn;observers.add(this);}observe(){}disconnect(){observers.delete(this);}};
   w.HTMLElement.prototype.setPointerCapture=function(id){this.__capture=id;};
   w.HTMLElement.prototype.releasePointerCapture=function(){delete this.__capture;};
-  w.eval('('+installProductAdminMotion.toString()+')(window,('+createCommonControlPaint.toString()+')(document))');
+  w.eval('('+installProductAdminMotion.toString()+')(window,('+createCommonControlPaint.toString()+')(document),('+createScrollMotion.toString()+')(window))');
   const api=w.ORDER_ADMIN_MOTION,root=w.document.querySelector('#app'),controls=[];
   const mount=options=>{const c=api.mount(root,options);controls.push(c);return c;};
   const advance=ms=>{for(let t=0;t<ms;t+=1000/60){now+=1000/60;const ready=[...frames.values()];frames.clear();for(const fn of ready)fn(now);}};
@@ -151,6 +152,10 @@ test('Scroll Index measures real headings, follows scrolling and scrubs the actu
   const region=view.root.querySelector('.terms-body');Object.defineProperty(region,'clientHeight',{value:300});Object.defineProperty(region,'scrollHeight',{value:1500});view.rect(region,{left:0,top:20,width:340,height:300});
   [...region.querySelectorAll('h3')].forEach((h,i)=>{h.getBoundingClientRect=()=>({top:36+i*500-region.scrollTop,left:0,width:280,height:24});});
   const c=view.api.mountScrollIndex(view.root,{reduced:()=>true});view.controls.push(c);const rail=view.root.querySelector('.pm-scroll-index'),ticks=[...rail.querySelectorAll('button')];view.rect(rail,{top:44,left:300,width:34,height:252});
+  view.pointer(rail,'pointerdown',{clientY:47,timeStamp:1});
+  view.pointer(rail,'pointerup',{clientY:47,timeStamp:2});
+  ticks[2].dispatchEvent(new view.w.MouseEvent('click',{bubbles:true,detail:1}));
+  view.advance(30);assert.equal(region.scrollTop,0);
   ticks[1].click();view.advance(30);assert.equal(region.scrollTop,500);assert.equal(ticks[1].getAttribute('aria-current'),'location');
   ticks[1].focus();view.key(ticks[1],'ArrowDown');assert.equal(view.w.document.activeElement,ticks[2]);
   view.pointer(rail,'pointerdown',{clientY:50,timeStamp:1});view.pointer(rail,'pointermove',{clientY:200,timeStamp:17});assert.ok(region.scrollTop>700&&region.scrollTop<800);view.pointer(rail,'pointercancel',{clientY:200,timeStamp:18});assert.equal(rail.dataset.dragging,undefined);

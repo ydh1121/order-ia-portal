@@ -147,7 +147,6 @@ export function installResearchWorkflowPolish(win=window,{loadBusinessClasses:re
         const input=fields.querySelector('[name="'+key+'"]');
         if(input){input.value=value;win.QAUI?.syncField?.(input);}
       }
-      fields.querySelector('.opening-date output').textContent='2022/04/18';
     }
     if(reviewBusiness&&['document','verified','document-upload','document-mask','document-sites'].includes(options.state)){
       const sites=[{name:'오더 종로점',key:'qa-site'},{name:'오더 성수점',key:'qa-site-seongsu'}].map(site=>({

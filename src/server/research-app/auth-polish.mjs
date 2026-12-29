@@ -5,30 +5,6 @@ import {researchAuthMotionCss} from './auth-motion.mjs';
 /** Research-owned presentation and response fixtures for the preserved auth
  * renderer. No fixture value is an authentication result or a sent email. */
 export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
-/* Keep the actual white scroll surface behind Safari's translucent input
-   toolbar. Only the reachable part shrinks, not the sheet or its backdrop. */
-#order-single .product-auth-sheet .auth-sheet[data-keyboard-fit]{
-  --auth-covered:calc(var(--auth-bottom) + var(--sheet-extension,0px));
-  box-sizing:border-box;overflow-anchor:none;
-  height:calc(max(176px,var(--auth-rest) - var(--auth-bottom)) + var(--auth-covered));
-  max-height:calc(var(--auth-height) + var(--auth-covered));
-  padding-bottom:calc(max(24px,env(safe-area-inset-bottom,0px)) + var(--auth-covered));
-  scroll-padding-bottom:calc(8px + var(--auth-covered))
-}
-/* The handle owns the original headroom. Its opaque strip stays above
-   floating labels and clips the scrolling content at the rounded corners. */
-#order-single .product-auth-sheet .auth-sheet{--grip-height:34px;padding-top:0;scroll-padding-top:calc(var(--grip-height) + 8px)}
-#order-single .product-auth-sheet .auth-sheet>.sheet-handle{
-  position:sticky;top:0;left:auto;transform:none;z-index:4;width:100%;height:var(--grip-height);
-  border-radius:0;background:white;box-shadow:-24px 0 white,24px 0 white
-}
-#order-single .product-auth-sheet .auth-sheet>.sheet-handle::before{top:16px;left:50%;margin:0;transform:translateX(-50%)}
-/* Login and signup have the same top edge. A new notice, an invalid input or
-   the privacy acknowledgement changes the scrollable body, never the handle. */
-#order-single .product-auth-sheet .auth-sheet:has(form:is([data-submit-action=submit-login],[data-submit-action=submit-signup])):not([data-keyboard-fit]){
-  box-sizing:border-box;overflow-anchor:none;
-  height:calc(616px + var(--sheet-extension,0px))
-}
 #order-single .obm-panel .obm-page[data-obm-page="profile.account"]:has(.recovery-enrolment){width:min(290px,var(--obm-page-limit))}
 .ds .recovery-enrolment>p{min-height:3em}
 .ds .mf-actions:has(>.recovery-enrolment){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -106,16 +82,6 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .consent-error .check-row:first-child::after{content:none}
 .ds .product-auth-sheet .auth-sheet .consent-error .check-row:first-child input{accent-color:var(--danger,#d33443)}
 .ds .product-auth-sheet .auth-sheet .consent-error .check-row:first-child+.consent-details{color:var(--danger,#d33443)}
-.ds .product-auth-sheet .auth-sheet .consent-choice{box-sizing:border-box;padding:22px;border:1px solid #e5e8eb;border-radius:20px;background:#fff;color:var(--ink,#1f2937);box-shadow:0 16px 48px #191f2829}
-.ds .product-auth-sheet .auth-sheet .consent-choice[hidden]{display:none}
-.ds .product-auth-sheet .auth-sheet .consent-choice[data-choice-open=true]{position:fixed;inset:50% auto auto 50%;translate:-50% -50%;width:min(342px,calc(100vw - 48px));max-height:calc(100dvh - 48px);overflow:auto;margin:0;z-index:1000;display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.ds .product-auth-sheet .auth-sheet .consent-choice::backdrop{background:#191f2866;backdrop-filter:blur(4px)}
-/* WebKit can paint the native backdrop tint without its blur. The open
-   popover is in the top layer and stays sharp above the filtered sheet. */
-.ds .product-auth-sheet .auth-sheet:has([data-opt-choice]:popover-open){filter:blur(4px)}
-.ds .product-auth-sheet .auth-sheet .consent-choice p{grid-column:1/-1;margin:0 0 8px;font-size:15px;line-height:1.6;word-break:keep-all}
-.ds .product-auth-sheet .auth-sheet .consent-choice .btn{width:100%;min-height:44px;padding:10px 8px;font-size:13px}
-.ds .product-auth-sheet .auth-sheet .consent-choice [data-action=allow-notices]{background:var(--blue);color:white}
 .ds .product-auth-sheet .auth-sheet .otp-wrap.is-error{outline:none;border:0;box-shadow:none}
 .ds .product-auth-sheet .auth-sheet .otp-wrap.is-error .otp-digit{border:0;box-shadow:none;background:#fff0f2;color:var(--danger,#d33443)}
 .ds .product-auth-sheet .auth-sheet .otp-wrap .otp-digit:disabled{background:#f2f4f6;color:#8b95a1;opacity:.7}
@@ -149,23 +115,9 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .auth-sheet .recovery-methods input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--blue)}
 .ds .product-auth-sheet .auth-account-lookup{margin-top:14px;text-align:center}.ds .product-auth-sheet .auth-account-lookup [hidden]{display:none!important}.ds .product-auth-sheet .lookup-link,.ds .product-auth-sheet .lookup-providers button{border:0;background:transparent;color:#526176;min-height:40px;padding:6px 12px;font:inherit;font-size:13px}.ds .product-auth-sheet .lookup-providers{display:flex;justify-content:center;gap:6px}.ds .product-auth-sheet .lookup-providers button{border-radius:18px;background:#edf1f5}.ds .product-auth-sheet .auth-account-lookup p{font-size:13px;color:#526176;line-height:1.5}.ds .product-auth-sheet .auth-account-lookup [role=status]:empty{display:none}
 .ds .product-auth-sheet .signup-mail-info{display:grid;justify-items:center;gap:10px;line-height:1.4!important}.ds .product-auth-sheet .signup-mail-help{font-size:13px;color:#586574}.ds .product-auth-sheet .signup-mail-resend{padding:4px 10px;min-height:36px;border:0;background:transparent;color:#3154ba;font:inherit;font-size:13px;text-decoration:none}
-.ds .product-auth-sheet .auth-sheet .terms-page>.page-head{min-height:0;margin:0 0 12px}
-.ds .product-auth-sheet .auth-sheet .terms-page>.page-title,.ds .product-auth-sheet .auth-sheet .terms-page>[data-policy-meta]{display:none}
-/* Reserve the reading viewport before the async policy body is mounted.
-   The sheet measures this height at the start of its horizontal transition. */
-.ds .product-auth-sheet .terms-page .terms-body{height:min(330px,42dvh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c5ccd5 transparent}
-.ds .product-auth-sheet .terms-page .terms-reading{position:relative;margin:0 0 12px}
-.ds .product-auth-sheet .terms-page .terms-body [data-policy-content]{padding-inline-end:52px;min-width:0;box-sizing:border-box}
-.ds .product-auth-sheet .terms-reading .pm-scroll-tick{background:transparent!important;border:0;box-shadow:none;min-height:0;padding:0}
-.ds .product-auth-sheet .terms-reading .pm-scroll-index{cursor:ns-resize;touch-action:none}
-.ds .product-auth-sheet[data-terms-context=read] .terms-page>:is(.page-head,.check-row,.bottom-actions){display:none!important}
 .ds .product-auth-sheet .auth-sheet .password-meter .liquid-segments{overflow:visible}
 .ds .product-auth-sheet .auth-sheet .password-meter .liquid-segments i{overflow:visible}
 .ds .product-auth-sheet .auth-sheet .password-meter .liquid-segments i em{z-index:1;min-height:7px;will-change:transform,opacity}
-.ds .product-auth-sheet .auth-sheet .terms-page>.check-row{display:flex;align-items:center;gap:8px;line-height:1.5}
-.ds .product-auth-sheet .auth-sheet .terms-page>.check-row input{flex:0 0 auto;accent-color:var(--blue)}
-.ds .product-auth-sheet .auth-sheet .terms-page>.check-row.terms-invalid{outline:none;border:0;box-shadow:none;color:var(--danger,#d33443)}
-.ds .product-auth-sheet .auth-sheet .terms-page>.check-row.terms-invalid input{accent-color:var(--danger,#d33443)}
 .ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]:not([data-async-source],:has(>.spinner)){position:relative;color:transparent}
 .ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]:not([data-async-source],:has(>.spinner))::after{content:'';position:absolute;left:50%;top:50%;width:18px;height:18px;border:2px solid var(--blue,#315de6);border-right-color:transparent;border-radius:50%;animation:research-auth-pending 700ms linear infinite}
 .ds .product-auth-sheet .auth-sheet .btn.primary[aria-busy=true]::after{border-color:white;border-right-color:transparent}
@@ -191,79 +143,11 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 @media(prefers-reduced-motion:reduce){.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark,.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{animation:none}.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark{opacity:1}.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{stroke-dashoffset:0}.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]:not([data-async-source])::after{animation:none;transform:translate(-50%,-50%)}}
 `+signupCss;
 
-export function installResearchAuthPolish(win,revealSheetField){
+export function installResearchAuthPolish(win,fitAuthEditor,revealSheetField,mountOptionalChoice){
   if(win.ORDER_RESEARCH_AUTH_POLISH)return win.ORDER_RESEARCH_AUTH_POLISH;
   const motions=new WeakMap(),pendingViews=new WeakMap();
   const recoveryForms=new WeakMap(),challenges=new WeakMap(),successSteps=new WeakMap(),loginFailures=new WeakMap();
   const signupExpiry=new WeakMap();
-  function mountOptionalChoice(root,signal){
-    for(const choice of root.querySelectorAll('[data-opt-choice],[data-provider-issue]'))mountPopup(root,choice,signal);
-  }
-  function mountPopup(root,choice,signal){
-    choice.setAttribute('popover','manual');choice.setAttribute('role','alertdialog');choice.setAttribute('aria-modal','true');
-    const saved=new Map();let opener=null,open=false;
-    function restore(){for(const [element,inert]of saved)element.inert=inert;saved.clear();}
-    function sync(){
-      if(choice.hidden){if(open){choice.hidePopover?.();restore();open=false;delete choice.dataset.choiceOpen;if(opener?.isConnected)opener.focus({preventScroll:true});}return;}
-      if(open)return;
-      open=true;opener=choice.contains(win.document.activeElement)?root.querySelector('[data-action=submit-signup]'):win.document.activeElement;choice.dataset.choiceOpen='true';
-      for(let child=choice,parent=choice.parentElement;parent&&root.contains(parent);child=parent,parent=parent.parentElement){
-        for(const sibling of parent.children)if(sibling!==child&&!['STYLE','SCRIPT'].includes(sibling.tagName)){saved.set(sibling,sibling.inert===true);sibling.inert=true;}
-      }
-      choice.showPopover?.();choice.querySelector('button')?.focus({preventScroll:true});
-    }
-    const observer=new win.MutationObserver(sync);observer.observe(choice,{attributes:true,attributeFilter:['hidden']});sync();
-    function dismiss(){delete choice.dataset.fromTerms;choice.hidden=true;sync();}
-    if(choice.hasAttribute('data-opt-choice')){
-      // A manual popover can receive a backdrop tap itself, or the browser
-      // can target the sheet behind it. Consume the tap in both cases.
-      const outside=event=>{
-        if(!choice.contains(event.target))return true;
-        if(event.target!==choice)return false;
-        const bounds=choice.getBoundingClientRect();
-        return event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom;
-      };
-      let startedInside=false;
-      win.document.addEventListener('pointerdown',event=>{
-        if(!open||choice.hidden)return;
-        startedInside=!outside(event);
-        if(!startedInside)event.stopImmediatePropagation();
-      },{signal,capture:true});
-      win.document.addEventListener('click',event=>{
-        if(!open||choice.hidden||!outside(event))return;
-        event.preventDefault();event.stopImmediatePropagation();
-        if(!startedInside)dismiss();
-        startedInside=false;
-      },{signal,capture:true});
-    }
-    choice.addEventListener('keydown',event=>{
-      if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();dismiss();}
-      if(event.key==='Tab'){
-        const buttons=[...choice.querySelectorAll('button:not(:disabled)')],index=buttons.indexOf(win.document.activeElement);
-        event.preventDefault();event.stopImmediatePropagation();buttons[(index+(event.shiftKey?-1:1)+buttons.length)%buttons.length]?.focus();
-      }
-    },{signal,capture:true});
-    signal.addEventListener('abort',()=>{observer.disconnect();if(open)choice.hidePopover?.();restore();},{once:true});
-  }
-  function polishTerms(root,api){
-    if(api.screen!=='terms'){delete root.dataset.policyIndex;return;}
-    root.querySelector('.terms-page>.page-title')?.remove();
-    root.querySelector('.terms-page>[data-policy-meta]')?.remove();
-    const current=root.querySelector('[data-term="'+(root.dataset.authState==='missing'?'required':root.dataset.authState)+'"]');
-    for(const chip of root.querySelectorAll('[data-term]'))chip.setAttribute('aria-pressed',String(chip===current));
-    current?.classList.add('active');
-    current?.focus({preventScroll:true});
-    if(root.dataset.termsContext==='read'){
-      for(const node of root.querySelectorAll('.terms-page>.page-head,.terms-page>.check-row,.terms-page>.bottom-actions'))node.remove();
-      return;
-    }
-    const header=root.querySelector('.terms-page>.page-head');
-    const back=header?.querySelector('[data-action=back]'),actions=root.querySelector('.terms-page>.bottom-actions');
-    if(back&&actions){back.className='btn secondary';back.textContent='뒤로';back.setAttribute('aria-label','회원가입으로 돌아가기');actions.prepend(back);}
-    header?.remove();
-
-  }
-
   function mountLookup(lookup,api,signal,state){
     const dialog=lookup.querySelector('.order-recovery'),get=q=>dialog.querySelector(q);
     const listen=(node,event,fn)=>node.addEventListener(event,fn,{signal});
@@ -659,67 +543,18 @@ export function installResearchAuthPolish(win,revealSheetField){
       ?sheet:sheet.querySelector('form:is([data-submit-action=submit-login],[data-submit-action=submit-signup]) input[name=email]:enabled');
     target?.focus({preventScroll:true});
   }
-  // Safari may pan the visual viewport without resizing the layout. Let
-  // the body scroll above its keyboard, with the original grip in place
-  // whenever the active field and a menu row still fit.
-  function fitAuthEditor(root,signal){
-    const sheet=root.querySelector('.auth-sheet'),vp=win.visualViewport;
-    if(!sheet||!vp||!win.matchMedia?.('(any-pointer:coarse)')?.matches)return;
-    let frame=0;
-    function clear(){
-      delete sheet.dataset.keyboardFit;
-      for(const key of ['--auth-rest','--auth-bottom','--auth-height','--email-room'])sheet.style.removeProperty(key);
-    }
-    function update(){
-      frame=0;
-      if(!sheet.isConnected||sheet.hidden||signal.aborted||!vp.height||vp.scale>1.01)return;
-      const floor=sheet.parentElement.clientHeight;
-      if(floor-vp.height>1){
-        if(!sheet.hasAttribute('data-keyboard-fit')){
-          // The original sheet already includes the browser's lower inset.
-          const inset=parseFloat(win.getComputedStyle(sheet).bottom)||0;
-          sheet.style.setProperty('--auth-rest',Math.max(0,sheet.offsetHeight+inset)+'px');
-          sheet.dataset.keyboardFit='';
-        }
-        sheet.style.setProperty('--auth-bottom',Math.max(0,floor-vp.height-vp.offsetTop)+'px');
-        sheet.style.setProperty('--auth-height',Math.max(0,vp.height-20)+'px');
-      }else clear();
-      revealSheetField(sheet);
-    }
-    function schedule(){if(!frame)frame=win.requestAnimationFrame(update);}
-    for(const type of ['resize','scroll'])vp.addEventListener(type,schedule,{passive:true,signal});
-    win.addEventListener('resize',schedule,{passive:true,signal});
-    for(const type of ['focusin','input'])root.addEventListener(type,schedule,{signal});
-    // Switching sheets can occur before the outgoing keyboard closes.
-    update();schedule();
-    signal.addEventListener('abort',()=>{if(frame)win.cancelAnimationFrame(frame);clear();},{once:true});
-  }
   function mount(root,api){
     const controller=new win.AbortController(),signal=controller.signal;
     focusAuthEntry(root);
     bindNewPasswordVisibility(root,signal);
-    fitAuthEditor(root,signal);
+    fitAuthEditor(root,signal,revealSheetField);
     // A preselected validation state has not yet gone through the submit handler.
     root.querySelector('.consent-error [name=required-consent]')?.setAttribute('aria-invalid','true');
     if(root.dataset.authState==='loading'){
       root.querySelector('.btn.primary:has(>.spinner)')?.setAttribute('aria-busy','true');
       for(const input of root.querySelectorAll('.check-row input[type=checkbox]'))input.disabled=true;
     }
-    const offer=root.querySelector('[data-opt-choice]');
-    if(offer){
-      if(!offer.querySelector('h2'))offer.prepend(root.ownerDocument.createElement('h2'));
-      const heading=offer.querySelector('h2'),copy=offer.querySelector('p');
-      heading.textContent='정보를 놓치지 마세요!';
-      offer.setAttribute('aria-label',heading.textContent);
-      offer.querySelector('[data-action=allow-notices]').textContent='정보를 받을게요';
-      copy.innerHTML='[선택] 마케팅 목적 개인정보 <span>수집·이용과</span> 광고성 <span>웹 푸시 수신에</span> 모두 동의합니다.';
-      const benefits=root.ownerDocument.createElement('ul');
-      benefits.className='notice-benefits';
-      benefits.innerHTML='<li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.5"/></svg>할인 소식을 빠르게 받아요</li>'+
-        '<li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8c-10 0-7-9-2-4l2 4 2-4c5-5 8 4-2 4Z"/></svg>한정 이벤트를 미리 챙겨요</li>';
-      copy.before(benefits);
-    }
-    mountRecovery(root,api,signal);observeLoginFailures(root,api,signal);mountOptionalChoice(root,signal);polishTerms(root,api);
+    mountRecovery(root,api,signal);observeLoginFailures(root,api,signal);mountOptionalChoice(root,signal);if(api.screen!=='terms')delete root.dataset.policyIndex;
     const motion=win.ORDER_RESEARCH_AUTH_MOTION.mount(root,api);
     const verify=root.querySelector('[data-action=verify-otp]');
     if(verify){

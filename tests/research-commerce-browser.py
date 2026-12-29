@@ -57,8 +57,8 @@ def intro(page):
 
 
 def dial_positions(page):
-    """The member-4 bell is the reference for every buyer page at that viewport."""
-    sizes = [(390, 844), (320, 568), (768, 1024), (1440, 900), (390, 844)]
+    """Check the member-4 anchor, quote collision avoidance and compact registration title."""
+    sizes = [(390, 844), (390, 724), (320, 568), (768, 1024), (1440, 900), (390, 844)]
     routes = [
         ('onboarding', 'member-4', '.ob.member .ob-mode-grid'),
         ('onboarding', 'member-1', '.ob.member .ob-main.step-1'),
@@ -95,13 +95,27 @@ def dial_positions(page):
                 const circles=[...el.parentElement.querySelectorAll('.pm-gooey-surface circle')];
                 if(!circles.length||circles.some(c=>getComputedStyle(c).fill!=='rgb(25, 38, 56)'))
                     throw Error('Incorrect quick menu color');
-                function measure(){
+                function measure(settled=true){
                     const {x,y,width,height}=el.getBoundingClientRect();
                     const hit=document.elementFromPoint(x+width/2,y+height/2);
                     if(result&&result.offsetWidth){
-                        const r=result.getBoundingClientRect();
-                        if(x-r.right<11||Math.abs(r.y+r.height/2-y-height/2)>1||result.scrollWidth>result.clientWidth+1)
-                            throw Error('The quote action and the dial must share a row without overlap');
+                        const bar=result.parentElement, style=getComputedStyle(bar);
+                        if(style.position!=='static'||style.boxShadow!=='none'||style.borderTopWidth!=='0px'||result.scrollWidth>result.clientWidth+1)
+                            throw Error('Save and result must scroll in the document without a tray');
+                        const q2=document.querySelector('#section-q2>.accordion-trigger');
+                        const title=q2.getBoundingClientRect();
+                        if(title.top>=0&&title.bottom<innerHeight&&!q2.contains(document.elementFromPoint(title.x+title.width/2,title.top+title.height/2)))
+                            throw Error('Q2 is obscured');
+                        if(innerHeight+scrollY>=document.scrollingElement.scrollHeight-1&&bar.getBoundingClientRect().bottom>y)
+                            throw Error('The dial covers the action row at the end of the form');
+                    }
+                    if(settled&&result&&result.offsetWidth){
+                        const targets=document.querySelectorAll('#page-form .accordion-trigger .chev path,#page-form .form-primary-actions button,#page-form .accordion[data-open=true] .pick');
+                        for(const t of targets){
+                            const r=t.getBoundingClientRect();
+                            if(r.width&&r.height&&r.right>x&&r.left<x+width&&r.top<y+height&&r.bottom>y)
+                                throw Error('Dial obscures '+(t.id||t.closest('button').outerHTML.slice(0,100))+' at '+innerWidth+'x'+innerHeight+' scroll '+scrollY);
+                        }
                     }
                     samples.push({viewport:[innerWidth,innerHeight], scroll:scrollY,
                                   rect:[x,y,width,height], clickable:el.contains(hit)});
@@ -110,7 +124,7 @@ def dial_positions(page):
                 const end=Math.max(0,document.scrollingElement.scrollHeight-innerHeight);
                 for(const top of end?[0,Math.round(end/2),end,0]:[0]){
                     window.scrollTo({top,behavior:'instant'});
-                    await paint();measure();
+                    await paint();measure(false);
                     await paint();await paint();measure();
                 }
                 return samples;
@@ -126,8 +140,19 @@ def dial_positions(page):
                 assert width / 2 < x < width - w, (size, baseline[size])
             for sample in samples:
                 assert sample['viewport'] == [width, height], (screen, state, sample)
-                assert sample['rect'] == baseline[size], (screen, state, baseline[size], sample)
-                assert sample['clickable'], (screen, state, sample)
+                if screen == 'q1':
+                    x,y,w,h = sample['rect']
+                    bx,by,bw,bh = baseline[size]
+                    assert (x,w,h)==(bx,bw,bh) and 96<y<=by, (screen,state,baseline[size],sample)
+                elif screen == 'business' and height <= 808:
+                    # R23 registration keeps the bell in the title row so the
+                    # submit target and the opening-date control remain free.
+                    bx,_,bw,bh = baseline[size]
+                    assert sample['rect'] == [bx-64,144-sample['scroll'],bw,bh], sample
+                else:
+                    assert sample['rect'] == baseline[size], (screen, state, baseline[size], sample)
+                center = sample['rect'][1]+sample['rect'][3]/2
+                assert sample['clickable'] == (0 <= center < height), (screen,state,sample)
                 if sample['scroll'] > 0:
                     scrolled.add(screen)
     # An all-zero scroll trace would otherwise let a document-positioned

@@ -68,7 +68,7 @@ export function installProductAuthSheet(registerAccount,sheetMotionSpec){
     const original=element.id,base=original.replace(/-\d+$/,''),count=(counts.get(base)||0)+1;counts.set(base,count);
     element.id=prefix+base+(count>1?'-'+count:'');ids.set(original,element.id);
    }
-   for(const element of scope.querySelectorAll('[for],[aria-labelledby],[aria-describedby],[aria-controls]'))for(const name of ['for','aria-labelledby','aria-describedby','aria-controls'])if(element.hasAttribute(name))element.setAttribute(name,element.getAttribute(name).split(/\s+/).map(id=>ids.get(id)||id).join(' '));
+   for(const element of scope.querySelectorAll('[for],[aria-labelledby],[aria-describedby],[aria-controls],[aria-errormessage]'))for(const name of ['for','aria-labelledby','aria-describedby','aria-controls','aria-errormessage'])if(element.hasAttribute(name))element.setAttribute(name,element.getAttribute(name).split(/\s+/).map(id=>ids.get(id)||id).join(' '));
   }
   function clearView(){viewEpoch++;finishStack?.();finishStack=null;disposeView?.();disposeView=null;disposeShared?.();disposeShared=null;}
   function releaseBackground(){

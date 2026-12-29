@@ -105,16 +105,16 @@ ${row}:hover{background:var(--pale,#eef3ff)}
 #order-single .order-toolbar-field[data-list-filter="quote-status"]{width:128px}
 #order-single .order-toolbar-field[data-list-filter="settlement"]{width:144px}
 #order-single .order-toolbar-field[data-list-filter="icon"]{width:min(360px,100%)}
-${field}{position:relative;min-width:0}
+${field}{${rule('.order-toolbar-choice')}}
 ${field},${menu}{${['--ink','--text-primary','--ui-border','--pale','--blue','--type-small','--type-weight-body','--ui-choice-selected-weight'].map(token).join(';')};font-family:inherit}
-${field}>:is(select,.order-toolbar-trigger){${rule(':is(.q4-regular-dialog,.simple-region-field) .qa-combo-trigger')};box-sizing:border-box;margin:0;letter-spacing:normal}
-${field}>select{appearance:none;padding-inline-end:34px}
-${field}>select[hidden]{display:none!important}
-${field}>select::picker-icon{display:none}
-${field} .order-toolbar-chevron{position:static;flex:none;color:var(--order-control-neutral,#617387);transform:rotate(90deg);pointer-events:none}
-${field}>.order-toolbar-chevron{position:absolute;right:11px;top:50%;transform:translateY(-50%) rotate(90deg)}
+${field}>:is(select,.order-toolbar-trigger){${rule(':is(.q4-regular-dialog,.simple-region-field) .qa-combo-trigger')};${rule('.order-toolbar-choice>.order-toolbar-trigger')}}
+${field}>select{${rule('.order-toolbar-choice>select')}}
+${field}>select[hidden]{${rule('.order-toolbar-choice>select[hidden]')}}
+${field}>select::picker-icon{${rule('.order-toolbar-choice>select::picker-icon')}}
+${field} .order-toolbar-chevron{${rule('.order-toolbar-choice .order-toolbar-chevron')}}
+${field}>.order-toolbar-chevron{${rule('.order-toolbar-choice>.order-toolbar-chevron')}}
 ${field}>.order-toolbar-trigger:focus-visible{outline:0}@media(forced-colors:active){${field}>.order-toolbar-trigger:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
-${menu}{${rule('.ui-quantity-menu')};width:var(--order-toolbar-width,100px);letter-spacing:normal}
+${menu}{${rule('.ui-quantity-menu')};${rule(menu)}}
 ${menu}[hidden]{display:none!important}
 ${menu} [role=option]{${rule('.ui-quantity-menu [role="option"]')};box-sizing:border-box}
 ${menu} [role=option][data-active=true]{${rule('.ui-quantity-menu [role="option"][data-active="true"]')}}
@@ -126,11 +126,11 @@ ${keyframes('qaDropdown')}
 /* Same spring for the wordmark, list pickers and pass sort. No new
    positioning context or dimensions for the menu or its options. */
 @media(prefers-reduced-motion:no-preference){
-  :is([data-order-toolbar-menu].ui-quantity-menu,#order-single .research-order-stack){animation:order-sort-spring 330ms ease-out both}
+  :is([data-order-toolbar-menu].ui-quantity-menu,#order-single .research-order-stack){${rule('  [data-order-toolbar-menu].ui-quantity-menu')}}
   #order-single .research-order-stack{transform-origin:top left}
-  :is([data-order-toolbar-menu],#order-single .research-order-stack)>:is([role=option],[role=menuitem]){animation:order-sort-row 225ms ease-out both}
-  :is([data-order-toolbar-menu],#order-single .research-order-stack)>:nth-child(2){animation-delay:26ms}
-  :is([data-order-toolbar-menu],#order-single .research-order-stack)>:nth-child(n+3){animation-delay:52ms}
+  :is([data-order-toolbar-menu],#order-single .research-order-stack)>:is([role=option],[role=menuitem]){${rule('  #order-mode-menu button')}}
+  :is([data-order-toolbar-menu],#order-single .research-order-stack)>:nth-child(2){${rule('  #order-mode-menu button:nth-child(2)')}}
+  :is([data-order-toolbar-menu],#order-single .research-order-stack)>:nth-child(n+3){${rule('  [data-order-toolbar-menu]>:nth-child(n+3)')}}
   #order-single .research-order-stack:not([hidden]) [data-menu-lens]{animation:order-menu-lens 800ms 160ms ease-in-out}
   #order-single .research-order-stack:not([hidden]) [data-order-mode=simple] path{animation:order-menu-charge 640ms 160ms ease-in-out}
 }

@@ -32,7 +32,9 @@ export function installResearchInspector(initialSession,options={}) {
   style.textContent=`
 /* A transformed PC preview mirrors the backdrop outside its rasterized tile.
    Blur the original content within that frame. Leave the sheet and hit testing alone. */
+html:has(style[data-research-inspector][data-pc-scaled]) #order-single>.product-auth-sheet>.sheet-dim,
 html:has(style[data-research-inspector][data-pc-scaled]) #order-single #order-app-page .ob.footer-open .ob-shade{backdrop-filter:none;-webkit-backdrop-filter:none}
+html:has(style[data-research-inspector][data-pc-scaled]) #order-single:has(>.product-auth-sheet)>:is(#order-app-header,#order-app-page,#order-app-quote),
 html:has(style[data-research-inspector][data-pc-scaled]) #order-single:has(#order-app-page .ob.footer-open) :is(#order-app-header,.ob.footer-open .ob-stage){filter:blur(5px)}
 #r3-veil{position:fixed;inset:0;z-index:2147483647;cursor:crosshair;touch-action:pan-x pan-y;background:transparent;outline:none}
 #r3-veil[hidden],.approval-draft-pin[hidden]{display:none!important}

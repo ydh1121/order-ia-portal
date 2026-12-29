@@ -532,6 +532,8 @@ def verify(context, origin):
     for dismiss in ('escape', 'drag'):
         page.locator('.ob-login').click()
         expect(header).to_have_attribute('data-app-route', 'login')
+        expect(header.locator('[data-app-back]')).to_be_hidden()
+        assert header.bounding_box()['height'] == page.locator('.ob-main').bounding_box()['y'] == 78
         if dismiss == 'escape':
             page.keyboard.press('Escape')
         else:

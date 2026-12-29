@@ -99,7 +99,7 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
   function bindDate(container,callback){
     container.querySelectorAll('[data-date-group]').forEach(select=>{
       select.addEventListener('change',()=>{const group=select.dataset.dateGroup,year=container.querySelector('[name="'+group+'-year"]'),month=container.querySelector('[name="'+group+'-month"]'),day=container.querySelector('[name="'+group+'-day"]'),max=new Date(Date.UTC(Number(year.value),Number(month.value),0)).getUTCDate(),value=Math.min(Number(day.value),max);day.innerHTML=options(Array.from({length:max},(_,i)=>({value:i+1,label:pad(i+1)+'일'})),value);callback?.();});
-      select.addEventListener('wheel',e=>{e.preventDefault();select.selectedIndex=Math.max(0,Math.min(select.options.length-1,select.selectedIndex+(e.deltaY>0?1:-1)));select.dispatchEvent(new Event('change',{bubbles:true}));},{passive:false});
+      select.addEventListener('wheel',e=>{if(!canStep(select,e))return;select.selectedIndex=Math.max(0,Math.min(select.options.length-1,select.selectedIndex+(e.deltaY>0?1:-1)));select.dispatchEvent(new Event('change',{bubbles:true}));},{passive:false});
     });
   }
   function toolbar(){

@@ -33,6 +33,41 @@ export function mountResearchQuickTools({root,api,loadScene,authenticated,signal
     menu=doc.createElement('nav');menu.className='research-quick';menu.setAttribute('aria-label','빠른 메뉴');
     root.append(menu);root.dataset.memberTools='';
     win.ORDER_MOUNT_RESEARCH_DIAL(root,menu,dialApi,life);
+    // Prefer the lower right. At rest, place above a submit bar, a form
+    // control, or a price rather than stealing the user's tap. The open
+    // fan never moves, even if another section expands underneath it.
+    const localMenu=menu;
+    function place(){
+      if(localMenu!==menu||menu.dataset.open==='true'||menu.inert)return;
+      const form=root.querySelector('#order-app-quote #page-form.active');
+      if(!form?.getClientRects().length){menu.style.removeProperty('--bar-lift');return;}
+      const edge=menu.getBoundingClientRect();
+      const anchor=edge.bottom+(parseFloat(menu.style.getPropertyValue('--bar-lift'))||0);
+      let bottom=anchor;
+      const x=edge.left;
+      const avoid='button:not(.accordion-trigger),.accordion-trigger .chev path,input,select,.form-primary-actions';
+      const blockers=[...form.querySelectorAll(avoid)]
+        .filter(el=>!el.closest('[hidden],[inert],.accordion[data-open=false] .accordion-body'))
+        .map(el=>el.getBoundingClientRect())
+        .filter(r=>r.right>x&&r.width&&r.height&&r.bottom>96&&r.top<anchor)
+        .sort((a,b)=>b.bottom-a.bottom);
+      for(const rect of blockers){
+        if(rect.top<bottom&&rect.bottom>bottom-edge.height)bottom=rect.top-4;
+      }
+      const lift=bottom>152?Math.max(0,Math.ceil(anchor-bottom)):0;
+      menu.style.setProperty('--bar-lift',lift+'px');
+    }
+    place();
+    const options={signal:life.signal};
+    win.addEventListener('order:research-route',place,options);
+    win.addEventListener('resize',place,options);
+    win.addEventListener('scrollend',place,options);
+    root.addEventListener('close',place,{...options,capture:true});
+    if(win.ResizeObserver){
+      const resize=new win.ResizeObserver(place);
+      resize.observe(root);
+      life.signal.addEventListener('abort',()=>resize.disconnect(),{once:true});
+    }
   }
   win.addEventListener('order:research-route',sync,{signal});
   signal.addEventListener('abort',clear,{once:true});

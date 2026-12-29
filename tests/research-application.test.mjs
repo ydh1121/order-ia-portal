@@ -358,6 +358,13 @@ test('member account keeps settings in its panel and opens the selected full-boa
   assert.equal(f.doc.querySelector('[data-action=research-notification-back]'),null);
   const readState=f.doc.querySelectorAll('#order-app-page [data-notification-id]');
   assert.equal(readState[0].dataset.read,firstRead);assert.equal(readState[1].dataset.read,'true');
+  assert.equal(f.doc.activeElement,readState[1]);
+  header.querySelector('[data-app-back]').click();
+  await waitFor(()=>f.doc.querySelector('[data-obm-page="notifications"] [data-action=research-all-notifications]'));
+  assert.equal(f.app.snapshot().pageRoute.screen,'onboarding');
+  assert.equal(f.app.snapshot().pageRoute.state,'member-1');
+  assert.equal(f.doc.querySelector('#order-app-page [data-notifications-mode="full"]'),null);
+  assert.equal(header.querySelector('[data-app-back]').hidden,true);
   assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });

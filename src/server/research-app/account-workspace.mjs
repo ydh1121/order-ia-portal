@@ -130,7 +130,12 @@ export const accountWorkspace={
       return {selectedId,sampleDetail:!selectedId&&Boolean(adapter.fixture),
         onReturn:()=>navigate({screen:'notifications',state:'list'},{replace:true})};
     }
-    return {onRequestDetail:openPost(adapter,navigate),initialCategory:inboxCategory.get(adapter),onCategory:category=>inboxCategory.set(adapter,category)};
+    // List and article share one reader entry. Preserve the review route
+    // without leaving a second copy of the list behind for every article.
+    const initialFocusId=selectedPost.get(adapter);
+    selectedPost.delete(adapter);
+    return {onRequestDetail:openPost(adapter,target=>navigate(target,{replace:true})),initialFocusId,
+      initialCategory:inboxCategory.get(adapter),onCategory:category=>inboxCategory.set(adapter,category)};
   }
 };
 

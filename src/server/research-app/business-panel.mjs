@@ -1,5 +1,4 @@
 import {mountBusinessDirectory,openBusinessRecord} from '../order-engine/browser/business-directory.mjs';
-import {mountToolbarSelect} from './toolbar-select.mjs';
 const ASSET_PREFIX = '/ia/research-assets/';
 let sequence = 0;
 
@@ -67,7 +66,6 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
         if(body)window.ORDER_AVATAR_PICKER?.(holder,{src:logo,label:'사업장 로고',signal:controller.signal,onChange:value=>{if(id===editingId)logo=value;}});
       },
       syncFields(){
-        if(body&&bindMenu)window.queueMicrotask(()=>{if(alive())for(const select of form.querySelectorAll('select'))select.dispatchEvent(new window.Event('change'));});
         for (const input of form.querySelectorAll('input')) U?.syncField?.(input);
       }
     };
@@ -77,7 +75,7 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
     const [module, regions] = await Promise.all([load('bridge/business-directory.mjs'), load('web/region-reference.mjs')]);
     if (!alive()) return false;
     sourceIdentity = module.BUSINESS_SOURCE_IDENTITY;
-    runtime=mountBusinessDirectory({root,adapter,regions,services,body,instance,signal:controller.signal,ask,prepareFields,
+    runtime=mountBusinessDirectory({root,adapter,regions,services,body,instance,signal:controller.signal,ask,prepareFields,bindMenu,
       markup:module.BUSINESS_PANEL_MARKUP,boot:module.bootResearchBusinessDirectory});
     const {$,form,section}=runtime;
     shared = U?.sharedMount?.(root, {mode: 'product', reduced: () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false});
@@ -92,16 +90,6 @@ export function mountResearchBusinessPanel({container, adapter, services, signal
     }).catch(() => {});
     await runtime.ready;
     if (!alive()) return false;
-    if(body&&bindMenu){
-      for(const [i,select] of [...root.querySelectorAll('select')].entries()){
-        const hidden=select.hidden;
-        const release=mountToolbarSelect(select,bindMenu,'site-choice-'+instance+'-'+i);
-        const host=select.closest('.order-toolbar-field');host.hidden=hidden;
-        const sync=()=>select.dispatchEvent(new window.Event('change'));
-        const watch=new window.MutationObserver(sync);watch.observe(select,{childList:true});
-        cleanup.push(()=>{watch.disconnect();release();});
-      }
-    }
     if(body&&initialState==='unverified')$('business-status').textContent='사업자 정보를 확인하면 매장에 구성원을 초대할 수 있어요.';
     openBusinessRecord({$,form,businessId,initialState,body});
     return alive();

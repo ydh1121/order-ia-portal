@@ -8,11 +8,10 @@ import {researchOrderMenuCss} from '../src/server/research-app/order-menu.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const {build}=createRequire(join(resolve(root,process.env.R3_BUILD_TEST_TOOLS||'tests/build-tools'),'package.json'))('esbuild');
-const quantityMenu=await readFile(join(root,'src/server/order-engine/browser/quantity-menu.mjs'),'utf8');
 const bundle=await build({
  stdin:{resolveDir:root,contents:
    "import {mountCustomerWallet} from './src/server/product-ui/customer-wallet.mjs';\n"+
-   quantityMenu.replace(/^export /gm,'')+'\n'+customerPassRendererSource()+
+   "import {bindQuantityMenu} from './src/server/order-engine/browser/quantity-menu.mjs';\n"+customerPassRendererSource()+
    '\nexport function mountWallet(state){return mountCustomerWallet(state,createWalletRenderer,bindQuantityMenu);}\n'},
  bundle:true,treeShaking:true,platform:'browser',format:'esm',target:'es2022',minify:true,write:false,logLevel:'silent'
 });

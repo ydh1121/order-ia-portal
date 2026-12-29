@@ -220,7 +220,13 @@ ${controlPaint.switchCss}.r3-persisted-switch[aria-busy=true]{cursor:progress}@m
   const end=e=>{if(!drag||drag.id!==e.pointerId)return;const d=drag;drag=null;try{d.capture.releasePointerCapture?.(e.pointerId);}catch{}if(!d.moved)return;suppress=true;const first=d.samples[0],final=d.samples.at(-1),dt=(final[0]-first[0])/1000;const speed=e.type==='pointerup'&&e.timeStamp-final[0]<80&&dt>0?(final[1]-first[1])/dt:0;const bounded=position<0||position>items.length-1;settle(position+(bounded?0:speed*.32),bounded?0:speed);};
   on('pointerup',end);on('pointercancel',end);on('lostpointercapture',e=>{if(drag)end(e);});
   on('click',e=>{if(suppress){suppress=false;e.preventDefault();e.stopImmediatePropagation();return;}const item=e.target.closest('[role=option]'),i=items.indexOf(item);if(i>=0){e.preventDefault();settle(i);}}, {capture:true});
-  on('wheel',e=>{e.preventDefault();cancel();const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?column.clientHeight:1)/rowHeight;position=resistance(position+delta*.6);paint();scrollTimer=win.setTimeout(()=>settle(position),90);},{passive:false});
+  on('wheel',e=>{
+   if(column.classList.contains('r3-native-wheel')){
+    if(!column.contains(doc.activeElement)||!e.cancelable||!e.deltaY||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
+    const rect=column.getBoundingClientRect();
+    if(e.clientX<rect.left||e.clientX>=rect.right||e.clientY<rect.top||e.clientY>=rect.bottom)return;
+   }
+   e.preventDefault();cancel();const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?column.clientHeight:1)/rowHeight;position=resistance(position+delta*.6);paint();scrollTimer=win.setTimeout(()=>settle(position),90);},{passive:false});
   on('keydown',e=>{if(!['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(e.key))return;e.preventDefault();const amount={ArrowUp:-1,ArrowDown:1,PageUp:-5,PageDown:5}[e.key];settle(e.key==='Home'?0:e.key==='End'?items.length-1:Math.round(frame?target:position)+amount);});
   // Programmatic scroll/assistive technology still has a deterministic selected row.
   on('scroll',()=>{if(column.scrollTop){const next=column.scrollTop/rowHeight;column.scrollTop=0;settle(next);}});
@@ -408,7 +414,10 @@ ${controlPaint.switchCss}.r3-persisted-switch[aria-busy=true]{cursor:progress}@m
    const before={tabindex:select.getAttribute('tabindex'),hidden:select.getAttribute('aria-hidden')};
    column.setAttribute('aria-label',select.getAttribute('aria-label')||select.dataset.datePart||'날짜 선택');select.after(column);select.classList.add('r3-select-native');select.tabIndex=-1;select.setAttribute('aria-hidden','true');
    let picker;
-   function sync(){column.replaceChildren(...[...select.options].map(option=>{const button=doc.createElement('button');button.type='button';button.setAttribute('role','option');button.dataset.value=option.value;button.textContent=option.textContent;button.disabled=option.disabled;button.setAttribute('aria-selected',String(option.selected));return button;}));picker?.refresh();picker?.set(select.value);column.inert=select.disabled;}
+   function sync(){
+    // A pointer click can leave focus on the row about to be replaced.
+    if(doc.activeElement!==column&&column.contains(doc.activeElement))column.focus({preventScroll:true});
+    column.replaceChildren(...[...select.options].map(option=>{const button=doc.createElement('button');button.type='button';button.setAttribute('role','option');button.dataset.value=option.value;button.textContent=option.textContent;button.disabled=option.disabled;button.setAttribute('aria-selected',String(option.selected));return button;}));picker?.refresh();picker?.set(select.value);column.inert=select.disabled;}
    sync();picker=wheel(column,{value:select.value,signal:local.signal,onChange:value=>{select.value=value;select.dispatchEvent(new win.Event('input',{bubbles:true}));select.dispatchEvent(new win.Event('change',{bubbles:true}));}});
    select.addEventListener('change',sync,{signal:local.signal});select.addEventListener('invalid',()=>column.focus(),{signal:local.signal});
    const observer=new win.MutationObserver(sync);observer.observe(select,{subtree:true,childList:true,attributes:true,attributeFilter:['disabled','selected']});
