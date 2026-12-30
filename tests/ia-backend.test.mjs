@@ -719,6 +719,11 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['5dae3d35367f761c9fda7530e52e87ca294365f5ce47427570247445ec4bde67',{
    pack:'58700865831bee92048cd49d91f2c9e784214cfa0187b968fc855a897f67ef98',
    simple:'010621ea2c67821c510458d1357d80de55df0feb2f671d35ca0438976789b751',detailed:'dfbfb71e4a41453d54cf4fdcf9eba924753e009c8d3a743ec5cbecacbf94c7d2'
+  }],
+  // Keep the reviewed quote positioning candidate and both catalogs immutable.
+  ['b90db7e15808f8c921e1879ab51c886d28d440db323919e4a88430119e37f089',{
+   pack:'6f21308497aaac74a43c0367187da296822fda19211ad4e81497f7ff1b50775a',
+   simple:'1516889d5684607adb0f22fadb2b2b6dd8c4820dc851ac781a987305eae6b43a',detailed:'46b74ac80f347595a8bc08367f9a7ded72e0a3d05375e0675e47f790c724be02'
   }]
  ]);
  for(const [build,identity]of pinnedResearch){
