@@ -54,7 +54,7 @@ export const researchInteractionCss = String.raw`
 #order-single{--action-hover-blue:#284fbd;--action-press-scale:${actionPressScale}}
 #order-single .functional-drawer{box-shadow:0 -8px 40px #191f2812}
 #order-single .r3-bottom-panel{--sheet-paper:var(--paper,#fff)}
-#order-single .auth-sheet.t-modal.is-open{transform:none}
+#order-single .auth-sheet.t-modal.is-open{transform:none;will-change:auto}
 @media (any-pointer:coarse){
   #order-app-page>.qa-screen:has(.ob.footer-open){
     position:static;overflow:visible;isolation:auto;container-type:normal

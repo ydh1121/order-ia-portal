@@ -8,7 +8,6 @@ import {businessClassPath,businessChoices,readBusinessCatalogue} from './researc
 import {memberReview} from './r3-ui/member-review.gen.mjs';
 import {installQaFixtureAdapter} from './r3-ui/qa-fixture-adapter.mjs';
 import {reviewMarketSource} from './research-app/price-source-adapter.mjs';
-import {readReviewPolicies} from './research-app/page.mjs';
 import {reviewBuyerExamples} from './research-app/environment.mjs';
 import {reviewDeliveries} from './research-app/customer-fixture.mjs';
 import {ordersForDelivery} from './research-app/management.mjs';
@@ -119,7 +118,7 @@ async function buyerPriceGuide(){
 
 // The owner session stays on the server. This tab remembers only synthetic
 // sign-in time and read state for this exact product commit.
-function runMemberReview(commit,protocol,examples,policies,createResearchPriceStore){
+function runMemberReview(commit,protocol,examples,createResearchPriceStore){
   let market;
   const key='order.member-review.v1.'+commit,ttl=30*60*1000;
   const stage=document.querySelector('main'),status=document.getElementById('status');
@@ -172,10 +171,6 @@ function runMemberReview(commit,protocol,examples,policies,createResearchPriceSt
     channel.onmessage=async({data})=>{
       if(port!==channel||expire())return;
       if(data==='signed-out'){reset();return;}
-      if(data==='policies'){
-        if(!member&&ready)channel.postMessage({policies});
-        return;
-      }
       if(data?.chart&&member&&examplesSent&&Number.isSafeInteger(data.id)){
         const params=new URLSearchParams();
         for(const key of ['shell','grade','from','to']){
@@ -218,7 +213,6 @@ function runMemberReview(commit,protocol,examples,policies,createResearchPriceSt
 }
 
 async function parentPage(nonce,width,assets,origin){
-  const policies=(await readReviewPolicies()).replaceAll('<','\\u003c');
   // Use the same pinned local asset as the application. Only signed-in
   // examples receive ordered choices, never tax codes or a transport handle.
   const sample=buyerExamples();
@@ -245,7 +239,7 @@ iframe{flex:none;margin-inline:auto;border:0;width:${width?width+'px':'100%'};he
 @media(max-width:480px){header{font-size:13px;gap:8px;padding-inline:8px}button{padding-inline:8px}span{text-align:center}}
 </style>
 <header><strong id="status" role="status">비회원</strong><span>합성 검수 · 실제 정보 입력 금지</span><button type="button" id="fill" disabled>테스트 계정 입력</button><span id="hint" hidden>프로필 → 로그아웃</span></header>
-<main></main><script nonce="${nonce}">(${browserFunction(runMemberReview)})('${memberReview.commit}','${type}',${examples},${policies},${reviewMarketSource()})</script></html>`;
+<main></main><script nonce="${nonce}">(${browserFunction(runMemberReview)})('${memberReview.commit}','${type}',${examples},${reviewMarketSource()})</script></html>`;
 }
 
 export async function serveMemberReview(request,env,url,base,nonce){

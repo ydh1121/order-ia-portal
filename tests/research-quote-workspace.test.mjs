@@ -62,6 +62,28 @@ const settle=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmedia
 const idle=async workspace=>{for(let i=0;i<100&&workspace.inspect().pending;i++)await new Promise(resolve=>setTimeout(resolve,5));assert.equal(workspace.inspect().pending,0);};
 const until=async predicate=>{for(let i=0;i<100&&!predicate();i++)await new Promise(resolve=>setTimeout(resolve,5));assert.ok(predicate());};
 
+test('a delayed or failed stylesheet never exposes a partial quote; retry uses the same form',async()=>{
+  const f=setup();try{
+    for(const fail of [true,false]){
+      const mounting=f.mount('simple',{styles:true});
+      const styles=()=>[...f.win.document.querySelectorAll('link[data-research-quote-style]')];
+      await until(()=>styles().length===5);
+      const links=styles(),last=links.pop();
+      for(const link of links)link.dispatchEvent(new f.win.Event('load'));
+      await settle();
+      assert.equal(f.root.querySelector('[data-research-quote]'),null);
+      last.dispatchEvent(new f.win.Event(fail?'error':'load'));
+      if(fail)await assert.rejects(mounting,/QUOTE_STYLE_UNAVAILABLE/);
+      else{
+        const workspace=await mounting;
+        assert.ok(f.root.querySelector('#section-q1'));
+        workspace.dispose();
+      }
+      assert.equal(styles().length,0);
+    }
+  }finally{f.close();}
+});
+
 test('research endpoint keeps sealed business modules exact and fails closed on changed integration seams',()=>{
   const file='web/simple-quote-contract.mjs',originalContract=served(file);
   const projected=getResearchQuoteSource(file,originalContract);

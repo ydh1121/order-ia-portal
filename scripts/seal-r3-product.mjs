@@ -66,6 +66,12 @@ if(process.argv.includes('--customer-ui')){
   const {html,identity:review}=await buildQaLab({root:productRoot,write:false,now,qaEntry});
   if(review.commitSha!==commit||review.sourceState!=='EXACT_GIT_COMMIT'||review.extraQaEntry!==qaEntry||
      review.storage!=='ISOLATED_MEMORY_ONLY'||!html.includes("connect-src 'none'"))throw Error('Unexpected review boundary');
+  // Keep sample documents with the protected review, separate from the product UI.
+  const policyPath='test/fixtures/service-policies.mjs',policy=git('show',commit+':'+policyPath);
+  if(hash(policy)!==sourceConfig.developmentPolicySha256||
+     !review.sourceFiles.some(row=>row.path===policyPath&&row.sha256===hash(policy)))
+    throw Error('Review policy source mismatch');
+  verified.set('../research-app/service-policies.mjs',policy);
   const web=review.sourceFiles.filter(row=>row.path.startsWith('web/'));
   for(const row of web)if(!identity.files.some(file=>file.path===row.path.slice(4)&&file.sha256===row.sha256))
     throw Error('Different product UI: '+row.path);

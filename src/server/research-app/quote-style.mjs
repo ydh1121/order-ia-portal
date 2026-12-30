@@ -69,7 +69,7 @@ export const researchQuoteCss=`
 #order-app-page .mf-wait .mf-actions>button{box-sizing:border-box;width:100%;min-height:54px;padding:14px 12px;border:0;border-radius:12px;background:#f1f3f6;color:#313945;font-family:inherit;font-size:17px;line-height:1.5;font-weight:650;letter-spacing:-.45px}
 #order-app-page .mf-wait .mf-actions>[data-wait-retry]{background:#315de6;color:#fff}
 #order-app-page .mf-wait .mf-actions>button:active{transform:translateY(1px)}
-#order-app-page .mf-wait .mf-actions:has(>[data-wait-retry])>button:focus-visible{outline:2px solid var(--order-control-active,#315de6);outline-offset:2px}
+#order-app-page .mf-wait .mf-actions:has(>[data-wait-retry])>button:focus-visible{outline:revert;outline-offset:revert}
 @media(max-width:359px){#order-app-page .mf-wait .mf-actions>button{font-size:16px}}
 #order-single [data-wait-scene] [data-banner-stack]{position:absolute;inset:0 0 auto;display:block;transform:none;width:100%;height:130px;min-height:0;margin:0;padding:0;overflow:hidden;z-index:1;pointer-events:none}
 #order-single [data-wait-scene] [data-banner-stack][hidden]{display:none}

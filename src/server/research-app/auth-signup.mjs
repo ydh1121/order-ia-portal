@@ -26,10 +26,7 @@ function signupPresentation(win,accountViews){
   function acknowledged(root){
     const check=root.querySelector('[name=privacy-ack]');
     if(check?.checked)return true;
-    if(check){
-      check.setAttribute('aria-invalid','true');
-      accountViews.reportConsentError(root,check);
-    }
+    if(check)accountViews.reportConsentError(root,check);
     return false;
   }
   function mount(root,state,api,signal,restore){

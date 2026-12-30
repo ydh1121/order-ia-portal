@@ -343,6 +343,26 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Keep the verified account-return build and its two catalog identities.
+  ['649a5df8ac4aa2c49b755dd27149435d8458792ee91eee3e372d61c2e072ffa1',{
+   pack:'0c6f5f7e1dbc41a2cb1e1d6c002d0a41f4d2528807a6b5aa687b4033ccaede48',
+   simple:'ceb4ea47416b998c33ee6c8f8168865c5dc0acb60bb4a56afb3b327c284c5ee2',detailed:'3e8f8818cbf931daf4f82d1a00246b234575aa0830926fc8ac05fc858f8f3127'
+  }],
+  // Retain the pre-correction account return build and both catalogs.
+  ['7e97af61ecba6b671bb21e11a4538dda6c9803e111a7b2285b11d865fb2bfa35',{
+   pack:'d432f10656c1fc498d565b8b0f170a16c968db0252888c8e79fe5c504d49edb3',
+   simple:'72fa2777e6b859be5e49bc79394b6c25bfe1565ed343b3a845196a39329b43d9',detailed:'a73dfcd59585bf863bb86774218a2a4e0c5cc059f17988ef0f3166a8c3430cc9'
+  }],
+  // Preserve the first PR83 verification build and both catalogs.
+  ['c6520953d74363cc8831b9d5d9ade1db396dcaeb87f6067a6fa601804c4ec728',{
+   pack:'d33fd18f0694c78d33e21932f6dab63592367fcb8faf236bdf75748eb93af0ec',
+   simple:'1dec8081af9a0e6f3d561460ea471079814be6f6488ffa69dd5909b211776f62',detailed:'7fc50dcd550419f0cc64d85d658c1a50007bb7eba1e491a89e219aec37113fdd'
+  }],
+  // Retain both original catalogs and the sealed PR82 deployment.
+  ['75d841aa78c00d4c1c24950592575b40430f13dd75cee5dfadbc9960490853c6',{
+   pack:'02d9d3e929b0049857c7281a19b411ec961ba78fe18ad18d8c7c0074c62221a1',
+   simple:'1aed12abd57b1211205efcf4992512e67915fa3e601ba6cb35ebc18146948495',detailed:'cbc1ea9faebc50f17e19306595a47afc7e3c2573f652aac8c768047ca4ec6240'
+  }],
   // Preserve PR82's registration and error-recovery review.
   ['eb799912c986b36aad5b23a02b4538005ba1ce3e3bfb5fc5b9412ff13ef1a9c2',{
    pack:'1d47bc62da2832f097dd1ec147bbd73721a8e05003de5e8c4a38cd24d481ca79',

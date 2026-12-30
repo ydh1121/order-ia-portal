@@ -37,7 +37,7 @@ import {initialResearchRoute} from './routes.mjs';
 import {savedBusinessActionsCss} from '../order-engine/browser/business-directory.mjs';
 import {calculatorButtonColors} from '../product-ui/calculator-controls.mjs';
 import {researchQuoteCss,researchConfirmationCss} from './quote-style.mjs';
-import {researchBuild,researchCustomerUI,reviewPolicies} from './assets.gen.mjs';
+import {researchBuild,researchCustomerUI} from './assets.gen.mjs';
 import {quoteInput,researchAssets} from '#order/research-inputs';
 import {researchBusinessClassificationCss} from './business-classification-source.mjs';
 import {getResearchInspectorPanelsModule,getResearchPinProjectionModule} from './inspector-panels-source.mjs';
@@ -63,7 +63,6 @@ import {RESEARCH_RELEASE_WIDTHS,readResearchRelease,serveResearchReleaseAsset,re
 const js=value=>JSON.stringify(value).replaceAll('<','\\u003c');
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inflate=async value=>new Response(new Blob([Uint8Array.from(atob(value),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-export const readReviewPolicies=()=>inflate(reviewPolicies);
 const sha=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),x=>x.toString(16).padStart(2,'0')).join('');
 export {researchBuild};
 export const researchAssetBase='/ia/research-assets/'+researchBuild.digest+'/';

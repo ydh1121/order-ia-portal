@@ -58,12 +58,12 @@
     }
   ],
   "customerUI": {
-    "commit": "934996b9366fa26eec06fc3dd3340b4784c06ee6",
+    "commit": "dd7bf3f73c0e66cf1cdcce58a40b2c67e5b471c3",
     "files": [
       {
         "path": "browser/business-directory.mjs",
         "source": "web/business-directory.mjs",
-        "sha256": "619907bcf7750b0851559b3c3094830a84b40b23631a83c324a7769ee219c479"
+        "sha256": "b21fdbd58ca1529a7b597fac2dcbb5737c0647376c0970d5b5fb2e975b216cb7"
       },
       {
         "path": "browser/issued-pass.mjs",
@@ -73,7 +73,7 @@
       {
         "path": "browser/management.mjs",
         "source": "web/management.mjs",
-        "sha256": "320031cb25e06de2c8c8aed4b8abbc69a0b9d6f830d6c1ce971ff0c50433938d"
+        "sha256": "1953b8e0e56020211d2a6c3bef27042692096c02f1a2210cf44fc130f2f5e62d"
       },
       {
         "path": "browser/notification-preferences-ui.mjs",
@@ -88,7 +88,7 @@
       {
         "path": "browser/saved-quote-panel.mjs",
         "source": "web/saved-quote-panel.mjs",
-        "sha256": "e437e44bef7da0bdd1831ec7fff8621d9c3cd92527a6c227af740ecd8c9547c2"
+        "sha256": "51e0db556b0c64b3f190bedc250eeeb7c700af058557d4ec162c6f7bf1339653"
       },
       {
         "path": "browser/customer-operations.mjs",
@@ -103,7 +103,7 @@
       {
         "path": "browser/passes.mjs",
         "source": "web/passes.mjs",
-        "sha256": "68bf96b5625ab1d78d3481e5a74627d0b2aecb558232aa41950b66e0a1fb5ebd"
+        "sha256": "6b1e699d75592b8ee1512de1984e75f5ff42aa691150dbf16abf396d8a42d97a"
       },
       {
         "path": "browser/account-panels.mjs",
@@ -113,7 +113,7 @@
       {
         "path": "browser/account-controls.css",
         "source": "web/account-controls.css",
-        "sha256": "d413fcd2588e3561e4ee779e53780982a04acfd427518b62dd6634b9083cdd13"
+        "sha256": "2045597af86f538aa2f0b701cbd33af88a6772c4ddea7915be16d36e3ea8b1d6"
       },
       {
         "path": "browser/address-ui.mjs",
@@ -123,7 +123,7 @@
       {
         "path": "browser/bottom-sheet.mjs",
         "source": "web/bottom-sheet.mjs",
-        "sha256": "3f8d1e81932d48eab28657f8c9b61e8eeadabfad5f5fdeefceeac745cf5bd6f5"
+        "sha256": "ba09ef5bbd9224bab8674498516b060a07e149afea2a94e768b4bb1a873584e3"
       },
       {
         "path": "browser/customer-brand-account-menu.mjs",
@@ -158,7 +158,7 @@
       {
         "path": "browser/quote-controls.mjs",
         "source": "web/quote-controls.mjs",
-        "sha256": "055ca4f8087a5accadc710de35c068735a1131ce07bdca82dc5d2cfc5d292b98"
+        "sha256": "96a57634ba8df316d6207c38d9060c758713c263428e27dcebec7aca45f235d6"
       },
       {
         "path": "browser/contact-ui.mjs",
@@ -168,12 +168,12 @@
       {
         "path": "browser/account-access.mjs",
         "source": "web/account-access.mjs",
-        "sha256": "c7a0e38894a9103445464b8b8e231cdd1c1758bb99c7dae2a436c1542ac958cd"
+        "sha256": "bc7fe40fc9cd1b41089fea190037e4c6eb887e5a8bc41d2fb310ba7a6f9ecb96"
       },
       {
         "path": "browser/account-access.css",
         "source": "web/account-access.css",
-        "sha256": "5b0be6f14f7875f720a8c674021fe5f1cd0ba145cae20ae5294a497439da4cde"
+        "sha256": "c2021ebe99de70f935ed77b8dc93c0ef554e573cce262987879d49184168084d"
       },
       {
         "path": "browser/order-menu.mjs",
@@ -201,7 +201,7 @@
       },
       {
         "source": "web/app.mjs",
-        "sha256": "ff7cf47417356f0021b415e07c5b382ad0b29a7dc76d83073fd47ee7a112b1b0"
+        "sha256": "69dc67a706dfbebda24553a24fd426d02b5f8dbb28760a73008431bda4e76e2a"
       },
       {
         "source": "web/approved-schedule.mjs",
@@ -229,11 +229,11 @@
       },
       {
         "source": "web/common-ui.mjs",
-        "sha256": "c31d91b4e817a45701c7ae9baae044eefaedbeb169bf9e08e06d7c704939e758"
+        "sha256": "10b38ee2fa6872175152c3097719db47647cb1e9d4a583c5bedaf2993c03d08d"
       },
       {
         "source": "web/date-field.css",
-        "sha256": "c3a18fe1c21843a3b45d617e91812a43d3095d3ec7271376282c4043c48c4be2"
+        "sha256": "5d575c4487cf2affbbac8359fbc1df5edd1a80b633ee1135b41ed32fa3b82b27"
       },
       {
         "source": "web/date-field.mjs",
@@ -241,15 +241,15 @@
       },
       {
         "source": "web/index.html",
-        "sha256": "5aac42b784cd5bfca3c8295ad462baa977e0ea13e70b3a4b53f2f32bce17f5ca"
+        "sha256": "92b26fd98160b6e34711af2fd150d018a01c7327df73d154ae361f58cb51f0a1"
       },
       {
         "source": "web/introduction.css",
-        "sha256": "aecfbf566bea064f935365133d110777d5f530edf0562f585dd14c9b6f5f4778"
+        "sha256": "3cb353301da84f8a65a13e5c05872f3d6c1c75b6d8dd8346e1e8e50938d05711"
       },
       {
         "source": "web/introduction.mjs",
-        "sha256": "bccad2e033d2fbedd879743b9f03c0898b9b1a7f2ada8cfafd2a5d8aef3ea3bf"
+        "sha256": "c5c22e4d0ebca2e46684112a25bcb7d0c1f8401a2c6739aadc427be984fd059c"
       },
       {
         "source": "web/main.mjs",
@@ -293,7 +293,7 @@
       },
       {
         "source": "web/quote-form.css",
-        "sha256": "fb4ccdaaf4c4045ace8fc98117660ba0c2ab98807d25fec594251407f7d65ee5"
+        "sha256": "45121631445afb9d1e46a3a0ef4a8f12eaf3cfc16539e495eec0f684ae81b9c4"
       },
       {
         "source": "web/quote-mode-switch.mjs",
@@ -333,7 +333,7 @@
       },
       {
         "source": "web/styles.css",
-        "sha256": "6d70e8c939191723b6cd97980bf54ba796d14ba01144e363b29ec3ba6f04d230"
+        "sha256": "ad31746033f8fdfd7f450bbc3505f8a777c2d355955c52296792512d56c80d30"
       }
     ],
     "dependencies": [

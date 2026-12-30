@@ -1,6 +1,6 @@
 import {adminStyle} from './admin-style.mjs';
 import {mountAdminComparison} from './admin-comparison.mjs';
-import {mountAdminRecords} from './admin-records.mjs';
+import {createAdminControls,mountAdminRecords} from './admin-records.mjs';
 
 // The route is explicit even where two pages share a title. Never select
 // the first state in a build's catalogue (it can be loading or denied).
@@ -54,18 +54,7 @@ export function createAdminWorkspace(){
     // owns access checks. Operator navigation is not a customer control.
     if(screen==='receipt'&&!(adapter.context?.actor?.authenticated===true&&adapter.context?.persona==='operator'))return;
     const doc=page.ownerDocument,win=doc.defaultView,life=new win.AbortController();
-    const one=selector=>page.querySelector(selector),all=selector=>Array.from(page.querySelectorAll(selector));
-    const on=(el,event,fn,capture=false)=>el?.addEventListener(event,fn,{signal:life.signal,capture});
-    const element=(tag,text,cls)=>{
-      const el=doc.createElement(tag);
-      if(cls)el.className=cls;
-      if(text!==undefined)el.textContent=text;
-      return el;
-    };
-    const button=(label,fn)=>{
-      const b=element('button',label,'aw-button');b.type='button';
-      on(b,'click',e=>{e.preventDefault();e.stopPropagation();fn();});return b;
-    };
+    const {one,all,on,element,button,dialog,copySummary}=createAdminControls(page,life.signal,notify);
     const stop=e=>{e.preventDefault();e.stopImmediatePropagation();};
     let leaving=false;
     async function go(to=screen,next=entry(to)?.[1],options){
@@ -83,20 +72,6 @@ export function createAdminWorkspace(){
     if(main.classList.contains('qa-admin-main')){
       const body=element('div',undefined,'aw-body');
       body.append(...main.childNodes);main.append(body);
-    }
-    let openDialog=null;
-    function dialog(title,opener){
-      openDialog?.close();
-      const el=element('dialog',undefined,'aw-dialog'),header=element('header'),close=button('닫기',()=>el.close());
-      el.setAttribute('aria-label',title);
-      header.append(element('h2',title),close);el.append(header);page.append(el);
-      on(el,'close',()=>{el.remove();if(openDialog===el){openDialog=null;if(opener?.isConnected)opener.focus({preventScroll:true});}});
-      on(el,'click',event=>{
-        if(event.target!==el)return;
-        const r=el.getBoundingClientRect();
-        if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)el.close();
-      });
-      openDialog=el;el.showModal();return el;
     }
     function sitemap(){
       const el=dialog('관리자 메뉴',menu),search=element('input'),grid=element('div',undefined,'aw-grid');
@@ -177,11 +152,11 @@ export function createAdminWorkspace(){
     }
     if(!['denied','loading','error'].includes(state)){
       if(screen==='admin-simulation')mountAdminComparison({page,one,element,button,on,go,adapter,state,signal:life.signal});
-      else mountAdminRecords({page,one,all,element,button,on,doc,win,dialog,stop,go,actionOf,screen,state,home,notify,
+      else mountAdminRecords({page,one,all,element,button,on,doc,win,dialog,copySummary,stop,go,actionOf,screen,state,home,notify,
         fixture,scenario,store:fixture?sessions.get(adapter):new Map(),signal:life.signal});
     }
     return ()=>{
-      life.abort();openDialog?.close();openDialog?.remove();bar.remove();style.remove();delete page.dataset.adminWorkspace;
+      life.abort();bar.remove();style.remove();delete page.dataset.adminWorkspace;
     };
   }
   // Only an opaque, session-local handle travels with the browser entry.

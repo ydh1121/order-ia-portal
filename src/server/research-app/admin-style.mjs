@@ -86,13 +86,9 @@ export const adminStyle=`
 #order-app-page[data-admin-workspace=admin-quotes] .qa-status-tag.pending{color:#8e4a0c;font-size:13px}
 #order-app-page[data-admin-workspace] tr[data-aw-selected]{background:#f2f6ff}
 #order-app-page[data-admin-workspace] :is(tr[hidden],.ops-filter-empty[hidden],.aw-grid [hidden],.aw-dialog [hidden],button[hidden],.ops-panel[hidden],.qa-widget-edit [hidden]){display:none!important}
-#order-app-page[data-admin-workspace] :is(.aw-bar button,.aw-dialog button){flex-shrink:0}
+#order-app-page[data-admin-workspace] .aw-bar button{flex-shrink:0}
 #order-app-page[data-admin-workspace] .aw-bar .aw-button{font-size:13px;min-height:40px;padding:8px 12px;background:#f3f6fa;border-color:transparent}
 #order-app-page[data-admin-workspace] .aw-button svg{width:16px;height:16px;flex:0 0 auto}
-#order-app-page[data-admin-workspace] .aw-dialog{position:fixed;inset:0;width:min(780px,calc(100vw - 28px));max-width:100%;max-height:min(90dvh,830px);padding:24px;margin:auto;box-sizing:border-box;border:0;border-radius:22px;background:white;color:var(--aw-ink);box-shadow:0 20px 90px #0b1b3d2e;overscroll-behavior:contain;overflow:auto}
-#order-app-page[data-admin-workspace] .aw-dialog::backdrop{background:#0d172951;backdrop-filter:blur(6px)}
-#order-app-page[data-admin-workspace] .aw-dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
-#order-app-page[data-admin-workspace] .aw-dialog h2{font-size:21px;font-weight:740;line-height:1.4;margin:0}
 #order-app-page[data-admin-workspace] .aw-dialog input{box-sizing:border-box;width:100%;height:48px;border:1px solid var(--aw-line);background:var(--aw-bg);padding:0 16px;border-radius:12px;font-size:16px}
 #order-app-page[data-admin-workspace] .aw-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 16px;margin-top:16px}
 #order-app-page[data-admin-workspace] .aw-grid h3{font-size:13px;margin:0 8px 8px;color:#65748b;font-weight:650;line-height:1.5}
@@ -107,12 +103,10 @@ export const adminStyle=`
 #order-app-page[data-admin-workspace] :is(.qa-admin-brand,.ops-side-brand) button{position:static;inset:auto;align-self:center;flex:0 0 36px;margin:0;padding:0;display:grid;place-items:center;width:36px;height:36px}
 #order-app-page[data-admin-workspace] .aw-history{padding:16px;border-radius:14px;background:white;margin-top:16px;line-height:1.7;font-size:14px}
 #order-app-page[data-admin-workspace] .aw-history summary{cursor:pointer;font-weight:620}
-#order-app-page[data-admin-workspace] .aw-dialog textarea{box-sizing:border-box;width:100%;border:1px solid var(--aw-line);border-radius:10px;padding:12px}
 #order-app-page[data-admin-workspace] .pm-nav-tooltip:empty{display:none}
 #order-app-page[data-admin-workspace] .qa-admin-nav-item{display:flex;align-items:center;justify-content:flex-start;padding-inline:13px}
 #order-app-page[data-admin-workspace] .qa-admin-nav-item .pm-nav-tail{margin-left:auto;position:static;flex:none}
 #order-app-page[data-admin-workspace] .aw-grid section{min-width:0}
-#order-app-page[data-admin-workspace] .aw-dialog button{display:flex}
 #order-app-page[data-admin-workspace] .ops-list-tools .ops-select-field{display:flex;flex-direction:column;align-items:stretch;gap:8px}
 #order-app-page[data-admin-workspace] .ops-list-tools .ops-select-field .order-toolbar-field{width:100%}
 #order-app-page[data-admin-workspace] .ops-list-tools .ops-select-field span:first-child{line-height:1.4}
@@ -151,7 +145,6 @@ export const adminStyle=`
  #order-app-page[data-admin-workspace] .qa-quote-table td:nth-child(7){grid-area:1/3/2/4}
 }
 @media(max-width:580px){
- #order-app-page[data-admin-workspace] .aw-dialog{padding:16px}
  #order-app-page[data-admin-workspace] .aw-dialog dl{display:block;margin:0}
  #order-app-page[data-admin-workspace] .aw-dialog dl>div{gap:16px}
  #order-app-page[data-admin-workspace] .aw-dialog dd{min-width:0;word-break:keep-all}

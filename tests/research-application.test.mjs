@@ -33,6 +33,9 @@ async function setup(initial={screen:'onboarding',state:'guest-2'},prepareEnviro
  const vc=new VirtualConsole();vc.on('jsdomError',error=>{if(!/Could not parse CSS|Not implemented: navigation/.test(error.message))failures.push(error.message);});
  const dom=new JSDOM(html.replace(/<style>[\s\S]*?<\/style>/g,''),{url:'https://research.example/ia?view=research-r3',pretendToBeVisual:true,runScripts:'outside-only',virtualConsole:vc});
  const win=dom.window,doc=win.document;
+ // jsdom does not request the editor's external stylesheets.
+ const append=doc.head.append.bind(doc.head);
+ doc.head.append=(...nodes)=>{append(...nodes);for(const node of nodes)if(node.dataset?.researchQuoteStyle)node.dispatchEvent(new win.Event('load'));};
  Object.defineProperty(win,'crypto',{value:webcrypto});win.TextEncoder=TextEncoder;win.TextDecoder=TextDecoder;win.Request=Request;win.Response=Response;win.Headers=Headers;
  win.structuredClone=value=>win.JSON.parse(win.JSON.stringify(value));win.CSS={escape:value=>String(value).replace(/["\\]/g,'\\$&')};
  win.matchMedia=()=>Object.assign(new win.EventTarget(),{matches:true,media:'(prefers-reduced-motion: reduce)'});
@@ -309,6 +312,16 @@ test('company sheet restores its retained header and lets signup open over the s
  const f=await setup({screen:'onboarding',state:'company'});try{
   const header=f.doc.getElementById('order-app-header'),scene=f.doc.querySelector('.ob'),shade=scene.querySelector('.ob-shade');
   assert.equal(header.inert,true);assert.equal(shade.hidden,false);assert.equal(scene.querySelector('.ob-drawer h2'),null);
+  const policy=shade.querySelector('[data-action=delivery-policy]');policy.click();
+  for(const key of ['required','privacy']){
+   const link=shade.querySelector('[data-mf-go="terms/'+key+'"]');link.focus();link.click();
+   await waitFor(()=>f.doc.querySelector('.product-auth-sheet .terms-body'));
+   f.doc.activeElement.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+   await waitFor(()=>f.win.history.state?.route?.screen==='onboarding'&&f.app.snapshot().route.screen==='onboarding');
+   await settle();
+   assert.equal(shade.hidden,false);assert.equal(policy.getAttribute('aria-expanded'),'true');
+   assert.equal(f.doc.activeElement,link);assert.equal(header.inert,true);
+  }
   shade.click();await settle();assert.equal(header.inert,false);assert.equal(shade.hidden,true);assert.equal(f.doc.querySelector('.ob'),scene);
   assert.equal(header.querySelector('[data-app-auth]').hidden,false);assert.deepEqual(f.failures,[]);
   const opener=header.querySelector('[data-app-auth]');opener.focus();opener.click();
@@ -415,13 +428,30 @@ test('global Order menu preserves the actual quote mode confirmation and quote d
  }finally{await f.close();}
 });
 
+test('dismissing the sign-in sheet leaves exactly one guest contact entry',async()=>{
+ const f=await setup({screen:'onboarding',state:'guest-1'});try{
+  await f.app.navigate({screen:'help-center',state:'home'});
+  await f.app.navigate({screen:'help-center',state:'contact'});
+  const gate=f.doc.querySelector('.service-center [data-mf-go="login/empty"]');
+  gate.click();await waitFor(()=>f.app.snapshot().route.screen==='login');
+  f.doc.activeElement.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  await waitFor(()=>f.win.history.state.route.state==='contact');
+  assert.equal(f.doc.querySelector('.service-center [data-mf-go="login/empty"]'),gate);
+  f.doc.querySelector('.service-center .cu-result button:last-of-type').click();
+  await waitFor(()=>f.app.snapshot().route.state==='home');
+  assert.equal(f.app.snapshot().route.screen,'help-center');
+  assert.deepEqual(f.failures,[]);
+ }finally{await f.close();}
+});
+
 test('guest notification entry opens login and dismissal returns to the unchanged parent without private reads',async()=>{
  const f=await setup({screen:'onboarding',state:'guest-3'});try{
   const parent=f.doc.querySelector('#order-app-page .ob'),before=f.app.adapter.fixture.inspect().calls.length;
   await f.app.navigate({screen:'notifications'});await settle();assert.equal(f.app.snapshot().route.screen,'login');assert.equal(f.app.snapshot().route.parent.state,'guest-3');
   assert.equal(f.doc.querySelector('#order-app-page .research-notifications'),null);assert.equal(f.doc.querySelector('#order-app-page .ob'),parent);
   assert.equal(f.app.adapter.fixture.inspect().calls.slice(before).some(call=>call.path==='/notifications'||call.path==='/notification-preferences'),false);
-  f.doc.activeElement.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await settle();
+  f.doc.activeElement.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  await waitFor(()=>f.win.history.state?.route?.state==='guest-3'&&f.app.snapshot().route.state==='guest-3');
   assert.equal(f.app.snapshot().route.screen,'onboarding');assert.equal(f.app.snapshot().route.state,'guest-3');assert.equal(f.doc.querySelector('#order-app-page .ob'),parent);assert.deepEqual(f.failures,[]);
  }finally{await f.close();}
 });
@@ -434,7 +464,8 @@ test('guest order and evidence links share the existing sign-in return without o
    assert.equal(f.app.snapshot().route.screen,'login');
    assert.equal(f.win.history.state.authReturn.screen,screen);
    assert.equal(f.doc.querySelector('.research-evidence-page,[data-pass-card]'),null);
-   f.doc.activeElement.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await settle();
+   f.doc.activeElement.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+   await waitFor(()=>f.win.history.state?.route?.state==='guest-3'&&f.app.snapshot().route.state==='guest-3');
    assert.equal(f.app.snapshot().route.state,'guest-3');assert.equal(f.doc.querySelector('#order-app-page .ob'),parent);
   }
   assert.deepEqual(f.failures,[]);
@@ -1466,7 +1497,8 @@ test('only the explicit closed-login review shows an authenticated return, while
  const f=await setup({screen:'onboarding',state:'guest-3'});
  try{
   await f.app.navigate({screen:'login',state:'empty'});await settle();
-  f.doc.querySelector('.product-auth-sheet .sheet-dim').click();await settle();
+  f.doc.querySelector('.product-auth-sheet .sheet-dim').click();
+  await waitFor(()=>f.win.history.state?.route?.state==='guest-3'&&f.app.snapshot().route.state==='guest-3');
   assert.equal(f.app.snapshot().pageRoute.state,'guest-3');assert.ok(f.doc.querySelector('[data-action="open-login"],[data-mf-go="login/empty"]'));
   await f.app.inspectRoute({screen:'login',state:'closed'});await settle();
   assert.equal(f.app.snapshot().route.screen,'login',JSON.stringify(f.app.snapshot()));assert.equal(f.app.snapshot().route.state,'closed');
