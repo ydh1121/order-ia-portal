@@ -38,6 +38,8 @@ try:
         count = sheet.locator('.login-attempts')
         page.goto(cfg['url']+'/ia?view=research-r3&screen=login&state=empty')
         expect(sheet).to_have_attribute('data-auth-state','empty')
+        # Let the shared gesture own motion without a permanent modal layer.
+        expect(sheet.locator('.auth-sheet')).to_have_css('will-change','auto')
         for width in (320,390,430):
             page.set_viewport_size({'width':width,'height':844})
             for state in ('unregistered','error','limited'):
