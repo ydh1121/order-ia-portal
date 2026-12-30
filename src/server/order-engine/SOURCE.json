@@ -58,7 +58,7 @@
     }
   ],
   "customerUI": {
-    "commit": "5fd60675fc4e068ee940f62602d2a9f2908d43fc",
+    "commit": "934996b9366fa26eec06fc3dd3340b4784c06ee6",
     "files": [
       {
         "path": "browser/business-directory.mjs",
@@ -333,7 +333,7 @@
       },
       {
         "source": "web/styles.css",
-        "sha256": "842d7d48aed70239c767a068b249b1244651672c19cf47c8390662ce175f7cc6"
+        "sha256": "6d70e8c939191723b6cd97980bf54ba796d14ba01144e363b29ec3ba6f04d230"
       }
     ],
     "dependencies": [

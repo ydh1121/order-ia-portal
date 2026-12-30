@@ -343,6 +343,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve PR82's registration and error-recovery review.
+  ['eb799912c986b36aad5b23a02b4538005ba1ce3e3bfb5fc5b9412ff13ef1a9c2',{
+   pack:'1d47bc62da2832f097dd1ec147bbd73721a8e05003de5e8c4a38cd24d481ca79',
+   simple:'9f40d8cdf7c9d731ddbcb0e7913d81d25d2ad5f5a4f22ee36d133198f2ef79ef',detailed:'e37cfbc57a2b075ec5e47146e182af0055b9108ba9e522e2219519772ebb8bc6'
+  }],
   // Retain both original catalogs and the sealed PR82 operator review pack.
   ['29f3da2504f6fb64c60caf682b218c62c3e3e3ea6f1379529d93d91afa46056d',{
    pack:'dbb6c0363bd54994fa90a87e18d1448e0cbd47bdb598952ab6584660209a69ae',

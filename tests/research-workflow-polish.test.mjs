@@ -22,7 +22,7 @@ import {mountResearchDrawer,mountConsultationPassDetail} from '../src/server/res
 const {JSDOM,VirtualConsole}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
 // Resolve the browser dependencies of the sealed registration module in a data URL.
 const businessSource=quoteInput('web/business-verification.mjs').replace(
-  /'\.\/(bottom-sheet|quote-controls|notification-preferences-ui)\.mjs'/g,
+  /'\.\/(bottom-sheet|quote-controls|account-panels|notification-preferences-ui)\.mjs'/g,
   (_,name)=>JSON.stringify(new URL('../src/server/order-engine/browser/'+name+'.mjs',import.meta.url).href));
 const {createBusinessClassification}=await import('data:text/javascript;base64,'+Buffer.from(businessSource).toString('base64'));
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
