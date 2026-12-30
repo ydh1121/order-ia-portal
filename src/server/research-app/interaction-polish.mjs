@@ -50,6 +50,8 @@ export function mountResearchTouchPress(document,signal){
 
 export {mountSheetViewport as mountResearchSheetViewport} from '../order-engine/browser/bottom-sheet.mjs';
 
+export const drawerLayoutCss = `.research-drawer{position:fixed;inset:0;z-index:90;pointer-events:none}.research-drawer .drawer-scene{position:static;min-height:0}.research-drawer .drawer-dim{position:fixed;inset:0;pointer-events:auto}.research-drawer .functional-drawer{position:fixed;inset:auto 0 0;max-height:85dvh;overflow:auto;pointer-events:auto}.research-drawer .consult-tickets{max-height:25dvh;overflow:auto}.research-drawer [hidden]{display:none!important}`;
+
 export const researchInteractionCss = String.raw`
 #order-single{--action-hover-blue:#284fbd;--action-press-scale:${actionPressScale}}
 #order-single .functional-drawer{box-shadow:0 -8px 40px #191f2812}
@@ -147,7 +149,8 @@ ${sharedArrowCss}
 #order-single .obm-panel .obm-page,#order-single .obm-panel .obm-panel-content{background:transparent}
 #order-single .obm-panel .obm-row{background:transparent;border:0;box-shadow:none;min-height:48px;gap:12px}
 #order-single .obm-panel .obm-row:hover{background:#f3f4f6}
-@media(forced-colors:none){#order-single button:is(.obm-brand .obm-trigger,.obm-panel .obm-row,.obm-panel .obm-back):focus-visible{outline:revert;outline-offset:2px}}
+/* Only the trigger inherits the retained catalogue's outline reset. */
+@media(forced-colors:none){#order-single .obm-brand button.obm-trigger:focus-visible{outline:revert}}
 @media(forced-colors:active){
   #order-single :is(.obm-brand .obm-trigger,.obm-panel .obm-row,.obm-panel .obm-back):focus-visible{outline:2px solid Highlight;outline-offset:-2px}
 }

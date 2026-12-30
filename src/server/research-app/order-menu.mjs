@@ -49,7 +49,7 @@ export function researchOrderMenuCss(regularCss, {toolbarOnly=false}={}){
     if(!match)throw Error('REGULAR_MENU_STYLE_MISSING:'+selector);
     return match[1];
   };
-  const bodyFont=rule('body').split(';').find(declaration=>declaration.startsWith('font:'));
+  const bodyFont=rule('body,[data-consult-calendar-scope]').split(';').find(declaration=>declaration.startsWith('font:'));
   if(!bodyFont)throw Error('REGULAR_MENU_STYLE_MISSING:body.font');
   const keyframes=name=>{
     const row=regularCss.split('\n').find(line=>line.startsWith('@keyframes '+name+'{'));

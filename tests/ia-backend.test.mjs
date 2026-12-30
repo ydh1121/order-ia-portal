@@ -699,6 +699,31 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['4d112a6f1ad41e031c50a90d5272197e08b12dad57dc803c22efe777aad12bc5',{
    pack:'0e4dbe3ef967e22b7555bd07c50441d3622bbc4547b4df4b4b7222bbc5902dd1',
    simple:'9e16aa66e0e0bfd198b4434707c4b9e3cccbaf64fc238e26b4a31e31509435b2',detailed:'3e172ca8232e7abb0e7c789fad481b413bda064eb4b9fda73321dd8b44ba6e73'
+  }],
+  // Keep the published PR84 application and both review projections addressable.
+  ['b07d2f83e9d8701daf3457532eba9aba7a7ed607857540e658ee78cc9cd2f352',{
+   pack:'705854528d8f1558e9602c8ac41f54cfc1914dd9ec10353359052856869740de',
+   simple:'f28d6d2e2b61954ca3742443949f1eb26355908ca2236bde75ccde1c789f9412',detailed:'8bdf58823c9cd82c0b5bd095b2726a4d10d12c7a12406ec9f75e65551be7df10'
+  }],
+  // Keep the first PR85 preview verifiable after the account focus correction.
+  ['c89166c16465d155487c403cda0c50ad3d7b8db786ae240771b94bcd87e3f04a',{
+   pack:'ea6a512b9a9f1d917d3f33aadbf7fe5ccc11dafdc4cd14d0aaa12e41e34b12b7',
+   simple:'6b6109bf42c224b4aff6bc45753b087bdc1376023b797560c4f62c477ecb7d5b',detailed:'aec3af65376ff3f73cc7fb41f5d09ad32ac68db61df05e05f2abd8a7455b72d9'
+  }],
+  // Keep the prior PR85 menu preview and both review projections.
+  ['62f9ddbe847e042105ffd76f8c76664e8269b594cca98ebdfd0fa5bb2abf82ab',{
+   pack:'567c70f18eb201e5c68bec218cabf1a0967064fa37eaf8561de8a368f9707eba',
+   simple:'a890b3192ee45999937048012225bc40ed0a2d20c27e9c0340cf7b574c58f321',detailed:'290fe4dda97d1e9d1aaee3d9a5dbaaafcb272eb9a19ca37f4e404db67e10e0be'
+  }],
+  // Verify the preserved PR85 introduction and quote preview.
+  ['5dae3d35367f761c9fda7530e52e87ca294365f5ce47427570247445ec4bde67',{
+   pack:'58700865831bee92048cd49d91f2c9e784214cfa0187b968fc855a897f67ef98',
+   simple:'010621ea2c67821c510458d1357d80de55df0feb2f671d35ca0438976789b751',detailed:'dfbfb71e4a41453d54cf4fdcf9eba924753e009c8d3a743ec5cbecacbf94c7d2'
+  }],
+  // Keep the reviewed quote positioning candidate and both catalogs immutable.
+  ['b90db7e15808f8c921e1879ab51c886d28d440db323919e4a88430119e37f089',{
+   pack:'6f21308497aaac74a43c0367187da296822fda19211ad4e81497f7ff1b50775a',
+   simple:'1516889d5684607adb0f22fadb2b2b6dd8c4820dc851ac781a987305eae6b43a',detailed:'46b74ac80f347595a8bc08367f9a7ded72e0a3d05375e0675e47f790c724be02'
   }]
  ]);
  for(const [build,identity]of pinnedResearch){

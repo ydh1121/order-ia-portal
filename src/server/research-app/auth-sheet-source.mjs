@@ -1,6 +1,6 @@
 import {mountResearchRegistration,createQaRecoveryClient} from './recovery-registration.mjs';
 import {mountRecoveryRegistration} from '../product-ui/account-recovery.mjs';
-import {createAccountViews,linkStrength,mountOptionalChoice} from '../order-engine/browser/account-access.mjs';
+import {createAccountViews,linkStrength,mountOptionalChoice,mountLookupProviders} from '../order-engine/browser/account-access.mjs';
 import {browserFunction} from '../browser-source.mjs';
 import {fitAuthEditor,revealSheetField} from '../order-engine/browser/bottom-sheet.mjs';
 import {installResearchAuthPolish} from './auth-polish.mjs';
@@ -171,5 +171,5 @@ export function researchAuthSheetSource(source){
     field,button,note,head,uid:id=>U.uid(id),social:purpose=>social(purpose),meter:level=>meter(level),arrow:icon('next',17)
   });
   const meetsPasswordRule=accountViews.meetsPasswordRule;`);
-  return 'window.ORDER_QA_DEVICE=()=>('+browserFunction(createQaRecoveryClient)+')(window);\n('+browserFunction(installResearchAuthMotion)+')(window);\n('+browserFunction(installResearchAuthPolish)+')(window,'+browserFunction(fitAuthEditor)+','+browserFunction(revealSheetField)+','+browserFunction(mountOptionalChoice)+');\n'+result;
+  return 'window.ORDER_QA_DEVICE=()=>('+browserFunction(createQaRecoveryClient)+')(window);\n('+browserFunction(installResearchAuthMotion)+')(window);\n('+browserFunction(installResearchAuthPolish)+')(window,'+browserFunction(fitAuthEditor)+','+browserFunction(revealSheetField)+','+browserFunction(mountOptionalChoice)+','+browserFunction(mountLookupProviders)+');\n'+result;
 }

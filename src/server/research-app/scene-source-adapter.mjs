@@ -1,3 +1,4 @@
+import {consultationDate} from './consultation-calendar.mjs';
 import {browserFunction} from '../browser-source.mjs';
 import {playQuoteCompletion} from './quote-completion.mjs';
 import {researchOnboardingSource} from './onboarding-polish.mjs';
@@ -72,31 +73,25 @@ export function researchSceneSource(screen,source){
     "for(let branch=panel,boundary=root.closest('#order-single')||root;branch&&branch!==boundary;branch=branch.parentElement)for(const element of branch.parentElement?.children||[])if(element!==branch&&!['STYLE','SCRIPT'].includes(element.tagName)){background.set(element,element.inert);element.inert=true;}");
   }
   if(['navigation','consultation','profileNotice'].includes(screen)){
-    source=once(source,"onClose:()=>{if(!connected)api.select('drawer','closed');}","onClose:()=>api.select('drawer','closed')");
     source=researchPassesSource(source);
+    // Retain the original scene renderer and selection-only review wiring.
+    // Both protected surfaces mount the same product-owned controller.
+    const at=source.indexOf("R.push({id:'drawer',"),start=source.indexOf('mount(root,s,api){',at);
+    const end=source.indexOf('\n}});\n})(window);',start);
+    if(at<0||start<at||end<=start)throw Error('RESEARCH_SCENE_SOURCE_CHANGED:drawer');
+    source=once(source,source.slice(start,end+2),`mount(root,s,api){
+  roleLinks(root,api.signal,api);
+  if(api.mode!=='product'&&typeof api.consultation?.load!=='function')consultationSelection(root,s,api.signal);
+  return api.mountConsultation(root,s,api);
+}`);
   }
   if(screen==='consultation'){
-    // The center row changes before the wheel's settled callback. Read both
-    // rows together, then reuse the existing 18:00 limit and live time label.
-    source=once(source,'const payload={targets:',`const hourControl=wheels.find(item=>item.part==='hour')?.control;
-    const minuteControl=wheels.find(item=>item.part==='minute')?.control;
-    if(hourControl&&minuteControl){
-      hour=Number(hourControl.value());minute=Number(minuteControl.value());
-      hourControl.set(hour);label();
-    }
-    const payload={targets:`);
-    source=once(source,'if(b.dataset.requestSaved)b.disabled=true;',`if(b.dataset.requestSaved)b.disabled=true;
-      else if(sheet.dataset.open==='true'){
-        notice.tabIndex=-1;notice.focus({preventScroll:true});notice.scrollIntoView?.({block:'nearest'});
-      }`);
-    // The info route supplies the same released date control as the booking
-    // route. Keep the wheel template from inserting a second sample date.
-    source=once(source,'sheet.insertBefore(part,notice);',
-      "if(!part.matches('.booking-day')||!sheet.querySelector('[data-action=choose-consult-date]'))sheet.insertBefore(part,notice);");
-    // The original date helper used a document already present at script load.
-    // A retained application imports the runtime before attaching its next
-    // scene, so bind that exact helper to the drawer mount and its disposal.
-    source=once(source,';(function consultationDate(env, root, source) {',`;(function bindResearchConsultationDate(mountDate,source){
+    const start=';(function consultationDate(env, root, source) {';
+    const end='})(new AbortController().signal,document.querySelector("#order-single"),';
+    if(source.split(start).length!==2||source.split(end).length!==2||source.indexOf(end)<source.indexOf(start))
+      throw Error('RESEARCH_SCENE_SOURCE_CHANGED:consultationDate');
+    // Keep the released holiday projection and the retained-page lifecycle.
+    source=once(source,source.slice(source.indexOf(start),source.indexOf(end)+end.length),`;(function bindResearchConsultationDate(mountDate,source){
  const module=window.ORDER_DESIGN_MODULES.find(item=>item.id==='drawer');
  if(!module||typeof module.mount!=='function')throw Error('CONSULTATION_DATE_MODULE_MISSING');
  const mount=module.mount;
@@ -106,8 +101,7 @@ export function researchSceneSource(screen,source){
   catch(error){controller.abort();dispose?.();throw error;}
   return()=>{controller.abort();dispose?.();};
  };
-})(function consultationDate(env, root, source) {`);
-    source=once(source,'})(new AbortController().signal,document.querySelector("#order-single"),','},');
+})(${browserFunction(consultationDate)},`);
   }
   if(['adminCommon','adminLoading'].includes(screen)){
     source=once(source,'const registry=window.ORDER_DESIGN_MODULES.find(item=>item.id===api.screen);','const registry=api.module||window.ORDER_DESIGN_MODULES.find(item=>item.id===api.screen);');

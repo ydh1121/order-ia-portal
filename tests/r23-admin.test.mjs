@@ -39,6 +39,11 @@ test('every admin family and cross-link resolves to a current research catalog t
       assert.equal(h.page.dataset.adminWorkspace,screen);
       for(const b of h.page.querySelectorAll('[data-op-route],[data-qa-go],[data-qa-action=admin-route]')){
         const id=b.dataset.opRoute||b.dataset.qaGo||b.dataset.target;
+        if(id==='partner-settlements'&&screen==='admin-analytics'&&state==='campaign-sales'){
+          assert.equal(b.disabled,true);
+          assert.ok(b.title);
+          assert.equal(h.page.querySelector('[data-qa-go="admin-settlements"]').disabled,false);
+        }
         if(!catalog.has(id))continue;
         const expected=b.dataset.opNext||b.dataset.qaState||links.find(([target])=>target===id)[1];
         assert.ok(ids.has(id+'/'+expected+'/email'),screen+' -> '+id+'/'+expected);

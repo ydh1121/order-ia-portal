@@ -1,4 +1,4 @@
-import {touchFieldCss} from './order-engine/browser/business-directory.mjs';
+import {touchFieldCss,tapHighlightCss} from './order-engine/browser/business-directory.mjs';
 // The QA host owns the top-level viewport. The same product also runs as a
 // standalone document, so apply the same rules at both document boundaries.
 export const touchViewport='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,viewport-fit=cover';
@@ -18,9 +18,9 @@ export const touchCss=String.raw`
       padding-right:max(24px,env(safe-area-inset-right,0px))
     }
   }
-  html,body,body *{-webkit-tap-highlight-color:transparent}
 ${touchFieldCss}
 }
+${tapHighlightCss}
 `;
 
 // WebKit can dispatch a native gesture independently of the viewport limits.

@@ -138,6 +138,15 @@ export function createAdminWorkspace(){
       const title=one('h1');
       if(title)title.textContent='로그인 시간이 만료됐어요';
     }
+    // Partner settlement is outside the operator catalogue. The separate
+    // operator settlement link remains available.
+    if(screen==='admin-analytics'&&state==='campaign-sales'){
+      const partner=one('button[data-qa-go="partner-settlements"][data-qa-state="summary"]');
+      if(partner){
+        partner.disabled=true;
+        partner.title='이 화면의 동작은 아직 서비스에 연결되지 않았어요.';
+      }
+    }
     if(fixture&&screen==='admin-analytics'&&one('.ops-funnel')){
       // The projected sample only includes this time window. The dashboard
       // endpoint contains sales totals, not conversion counts by period.

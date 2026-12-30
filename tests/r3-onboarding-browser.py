@@ -670,6 +670,9 @@ def check_notification_pin(page, screens):
     page.mouse.move(0,0)
     for circle in circles.all():
         expect(circle).to_have_css('fill', dial)
+    # Removing this edge moves the badge by one pixel in both directions.
+    expect(bell).to_have_css('border-top-width', '1px')
+    expect(bell).to_have_css('border-right-width', '1px')
     badge = bell.locator('.t-badge-dot')
     expect(badge).to_have_css('color', white)
     expect(badge).to_have_css('background-color', 'rgb(191, 46, 67)')

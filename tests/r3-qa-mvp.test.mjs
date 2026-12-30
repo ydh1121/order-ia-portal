@@ -140,10 +140,13 @@ test('purchase confirms the canonical quantity-tier quote and card/cash use the 
   const lab=await createProductUiLab(),adapter=lab.adapter('buyer'),a=await mount('store-purchase/select/email',{adapter});
   const confirm=a.root.querySelector('[data-purchase-confirm]'),quantity=a.root.querySelector('[name=quantity]'),unit=a.root.querySelector('[name=unit-price]');
   assert.equal(unit.readOnly,true);quantity.value='0';confirm.click();await settled();assert.equal(adapter.calls.filter(call=>call.path==='/purchase-quote').length,0);assert.equal(quantity.getAttribute('aria-invalid'),'true');
-  quantity.value='31';quantity.dispatchEvent(new a.w.Event('input',{bubbles:true}));a.root.querySelector('[value=card]').checked=true;confirm.click();await settled();
+  quantity.value='31';quantity.dispatchEvent(new a.w.Event('input',{bubbles:true}));a.root.querySelector('[value=card]').checked=true;confirm.click();
+  await until(()=>confirm.textContent.includes('주문 확정'),'the requested tier quote must arrive before confirmation');
   assert.deepEqual(a.calls,[],'price confirmation must not create an order');
   const totals=[...a.root.querySelectorAll('[data-same-price]')].map(el=>el.textContent);assert.equal(totals[0],totals[1]);assert.match(confirm.textContent,/주문 확정/);assert.equal(unit.value,'5970','31 trays use the server tier, not the 10-tray offer summary');
-  confirm.click();assert.deepEqual(a.calls,[]);await settled();assert.deepEqual(a.calls,[['store-purchase','card']]);
+  confirm.click();assert.deepEqual(a.calls,[]);
+  await until(()=>a.calls.length>0,'the order must be acknowledged before navigation');
+  assert.deepEqual(a.calls,[['store-purchase','card']]);
   const create=adapter.calls.find(call=>call.body?.action==='create');assert.ok(create.body.acceptedQuoteId);assert.equal(Object.hasOwn(create.body,'unitPrice'),false);assert.equal(Object.hasOwn(create.body,'total'),false);
   const saved=(await adapter.request('/purchases')).items[0];assert.equal(saved.total,5970*31);assert.equal(saved.paid,0);a.cleanup();a.w.close();
   const card=await mount('store-purchase/card/email',{adapter});card.root.querySelector('[data-purchase-card]').click();await settled();assert.match(card.root.querySelector('[data-purchase-status]').textContent,/아직 연결되지/);assert.equal((await adapter.request('/purchases')).items[0].status,'AWAITING_CARD');card.cleanup();card.w.close();lab.close();

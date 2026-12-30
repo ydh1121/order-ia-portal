@@ -3,6 +3,8 @@ import {digest,readVerifiedPart} from './private-review-part.mjs';
 import {catalog,frames,cssGzip,cssHash} from './product-ui/catalog.gen.mjs';
 import {activeCatalogFocusCss,selectionControlsCss,directionalControlsCss} from './product-ui/selection-controls.mjs';
 import {orderToolbarFocusCss} from './research-app/order-menu.mjs';
+import {drawerLayoutCss,researchInteractionCss} from './research-app/interaction-polish.mjs';
+import {createCommonMotion} from './r3-common-motion.mjs';
 import {managementCss} from './research-app/management.mjs';
 import {businessClassPath,businessChoices,readBusinessCatalogue} from './research-app/business-picker.mjs';
 import {memberReview} from './r3-ui/member-review.gen.mjs';
@@ -10,6 +12,7 @@ import {installQaFixtureAdapter} from './r3-ui/qa-fixture-adapter.mjs';
 import {reviewMarketSource} from './research-app/price-source-adapter.mjs';
 import {reviewBuyerExamples} from './research-app/environment.mjs';
 import {reviewDeliveries} from './research-app/customer-fixture.mjs';
+import {contactHistory} from './research-app/service-center.mjs';
 import {ordersForDelivery} from './research-app/management.mjs';
 import {today} from './research-app/customer-core.mjs';
 import {reviewFixtureLabels,reviewInboxes} from './research-app/notification-fixture-source.mjs';
@@ -48,7 +51,7 @@ function buyerExamples(){
   const {quotes}=reviewBuyerExamples({screen:'saved-quote',state:'list'},now);
   const businesses=reviewBuyerExamples({screen:'store-settings',state:'list'},now);
   const notifications=reviewInboxes(purchases[0].createdAt).buyer;
-  return {quotes,businesses,purchases,wallet,passOrderOptions,cases:[],notifications,preferences:defaultNotificationPreferences(),summary,calendar};
+  return {quotes,businesses,purchases,wallet,passOrderOptions,cases:[],contactHistory,notifications,preferences:defaultNotificationPreferences(),summary,calendar};
 }
 
 // The existing OWNER channel carries only the reviewed pages, never a URL or a runtime.
@@ -76,11 +79,36 @@ async function buyerPriceGuide(){
   const base=activeCatalogFocusCss(rules(':root{--ink:','.ds .page-head{').replace(':root',':scope'))+
     rules('.ds .page-title{','.ds .brand{')+rules('.ds .btn{display','.ds .btn.wide{')+
     rules('@media(prefers-reduced-motion:reduce){.ds *', '@supports(height:1cap)');
-  const style='@scope (#member-view > [data-price-guide]){'+base+':scope{--type-weight-title:700}'+
+  const titleWeight=':scope{--type-weight-title:700}';
+  const style='@scope (#member-view > [data-price-guide]){'+base+titleWeight+
     rules('.ds .mf-page{width','.ds .mf-sr{')+rules('.ds .mf-actions{','.ds .mf-tag{')+
     rules('.ds .mf-kv{','.ds .mf-status{')+rules('.ds .mf-inline-tabs{','.ds .mf-time-grid')+
     ':scope '+managementCss.match(/\.mf-inline-tabs \[aria-current=page\]\{[^}]+\}/)[0]+'}';
   const result={priceGuide:JSON.stringify({pages,style})};
+  // Only the fixed display catalogue enters the isolated buyer frame. No
+  // booking client, live identity, form state or request is part of this view.
+  const drawer=async state=>{
+    const {current}=catalog.find(row=>row.id==='drawer/'+state+'/email');
+    const raw=await verified(frames[current],current);
+    return raw.replace(/<style id="r3-brand-account-menu">[^]*?<\/style>/,'');
+  };
+  const booking=await drawer('booking'),original=await drawer('info');
+  const day=booking.match(/<button class="booking-day"[^>]*data-action="choose-consult-date"[^]*?<\/section>/)?.[0];
+  if(!day||!original.includes('<label class="consult-memo">'))throw Error('Missing consultation calendar');
+  const info=original.replace('<label class="consult-memo">',day+'<label class="consult-memo">');
+  const motion=rules('.r3-wheel{position:relative','@media(prefers-reduced-motion:reduce){.r3-geometry',browserFunction(createCommonMotion));
+  const panel=rules('#order-single .functional-drawer{box-shadow:', '#order-single [data-withdraw-dialog] .auth-sheet>.sheet-handle',researchInteractionCss);
+  const surface='@scope (.research-drawer){'+activeCatalogFocusCss(rules(':root{--ink:','.ds .btn.is-loading{').replace(':root',':scope'))+
+    rules('.ds .row{','.ds .stack{')+rules('.ds .check-row{','.ds .segmented{')+
+    rules('.ds textarea{border:', '.ds .signature-label{')+rules('.ds .sr-only,.ds .notice.error.sr-only,','.ds .field.is-floating{')+
+    rules('.ds,.ds *{scrollbar-width:none;', '.ds .scrollbar-select{')+
+    rules('.t-panel-slide {','.t-page-slide {')+
+    selectionControlsCss.replace(':root',':scope')+directionalControlsCss+motion+
+    // This frame mounts the sheet beside the product column, not inside it.
+    titleWeight+':scope{'+rules('--panel-open-dur:', '/* Page side-by-side */')+
+    'max-width:var(--customer-width);margin-inline:auto;letter-spacing:normal;-webkit-font-smoothing:initial}:scope small{font-size:revert}}'+drawerLayoutCss+
+    panel.replaceAll('#order-single',':is(#order-single,body[data-member-tools])');
+  result.consultation=JSON.stringify({info,booking,style:surface});
   // The grid and deck share the same sealed navigation sheet. Never send the scene's HTML.
   try{
     const {passSearchTagCss}=await import('./product-ui/pass-search-tag.mjs');
@@ -97,7 +125,7 @@ async function buyerPriceGuide(){
       rules('.obm-panel .product-panel-body .btn{','.obm-panel .product-panel-body :is(.ops-table-wrap',productPanelCss)+
       rules('.obm-panel .product-panel-body h1,','.obm-panel .product-panel-body .note{',productPanelCss)+
       '@scope (.obm-panel .obm-panel-content:has(>.research-scene-panel[data-app-screen=passes])){'+panel+base.slice(base.indexOf('.ds{'))+
-      ':scope{--type-weight-title:700}'+
+      titleWeight+
       rules('.ds .icon-btn{','.ds .btn{display')+rules('.ds .btn.wide{','.ds .btn.is-loading{')+
       rules('.ds .row{','.ds .stack{')+rules('.ds .empty{','.ds .check-row{')+
       rules('.ds .segmented{','.ds .spinner{')+passSearchTagCss+
@@ -219,6 +247,7 @@ async function parentPage(nonce,width,assets,origin){
   const approved=await (guide??=buyerPriceGuide().catch(()=>null));
   sample.priceGuide=approved?.priceGuide||null;
   sample.passStyle=approved?.passStyle||'';
+  sample.consultation=approved?.consultation||null;
   try {
     const request=new Request(new URL(businessClassPath,origin),{redirect:'manual',headers:{'Accept-Encoding':'identity'}});
     const data=await readBusinessCatalogue(await assets.fetch(request));

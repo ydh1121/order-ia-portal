@@ -86,7 +86,19 @@ test('the approved QA shell renders its original HTML without loading the catalo
     'e91cb7476fbac6de2144347460c033e68f9d20bd82e8bbae0806066fe2da71d2')).join(nonce);
   assert.equal(createHash('sha256').update(pr76).digest('hex'),'84e9c056a40e5f976582265f0195648e0ef6dfb5f3aff95ded6e529c47482309');
   assert.equal(pr76.replace(previewLink,'').replace(previewLinkCss,''),synchronized.replace(controller,()=>browserFunction(bootApprovedShell)));
-  assert.equal(html,pr76.replace(suppression,''));
+  const pr84=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
+    '0618556065aa598bcf700b3735ecae54a9235d86af32128aadf4bd0852eaf19b')).join(nonce);
+  assert.equal(pr84,pr76.replace(suppression,''));
+  // The same coarse-pointer declaration now comes from the product stylesheet.
+  // Pin its exact content, destination and every other byte of the host.
+  const {touchFieldCss,tapHighlightCss}=await import('../src/server/order-engine/browser/business-directory.mjs');
+  const tap='html,body,body *{-webkit-tap-highlight-color:transparent}';
+  assert.equal(tapHighlightCss,'@media (any-pointer:coarse){'+tap+'}');
+  const fields=touchFieldCss+'\n}';
+  const earlierTouch='  '+tap+'\n'+fields;
+  const sharedTouch=fields+'\n'+tapHighlightCss;
+  assert.ok(pr84.includes(earlierTouch));
+  assert.equal(html,pr84.replace(earlierTouch,()=>sharedTouch));
   assert.ok(!html.includes(suppression));
   const pr54=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
     'c3a42b90ad6f2e8381fac752caf09faf9669c1e361d0941133e36c16e4984c9a')).join(nonce);
@@ -145,7 +157,9 @@ test('the approved QA shell renders its original HTML without loading the catalo
   const beforeTouch=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell','276d9348fba6a3719a10141a3181c410845ff722d4a8867305da8e3dbb733b3e')).join(nonce);
   assert.equal(createHash('sha256').update(beforeTouch).digest('hex'),'a4e3ce6d823472128c7d8c867e2c71d1b9f9a2b2d69154829cbf07ca2c93c0f7');
   const {touchViewport,touchCss,installTouchViewport}=await import('../src/server/mobile-interaction.mjs');
-  assert.equal(beforeVeil.replace(touchViewport,'width=device-width,initial-scale=1').replace(touchCss,'')
+  assert.ok(touchCss.includes(sharedTouch));
+  const earlierCss=touchCss.replace(sharedTouch,()=>earlierTouch);
+  assert.equal(beforeVeil.replace(touchViewport,'width=device-width,initial-scale=1').replace(earlierCss,'')
     .replace('('+browserFunction(installTouchViewport)+')();',''),beforeTouch);
   const beforeInsets=(await readVerifiedPart(createPrivateResearchAssets(),'https://qa.example','qa-shell',
     '7bb2dccd4ce609c0947e1e5e20ca3df9f33e2b7ea2e9a76f6737fa93578c5ac7')).join(nonce);

@@ -48,7 +48,7 @@ import {getResearchBusinessPanelSource} from './business-panel-source.mjs';
 import {researchAuthSheetSource,researchLoginMessageSource} from './auth-sheet-source.mjs';
 import {researchInputMotionSource} from './input-polish-source.mjs';
 import {quoteCompanyTemplate,researchOnboardingMarkup,researchOnboardingCss,researchIntroLayout,researchGooeySource} from './onboarding-polish.mjs';
-import {researchInteractionCss} from './interaction-polish.mjs';
+import {drawerLayoutCss,researchInteractionCss} from './interaction-polish.mjs';
 import {researchAuthPolishCss} from './auth-polish.mjs';
 import {researchNotificationsCss} from './notifications-style.mjs';
 import {savedQuoteCss} from './saved-quote-style.mjs';
@@ -297,7 +297,7 @@ export const researchApplicationCss=String.raw`
 #order-single{--font:Pretendard,-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans KR',sans-serif}
 #order-single #order-app-header .order-product-brand.obm-brand,#order-single [data-research-quote],#order-single [data-order-result],#order-single [data-order-result] .oq-actions button{font-family:var(--font)}
 #order-single .ob .quick-unread .t-badge-dot{font-family:var(--font)}
-html,body{margin:0;min-height:100%;background:#fff}body{overflow-x:clip}#order-single{min-height:100dvh;width:100%;max-width:none;overflow:visible}#order-app-header{height:78px;box-sizing:border-box;padding:0 26px;display:flex;align-items:center;gap:12px;position:relative;z-index:60;background:white}#order-app-header [data-app-brand]{flex:1;min-width:0}#order-app-header [data-app-auth]{flex:none;min-inline-size:48.40625px;background:transparent;border:0;font-family:inherit;font-size:14px;font-weight:500;line-height:1.5;min-height:44px;padding:0;color:inherit}#order-app-header [data-app-back]{height:44px;width:44px;flex-shrink:0;padding:0;border:0;background:transparent;font-size:24px}#order-app-header:not([data-app-route="notifications"]) [data-app-back]{margin-inline:-8px;padding-inline-start:8px}#order-app-header [hidden],#order-app-page[hidden],#order-app-quote[hidden],#order-app-pricing[hidden]{display:none!important}#order-app-status{margin:12px 26px;padding:12px;border-radius:12px;background:#f2f5fb;color:#415675;font-size:14px;line-height:1.5}#order-app-page{min-height:calc(100dvh - 78px)}#order-app-page>.qa-screen{min-height:calc(100dvh - 78px);max-width:100%;width:100%}#order-app-page .ob-main{padding-top:36px}#order-app-page .mf-wait{min-height:calc(100dvh - 78px)}#order-app-page [data-order-result] .oq-brand{display:none}#order-app-page .page-head:empty{display:none}#order-app-quote,#order-app-pricing{min-height:calc(100dvh - 78px)}.research-drawer{position:fixed;inset:0;z-index:90;pointer-events:none}.research-drawer .drawer-scene{position:static;min-height:0}.research-drawer .drawer-dim{position:fixed;inset:0;pointer-events:auto}.research-drawer .functional-drawer{position:fixed;inset:auto 0 0;max-height:85dvh;overflow:auto;pointer-events:auto}.research-drawer .consult-tickets{max-height:25dvh;overflow:auto}.research-drawer [hidden]{display:none!important}@media(min-width:768px){#order-app-header{padding-inline:max(28px,calc((100vw - 960px)/2))}#order-app-page>.qa-screen>.page:not(.ops-page){max-width:960px;margin-inline:auto}}
+html,body{margin:0;min-height:100%;background:#fff}body{overflow-x:clip}#order-single{min-height:100dvh;width:100%;max-width:none;overflow:visible}#order-app-header{height:78px;box-sizing:border-box;padding:0 26px;display:flex;align-items:center;gap:12px;position:relative;z-index:60;background:white}#order-app-header [data-app-brand]{flex:1;min-width:0}#order-app-header [data-app-auth]{flex:none;min-inline-size:48.40625px;background:transparent;border:0;font-family:inherit;font-size:14px;font-weight:500;line-height:1.5;min-height:44px;padding:0;color:inherit}#order-app-header [data-app-back]{height:44px;width:44px;flex-shrink:0;padding:0;border:0;background:transparent;font-size:24px}#order-app-header:not([data-app-route="notifications"]) [data-app-back]{margin-inline:-8px;padding-inline-start:8px}#order-app-header [hidden],#order-app-page[hidden],#order-app-quote[hidden],#order-app-pricing[hidden]{display:none!important}#order-app-status{margin:12px 26px;padding:12px;border-radius:12px;background:#f2f5fb;color:#415675;font-size:14px;line-height:1.5}#order-app-page>.qa-screen{min-height:calc(100dvh - 78px);max-width:100%;width:100%}#order-app-page .ob-main{padding-top:36px}#order-app-page .mf-wait{min-height:calc(100dvh - 78px)}#order-app-page [data-order-result] .oq-brand{display:none}#order-app-page .page-head:empty{display:none}#order-app-quote,#order-app-pricing{min-height:calc(100dvh - 78px)}${drawerLayoutCss}@media(min-width:768px){#order-app-header{padding-inline:max(28px,calc((100vw - 960px)/2))}#order-app-page>.qa-screen>.page:not(.ops-page){max-width:960px;margin-inline:auto}}
 `;
 
 // Keep consumer routes in one reading column. Overlay backdrops still cover
@@ -306,7 +306,8 @@ const customerColumnCss=String.raw`
 @media(min-width:481px){
   @scope (html[data-product-screen]:not([data-product-screen^="admin-"],[data-product-screen^="supplier-"],[data-product-screen="price-workspace"],[data-product-screen="member-email-templates"],[data-product-screen="receipt"]:has(#order-app-page[data-admin-workspace="receipt"]))){
     #order-single{
-${quickToolsColumn}      box-sizing:border-box;max-width:var(--customer-width);margin-inline:auto;
+      box-sizing:border-box;max-width:var(--customer-width);margin-inline:auto;
+${quickToolsColumn}
     }
     #order-single #order-app-header,
     #order-single:has(#order-app-quote:not([hidden])) #order-app-header{
@@ -320,9 +321,6 @@ ${quickToolsColumn}      box-sizing:border-box;max-width:var(--customer-width);m
     }
     #order-single[data-member-tools] [data-order-result] .oq-actions{
       width:auto;inset-inline:var(--customer-inset) calc(var(--customer-inset) + 58px)
-    }
-    #order-single[data-member-tools] .oq-lock .oq-lock-consult{
-      width:auto;margin-inline:var(--customer-inset) calc(var(--customer-inset) + 58px)
     }
   }
 }
