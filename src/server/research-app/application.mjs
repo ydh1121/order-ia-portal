@@ -663,7 +663,7 @@ export async function mountResearchApplication(config, environment) {
         // named consultation route so existing review state links still match.
         // The connected consultation sheet replaces its own hidden trigger.
         // Only return focus to an actual result CTA on the retained parent.
-        const opener=doc.activeElement?.closest('.oq-actions [data-action="consult"]');
+        const opener=doc.activeElement?.closest(':is(.oq-actions,.oq-lock) [data-action="consult"]');
         const owner=next.screen==='consultation'?{...next,screen:'drawer',state:'booking'}:next;
         const scene=await loadScene(owner);if(sequence!==epoch)return false;
         drawerDispose=mountResearchDrawer({container:root,scene,module:scene.module||modules.get('drawer'),api,signal,

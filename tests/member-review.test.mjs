@@ -134,7 +134,17 @@ test('only the current opaque frame controls a 30 minute, commit-bound synthetic
     assert.ok(answer.chart?.points?.length);
     assert.doesNotMatch(JSON.stringify(answer),/csrf|email|session|purchases|password/i);
     const {examples}=JSON.parse(a.sent[2]);
-    assert.deepEqual(Object.keys(examples).sort(),['businessClasses','businesses','cases','notifications','passOrderOptions','passStyle','preferences','priceGuide','purchases','quotes','wallet']);
+    assert.deepEqual(Object.keys(examples).sort(),['businessClasses','businesses','cases','consultation','contactHistory','notifications','passOrderOptions','passStyle','preferences','priceGuide','purchases','quotes','wallet']);
+    const consultation=JSON.parse(examples.consultation);
+    assert.equal((consultation.info.match(/data-action="choose-consult-date"/g)||[]).length,1);
+    assert.match(consultation.booking,/data-action="request-booking"/);
+    assert.match(consultation.style,/\.r3-wheel/);
+    assert.match(consultation.style,/\.t-panel-slide\[data-open="true"\]/);
+    assert.match(consultation.style,/--type-weight-title:700/);
+    assert.match(consultation.style,/--panel-open-dur:\s*400ms/);
+    assert.match(consultation.style,/prefers-reduced-motion:\s*reduce\)\s*\{\s*\.t-panel-slide\s*\{\s*transition:\s*none/);
+    assert.doesNotMatch(examples.consultation,/<script|javascript:|@import|url\(|\son\w+=|\/api\//i);
+    assert.deepEqual(examples.contactHistory.items.map(row=>row.id),['sample-quantity','sample-schedule']);
     assert.equal(examples.wallet.purchases.items.length,5);
     assert.deepEqual(examples.wallet.workspace.quotes.map(q=>q.id),['qa-existing-quote']);
     assert.equal(examples.passOrderOptions.passes.length,1);

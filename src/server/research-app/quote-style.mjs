@@ -27,7 +27,7 @@ export function researchConfirmationCss(regularCss,buttonColors,formCss){
   const options=['.ui-choice-row','.ui-choice-row--multiline','.ui-choice-row__copy','.ui-choice-row__title',
     '.ui-choice-row__meta','.ui-choice-row[aria-selected="true"]']
     .map(selector=>address+' '+selector+'{'+rule(regularCss,selector)+'}').join('\n');
-  const roots=new Map();for(const match of regularCss.matchAll(/:root\s*\{([^{}]*)\}/g))for(const [name,value] of declarations(match[1]))if(name.startsWith('--'))roots.set(name,value);
+  const roots=new Map();for(const match of regularCss.matchAll(/:root(?:,\[data-consult-calendar-scope\])?\s*\{([^{}]*)\}/g))for(const [name,value] of declarations(match[1]))if(name.startsWith('--'))roots.set(name,value);
   const tokens=new Map(),pending=[...(css+options).matchAll(/var\((--[\w-]+)/g)].map(match=>match[1]);
   while(pending.length){const name=pending.pop();if(tokens.has(name)||!roots.has(name))continue;const value=roots.get(name);tokens.set(name,value);pending.push(...[...value.matchAll(/var\((--[\w-]+)/g)].map(match=>match[1]));}
   for(const name of ['--blue','--ink','--ui-modal-confirm-width','--ui-transaction-height','--type-weight-title'])if(!tokens.has(name))throw Error('REGULAR_CONFIRM_TOKEN_MISSING:'+name);

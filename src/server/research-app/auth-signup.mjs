@@ -5,24 +5,6 @@ import {createStrengthMeter} from '../order-engine/browser/account-access.mjs';
 function signupPresentation(win,accountViews){
   const ui=win.QAUI;
 
-  function prepareProviders(root,signal){
-    const group=root.querySelector('.integrated-providers');
-    if(!group)return;
-    const doc=root.ownerDocument,popup=doc.createElement('section');
-    popup.className='consent-choice';popup.dataset.providerIssue='';popup.hidden=true;
-    popup.innerHTML='<h2>간편 로그인 점검 중이에요</h2><p></p><button class="btn primary" type="button">확인</button>';
-    popup.setAttribute('aria-label',popup.querySelector('h2').textContent);
-    popup.querySelector('button').addEventListener('click',()=>{popup.hidden=true;},{signal});
-    group.after(popup);
-  }
-  function providerIssue(root,api,provider,name,purpose){
-    api.reportProviderIssue?.(provider,purpose);
-    const popup=root.querySelector('[data-provider-issue]');
-    if(!popup)return;
-    popup.querySelector('p').textContent=name+' 연결을 잠시 사용할 수 없어요. 이메일로 '+(purpose==='signup'?'가입하거나':'로그인하거나')+' 잠시 후 다시 시도해 주세요.';
-    popup.hidden=false;
-  }
-
   function acknowledged(root){
     const check=root.querySelector('[name=privacy-ack]');
     if(check?.checked)return true;
@@ -117,7 +99,7 @@ function signupPresentation(win,accountViews){
     });
   }
 
-  return {mount,acknowledged,prepareProviders,providerIssue};
+  return {mount,acknowledged};
 }
 
 export function signupSource(source,replaceOne,replaceSyntax){
@@ -143,9 +125,9 @@ export function signupSource(source,replaceOne,replaceSyntax){
   result=replaceOne(result,"p=root.querySelector('[name=password]'),q=root.querySelector('[name=password-confirm]')","p=root.querySelector('[name=password]')");
   result=replaceSyntax(result,/(validEmail=emailValid\(email\),validPass=fieldError\(p,[^;\n]+?\)),validConfirm=fieldError\(q,[^;\n]+\);/g,'$1;');
   result=replaceOne(result,'if(!validEmail||!validPass||!validConfirm)','if(!validEmail||!validPass)');
-  result=replaceOne(result,'let choosingProvider=false;','signupPresentation.prepareProviders(root,c.signal);let choosingProvider=false;');
+  result=replaceOne(result,'let choosingProvider=false;','accountViews.prepareProviders(root,c.signal);let choosingProvider=false;');
   result=replaceOne(result,"if(!signupForm){api.toast?.(name+' 로그인을 선택했어요.');return;}",
-    "const purpose=signupForm?'signup':'login',failed=()=>signupPresentation.providerIssue(root,api,provider,name,purpose);");
+    "const purpose=signupForm?'signup':'login',failed=()=>{api.reportProviderIssue?.(provider,purpose);accountViews.providerIssue(root,name,purpose);};");
   result=replaceOne(result,"const result=await api.beginProviderSignup?.(provider,c.signal);",
     "const result=await (signupForm?api.beginProviderSignup?.(provider,c.signal):api.beginProviderLogin?.(provider,c.signal));");
   result=replaceOne(result,"if(!c.signal.aborted&&result?.started!==true)api.toast?.(name+' 회원가입이 아직 연결되지 않았어요.');",
@@ -161,7 +143,6 @@ export const signupCss=String.raw`
 /* Google supplies its own keyline inside the vector. */
 .ds .product-auth-sheet .auth-sheet .integrated-provider[data-action=social-google]{border:0;background:transparent}
 .ds .product-auth-sheet .auth-sheet .integrated-provider[data-action=social-google] img{clip-path:circle(calc(50% - .4px))}
-.ds .product-auth-sheet .auth-sheet .consent-choice[data-provider-issue] .btn{grid-column:1/-1}
 .ds .provider-incidents{margin:16px 0;padding:16px 20px}
 .ds .provider-incidents h2{margin:0;font-size:17px}
 .ds .provider-incidents p{font-size:13px;color:#586574;margin:6px 0}

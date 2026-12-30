@@ -19,6 +19,10 @@ export function mountDocumentList(shell,options){
   return orders;
 }
 
+// A new fixture selection replaces its actor. Keep only the calendar's
+// reference day for navigation within that one isolated example.
+const calendarDays=new WeakMap();
+
 // Only the isolated workspace can supply historical scenarios or example contacts.
 // The customer page owns the lifecycle, field rendering and request confirmation.
 export function mountCustomerOperations(page,route,options){
@@ -34,7 +38,10 @@ export function mountCustomerOperations(page,route,options){
     if(screen==='delivery-schedule'){
       const dated=ordersForDelivery(items).filter(entry=>/^\d{4}-\d{2}-\d{2}$/.test(entry.day));
       if(!dated.length)return empty();
-      const {rows,initial,changeDates}=reviewDeliveries(dated,today(),inspect);
+      const actor=adapter.context?.actor;
+      if(inspect&&state==='calendar'&&actor)calendarDays.set(actor,today());
+      const day=state==='calendar'&&calendarDays.get(actor);
+      const {rows,initial,changeDates}=reviewDeliveries(dated,day||today(),inspect||Boolean(day));
       return deliveryView(rows,{initial,changeDates});
     }
     const selected=items.find(item=>item.id===adapter.selectedPurchaseId);

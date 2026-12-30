@@ -254,6 +254,9 @@ export const quickToolsBadgeCss=String.raw`#order-single{
   #order-single[data-member-tools]:has(#order-app-quote #page-form.active)::after{height:calc(124px + var(--dial-bottom))}
 }
 html:has(#order-single[data-member-tools]){scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+#order-single[data-member-tools]:not(:has(>.research-drawer)) .oq-lock .oq-lock-consult{
+  width:auto;margin-inline:var(--customer-inset,24px) calc(var(--customer-inset,24px) + 58px)
+}
 #order-single .research-quick{--pm-gooey-ink:white}
 #order-single .research-quick .pm-gooey-surface>g{filter:none}
 #order-single .research-quick>.pm-gooey-trigger{display:grid;place-items:center;position:relative;width:46px;height:46px;padding:0;border:0;border-radius:50%;color:white;background:none}
@@ -300,9 +303,9 @@ html:has(#order-single[data-member-tools]){scroll-padding-bottom:calc(96px + env
 @media (prefers-reduced-motion: reduce) {
   .t-badge, .t-badge-dot { animation: none !important; transition: none !important; }
 }
-:is(#order-app-page .ob,#order-single .research-quick) .quick-unread.t-badge{top:-4px;right:-4px;min-width:0;padding:0;border:0;background:transparent;line-height:1}
+:is(#order-app-page .ob,#order-single .research-quick) .quick-unread.t-badge{top:-4px;right:-4px;min-width:0;padding:0;border:0;background:transparent;line-height:1;will-change:auto}
 #order-app-page .ob .quick-unread[data-badge-reset],#order-app-page .ob .quick-unread[data-badge-reset] .t-badge-dot{animation:none;transition:none}
-:is(#order-app-page .ob,#order-single .research-quick) .quick-unread .t-badge-dot{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;padding:0;border:0;border-radius:999px;font:600 11px/1 var(--font,Pretendard);font-variant-numeric:tabular-nums}
+:is(#order-app-page .ob,#order-single .research-quick) .quick-unread .t-badge-dot{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:20px;height:20px;padding:0;border:0;border-radius:999px;font:600 11px/1 var(--font,Pretendard);font-variant-numeric:tabular-nums;will-change:auto}
 :is(#order-app-page .ob,#order-single .research-quick) .quick-unread .t-badge-dot[data-capped=true]{font-size:9px}
 `;
 

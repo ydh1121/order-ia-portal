@@ -42,7 +42,6 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 @media(hover:hover){.ds .product-auth-sheet .order-recovery [data-close]:hover{background:#f2f4f6;color:#191f28}}
 .ds .product-auth-sheet .auth-sheet .order-recovery [data-step=methods] button{padding-inline:6px;min-width:0;font-size:clamp(11.5px,3.95cqi,13px)}
 .ds .product-auth-sheet .auth-sheet .order-recovery [data-choose]>span:last-child{min-height:auto;max-width:none;white-space:nowrap}
-.ds .product-auth-sheet .order-recovery [data-back]{display:block;width:100%;text-align:center;margin:8px auto 0}
 @media(forced-colors:none){.ds .product-auth-sheet .order-recovery :is(button,.lookup-title):focus-visible{outline:none;box-shadow:none}}
 .ds .product-auth-sheet .order-recovery [data-step]:is([data-step=passkey],[data-step=social],[data-step=found],[data-step=failed],[data-step=received]){text-align:center;word-break:keep-all}
 .ds .product-auth-sheet .order-recovery .lookup-title{font-size:17px;line-height:1.5;letter-spacing:-.035em}
@@ -55,14 +54,9 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .order-recovery :is([data-step=passkey],[data-step=failed]) .lookup-action{margin-top:8px}
 .ds .product-auth-sheet .order-recovery [data-step=passkey] .lookup-action[hidden]{display:none!important}
 .ds .product-auth-sheet .order-recovery [data-step=found] .lookup-address[role=status]{font-size:22px;line-height:1.4;letter-spacing:-.02em;overflow-wrap:anywhere;color:#315de6;margin:0 0 14px}
-.ds .product-auth-sheet .order-recovery [data-step=social]{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;container-type:inline-size}
-.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider]{display:grid;justify-items:center;align-content:center;gap:8px;box-sizing:border-box;aspect-ratio:1;min-width:0;padding:0;font-size:clamp(12px,4.2cqi,14px);line-height:1.3;border-radius:16px;background:#f2f4f6!important;color:#191f28!important}
-.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider] img{width:clamp(24px,10cqi,32px);height:auto;border-radius:50%}
-.ds .product-auth-sheet .order-recovery [data-step=social] .lookup-note{grid-column:1/-1;margin:8px 0 0;color:#526475}
 .ds .product-auth-sheet .order-recovery .research-file-drop{min-width:0;padding:18px 10px;justify-items:center}
 .ds .product-auth-sheet .order-recovery .research-file-drop .research-file-input{width:1px;height:1px;margin:-1px}
 .ds .product-auth-sheet .order-recovery .research-evidence-settings{gap:12px}
-@media(hover:hover){.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider]:hover{background:#e5e8eb!important}}
 .ds .product-auth-sheet .auth-sheet .field.is-floating .float-caption,.ds .product-auth-sheet .auth-sheet .otp-help .muted{color:#637081}
 .ds .product-auth-sheet .auth-sheet .auth-separator{color:#6b7684}
 .ds .product-auth-sheet .auth-sheet .field.shows-message .inline-field-state{font-size:16px;line-height:24px;font-weight:500}
@@ -138,7 +132,7 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 @media(prefers-reduced-motion:reduce){.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark,.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{animation:none}.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark{opacity:1}.ds .product-auth-sheet .auth-sheet .auth-complete .success-mark path{stroke-dashoffset:0}.ds .product-auth-sheet .auth-sheet .btn[aria-busy=true]:not([data-async-source])::after{animation:none;transform:translate(-50%,-50%)}}
 `+signupCss;
 
-export function installResearchAuthPolish(win,fitAuthEditor,revealSheetField,mountOptionalChoice){
+export function installResearchAuthPolish(win,fitAuthEditor,revealSheetField,mountOptionalChoice,mountLookupProviders){
   if(win.ORDER_RESEARCH_AUTH_POLISH)return win.ORDER_RESEARCH_AUTH_POLISH;
   const motions=new WeakMap(),pendingViews=new WeakMap();
   const recoveryForms=new WeakMap(),challenges=new WeakMap(),successSteps=new WeakMap(),loginFailures=new WeakMap();
@@ -166,7 +160,7 @@ export function installResearchAuthPolish(win,fitAuthEditor,revealSheetField,mou
       listen(chooseKey,'click',event=>{if(event.isTrusted)get('[data-check]').click();});
       return;
     }
-    const passkey=get('[data-step=passkey]'),social=get('[data-step=social]'),paper=get('[data-step=document]');
+    const passkey=get('[data-step=passkey]'),paper=get('[data-step=document]');
     const notice=get('[data-lookup-state]'),back=get('[data-back]'),dismiss=get('[data-close]');
     const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
     const button=(label,fn,cls='')=>{
@@ -271,15 +265,7 @@ export function installResearchAuthPolish(win,fitAuthEditor,revealSheetField,mou
     listen(dialog,'cancel',cancelPrompt);
     listen(dialog,'keydown',e=>{if(e.key==='Escape')cancelPrompt();});
     signal.addEventListener('abort',cancelPrompt,{once:true});
-    social.replaceChildren();
-    for(const [i,[provider,label]] of [['kakao','카카오'],['naver','네이버'],['google','구글']].entries()){
-      const choice=button('',()=>result()),image=get('[data-choose=social] img:nth-child('+(i+1)+')');
-      choice.dataset.provider=provider;choice.dataset.social='';
-      if(image)choice.append(image.cloneNode(true));
-      choice.setAttribute('aria-label',label+'로 확인');
-      choice.append(el('span','',label));social.append(choice);
-    }
-    social.append(note('가입할 때 연결한 소셜 계정을 선택해 주세요.'));
+    mountLookupProviders(dialog,()=>result(),signal);
     // The business editor supplies the existing drop target, format and size
     // checks, page viewer, mask controls and disposal. This preview has neither
     // a remote case nor a submission channel. No bytes leave the document.

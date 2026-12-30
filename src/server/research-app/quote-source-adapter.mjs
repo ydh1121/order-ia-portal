@@ -70,10 +70,8 @@ export function getResearchQuoteStyleSource(path,source){
   // @scope preserves complex selectors, keyframes and media queries without a
   // lossy selector parser, and confines the regular form's tokens to its root.
   const css=source.replaceAll('[data-quote-mode=',':scope[data-quote-mode=').replace(/:root\b/g,':scope').replace(/(^|[},\s])(?:html|body)(?=[\s,.#[:{>+~])/g,'$1:scope');
-  const calendarHeading=css.replaceAll('.qa-calendar-heading strong','.qa-calendar-heading :is(strong,h2)');
-  const headingReset=path==='web/date-field.css'?'\n[data-consult-calendar-scope] .qa-calendar-heading h2{margin:0}':'';
   const scope=path==='web/spinning-counter.css'?'[data-research-quote]':'[data-research-quote], [data-consult-calendar-scope]';
-  return '@scope ('+scope+'){\n'+calendarHeading+headingReset+'\n}\n';
+  return '@scope ('+scope+'){\n'+css+'\n}\n';
 }
 
 // The editor owns input validation and saving. Never offer to replace either

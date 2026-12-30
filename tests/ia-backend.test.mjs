@@ -699,6 +699,11 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['4d112a6f1ad41e031c50a90d5272197e08b12dad57dc803c22efe777aad12bc5',{
    pack:'0e4dbe3ef967e22b7555bd07c50441d3622bbc4547b4df4b4b7222bbc5902dd1',
    simple:'9e16aa66e0e0bfd198b4434707c4b9e3cccbaf64fc238e26b4a31e31509435b2',detailed:'3e172ca8232e7abb0e7c789fad481b413bda064eb4b9fda73321dd8b44ba6e73'
+  }],
+  // Keep the published PR84 application and both review projections addressable.
+  ['b07d2f83e9d8701daf3457532eba9aba7a7ed607857540e658ee78cc9cd2f352',{
+   pack:'705854528d8f1558e9602c8ac41f54cfc1914dd9ec10353359052856869740de',
+   simple:'f28d6d2e2b61954ca3742443949f1eb26355908ca2236bde75ccde1c789f9412',detailed:'8bdf58823c9cd82c0b5bd095b2726a4d10d12c7a12406ec9f75e65551be7df10'
   }]
  ]);
  for(const [build,identity]of pinnedResearch){
