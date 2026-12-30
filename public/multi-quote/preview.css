@@ -5,7 +5,8 @@ body{margin:0;font:400 14px/1.5 Pretendard,"Apple SD Gothic Neo",sans-serif;lett
 button,input{font:inherit;letter-spacing:inherit;color:inherit;border:0;background:transparent;min-width:0;padding:0;-webkit-tap-highlight-color:transparent}
 button{cursor:pointer;touch-action:manipulation;transition:background-color .16s,color .16s,scale .2s var(--curve)}
 button:active{scale:.965}button:disabled{cursor:default}
-button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+button:focus-visible{outline:revert;outline-offset:revert}
+input:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 [hidden]{display:none!important}svg{display:block;flex-shrink:0;pointer-events:none}
 h1,h2,h3,p{margin:0} h1,h2{overflow-wrap:anywhere;font-size:24px;line-height:36px;letter-spacing:-.020em;font-weight:750}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -116,7 +117,7 @@ h1,h2,h3,p{margin:0} h1,h2{overflow-wrap:anywhere;font-size:24px;line-height:36p
 .feed{display:flex;flex-direction:column;height:100%;min-height:0;padding:0}
 .title{flex:none;margin:0 var(--edge)}
 .title h2{min-width:0}
-.title h2:focus-visible{outline:2px solid var(--blue);outline-offset:4px;border-radius:3px}
+.title h2:focus-visible{outline:revert;outline-offset:revert;border-radius:3px}
 .close{flex:none}
 .qscroll{overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain;min-height:0;flex:1;padding:20px var(--edge) max(36px,env(safe-area-inset-bottom));scroll-padding-block:20px;overflow-anchor:none}
 .qscroll::-webkit-scrollbar{display:none}

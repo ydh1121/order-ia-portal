@@ -31,8 +31,54 @@ const actions={
   'approve-performance':['실적 검토','reviewing']
 };
 
+// This control owner is also serialized for the isolated operator dashboard.
+// It only reads the mounted projection and has no access to the review store.
+export function createAdminControls(page,signal,notify){
+  const doc=page.ownerDocument,win=doc.defaultView;
+  const one=selector=>page.querySelector(selector),all=selector=>Array.from(page.querySelectorAll(selector));
+  const on=(el,event,fn,capture=false)=>el?.addEventListener(event,fn,{signal,capture});
+  const element=(tag,text,cls)=>{
+    const el=doc.createElement(tag);
+    if(cls)el.className=cls;
+    if(text!==undefined)el.textContent=text;
+    return el;
+  };
+  const button=(label,fn)=>{
+    const b=element('button',label,'aw-button');b.type='button';
+    on(b,'click',e=>{e.preventDefault();e.stopPropagation();fn();});return b;
+  };
+  let openDialog=null;
+  function dialog(title,opener){
+    openDialog?.close();
+    const el=element('dialog',undefined,'aw-dialog'),header=element('header'),close=button('닫기',()=>el.close());
+    el.setAttribute('aria-label',title);
+    header.append(element('h2',title),close);el.append(header);page.append(el);
+    on(el,'close',()=>{el.remove();if(openDialog===el){openDialog=null;if(opener?.isConnected)opener.focus({preventScroll:true});}});
+    on(el,'click',event=>{
+      if(event.target!==el)return;
+      const r=el.getBoundingClientRect();
+      if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)el.close();
+    });
+    openDialog=el;el.showModal();return el;
+  }
+  signal.addEventListener('abort',()=>{openDialog?.close();openDialog?.remove();},{once:true});
+  async function copySummary(event,b,message=notify){
+    if(!event.isTrusted||signal.aborted||!b.isConnected||!page.contains(b))return;
+    const parts=all('.qa-stat,[data-widget-id],.qa-widget-grid>article').filter(n=>n.getBoundingClientRect().height);
+    const summary=parts.map(p=>[...p.querySelectorAll('h2,h3,strong,[data-pm-stat],[data-pm-metric]')].map(n=>n.textContent.trim()).filter(Boolean).join(' · ')).filter(Boolean).join('\n')||one('.qa-widget-grid')?.innerText;
+    if(!summary){message('복사할 운영 현황이 없어요.');return;}
+    try{await win.navigator.clipboard.writeText(summary);if(!signal.aborted)notify('운영 현황을 복사했어요.');}
+    catch{
+      if(signal.aborted||!b.isConnected)return;
+      const el=dialog('운영 현황 복사',b),area=element('textarea');area.readOnly=true;area.rows=8;area.value=summary;area.setAttribute('aria-label','운영 현황');
+      el.append(area);area.focus();area.select();
+    }
+  }
+  return {one,all,on,element,button,dialog,copySummary};
+}
+
 export function mountAdminRecords(ctx){
-  const {page,screen,state,home,fixture,scenario,store,go,one,all,element,on,doc,win,button,dialog,notify,stop,actionOf,signal}=ctx;
+  const {page,screen,state,home,fixture,scenario,store,go,one,all,element,on,doc,win,button,dialog,copySummary,notify,stop,actionOf,signal}=ctx;
   if(['admin-icon-library','admin-evidence','admin-billing','receipt','admin-revenue-rules','member-email-templates'].includes(screen))return;
   const reconciliation=screen==='admin-payments',documents=screen==='admin-documents',team=screen==='admin-team';
   const proposal=fixture&&(screen==='admin-price-approval'||screen==='admin-offers');
@@ -776,17 +822,6 @@ export function mountAdminRecords(ctx){
     if(policy&&session.values.changes)entries.push(['변경안',session.values.changes]);
     showFacts(items[0]||'제출 자료',entries,b);
   }
-  async function copySummary(b){
-    const parts=all('.qa-stat,[data-widget-id],.qa-widget-grid>article').filter(n=>n.getBoundingClientRect().height);
-    const summary=parts.map(p=>[...p.querySelectorAll('h2,h3,strong,[data-pm-stat],[data-pm-metric]')].map(n=>n.textContent.trim()).filter(Boolean).join(' · ')).filter(Boolean).join('\n')||one('.qa-widget-grid')?.innerText;
-    if(!summary){message('복사할 운영 현황이 없어요.');return;}
-    try{await win.navigator.clipboard.writeText(summary);if(!signal.aborted)notify('운영 현황을 복사했어요.');}
-    catch{
-      if(signal.aborted)return;
-      const el=dialog('운영 현황 복사',b),area=element('textarea');area.readOnly=true;area.rows=8;area.value=summary;area.setAttribute('aria-label','운영 현황');
-      el.append(area);area.focus();area.select();
-    }
-  }
   function exportQuotes(){
     // Export exactly the visible projection. A hidden or masked cell is never
     // restored from a fixture, and records are emitted as text, not markup.
@@ -816,7 +851,7 @@ export function mountAdminRecords(ctx){
     }
     if(b.closest('.ops-day-options')){stop(event);pressed(b,b.getAttribute('aria-pressed')!=='true');return;}
     if(fixture&&days.includes(b)){stop(event);selectDay(days.indexOf(b));return;}
-    if(action==='copy-summary'){stop(event);copySummary(b);return;}
+    if(action==='copy-summary'){stop(event);copySummary(event,b,message);return;}
     if(action==='export-quotes'){
       stop(event);
       if(!rows.some(tr=>!tr.hidden)){message('저장할 견적이 없어요. 검색 조건을 변경해 주세요.');return;}

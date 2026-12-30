@@ -1,4 +1,4 @@
-import {adminControlsCss} from './product-ui/admin-controls.mjs';
+import {adminControlsCss,adminSummaryRuntime} from './product-ui/admin-controls.mjs';
 import {activeCatalogFocusCss} from './product-ui/selection-controls.mjs';
 import {recoveryBootstrap,accountRecoveryCss} from './account-recovery-bootstrap.mjs';
 import {installAccountFeedback,accountFeedbackCss,accountFeedbackRuntime} from './product-ui/auth-feedback.mjs';
@@ -155,7 +155,11 @@ export async function renderProductUiDocument(nonce,context,document,{reviewLibr
    }
   }
  }
- if(document.row.role==='admin')document={...document,css:(document.css||'')+adminControlsCss('#order-single[data-app-screen]')};
+ if(screen==='admin-overview'&&adminPreviews){
+  // The archived overview root lacks data-app-screen. Scope shared controls to the dialog itself.
+  const dialog='#order-single > .aw-dialog';
+  document={...document,mount:adminSummaryRuntime(document.mount),css:(document.css||'')+adminControlsCss(dialog,dialog)};
+ }else if(document.row.role==='admin')document={...document,css:(document.css||'')+adminControlsCss('#order-single[data-app-screen]')};
  if(['signup','otp','terms'].includes(screen))document={...document,mount:accountFeedbackRuntime(document.mount),css:(document.css||'')+accountFeedbackCss};
  if(!/^[a-f0-9]{16,128}$/.test(nonce)||!/^[-\w]{1,100}$/.test(screen)||!/^[-\w]{1,100}$/.test(state))throw Error('INVALID_PRODUCT_ROUTE');
  styles??=inflate(cssGzip).then(activeCatalogFocusCss);const [css,panels,authSheet]=await Promise.all([styles,getProductPanelBootstrap(),screen==='onboarding'?getProductAuthSheetBootstrap():null]);

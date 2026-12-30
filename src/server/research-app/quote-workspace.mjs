@@ -372,14 +372,21 @@ async function mountWorkspace(root,{mode='simple',step='q1',services={},onNaviga
   const layout=doc.createElement('template');layout.innerHTML=markup;
   if(layout.content.querySelector('script,iframe,header.header'))throw Error('QUOTE_TEMPLATE_OWNS_APPLICATION_SHELL');
   const footer=layout.content.querySelector('template[data-quote-company]');footer?.remove();
-  const content=doc.createElement('div');content.dataset.researchQuote=mode;content.dataset.quoteScope='';content.append(layout.content.cloneNode(true));root.replaceChildren(content);
-  const links=[];
+  const content=doc.createElement('div');content.dataset.researchQuote=mode;content.dataset.quoteScope='';content.append(layout.content.cloneNode(true));
+  const links=[],stylesReady=[];
   if(styles)for(const name of ['styles.css','date-field.css','spinning-counter.css','quote-form.css','quote-controls.css']){
-    const link=doc.createElement('link');link.rel='stylesheet';link.href=ASSET_BASE+'web/'+name;link.dataset.researchQuoteStyle=name;doc.head.append(link);links.push(link);
+    const link=doc.createElement('link');link.rel='stylesheet';link.href=ASSET_BASE+'web/'+name;link.dataset.researchQuoteStyle=name;
+    stylesReady.push(new Promise((resolve,reject)=>{
+      link.onload=resolve;link.onerror=()=>reject(Error('QUOTE_STYLE_UNAVAILABLE: '+name));
+    }));
+    links.push(link);doc.head.append(link);
   }
   let environment,app,releaseGlobals,releaseCompany,releaseModePresentation,controller,regular,repository,ownsRepository=false;
   try{
-    const modules=await loadModules();if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');
+    // The editor measures the form on mount. Never attach an unstyled form.
+    const [modules]=await Promise.all([loadModules(),...stylesReady]);
+    if(signal?.aborted)throw new win.DOMException('Aborted','AbortError');
+    root.replaceChildren(content);
     repository=!fixtureScope&&services.repository;
     if(!repository){repository=await createResearchQuoteRepository({window:win,namespace,partition,storage:services.storage,now:services.now});ownsRepository=true;}
     if(repository.namespace!==namespace||partition&&repository.partition!==partition)throw Error('QUOTE_REPOSITORY_SCOPE_MISMATCH');

@@ -5,7 +5,6 @@ import {createRequire,registerHooks} from 'node:module';
 import {gzipSync} from 'node:zlib';
 import {readFileSync} from 'node:fs';
 import {deriveVerifier,issueSession} from '../src/server/owner-session.mjs';
-import {reviewPolicy} from '../src/server/research-app/service-policies.mjs';
 import {onRequest} from '../functions/ia/[[path]].js';
 
 const {JSDOM}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
@@ -124,7 +123,7 @@ test('only the current opaque frame controls a 30 minute, commit-bound synthetic
     a.send('examples');a.send('policies');a.send({id:11,chart:{}});
     await new Promise(setImmediate);assert.equal(a.sent.length,1);
     a.send('ready');a.send('policies');
-    assert.deepEqual(JSON.parse(a.sent.pop()).policies,['required','privacy','optional'].map(reviewPolicy));
+    assert.equal(a.sent.length,1,'the shared terms are read by the product, never sent via the review channel');
     button.click();assert.equal(a.sent[1],'"fill"');
     a.send('signed-in');assert.equal(button.hidden,true);a.send('read');a.send('policies');
     a.send('examples');a.send('examples');assert.equal(a.sent.length,3);

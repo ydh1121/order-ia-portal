@@ -31,6 +31,9 @@ async function setup(){
   const vc=new VirtualConsole();vc.on('jsdomError',error=>{if(!/Could not parse CSS|Not implemented: navigation/.test(error.message))failures.push(error.message);});
   const dom=new JSDOM(html.replace(/<style>[\s\S]*?<\/style>/g,''),{url:'https://research.example/ia?view=research-r3',pretendToBeVisual:true,runScripts:'outside-only',virtualConsole:vc});
   const win=dom.window,doc=win.document;
+  // jsdom does not request the editor's external stylesheets.
+  const append=doc.head.append.bind(doc.head);
+  doc.head.append=(...nodes)=>{append(...nodes);for(const node of nodes)if(node.dataset?.researchQuoteStyle)node.dispatchEvent(new win.Event('load'));};
   Object.defineProperty(win,'crypto',{value:webcrypto});win.TextEncoder=TextEncoder;win.TextDecoder=TextDecoder;win.Request=Request;win.Response=Response;win.Headers=Headers;
   win.structuredClone=value=>win.JSON.parse(win.JSON.stringify(value));win.CSS={escape:value=>String(value).replace(/["\\]/g,'\\$&')};
   win.matchMedia=()=>Object.assign(new win.EventTarget(),{matches:true,media:'(prefers-reduced-motion: reduce)'});
