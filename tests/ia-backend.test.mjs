@@ -709,6 +709,11 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['c89166c16465d155487c403cda0c50ad3d7b8db786ae240771b94bcd87e3f04a',{
    pack:'ea6a512b9a9f1d917d3f33aadbf7fe5ccc11dafdc4cd14d0aaa12e41e34b12b7',
    simple:'6b6109bf42c224b4aff6bc45753b087bdc1376023b797560c4f62c477ecb7d5b',detailed:'aec3af65376ff3f73cc7fb41f5d09ad32ac68db61df05e05f2abd8a7455b72d9'
+  }],
+  // Keep the prior PR85 menu preview and both review projections.
+  ['62f9ddbe847e042105ffd76f8c76664e8269b594cca98ebdfd0fa5bb2abf82ab',{
+   pack:'567c70f18eb201e5c68bec218cabf1a0967064fa37eaf8561de8a368f9707eba',
+   simple:'a890b3192ee45999937048012225bc40ed0a2d20c27e9c0340cf7b574c58f321',detailed:'290fe4dda97d1e9d1aaee3d9a5dbaaafcb272eb9a19ca37f4e404db67e10e0be'
   }]
  ]);
  for(const [build,identity]of pinnedResearch){

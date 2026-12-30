@@ -58,7 +58,7 @@
     }
   ],
   "customerUI": {
-    "commit": "410472e253a09cbf61af4ad634b223ca40fd8f8f",
+    "commit": "4e1d5df22a64ccd85f9b546d797edd80923b6d97",
     "files": [
       {
         "path": "browser/business-directory.mjs",

@@ -77,7 +77,6 @@ export const researchOnboardingCss=String.raw`
 #order-single #order-app-header .obm-brand .obm-trigger:is(:hover,:active){background:transparent;box-shadow:none}
 .ob .ob-quick{position:absolute;z-index:1;right:clamp(18px,6.4%,40px);bottom:156px;display:flex;flex-direction:column;align-items:end;gap:9px}
 .ob.member[data-intro-step="4"] .ob-quick{bottom:25px}
-.ob .ob-quick>button{width:46px;height:46px;border:1px solid #e5e8ef;border-radius:100%;background:white;color:var(--ob-blue);display:grid;place-items:center;box-shadow:0 1px 4px #20272b12;cursor:pointer}
 .ob .ob-notice-icon{display:block;width:22px;height:22px}
 .ob .ob-quick-items{display:grid;gap:3px;padding:6px;background:white;border:1px solid #dcdfe2;border-radius:12px;box-shadow:0 4px 20px #0002}
 .ob .ob-quick-items button{border:0;border-radius:8px;padding:8px 14px;background:white;color:var(--ob-ink);font-size:14px;text-align:left;cursor:pointer}
@@ -87,7 +86,6 @@ export const researchOnboardingCss=String.raw`
 .ob .ob-quick-items button:hover{background:#46515b}
  .ob .ob-quick-items{animation:none}.ob .ob-quick-items button{transform-origin:bottom right;animation:ob-dial .28s cubic-bezier(.23,.9,.44,1.14) both}.ob .ob-quick-items button:first-child{animation-delay:45ms}
 .ob .ob-quick-items button { animation:none; }
-.ob .ob-quick>button { position:relative; }
 .ob .quick-unread { position:absolute; top:-3px; right:-3px; min-width:18px; padding:0 4px; border:2px solid white; border-radius:12px; background:#bf2e43; color:white; font:600 11px/16px system-ui; font-variant-numeric:tabular-nums; }
 @media(prefers-reduced-motion:no-preference){@keyframes ob-dial{from{opacity:0;transform:translateY(18px) scale(.55)}to{opacity:1;transform:none}}}
 #order-app-quote:not([hidden]):has(#page-form.active:not([hidden])){display:flex;flex-direction:column}
