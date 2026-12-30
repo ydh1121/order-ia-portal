@@ -64,6 +64,7 @@ export async function mountResearchApplication(config, environment) {
   // History carries only navigation intent. Prices and authorization come from
   // the issued-quote service each time the customer reopens the result.
   let quoteVerification=null;
+  function samePage(a,b){return a&&b&&['screen','state','variant','mode'].every(key=>a[key]===b[key]);}
   function restoreHistoryIntents(next,entry){
     const saved=entry?.quoteVerification;
     quoteVerification=(next.screen==='business'||next.kind==='auth')&&saved&&
@@ -114,8 +115,12 @@ export async function mountResearchApplication(config, environment) {
     const fromOperator=win.location.hash==='#operator-preview'&&win.history.length>1&&url.searchParams.get('preview')==='single'&&
       ['admin-orders','admin-payments','admin-analytics','admin-quotes','admin-buyers','admin-negotiations','admin-campaigns','admin-settlements'].includes(route.screen);
     const hasAppPrevious=replace?(prior?.hasAppPrevious===true||fromOperator):prior?.research===true&&Boolean(prior.route);
+    // A sheet pushed above the existing page owns one disposable history
+    // entry. Direct review links and replaced pages have no such entry.
+    const authOverlay=route.kind==='auth'&&(replace?prior?.authOverlay:
+      prior?.research&&prior.route?.kind==='page'&&samePage(prior.route,route.parent));
     const catalogEntry=mountAdmin.catalogEntry(adapter,route);
-    win.history[replace?'replaceState':'pushState']({research:true,hasAppPrevious,route,...(catalogEntry?{catalogEntry}:{}),...(quoteVerification?{quoteVerification}:{}),...(authReturn?{authReturn}:{})},'',url);
+    win.history[replace?'replaceState':'pushState']({research:true,hasAppPrevious,route,...(authOverlay?{authOverlay:true}:{}),...(catalogEntry?{catalogEntry}:{}),...(quoteVerification?{quoteVerification}:{}),...(authReturn?{authReturn}:{})},'',url);
   }
   function localState(state){if(typeof state!=='string'||state===route.state)return;route={...route,state};updateLocation(true);emit();}
   async function performAction(action,detail={}){
@@ -615,8 +620,13 @@ export async function mountResearchApplication(config, environment) {
       const sheet=root.querySelector('.product-auth-sheet');
       pinDraft={email:sheet?.querySelector('[name=email]')?.value,method:sheet?.querySelector('[name=recovery-method]:checked')?.value};
     }else if(!pinLookup(pageRoute)||scenario||next.kind!=='auth'||next.screen!=='password')pinDraft=null;
-    page.dispatchEvent(new win.CustomEvent('order:research-leave'));
-    quote.dispatchEvent(new win.CustomEvent('order:research-leave'));
+    // Returning from a sheet is not a page departure. Its original drawer
+    // may already have restored focus to the link that opened the reader.
+    const returningToPage=!history&&route.kind==='auth'&&next.kind==='page'&&samePage(next,pageRoute);
+    if(!returningToPage){
+      page.dispatchEvent(new win.CustomEvent('order:research-leave'));
+      quote.dispatchEvent(new win.CustomEvent('order:research-leave'));
+    }
     drawerDispose?.();drawerDispose=null;
     if(['auth','account','sheet'].includes(next.kind)){
       const parent=researchRoute(next.parent||{},route);
@@ -667,7 +677,7 @@ export async function mountResearchApplication(config, environment) {
       authSheet?.close?.({immediate:true});brandMenu?.close?.({immediate:true});
       // A purchase retry or another record on the same admin detail route
       // needs fresh content without resetting the current session or filters.
-      const retained=!(reloadPage&&next.screen===requested.screen)&&!resumeIssued&&!scenario&&!restartQuote&&pageRoute&&['screen','state','variant','mode'].every(key=>next[key]===pageRoute[key])
+      const retained=!(reloadPage&&next.screen===requested.screen)&&!resumeIssued&&!scenario&&!restartQuote&&samePage(pageRoute,next)
         &&!(route.screen==='quote-result'&&switchesLockSource(next));
       if(pinPage(next)&&!retained)pinParent=!scenario&&['account','auth'].includes(route.kind)&&!pinPage(route.parent)?route.parent:null;
       if(next.screen==='account-settings'&&next.state==='withdraw')withdrawalParent=route.kind==='account'?route.parent:null;
@@ -721,6 +731,7 @@ export async function mountResearchApplication(config, environment) {
       if(current?.open&&current.screen===route.screen&&current.state===route.state)return;
       // The sheet can dismiss itself (gesture, Escape or backdrop) without navigate().
       if(current?.open)route={...route,screen:current.screen,state:current.state};
+      else if(win.history.state?.authOverlay){win.history.back();return;}
       else {authReturn=null;quoteVerification=null;route=researchRoute(route.parent||pageRoute);}
       syncHeader(route);updateLocation(true);emit();
     }
