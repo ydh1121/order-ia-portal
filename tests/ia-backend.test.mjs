@@ -714,6 +714,11 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['62f9ddbe847e042105ffd76f8c76664e8269b594cca98ebdfd0fa5bb2abf82ab',{
    pack:'567c70f18eb201e5c68bec218cabf1a0967064fa37eaf8561de8a368f9707eba',
    simple:'a890b3192ee45999937048012225bc40ed0a2d20c27e9c0340cf7b574c58f321',detailed:'290fe4dda97d1e9d1aaee3d9a5dbaaafcb272eb9a19ca37f4e404db67e10e0be'
+  }],
+  // Verify the preserved PR85 introduction and quote preview.
+  ['5dae3d35367f761c9fda7530e52e87ca294365f5ce47427570247445ec4bde67',{
+   pack:'58700865831bee92048cd49d91f2c9e784214cfa0187b968fc855a897f67ef98',
+   simple:'010621ea2c67821c510458d1357d80de55df0feb2f671d35ca0438976789b751',detailed:'dfbfb71e4a41453d54cf4fdcf9eba924753e009c8d3a743ec5cbecacbf94c7d2'
   }]
  ]);
  for(const [build,identity]of pinnedResearch){
