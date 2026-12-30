@@ -327,7 +327,7 @@ test('company sheet restores its retained header and lets signup open over the s
   const opener=header.querySelector('[data-app-auth]');opener.focus();opener.click();
   await waitFor(()=>f.doc.querySelector('.product-auth-sheet input[name=email]'));
   f.doc.querySelector('.product-auth-sheet input[name=email]').dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
-  await waitFor(()=>!f.doc.querySelector('.product-auth-sheet'));
+  await waitFor(()=>!f.doc.querySelector('.product-auth-sheet')&&f.win.history.state?.route?.screen==='onboarding'&&f.app.snapshot().route.screen==='onboarding');
   assert.equal(header.inert,false);assert.equal(f.doc.activeElement,opener);assert.equal(f.doc.querySelector('#order-app-page .ob'),scene);
   assert.equal(header.querySelector('[data-app-auth]').hidden,false);
   await f.app.inspectRoute({screen:'signup',state:'empty'});await settle();

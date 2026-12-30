@@ -63,7 +63,6 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 .ds .product-auth-sheet .order-recovery .research-file-drop .research-file-input{width:1px;height:1px;margin:-1px}
 .ds .product-auth-sheet .order-recovery .research-evidence-settings{gap:12px}
 @media(hover:hover){.ds .product-auth-sheet .order-recovery [data-step=social] [data-provider]:hover{background:#e5e8eb!important}}
-.ds .product-auth-sheet .auth-sheet .float-hint,.ds .product-auth-sheet .auth-sheet input::placeholder{font-size:16px;line-height:1.5}
 .ds .product-auth-sheet .auth-sheet .field.is-floating .float-caption,.ds .product-auth-sheet .auth-sheet .otp-help .muted{color:#637081}
 .ds .product-auth-sheet .auth-sheet .auth-separator{color:#6b7684}
 .ds .product-auth-sheet .auth-sheet .field.shows-message .inline-field-state{font-size:16px;line-height:24px;font-weight:500}

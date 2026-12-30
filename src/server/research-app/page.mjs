@@ -358,7 +358,12 @@ function researchFoundation(){return foundation??=(async()=>{
   // scoped tokens and original control styles remain its single owner.
   // Scoped selectors are relative to their root. Select the root explicitly so
   // shared color/motion tokens still inherit into every application screen.
-  const sceneRules=css.replace(/:root(?=\s*\{)/g,':scope').replace(/(^|[{},\s])html(?=[\s,.#[:{>+~])/g,'$1:scope');
+  // The sealed catalogue keeps its original bytes. The shared product sheet
+  // now supplies the field tokens and keyframes once for the active release.
+  const fieldTokens=css.slice(css.indexOf('  /* Error state shake */'),css.indexOf('  /* Input clear with dissolve */'));
+  const fieldMotion=css.slice(css.indexOf('/* Border-color tween.'),css.indexOf('/* The wrap stacks'));
+  if(!fieldTokens.includes('--shake-distance:')||!fieldMotion.includes('@keyframes t-input-shake')||!accountControls.includes('--shake-distance:')||!accountControls.includes('@keyframes t-input-shake'))throw Error('RESEARCH_INPUT_MOTION_CHANGED');
+  const sceneRules=css.replace(fieldTokens,'').replace(fieldMotion,'').replace(/:root(?=\s*\{)/g,':scope').replace(/(^|[{},\s])html(?=[\s,.#[:{>+~])/g,'$1:scope');
   const sceneCss='@scope (html) to ([data-research-quote]){\n'+sceneRules+'\n}\n';
   return {css:productFontCss+sceneCss+getProductUiBootstrap().css+panels.css.replace(brandAccountCss,'')+auth.css+adminControlsCss('#order-app-page[data-admin-workspace]')+researchApplicationCss+researchQuoteCss+savedBusinessActionsCss+quoteLockCss+researchOnboardingCss+researchIntroLayout()+researchInteractionCss+researchAuthPolishCss+accountAccess+accountControls+researchNotificationsCss+accountWorkspaceCss(authProviderVectors)+savedQuoteCss+managementCss+purchaseCss+passSearchTagCss+eggMarketChartCss+passOrderCss+researchOrderMenuCss(regularCss)+contactCss+researchConfirmationCss(regularCss,calculatorButtonColors,quoteInput('web/quote-form.css'))+touchCss+customerColumnCss,
     script:'('+browserFunction(installTouchViewport)+')();\nwindow.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n' +researchLoginMessageSource(sharedCoreScript)+'\n'+sheetGesture(commonMotionScript)+'\n'+brandMotionScript+'\n'+brandAccountScript+'\n'+researchGooeySource(researchInputMotionSource(ui))+'\n'+panels.script+'\n'+researchAuthSheetSource(auth.script)+'\nwindow.ORDER_CREATE_RESEARCH_ENV=config=>('+browserFunction(createResearchEnvironment)+')(config,('+researchEvidenceFixtureSource(researchNotificationFixtureSource(researchAccountFixtureSource(browserFunction(installQaFixtureAdapter))))+'),('+productAccountAdapterSource()+'),('+browserFunction(reviewBuyerExamples)+'));'};
