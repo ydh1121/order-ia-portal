@@ -58,7 +58,7 @@
     }
   ],
   "customerUI": {
-    "commit": "d25ad820602168a55361abaa6a64dc572db71d8b",
+    "commit": "5fd60675fc4e068ee940f62602d2a9f2908d43fc",
     "files": [
       {
         "path": "browser/business-directory.mjs",
@@ -108,12 +108,12 @@
       {
         "path": "browser/account-panels.mjs",
         "source": "web/account-panels.mjs",
-        "sha256": "a68ff91633f14bf9907984fcc79b35392cb54dab2e7cdd44f498796968a63220"
+        "sha256": "dad4337bf877e123e3dced425e6e79e92756dbf9b6b27f6632b41d02eecac010"
       },
       {
         "path": "browser/account-controls.css",
         "source": "web/account-controls.css",
-        "sha256": "7ec193530cf4b5ac597b53e6c5ed6fbd8d869c03784b576c101226abb2f98ed1"
+        "sha256": "d413fcd2588e3561e4ee779e53780982a04acfd427518b62dd6634b9083cdd13"
       },
       {
         "path": "browser/address-ui.mjs",
@@ -213,11 +213,11 @@
       },
       {
         "source": "web/business-verification.css",
-        "sha256": "2251bfde7ae4ff8a8c4a374902fc8aae6b770577d77b46a915e4789bdb64eb8d"
+        "sha256": "5a7ad6e53c2f4519c452320f13c3d0c272abb8d37b298a239e6cc0a1d6baba88"
       },
       {
         "source": "web/business-verification.mjs",
-        "sha256": "a029ac9c7111b6e2c0ea1e02cab53b914e2cb4fc6b760aa22475a6e3cd6fcfaf"
+        "sha256": "56f12ef0562869f64f6945d4631fa9721c665ed665aefb35d291938f288f80c2"
       },
       {
         "source": "web/cadence-contract.mjs",
@@ -333,7 +333,7 @@
       },
       {
         "source": "web/styles.css",
-        "sha256": "31cb7a1fd0f5b0e4755230c75887095ea75a3f992448a695cbdb4bcee333dc82"
+        "sha256": "842d7d48aed70239c767a068b249b1244651672c19cf47c8390662ce175f7cc6"
       }
     ],
     "dependencies": [
