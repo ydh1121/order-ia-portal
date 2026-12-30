@@ -343,6 +343,11 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve the published account and policy release before sharing the field motion.
+  ['70f50d3380e43417c6949774b275ec05396da21f491e8337e5f37077cd2253fe',{
+   pack:'dc2e60153b2a716f2179a09a7fe7de6b824cb9c1514fbae168fe1d417cd6e6cd',
+   simple:'8af369e88f4db98a36fc4100ec62d913753760ba642f0f5dd280269574fab207',detailed:'1cd396979079003bef110c5ccfa086b89ee52f8e9aef1e1f817e327a1b4f13aa'
+  }],
   // Keep the verified account-return build and its two catalog identities.
   ['649a5df8ac4aa2c49b755dd27149435d8458792ee91eee3e372d61c2e072ffa1',{
    pack:'0c6f5f7e1dbc41a2cb1e1d6c002d0a41f4d2528807a6b5aa687b4033ccaede48',
