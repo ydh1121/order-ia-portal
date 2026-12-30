@@ -81,10 +81,10 @@ export const researchOnboardingCss=String.raw`
 .ob .ob-notice-icon{display:block;width:22px;height:22px}
 .ob .ob-quick-items{display:grid;gap:3px;padding:6px;background:white;border:1px solid #dcdfe2;border-radius:12px;box-shadow:0 4px 20px #0002}
 .ob .ob-quick-items button{border:0;border-radius:8px;padding:8px 14px;background:white;color:var(--ob-ink);font-size:14px;text-align:left;cursor:pointer}
-.ob .ob-quick-items button:hover,.ob .ob-quick-items button:focus-visible{background:#eef4ff}
+.ob .ob-quick-items button:hover{background:#eef4ff}
 .ob .ob-quick-items{background:transparent;border:0;box-shadow:none;gap:9px;align-items:end}
 .ob .ob-quick-items button{border-radius:999px;min-height:42px;padding:0 17px;background:#292f32;color:white;box-shadow:0 2px 8px #0002}
-.ob .ob-quick-items button:hover,.ob .ob-quick-items button:focus-visible{background:#46515b}
+.ob .ob-quick-items button:hover{background:#46515b}
  .ob .ob-quick-items{animation:none}.ob .ob-quick-items button{transform-origin:bottom right;animation:ob-dial .28s cubic-bezier(.23,.9,.44,1.14) both}.ob .ob-quick-items button:first-child{animation-delay:45ms}
 .ob .ob-quick-items button { animation:none; }
 .ob .ob-quick>button { position:relative; }
