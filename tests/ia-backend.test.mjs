@@ -343,6 +343,21 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Retain both original catalogs and the sealed PR82 second candidate pack.
+  ['36048f8d58699c832056e7602e948abcfe6a930a97fc3cea09c56745e52ccfbe',{
+   pack:'0613318c70105f1b2bbee2c3c79a637028b01a14e2080e01578f05f2052df39e',
+   simple:'7368957bbc3d17684ef93216087ebf93b016e078b796218bce9f304949e30566',detailed:'ecde5ae040fb6f145f050a883a33c40e650fe6d2ed1a62853bcd24a14a476683'
+  }],
+  // Retain both original catalogs and the sealed PR82 first candidate pack.
+  ['ad642ddfb4db08d9ddc3342f0fbc1518838c71a80f04f05045ed8f99bd767496',{
+   pack:'42e38bd765ebe4ecbd836b78ed5e216a8929efe7daabbf77684e3aef51b21c2e',
+   simple:'f6b544fa9b5961e0e59925c6539185ea2a7143a9a9d6a6efd45a5934ece00540',detailed:'3fdd8da77be725ac9c68234f2491d473375dc8fcdd0b5f4142c7e1d1c37abddb'
+  }],
+  // Retain both original catalogs and the sealed deployed PR81 pack.
+  ['cbaad4fecbcf3e777bf5e2647f8c17553900d153e41c1c6a67ec455f4c9faeca',{
+   pack:'7ace39db7765cb670cfed4c2dc06190a79630012b48406eb2e65777609597164',
+   simple:'39171c4d735e7021bb07a3f60f69555ad0530fcba90a27d5eafee198fea884d2',detailed:'c3d6dc3199e153847fd106ba3973a7afd95560e6cd1a5b3a67670d8a26b38ce3'
+  }],
   // Retain the deployed PR80 review and both catalogs before the compact sheet adjustment.
   ['4c82679798d1579b5b7eae1c62bcc98c6742b45a98519429a9506fd958fdd039',{
    pack:'0a74419e5bdfcaffaa9dafd161ad8d129dcc6ad9b7960d269222485b9a74e30c',

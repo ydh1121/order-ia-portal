@@ -142,8 +142,19 @@ export async function renderProductUiDocument(nonce,context,document,{reviewLibr
  if(!document?.row||typeof document.body!=='string')return null;
  const {screen,state}=document.row;
  // Only the owner-validated operator lab may link to these preserved destinations.
- const adminPreviews=context?.mode==='lab'&&context.persona==='operator'&&context.actor?.authenticated===true&&/^[a-f0-9]{32}$/.test(context.runId)&&
-  ['admin-analytics','admin-shipments'].includes(screen)?{'admin-orders':'list','admin-payments':'list','admin-analytics':'normal'}:null;
+ let adminPreviews=null;
+ if(context?.mode==='lab'&&context.persona==='operator'&&context.actor?.authenticated===true&&/^[a-f0-9]{32}$/.test(context.runId)){
+  if(screen==='admin-overview'&&['normal','empty'].includes(state))adminPreviews={'admin-quotes':'list'};
+  if(screen==='admin-revenue-rules'&&state==='settings')adminPreviews={'admin-settlements':'summary'};
+  if(screen==='admin-analytics'||screen==='admin-shipments'){
+   adminPreviews={'admin-orders':'list','admin-payments':'list','admin-analytics':'normal'};
+   if(screen==='admin-analytics'){
+    adminPreviews['admin-settlements']='summary';
+    if(state==='business-sales')Object.assign(adminPreviews,{'admin-buyers':'list','admin-negotiations':'list'});
+    if(state==='campaign-sales')adminPreviews['admin-campaigns']='normal';
+   }
+  }
+ }
  if(document.row.role==='admin')document={...document,css:(document.css||'')+adminControlsCss('#order-single[data-app-screen]')};
  if(['signup','otp','terms'].includes(screen))document={...document,mount:accountFeedbackRuntime(document.mount),css:(document.css||'')+accountFeedbackCss};
  if(!/^[a-f0-9]{16,128}$/.test(nonce)||!/^[-\w]{1,100}$/.test(screen)||!/^[-\w]{1,100}$/.test(state))throw Error('INVALID_PRODUCT_ROUTE');

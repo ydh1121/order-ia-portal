@@ -214,6 +214,11 @@ test('a PR54 pin retains its exact shared renderer while the unpinned screen mov
 
 test('PR72 and PR73 signature examples replay their original 390px bytes only at the pinned width',async()=>{
   const examples=[
+    // PR81 deployment c8f4250c, prior to the billing and navigation changes.
+    {id:'common/default/email',pin:'218318dd1397bd4d0d82cd0c4131587c7f0a82535b8dd70ecc2a335ab049106a',
+     response:'6091469993569d18c52970a49be21e5f92f1d1f8288528acf22b2cc19312e458'},
+    {id:'component-library/components/email',pin:'0b21496a8fb9343ca7be2230d536eaae24b9a1d9cfda9f6b1934a7bf5113bbc9',
+     response:'38010660861a53737412ed379cb8ff91f384bce88a85c778a18ef039e5de517d'},
     // Final PR73 publication (7ecf4314), before the shared input controls changed.
     {id:'common/default/email',pin:'af914d8fc25a28105da386c58c4bf698617c2c8451fa524f035a523b046f75a6',
      response:'ab5108c77ec6a13bd040863aaec01035de14698acada0f25fb0c24f1c33a10bd'},
