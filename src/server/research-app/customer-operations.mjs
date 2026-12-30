@@ -34,17 +34,8 @@ export function mountCustomerOperations(page,route,options){
     if(screen==='delivery-schedule'){
       const dated=ordersForDelivery(items).filter(entry=>/^\d{4}-\d{2}-\d{2}$/.test(entry.day));
       if(!dated.length)return empty();
-      const rows=inspect?reviewDeliveries(dated,today()):dated;
-      const initial=inspect&&(rows.find(r=>r.order.status==='PAID'&&r.order.channel!=='campaign')||
-        rows.find(r=>!['DISPATCHED','RECEIVED'].includes(r.order.status)));
-      return deliveryView(rows,{initial,changeDates:entry=>{
-        const days=[];
-        for(let n=1;days.length<3;n++){
-          const day=shiftDay(entry.day,n);
-          if(new Date(day+'T00:00:00Z').getUTCDay()%6)days.push(day);
-        }
-        return days;
-      }});
+      const {rows,initial,changeDates}=reviewDeliveries(dated,today(),inspect);
+      return deliveryView(rows,{initial,changeDates});
     }
     const selected=items.find(item=>item.id===adapter.selectedPurchaseId);
     if(screen==='order-detail'){

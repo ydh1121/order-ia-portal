@@ -332,6 +332,10 @@ export function installProductAdminMotion(win = window, controlPaint = createCom
 
   function mount(root, options = {}) {
     const controllers=[],charts=[],rings=[],widgets=[];
+    if(options.screen==='admin-overview'){
+      const title=root.querySelector('.qa-state-message.is-error h2');
+      if(title)title.textContent='운영 현황을 불러오지 못했어요';
+    }
     for(const host of root.querySelectorAll('.ops-funnel'))controllers.push(mountFunnel(host));
     const resizeCards=[...root.querySelectorAll('.demo-resize:not(.t-resize)')];for(const card of resizeCards)card.classList.add('t-resize');controllers.push({destroy(){for(const card of resizeCards)card.classList.remove('t-resize');}});
     for(const nav of root.querySelectorAll('[data-pm-nav],#role-menu,.qa-admin-nav,.ops-sidebar nav'))controllers.push(mountNav(nav,options));

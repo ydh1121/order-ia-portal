@@ -135,7 +135,7 @@ export function installProductWorkflowMotion(win=window){
      const invalid=!valid();mark(field,invalid?help:'');
      if(invalid&&!first)first=field.input;
     }
-    if(first){tell('청구 계정, 내용, 금액과 납부 기한을 확인해 주세요.',true);if(!preview&&!editing)first.focus();}
+    if(first){tell('청구 계정, 내용, 금액과 납부 기한을 확인해 주세요.',true);if(!editing)first.focus();}
     return !first;
    }
    const changed=()=>{if(form.querySelector('.wf-correction')&&validate(true))tell('');pending=null;delete draft.dataset.success;delete issue.dataset.success;draft.textContent='임시 저장';issue.textContent='청구서 발급';};
@@ -147,12 +147,15 @@ export function installProductWorkflowMotion(win=window){
    async function save(action,b){if(running||b.disabled)return;const data=payload(action);if(!data)return;if(!pending||pending.action!==action)pending={...data,requestKey:win.crypto.randomUUID()};const command={...pending};tell(action==='issue'?'청구서를 발급하고 있어요.':'임시 저장하고 있어요.');const result=await run(b,signal=>request('/billing',command,signal),{pending:action==='issue'?'발급 중':'저장 중',success:action==='issue'?'발급 완료':'저장 완료',error:'다시 시도해 주세요'});if(!result)return;record=result.item;pending=null;tell(record.status==='ISSUED'?'청구번호 '+record.number+' · 청구서를 발급했어요. 발송과 결제는 아직 진행하지 않았어요.':'임시 저장했어요.');if(record.status==='ISSUED')for(const e of [...form.querySelectorAll('input,select,textarea,button')])e.disabled=true;await list().catch(()=>{});}
    on(draft,'click',()=>save('draft',draft));on(issue,'click',()=>save('issue',issue));on(open,'click',()=>{const item=documents.find(i=>i.id===saved.input.value);if(!item)return;record=item;pending=null;for(const [field] of corrections)mark(field);account.input.value=String(accounts.findIndex(a=>a.id===item.accountId&&a.issuerOrgId===item.issuer.orgId));subject.input.value=item.subject;amount.input.value=String(item.amount);amountDigits(display,item.amount);memo.input.value=item.memo||'';due.input.value=item.dueDate;for(const e of form.querySelectorAll('input,select,textarea,button'))e.disabled=item.status==='ISSUED';tell(item.status==='ISSUED'?'발급된 청구서는 내용을 변경할 수 없어요. 새 청구를 만들 수 있습니다.':'임시 저장한 내용을 불러왔어요.');});
    on(fresh,'click',()=>{record={id:win.crypto.randomUUID(),revision:0};pending=null;for(const [field] of corrections)mark(field);subject.input.value='';amount.input.value='';amountDigits(display,'');memo.input.value='';for(const e of form.querySelectorAll('input,select,textarea,button'))e.disabled=false;changed();tell('');});
-   const actions=node('div',undefined,'wf-actions');actions.append(draft,issue);form.append(account.wrap,subject.wrap,display,amount.wrap,keys,due.wrap,memo.wrap,actions);const savedActions=node('div',undefined,'wf-actions');savedActions.append(open,fresh);panel.append(status,form,saved.wrap,savedActions);
+   const actions=node('div',undefined,'wf-actions');actions.append(draft,issue);form.append(account.wrap,subject.wrap,display,amount.wrap,keys,due.wrap,memo.wrap);
+   // Keep the draft's single live status beside the controls that trigger it.
+   (state==='draft'?form:panel).append(status);form.append(actions);
+   const savedActions=node('div',undefined,'wf-actions');savedActions.append(open,fresh);panel.append(form,saved.wrap,savedActions);
    Promise.all([request('/billing/accounts'),list()]).then(([data])=>{if(ctl.signal.aborted)return;accounts=data.accounts||[];account.input.replaceChildren();accounts.forEach((a,i)=>{const o=node('option',a.label+' · '+a.issuerOrgId);o.value=String(i);account.input.append(o);});if(!accounts.length){issue.disabled=draft.disabled=true;tell('청구 가능한 거래 계정이 없어요.');}
     else if(preview){
      subject.input.value='QA 검토용 계란 청구';
-     if(state!=='error'){amount.input.value='240000';amount.input.dispatchEvent(new win.Event('input',{bubbles:true}));}
-     void save('issue',issue);
+     if(state==='error')validate(true);
+     else{amount.input.value='240000';amount.input.dispatchEvent(new win.Event('input',{bubbles:true}));void save('issue',issue);}
     }}).catch(e=>{if(!ctl.signal.aborted)tell(adapter?.message?.(e)||e.message,true);});
   }
   return result;

@@ -156,17 +156,8 @@ export function createAdminWorkspace(){
     },true);
     const fixture=Boolean(adapter?.fixture);
     if(fixture&&!sessions.has(adapter))sessions.set(adapter,new Map());
-    if(screen==='admin-overview'&&state==='error'){
-      const title=one('.qa-state-message h2');
-      if(title)title.textContent='운영 현황을 불러오지 못했어요';
-    }
     if(screen==='admin-simulation'&&state==='error'){
       one('.ops-error-state button')?.before(element('p','비교 조건을 불러오지 못했어요. 다시 시도해 주세요.'));
-    }
-    if(screen==='admin-billing'&&state==='draft'){
-      // Keep the single live status near the controls that trigger it.
-      const status=one('.wf-panel>.wf-status');
-      if(status)one('.wf-form>.wf-actions')?.before(status);
     }
     if(screen==='admin-access'&&state==='expired'){
       const title=one('h1');

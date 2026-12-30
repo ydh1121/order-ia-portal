@@ -155,13 +155,39 @@ test('only the current opaque frame controls a 30 minute, commit-bound synthetic
     assert.equal(examples.businesses.length,8);
     assert.equal(examples.purchases.length,5);
     assert.equal(examples.purchases.filter(p=>p.status.startsWith('AWAITING_')).length,2);
-    assert.equal(examples.cases.length,3);
-    assert.ok(examples.cases.every(c=>c.kind==='delivery'&&c.state==='SETTLEMENT_REVIEW'&&examples.purchases.some(p=>p.id===c.order_id)));
+    assert.deepEqual(examples.purchases,examples.wallet.purchases.items);
+    assert.deepEqual(examples.cases,[]);
     assert.deepEqual(examples.notifications.map(n=>[n.category,!!n.readAt]),[['delivery',false],['quote',true]]);
     assert.deepEqual(examples.preferences,{price:false,news:false,benefits:false});
     assert.equal(session.length,2);
     assert.deepEqual(JSON.parse(session.getItem(key)),{at:now,unread:false});
     now+=60000;a.send('signed-in');assert.equal(JSON.parse(session.getItem(key)).at,now-60000);
+    function sample(hash){
+      w.location.hash=hash;
+      const current=bind(frame().contentWindow);current.send('ready');current.send('detailed');
+      const review=bind(frame().contentWindow);review.send('examples');
+      return JSON.parse(review.sent[1]).examples;
+    }
+    const summary=sample('#profile/delivery-summary/email');
+    assert.deepEqual(sample('#profile/payment-summary/email'),summary);
+    assert.equal(new Set(summary.purchases.map(p=>p.serviceDate)).size,5);
+    assert.equal(summary.cases.length,3);
+    assert.ok(summary.cases.every(c=>c.kind==='delivery'&&c.state==='SETTLEMENT_REVIEW'&&summary.purchases.some(p=>p.id===c.order_id)));
+    assert.deepEqual(summary.wallet,examples.wallet);
+    const planned=sample('#delivery-schedule/calendar/email');
+    assert.deepEqual(sample('#delivery-schedule/detail/email'),planned);
+    const {rows,initial}=planned.calendar;
+    assert.deepEqual(planned.purchases,examples.purchases);
+    assert.ok(rows.some(r=>r.key===initial&&r.key.includes('qa-order-paid')));
+    assert.equal(rows.length,5);
+    for(const [i,row] of rows.entries()){
+      assert.deepEqual(Object.keys(row).sort(),['choices','day','key']);
+      assert.ok(examples.purchases.some(p=>row.key.includes(p.id)));
+      if(i)assert.equal(Date.parse(row.day)-Date.parse(rows[i-1].day),3*86400000);
+      assert.equal(row.choices.length,3);
+    }
+    assert.deepEqual(sample('#profile/payment-summary/email/other'),examples);
+    assert.deepEqual(sample('#delivery-schedule/calendar/email?order=other'),examples);
     const b=bind(frame().contentWindow);assert.ok(a.port.closed);a.send('signed-out');
     assert.equal(b.sent[0],'{"active":true,"unread":false}');
     a.send('examples');assert.equal(a.sent.length,3);

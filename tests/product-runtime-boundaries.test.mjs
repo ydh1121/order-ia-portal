@@ -8,6 +8,8 @@ import {onRequest} from '../functions/ia/[[path]].js';
 import {handleIaRequest} from '../src/server/router.mjs';
 import {deriveVerifier,issueSession} from '../src/server/owner-session.mjs';
 import {catalog} from '../src/server/r3-ui/catalog.gen.mjs';
+import {adminSections} from '../src/server/research-app/admin-workspace.mjs';
+import {isBusinessSurface} from '../src/server/r3-business-session.mjs';
 
 const {JSDOM,VirtualConsole}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
 const origin='https://order-ia-portal.pages.dev';
@@ -58,6 +60,27 @@ async function workspace(t){
   return {page,mount,product,api,run};
 }
 const text=root=>{const clone=root.cloneNode(true);for(const node of clone.querySelectorAll('style,script'))node.remove();return clone.textContent;};
+
+test('only the owner operator lab offers the three isolated administrator previews',async t=>{
+  const f=await workspace(t);
+  const screens=['admin-orders','admin-payments','admin-analytics'];
+  const entries=adminSections.flatMap(([,pages])=>pages);
+  const previews=JSON.stringify(Object.fromEntries(screens.map(screen=>[screen,entries.find(row=>row[0]===screen)[1]])));
+  for(const [screen,state] of [['admin-analytics','business-sales'],['admin-analytics','campaign-sales'],['admin-shipments','packing']]){
+    for(const options of [{persona:'operator'},{persona:'guest'},{persona:'buyer'},{persona:'supplier'},{normal:true}]){
+      const res=await f.page(screen,state,options);
+      assert.equal(res.status,200);assert.equal(res.headers.get('Referrer-Policy'),'no-referrer');
+      assert.equal((await res.text()).includes(previews),options.persona==='operator',screen+'/'+state+' '+(options.persona||'ordinary product'));
+    }
+  }
+  for(const screen of screens){
+    const url=new URL('/ia',origin);
+    url.search=new URLSearchParams({view:'research-r3',screen,state:entries.find(row=>row[0]===screen)[1],preview:'single'});
+    assert.equal(isBusinessSurface(url),false);
+    const res=await onRequest({request:new Request(url),env:{}});
+    assert.equal(res.status,302);assert.match(res.headers.get('Location'),/^\/login[?]/);
+  }
+});
 
 test('direct product URLs cannot promote historical completion, order or sales examples to real state',async t=>{
   const f=await workspace(t);

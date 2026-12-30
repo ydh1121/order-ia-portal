@@ -35,6 +35,15 @@ function setup(t,{reduced=true,html='<main id="app"></main>'}={}){
   return {w,root,api,mount,advance,frames,observers,pointer,key,rect,controls};
 }
 
+test('the shared operator mount names the failed overview without changing the retry control',t=>{
+  const v=setup(t);
+  v.root.innerHTML='<div class="qa-state-message is-error"><h2>정보를 불러오지 못했어요</h2><button data-qa-action="retry-overview">다시 불러오기</button></div>';
+  const retry=v.root.querySelector('button');
+  v.mount({screen:'admin-overview'});
+  assert.equal(v.root.querySelector('h2').textContent,'운영 현황을 불러오지 못했어요');
+  assert.equal(v.root.querySelector('button'),retry);
+});
+
 test('projected counts drive the funnel, including zero, masked values and cleanup',t=>{
   const v=setup(t),values=['1,200','284','72','0','—','2,0'];
   v.root.innerHTML='<div class="ops-funnel">'+values.map((n,i)=>'<button><span>단계 '+i+'</span><div><i></i></div><strong>'+n+'</strong></button>').join('')+'</div><output class="ops-chart-output">단계 3 284건</output>';
