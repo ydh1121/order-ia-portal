@@ -149,6 +149,8 @@ ${sharedArrowCss}
 #order-single .obm-panel .obm-page,#order-single .obm-panel .obm-panel-content{background:transparent}
 #order-single .obm-panel .obm-row{background:transparent;border:0;box-shadow:none;min-height:48px;gap:12px}
 #order-single .obm-panel .obm-row:hover{background:#f3f4f6}
+/* Only the trigger inherits the retained catalogue's outline reset. */
+@media(forced-colors:none){#order-single .obm-brand button.obm-trigger:focus-visible{outline:revert}}
 @media(forced-colors:active){
   #order-single :is(.obm-brand .obm-trigger,.obm-panel .obm-row,.obm-panel .obm-back):focus-visible{outline:2px solid Highlight;outline-offset:-2px}
 }

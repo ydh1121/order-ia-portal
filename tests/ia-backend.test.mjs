@@ -704,6 +704,11 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['b07d2f83e9d8701daf3457532eba9aba7a7ed607857540e658ee78cc9cd2f352',{
    pack:'705854528d8f1558e9602c8ac41f54cfc1914dd9ec10353359052856869740de',
    simple:'f28d6d2e2b61954ca3742443949f1eb26355908ca2236bde75ccde1c789f9412',detailed:'8bdf58823c9cd82c0b5bd095b2726a4d10d12c7a12406ec9f75e65551be7df10'
+  }],
+  // Keep the first PR85 preview verifiable after the account focus correction.
+  ['c89166c16465d155487c403cda0c50ad3d7b8db786ae240771b94bcd87e3f04a',{
+   pack:'ea6a512b9a9f1d917d3f33aadbf7fe5ccc11dafdc4cd14d0aaa12e41e34b12b7',
+   simple:'6b6109bf42c224b4aff6bc45753b087bdc1376023b797560c4f62c477ecb7d5b',detailed:'aec3af65376ff3f73cc7fb41f5d09ad32ac68db61df05e05f2abd8a7455b72d9'
   }]
  ]);
  for(const [build,identity]of pinnedResearch){
