@@ -10,8 +10,18 @@ export function customerOrderExample(orders,state) {
 
 // The account's historical fixture puts every delivery on the same day.
 // Give the monthly review distinct days without changing stored records.
-export function reviewDeliveries(rows,day) {
-  return rows.map((row,i)=>({...row,day:shiftDay(day,1+i*3)}));
+export function reviewDeliveries(dated,day,inspect=true) {
+  const rows=inspect?dated.map((row,i)=>({...row,day:shiftDay(day,1+i*3)})):dated;
+  const initial=inspect&&(rows.find(r=>r.order.status==='PAID'&&r.order.channel!=='campaign')||
+    rows.find(r=>!['DISPATCHED','RECEIVED'].includes(r.order.status)));
+  return {rows,initial,changeDates:entry=>{
+    const days=[];
+    for(let n=1;days.length<3;n++){
+      const day=shiftDay(entry.day,n);
+      if(new Date(day+'T00:00:00Z').getUTCDay()%6)days.push(day);
+    }
+    return days;
+  }};
 }
 export function shiftDay(day,n) {
   return new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);

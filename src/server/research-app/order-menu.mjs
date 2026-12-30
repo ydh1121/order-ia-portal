@@ -3,23 +3,14 @@ import {mountOrderSelector,simpleBoltPath,createOrderModeIcon as modeIcon} from 
 export {simpleBoltPath};
 export const createOrderModeIcon=(doc,mode)=>modeIcon(doc,mode,'research-order-icon');
 
-// This header owns the wordmark position, account state and feature endpoint.
+// This header supplies account state and the feature endpoint to the shared selector.
 export function mountResearchOrderMenu({brand,adapter,signal,getRoute,onChoose,beforeOpen,getAuthenticated=()=>brand?.dataset.authenticated==='true'}={}){
   if(!brand?.ownerDocument||typeof adapter?.request!=='function')throw TypeError('RESEARCH_ORDER_MENU_CONTEXT');
   const doc=brand.ownerDocument,win=doc.defaultView,word=brand.querySelector('.brand-word');
   if(!word)throw TypeError('RESEARCH_ORDER_WORDMARK');
   const menu=mountOrderSelector({
     brand,getAuthenticated,getRoute,onChoose,beforeOpen,
-    prefix:'research-order',menuId:'research-order-menu',triggerClass:'research-order-trigger',
-    place(host,trigger,arrow){
-      // Preserve the first SVG for the brand controller before its mount.
-      const originalMark=brand.querySelector('svg.brand-mark,svg[data-code1-jelly]');
-      if(originalMark?.parentNode===brand)originalMark.after(host);else word.after(host);
-      return enabled=>{
-        if(enabled&&word.parentNode!==trigger)trigger.insertBefore(word,arrow);
-        else if(!enabled&&word.parentNode===trigger)host.before(word);
-      };
-    }
+    prefix:'research-order',menuId:'research-order-menu',triggerClass:'research-order-trigger'
   });
   let refreshEpoch=0;
   async function refresh(){

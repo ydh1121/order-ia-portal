@@ -10,6 +10,9 @@ import {installQaFixtureAdapter} from './r3-ui/qa-fixture-adapter.mjs';
 import {reviewMarketSource} from './research-app/price-source-adapter.mjs';
 import {readReviewPolicies} from './research-app/page.mjs';
 import {reviewBuyerExamples} from './research-app/environment.mjs';
+import {reviewDeliveries} from './research-app/customer-fixture.mjs';
+import {ordersForDelivery} from './research-app/management.mjs';
+import {today} from './research-app/customer-core.mjs';
 import {reviewFixtureLabels,reviewInboxes} from './research-app/notification-fixture-source.mjs';
 import {defaultNotificationPreferences} from './research-app/notification-preferences-contract.mjs';
 
@@ -31,15 +34,13 @@ export function memberReviewRequest(request,env,url){
 // No account, authority, transport or storage object crosses the frame boundary.
 function buyerExamples(){
   const now=Date.now();
-  const orders=installQaFixtureAdapter(undefined,undefined,'buyer-purchases');
-  const {purchases,cases}=reviewBuyerExamples({screen:'profile',state:'payment-summary'},now,orders);
-  for(const order of purchases){
-    order.target=reviewFixtureLabels(order.target);
-    order.shipmentOrigin=reviewFixtureLabels(order.shipmentOrigin);
-  }
-  // The dial's order wallet and the saved-quote collection use different
-  // existing views. Project neither the scheduled copies nor the saved list here.
   const wallet=JSON.parse(reviewFixtureLabels(JSON.stringify(installQaFixtureAdapter(undefined,undefined,'buyer-wallet'))));
+  // Normal navigation keeps the same orders as the wallet. Only an explicit
+  // summary or calendar scene gets the corresponding research projection.
+  const purchases=wallet.purchases.items;
+  const summary=reviewBuyerExamples({screen:'profile',state:'payment-summary'},now,purchases);
+  const {rows,initial,changeDates}=reviewDeliveries(ordersForDelivery(purchases),today());
+  const calendar={initial:initial?.key,rows:rows.map(entry=>({key:entry.key,day:entry.day,choices:changeDates(entry)}))};
   const passOrderOptions=installQaFixtureAdapter(undefined,undefined,'buyer-pass-order-options');
   for(const pass of passOrderOptions.passes){
     pass.site=reviewFixtureLabels(pass.site);
@@ -47,8 +48,8 @@ function buyerExamples(){
   }
   const {quotes}=reviewBuyerExamples({screen:'saved-quote',state:'list'},now);
   const businesses=reviewBuyerExamples({screen:'store-settings',state:'list'},now);
-  const notifications=reviewInboxes(orders[0].createdAt).buyer;
-  return {quotes,businesses,purchases,wallet,passOrderOptions,cases,notifications,preferences:defaultNotificationPreferences()};
+  const notifications=reviewInboxes(purchases[0].createdAt).buyer;
+  return {quotes,businesses,purchases,wallet,passOrderOptions,cases:[],notifications,preferences:defaultNotificationPreferences(),summary,calendar};
 }
 
 // The existing OWNER channel carries only the reviewed pages, never a URL or a runtime.
@@ -192,7 +193,11 @@ function runMemberReview(commit,protocol,examples,policies,createResearchPriceSt
       if(data==='examples'){
         if(!member||examplesSent)return;
         examplesSent=true;
-        channel.postMessage({examples:location.hash==='#saved-quote/empty/email'?{...examples,quotes:[]}:examples});
+        const {summary,calendar,...sample}=examples;
+        if(location.hash==='#saved-quote/empty/email')sample.quotes=[];
+        if(['#profile/delivery-summary/email','#profile/payment-summary/email'].includes(location.hash))Object.assign(sample,summary);
+        if(['#delivery-schedule/calendar/email','#delivery-schedule/detail/email'].includes(location.hash))sample.calendar=calendar;
+        channel.postMessage({examples:sample});
         return;
       }
       if(ready&&(data==='simple'||data==='detailed'&&member)){mount(data);return;}

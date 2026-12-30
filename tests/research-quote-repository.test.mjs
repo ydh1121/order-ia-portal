@@ -46,6 +46,18 @@ test('repository reads the original mode stores across remount and its sync mirr
     await assert.rejects(a.request('/drafts/detailed',f.window.structuredClone({...command,expectedRevision:1,requestKey:webcrypto.randomUUID(),data:{unexpected:'schema'}})),error=>error.status===422);
     a.dispose();const restored=await f.api.createResearchQuoteRepository({window:f.window,namespace:'research:v1'}),isolated=await f.api.createResearchQuoteRepository({window:f.window,namespace:'research:v1:fixtures'});
     assert.equal((await restored.read('simple')).data.locations[0].name,'현재 간편 입력');assert.equal((await restored.request('/drafts/detailed')).data.locations[0].name,'연구 상세 mirror');assert.ok((await isolated.list()).every(record=>!record.hasInput));
+    const store=f.api.regularStorage.createBrowserStorage(restored.storageOptions);
+    const before=await store.load();
+    const reset=await store.reset({expectedRevision:before.revision,expectedToken:before.versionToken,transactionId:webcrypto.randomUUID()});
+    assert.equal(reset.status,'RESET');
+    const inactive=await restored.request('/drafts/detailed');
+    assert.equal(inactive.data,null);assert.equal(inactive.revision,first.revision);
+    assert.equal((await restored.read('simple')).data.locations[0].name,'현재 간편 입력');
+    const next=input('다시 작성한 상세 입력');
+    await writeCurrent(f,restored,'detailed',next);
+    const updated=await restored.request('/drafts/detailed',f.window.structuredClone({expectedRevision:inactive.revision,requestKey:webcrypto.randomUUID(),data:next}));
+    assert.equal(updated.revision,first.revision+1);
+    assert.equal((await restored.request('/drafts/detailed')).data.locations[0].name,'다시 작성한 상세 입력');
     assert.equal(f.window.localStorage.getItem('order_q1_q4_v1'),'regular sentinel');assert.equal(f.window.sessionStorage.getItem('order_v015R2_draft'),'legacy sentinel');
     assert.ok(Object.keys(f.window.localStorage).filter(key=>key!=='order_q1_q4_v1').every(key=>key.startsWith('order.app.research:v1:')));assert.equal(f.calls.length,0);
     await assert.rejects(a.request('/drafts/simple'),error=>error.name==='AbortError');restored.dispose();isolated.dispose();

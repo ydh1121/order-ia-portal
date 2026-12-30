@@ -37,7 +37,15 @@ export async function createResearchQuoteRepository({window=globalThis.window,na
     const mode=match[1],store=getStore(mode,true),before=await store.load();check(signal);
     if(!before.ok)throw failure(503,'RESEARCH_DRAFT_'+before.status);
     const reply=result=>({mode,revision:result.revision,data:result.status==='EMPTY'?null:clone(result.data),updatedAt:null});
-    if(body===undefined||body===null)return reply(before);
+    if(body===undefined||body===null){
+      // A confirmed product reset outranks this mode's older local preview.
+      // Keep its revision for the next guarded save. An absent store still resumes.
+      if(before.status==='LOADED'){
+        const current=await getStore(mode).inspectCurrent();check(signal);
+        if(current.ok&&current.status==='RESET')return {...reply(before),data:null};
+      }
+      return reply(before);
+    }
     if(!body||typeof body!=='object'||Array.isArray(body)||!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<0||typeof body.requestKey!=='string'||!body.data)throw failure(422,'INVALID_DRAFT');
     const result=await store.commit(body.data,{expectedRevision:body.expectedRevision,expectedToken:before.versionToken,transactionId:body.requestKey,canCommit:()=>!disposed&&!signal?.aborted});
     check(signal);

@@ -110,7 +110,10 @@ export async function mountResearchApplication(config, environment) {
       win.history.replaceState(entry,'');
     }
     const url=researchRouteUrl(route,win.location.href);
-    const hasAppPrevious=replace?prior?.hasAppPrevious===true:prior?.research===true&&Boolean(prior.route);
+    // The operator lab is a separate document. Consume its fragment once; no return URL or run travels with it.
+    const fromOperator=win.location.hash==='#operator-preview'&&win.history.length>1&&url.searchParams.get('preview')==='single'&&
+      ['admin-orders','admin-payments','admin-analytics','admin-quotes','admin-buyers','admin-negotiations','admin-campaigns','admin-settlements'].includes(route.screen);
+    const hasAppPrevious=replace?(prior?.hasAppPrevious===true||fromOperator):prior?.research===true&&Boolean(prior.route);
     const catalogEntry=mountAdmin.catalogEntry(adapter,route);
     win.history[replace?'replaceState':'pushState']({research:true,hasAppPrevious,route,...(catalogEntry?{catalogEntry}:{}),...(quoteVerification?{quoteVerification}:{}),...(authReturn?{authReturn}:{})},'',url);
   }

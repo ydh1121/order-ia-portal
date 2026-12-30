@@ -78,7 +78,7 @@ export function renderProductLab(nonce,query=new URLSearchParams()){
 }
 
 export function bootProductLab(pages,buildDigest,mountFeedback,initialSelection=null){
- const $=id=>document.getElementById(id),dialog=$('live-dialog'),frame=$('product-frame'),emptyIntro=$('live-empty').innerHTML;
+ const $=id=>document.getElementById(id),dialog=$('live-dialog'),frame=$('product-frame'),frameTitle=frame.title,emptyIntro=$('live-empty').innerHTML;
  const make=(tag,value)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=value;return n;};
  const button=(label,fn)=>{const b=make('button',label);b.type='button';b.onclick=fn;return b;};
  let csrf='',runs=[],run=null,current=pages[0],nav=null,pin=false,anchor=null,commentRequest=null,dragged='',activeFrameUrl='',lastReceipt=null,documentId='',currentState='running',liveSource=null;
@@ -145,6 +145,17 @@ export function bootProductLab(pages,buildDigest,mountFeedback,initialSelection=
  }
  $('live-create').onclick=createRun;$('live-backups').onclick=backups;$('live-feedback').onclick=feedback;
  $('live-run').onchange=()=>{run=runs.find(r=>r.id===$('live-run').value)||null;openPage();};$('live-persona').onchange=openPage;$('live-width').onchange=openPage;$('live-reload').onclick=()=>{if(activeFrameUrl){lastReceipt=null;$('live-receipt').textContent='화면을 다시 불러오는 중이에요.';frame.src=activeFrameUrl;}};$('live-search').oninput=drawNav;$('live-menu').onclick=()=>$('product-lab').classList.toggle('nav-open');
+ // A preserved operator preview has no run, storage receipts or feedback target.
+ frame.addEventListener('load',()=>{
+  const doc=frame.contentDocument;
+  const preview=$('live-persona').value==='operator'&&doc?.documentElement?.dataset.productRuntime==='research-application'&&new URL(doc.URL).searchParams.get('preview')==='single';
+  if(!preview&&!$('live-source').hidden)return;
+  for(const id of ['live-source','live-proof','live-receipt'])$(id).hidden=preview;
+  $('live-pin').disabled=$('live-feedback').disabled=preview;
+  $('live-title').textContent=preview?doc.title:current.label;
+  frame.title=preview?doc.title:frameTitle;
+  if(preview||activeFrameUrl)$('live-open').href=preview?doc.URL.split('#')[0]:activeFrameUrl;
+ });
  $('live-pin').onclick=()=>{if(!run||current.kind==='reference')return;pin=!pin;$('live-pin').setAttribute('aria-pressed',String(pin));$('live-pin').classList.toggle('live-pin-active',pin);frame.contentWindow.postMessage({scope:'ORDER_PRODUCT_INSPECTION',runId:run.id,type:'pick',payload:pin},location.origin);};
  addEventListener('message',event=>{if(event.source!==frame.contentWindow||event.origin!==location.origin||event.data?.runId!==run?.id||event.data.persona!==$('live-persona').value||event.data.documentId!==documentId)return;const m=event.data;
   if(m.scope==='ORDER_PRODUCT_RUNTIME'&&m.type==='operation'){lastReceipt=m;$('live-receipt').textContent='서버 저장 확인 · '+m.path+' · '+(m.id||'')+' · r'+(m.revision||'?');}

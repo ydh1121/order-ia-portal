@@ -64,7 +64,9 @@ test('closing a workflow aborts its pending fixture request and restores the exa
 });
 
 test('billing explains zero and blank values beside the input without changing accounts or submitting',async t=>{
-  const v=await setup(t,{screen:'admin-billing'});v.mount();
+  const v=await setup(t,{screen:'admin-billing'});v.mount('draft');
+  assert.equal(v.root.querySelectorAll('.wf-status').length,1);
+  assert.ok(v.root.querySelector('.wf-form>.wf-status+.wf-actions'));
   const account=byLabel(v.root,'청구 계정'),amount=byLabel(v.root,'금액 직접 입력'),subject=byLabel(v.root,'청구 내용');
   await until(()=>account.options.length,'accounts');
   account.selectedIndex=-1;v.set(subject,'  ');v.set(amount,'0');
@@ -186,7 +188,15 @@ test('research document states use the workflow owner without recording a docume
       const ready=()=>state==='complete'?v.root.querySelector('.wf-status')?.textContent.includes(screen==='receipt'?'QA-RCT-':'QA-BILL-'):
         state==='error'?v.root.querySelector('.wf-status')?.dataset.error==='true':issue.getAttribute('aria-busy')==='true';
       await until(ready,screen+'/'+state);
-      assert.equal(v.adapter.fixture.inspect().data.receipts.length,0);
+      if(screen==='admin-billing'&&state==='error'){
+        const amount=byLabel(v.root,'금액 직접 입력');
+        assert.notEqual(v.root.ownerDocument.activeElement,amount,'opening an error preview must not steal focus');
+        for(const action of ['임시 저장','청구서 발급']){
+          const button=byText(v.root,action);button.focus();button.click();
+          assert.equal(v.root.ownerDocument.activeElement,amount,'a manual retry focuses the invalid amount');
+        }
+      }
+      assert.equal(v.adapter.fixture.inspect().data.billing.length,0);
       assert.equal(v.adapter.fixture.inspect().data.billing.length,0);
       assert.equal(v.requests.filter(request=>request.body).length,0);
       renderer.destroy();

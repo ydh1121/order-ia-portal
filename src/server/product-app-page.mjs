@@ -32,7 +32,7 @@ export function productBootstrap(nonce,context,panels,authSheet){return `<script
 export function injectProductContext(html,nonce,context,panels){
  return html.replace('</head>',()=>'<style>'+productFontCss+brandPanelUiCss+getProductUiBootstrap().css+notificationSettingsCss+(panels?.css||'')+'</style>'+productBootstrap(nonce,context,panels)+'</head>');
 }
-function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,panelState=null){
+function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,panelState=null,adminPreviews=null){
  const root=document.getElementById('order-single'),adapter=window.ORDER_APP_ADAPTER;
  let currentState=state,authSheet=null;
  const announce=()=>window.parent?.postMessage({scope:'ORDER_PRODUCT_RUNTIME',type:'ready',runId:adapter?.context.runId,persona:adapter?.context.persona,documentId:adapter?.context.documentId,screen,state:currentState,payload:{path:location.pathname+location.search},componentVariant:document.documentElement.dataset.productComponentVariant||null,source:adapter?.context.source},location.origin);
@@ -54,6 +54,10 @@ function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,pan
     const event=new CustomEvent('r3-onboarding-state',{cancelable:true,detail:{state:nextState,markup:next.innerHTML}});
     root.dispatchEvent(event);
     if(event.defaultPrevented){currentState=nextState;api.localState(nextState);const url=new URL(location.href);url.searchParams.set('state',nextState);history.replaceState(null,'',url);announce();return;}
+   }
+   // A review opens the original isolated preview, never a run-backed order.
+   if(adminPreviews&&Object.hasOwn(adminPreviews,next)&&(!nextState||nextState===adminPreviews[next])){
+    location.assign('/ia?'+new URLSearchParams({view:'research-r3',screen:next,state:adminPreviews[next],variant:'email',mode:'simple',preview:'single'})+'#operator-preview');return;
    }
    if(['admin-orders','admin-payments','customer-orders','order-detail','trade-documents'].includes(next)){next='store-purchase';nextState='select';}
    if(!(reviewLibrary&&next==='component-library')&&!['onboarding','login','signup','otp','password','terms','profile','account-settings','store-purchase','delivery-request','admin-shipments','supplier-shipments','admin-analytics','admin-revenue-rules','member-email-templates','business','proof','signature','receipt','admin-billing','admin-overview','drawer','passes','delivery-schedule','payment-settlements'].includes(next)){status('이 화면은 아직 제품 기능에 연결되지 않았어요. 기존 기록에서 설계를 검토할 수 있습니다.');return;}
@@ -137,6 +141,20 @@ export async function renderProductApplication(nonce,context,screen='store-purch
 export async function renderProductUiDocument(nonce,context,document,{reviewLibrary=false}={}){
  if(!document?.row||typeof document.body!=='string')return null;
  const {screen,state}=document.row;
+ // Only the owner-validated operator lab may link to these preserved destinations.
+ let adminPreviews=null;
+ if(context?.mode==='lab'&&context.persona==='operator'&&context.actor?.authenticated===true&&/^[a-f0-9]{32}$/.test(context.runId)){
+  if(screen==='admin-overview'&&['normal','empty'].includes(state))adminPreviews={'admin-quotes':'list'};
+  if(screen==='admin-revenue-rules'&&state==='settings')adminPreviews={'admin-settlements':'summary'};
+  if(screen==='admin-analytics'||screen==='admin-shipments'){
+   adminPreviews={'admin-orders':'list','admin-payments':'list','admin-analytics':'normal'};
+   if(screen==='admin-analytics'){
+    adminPreviews['admin-settlements']='summary';
+    if(state==='business-sales')Object.assign(adminPreviews,{'admin-buyers':'list','admin-negotiations':'list'});
+    if(state==='campaign-sales')adminPreviews['admin-campaigns']='normal';
+   }
+  }
+ }
  if(document.row.role==='admin')document={...document,css:(document.css||'')+adminControlsCss('#order-single[data-app-screen]')};
  if(['signup','otp','terms'].includes(screen))document={...document,mount:accountFeedbackRuntime(document.mount),css:(document.css||'')+accountFeedbackCss};
  if(!/^[a-f0-9]{16,128}$/.test(nonce)||!/^[-\w]{1,100}$/.test(screen)||!/^[-\w]{1,100}$/.test(state))throw Error('INVALID_PRODUCT_ROUTE');
@@ -144,5 +162,5 @@ export async function renderProductUiDocument(nonce,context,document,{reviewLibr
  // Authored families register their retained modules and may carry an earlier
  // global menu factory. Install the current common owner after registration,
  // before any consumer mounts, without rewriting those historical runtimes.
- return '<!doctype html><html lang="ko" data-product-runtime="canonical" data-product-screen="'+esc(screen)+'"'+(document.componentVariantId?' data-product-component-variant="'+esc(document.componentVariantId)+'"':'')+'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'+esc(document.row.label)+' · Order</title><style>'+productFontCss+css+(document.css||'')+brandPanelUiCss+brandAccountCss+getProductUiBootstrap().css+notificationSettingsCss+accountRecoveryCss+panels.css+(authSheet?.css||'')+(screen==='onboarding'?onboardingGooeyCss+eggMarketChartCss+passOrderCss:'')+'\nbody{margin:0;min-height:100dvh}#order-single{min-height:100dvh;max-width:100%;overflow-x:clip}</style>'+productBootstrap(nonce,context,panels,authSheet)+'</head><body>'+document.body+'<script nonce="'+nonce+'">'+brandMotionScript+'\n'+(screen==='onboarding'?'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n':'')+document.mount+'\n'+ 'window.mountBrandAccountMenu=('+browserFunction(mountBrandAccountMenu)+');'+'\n'+sharedCoreScript+'\n('+browserFunction(bootProductDocument)+')('+js(screen)+','+js(state)+','+js(screen==='onboarding'?sharedTemplates.introArtSource||null:null)+','+js(reviewLibrary)+','+js(screen==='profile'&&Object.hasOwn(accountPanelStates,state)?accountPanelStates[state]:null)+');</script></body></html>';
+ return '<!doctype html><html lang="ko" data-product-runtime="canonical" data-product-screen="'+esc(screen)+'"'+(document.componentVariantId?' data-product-component-variant="'+esc(document.componentVariantId)+'"':'')+'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'+esc(document.row.label)+' · Order</title><style>'+productFontCss+css+(document.css||'')+brandPanelUiCss+brandAccountCss+getProductUiBootstrap().css+notificationSettingsCss+accountRecoveryCss+panels.css+(authSheet?.css||'')+(screen==='onboarding'?onboardingGooeyCss+eggMarketChartCss+passOrderCss:'')+'\nbody{margin:0;min-height:100dvh}#order-single{min-height:100dvh;max-width:100%;overflow-x:clip}</style>'+productBootstrap(nonce,context,panels,authSheet)+'</head><body>'+document.body+'<script nonce="'+nonce+'">'+brandMotionScript+'\n'+(screen==='onboarding'?'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n':'')+document.mount+'\n'+ 'window.mountBrandAccountMenu=('+browserFunction(mountBrandAccountMenu)+');'+'\n'+sharedCoreScript+'\n('+browserFunction(bootProductDocument)+')('+js(screen)+','+js(state)+','+js(screen==='onboarding'?sharedTemplates.introArtSource||null:null)+','+js(reviewLibrary)+','+js(screen==='profile'&&Object.hasOwn(accountPanelStates,state)?accountPanelStates[state]:null)+(adminPreviews?','+js(adminPreviews):'')+');</script></body></html>';
 }

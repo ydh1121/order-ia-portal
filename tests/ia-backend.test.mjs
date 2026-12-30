@@ -343,6 +343,31 @@ test('public entry remains nonconfidential and private releases are confined to 
  // ordered catalogs remain addressable after the next research build is sealed.
  // Keep both deployed releases and the exact PR40 source used in the independent audit.
  const pinnedResearch=new Map([
+  // Preserve PR82's registration and error-recovery review.
+  ['eb799912c986b36aad5b23a02b4538005ba1ce3e3bfb5fc5b9412ff13ef1a9c2',{
+   pack:'1d47bc62da2832f097dd1ec147bbd73721a8e05003de5e8c4a38cd24d481ca79',
+   simple:'9f40d8cdf7c9d731ddbcb0e7913d81d25d2ad5f5a4f22ee36d133198f2ef79ef',detailed:'e37cfbc57a2b075ec5e47146e182af0055b9108ba9e522e2219519772ebb8bc6'
+  }],
+  // Retain both original catalogs and the sealed PR82 operator review pack.
+  ['29f3da2504f6fb64c60caf682b218c62c3e3e3ea6f1379529d93d91afa46056d',{
+   pack:'dbb6c0363bd54994fa90a87e18d1448e0cbd47bdb598952ab6584660209a69ae',
+   simple:'d90a155df1c52cd7e8dc147be3ea21268eb4d57ff44a32d231d21324c3ec09c6',detailed:'d25b1c2e131a666df4371e9cb01828b01a6ec9c7fd2d17e7d1538f7b808a218a'
+  }],
+  // Retain both original catalogs and the sealed PR82 second candidate pack.
+  ['36048f8d58699c832056e7602e948abcfe6a930a97fc3cea09c56745e52ccfbe',{
+   pack:'0613318c70105f1b2bbee2c3c79a637028b01a14e2080e01578f05f2052df39e',
+   simple:'7368957bbc3d17684ef93216087ebf93b016e078b796218bce9f304949e30566',detailed:'ecde5ae040fb6f145f050a883a33c40e650fe6d2ed1a62853bcd24a14a476683'
+  }],
+  // Retain both original catalogs and the sealed PR82 first candidate pack.
+  ['ad642ddfb4db08d9ddc3342f0fbc1518838c71a80f04f05045ed8f99bd767496',{
+   pack:'42e38bd765ebe4ecbd836b78ed5e216a8929efe7daabbf77684e3aef51b21c2e',
+   simple:'f6b544fa9b5961e0e59925c6539185ea2a7143a9a9d6a6efd45a5934ece00540',detailed:'3fdd8da77be725ac9c68234f2491d473375dc8fcdd0b5f4142c7e1d1c37abddb'
+  }],
+  // Retain both original catalogs and the sealed deployed PR81 pack.
+  ['cbaad4fecbcf3e777bf5e2647f8c17553900d153e41c1c6a67ec455f4c9faeca',{
+   pack:'7ace39db7765cb670cfed4c2dc06190a79630012b48406eb2e65777609597164',
+   simple:'39171c4d735e7021bb07a3f60f69555ad0530fcba90a27d5eafee198fea884d2',detailed:'c3d6dc3199e153847fd106ba3973a7afd95560e6cd1a5b3a67670d8a26b38ce3'
+  }],
   // Retain the deployed PR80 review and both catalogs before the compact sheet adjustment.
   ['4c82679798d1579b5b7eae1c62bcc98c6742b45a98519429a9506fd958fdd039',{
    pack:'0a74419e5bdfcaffaa9dafd161ad8d129dcc6ad9b7960d269222485b9a74e30c',

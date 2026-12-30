@@ -1,4 +1,6 @@
 import {readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {gunzipSync} from 'node:zlib';
 import {browserFunction} from '../../src/server/browser-source.mjs';
 import {installProductWorkflowMotion,productWorkflowMotionCss} from '../../src/server/product-workflow-motion.mjs';
 import {createDocumentSignaturePad,researchWorkflowPolishCss} from './authored/signature-library-v1.mjs';
@@ -27,8 +29,18 @@ function installLibraryPad(win,createPad,installWorkflow){
   }
   win.addEventListener('pagehide',()=>pad.destroy(),{once:true});
 }
+// Recorded signature boards include the entire workflow, even its unrelated
+// admin billing handlers. Reuse the issued bytes from the sealed PR81 source.
+const release=new URL('../../public/ia/research-releases/cbaad4fecbcf3e777bf5e2647f8c17553900d153e41c1c6a67ec455f4c9faeca.json.gz',import.meta.url);
+const script=JSON.parse(gunzipSync(await readFile(release))).assets['research/bootstrap.js'].body;
+const signatureSource=browserFunction(installProductWorkflowMotion).split('function receiptPaper(')[0];
+const start=script.indexOf(signatureSource);
+const workflow=script.slice(start,script.indexOf(',async:',start));
+if(start<0||createHash('sha256').update(workflow).digest('hex')!=='ec2535c4d0178b36b5bcc13c1592265aa309e56dcc7a30f32b51048ae4302640'){
+  throw Error('Check the issued signature field before publishing a new signature board');
+}
 function signatureLibraryMount(){
-  return '('+browserFunction(installLibraryPad)+')(window,'+browserFunction(createDocumentSignaturePad)+','+browserFunction(installProductWorkflowMotion)+');';
+  return '('+browserFunction(installLibraryPad)+')(window,'+browserFunction(createDocumentSignaturePad)+','+workflow+');';
 }
 
 const file=new URL('../../src/server/signature-library-runtime.gen.mjs',import.meta.url);

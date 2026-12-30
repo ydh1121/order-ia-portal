@@ -8,6 +8,8 @@ import {onRequest} from '../functions/ia/[[path]].js';
 import {handleIaRequest} from '../src/server/router.mjs';
 import {deriveVerifier,issueSession} from '../src/server/owner-session.mjs';
 import {catalog} from '../src/server/r3-ui/catalog.gen.mjs';
+import {adminSections} from '../src/server/research-app/admin-workspace.mjs';
+import {isBusinessSurface} from '../src/server/r3-business-session.mjs';
 
 const {JSDOM,VirtualConsole}=createRequire(new URL('./build-tools/package.json',import.meta.url))('jsdom');
 const origin='https://order-ia-portal.pages.dev';
@@ -59,9 +61,41 @@ async function workspace(t){
 }
 const text=root=>{const clone=root.cloneNode(true);for(const node of clone.querySelectorAll('style,script'))node.remove();return clone.textContent;};
 
+test('only the owner operator lab offers isolated previews for each approved administrator route',async t=>{
+  const f=await workspace(t);
+  const common=['admin-orders','admin-payments','admin-analytics'];
+  const routes=[
+    ['admin-analytics','business-sales',[...common,'admin-settlements','admin-buyers','admin-negotiations']],
+    ['admin-analytics','campaign-sales',[...common,'admin-settlements','admin-campaigns']],
+    ['admin-shipments','packing',common],
+    ['admin-overview','normal',['admin-quotes']],
+    ['admin-overview','empty',['admin-quotes']],
+    ['admin-overview','error',[]],
+    ['admin-revenue-rules','settings',['admin-settlements']]
+  ];
+  const entries=adminSections.flatMap(([,pages])=>pages);
+  for(const [screen,state,targets] of routes){
+    const expected=Object.fromEntries(targets.map(target=>[target,entries.find(row=>row[0]===target)[1]]));
+    for(const options of [{persona:'operator'},{persona:'guest'},{persona:'buyer'},{persona:'supplier'},{normal:true}]){
+      const res=await f.page(screen,state,options);
+      assert.equal(res.status,200);assert.equal(res.headers.get('Referrer-Policy'),'no-referrer');
+      const config=(await res.text()).match(/,(\{"admin-[^{}<>]+\})\);<\/script>/)?.[1];
+      assert.deepEqual(config?JSON.parse(config):{},options.persona==='operator'?expected:{},screen+'/'+state+' '+(options.persona||'ordinary product'));
+    }
+  }
+  for(const screen of new Set(routes.flatMap(([, ,targets])=>targets))){
+    const url=new URL('/ia',origin);
+    url.search=new URLSearchParams({view:'research-r3',screen,state:entries.find(row=>row[0]===screen)[1],preview:'single'});
+    assert.equal(isBusinessSurface(url),false);
+    const res=await onRequest({request:new Request(url),env:{}});
+    assert.equal(res.status,302);assert.match(res.headers.get('Location'),/^\/login[?]/);
+  }
+});
+
 test('direct product URLs cannot promote historical completion, order or sales examples to real state',async t=>{
   const f=await workspace(t);
-  const historical=[['account-settings','closed'],['signature','done'],['admin-shipments','delivered'],['supplier-shipments','delivered'],['admin-orders','detail'],['admin-analytics','normal']];
+  const historical=[['account-settings','closed'],['signature','done'],['admin-shipments','delivered'],['supplier-shipments','delivered'],['admin-orders','detail'],['admin-analytics','normal'],
+    ['admin-quotes','list'],['admin-buyers','list'],['admin-negotiations','list'],['admin-campaigns','normal'],['admin-settlements','summary']];
   for(const [screen,state] of historical)assert.ok(catalog.some(row=>row.screen===screen&&row.state===state),`the guarded state really exists in the preserved catalog: ${screen}/${state}`);
   for(const [screen,state] of [...historical,['admin-analytics','business']])for(const normal of [false,true]){
     const response=await f.page(screen,state,{persona:'operator',normal});
