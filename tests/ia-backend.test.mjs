@@ -724,6 +724,11 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['b90db7e15808f8c921e1879ab51c886d28d440db323919e4a88430119e37f089',{
    pack:'6f21308497aaac74a43c0367187da296822fda19211ad4e81497f7ff1b50775a',
    simple:'1516889d5684607adb0f22fadb2b2b6dd8c4820dc851ac781a987305eae6b43a',detailed:'46b74ac80f347595a8bc08367f9a7ded72e0a3d05375e0675e47f790c724be02'
+  }],
+  // PR85: keep the deployed release and its two immutable catalog identities.
+  ['84de80abf4d2c74d9f62c8fe1c796955a601ace233ada5158af586e334fd38db',{
+   pack:'26d97e7687df6dc97eac3fcae5a634569b815185070a219d912bb584e2d1ef4d',
+   simple:'ece9c0ef4842ea713ee0cba548aefa1c0132b9b3a55e54396db755336b7ae781',detailed:'06caf5127e8174fa4f547bbf4163621cf5bd9e3e59432931251adaa51ca43107'
   }]
  ]);
  for(const [build,identity]of pinnedResearch){

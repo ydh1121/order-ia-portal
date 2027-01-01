@@ -212,8 +212,13 @@ test('a PR54 pin retains its exact shared renderer while the unpinned screen mov
   assert.equal(await isR3ReviewTarget({...target,viewport:390},'MSG0585-R3'),false);
 });
 
-test('PR72 and PR73 signature examples replay their original 390px bytes only at the pinned width',async()=>{
+test('PR72 and PR73 signature examples and later releases replay their original 390px bytes only at the pinned width',async()=>{
   const examples=[
+    // PR85 deployment cd296c89. Both issued pin and recorded bytes must survive.
+    {id:'common/default/email',pin:'b293e01b3ee0b85bc3b0c63336b4acd2f9cd3b56393cda36370b3f086ed53b5e',
+     response:'f99b75a2f4a1638101cd6655f6506630cdeb3892091a6e68afbb6416a0698d11'},
+    {id:'component-library/components/email',pin:'5026fa9e0b26632d15d14708535aebe8dc9f0bb71d94db34fe378fb13a5187fa',
+     response:'17cc2eaa21daa9ae57d71db78c1a980dc3f2046a526c4dfa7222c174b2a010af'},
     // PR81 deployment c8f4250c, prior to the billing and navigation changes.
     {id:'common/default/email',pin:'218318dd1397bd4d0d82cd0c4131587c7f0a82535b8dd70ecc2a335ab049106a',
      response:'6091469993569d18c52970a49be21e5f92f1d1f8288528acf22b2cc19312e458'},

@@ -16,7 +16,7 @@ export function mountSavedBusinessPicker(app,environment,mountFilter,render=moun
  const manageHref=environment?'/ia?view=research-r3&screen=store-settings&state=list':window.ORDER_APP_CONTEXT?.pages?.businesses||'/ia?view=businesses-r3';
  return render(app,{document,window,member,readBusinesses,manageHref,mountFilter,
   simple:document.documentElement.dataset.r3QuoteMode==='simple',
-  openBusinessDirectory:environment&&(()=>environment.openBusinessDirectory()),
+  openBusinessDirectory:environment&&((opener)=>environment.openBusinessDirectory(opener)),
   requestAnimationFrame:fn=>environment.requestAnimationFrame(fn)},folders);
 }
 

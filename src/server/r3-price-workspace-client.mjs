@@ -386,11 +386,24 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
     const dialog=modal('이전 버전 검색',dateFields(state.doc.date,'version',true)+'<label>저장 버전<select name="revision" id="pw-version-results"></select></label>','불러오기',async data=>{const rev=data.get('revision');if(!rev)throw Error('선택한 날짜에 저장한 버전이 없습니다.');const choose=async()=>{await load(rev);state.folder=null;state.section='costs';render();notice('r'+rev+' 버전을 열었습니다. 수정 후 저장하면 새 버전으로 남습니다.');};if(state.dirty){closeModal();confirmAction('저장하지 않은 변경을 바꿀까요?','이전 버전을 열면 현재 편집 중인 변경이 바뀝니다. 임시저장 후 다시 열 수도 있습니다.',choose,'버전 열기');return false;}await choose();});
     const update=()=>{const form=new FormData(dialog.querySelector('form')),date=readDate(form,'version');dialog.querySelector('#pw-version-results').innerHTML=options(state.versions.filter(v=>v.date===date).map(v=>({value:v.revision,label:'r'+v.revision+' · '+({draft:'임시저장',apply:'반영',schedule:'예약'}[v.action])+' · '+new Date(v.savedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})})),null);};bindDate(dialog,update);update();
   }
-  function upload(official=false){
-    const section=state.section,carrierId=state.carrier,input=document.createElement('input');input.type='file';input.accept='.xlsx,.csv,.tsv';input.onchange=safe(async()=>{const file=input.files?.[0];if(!file)return;notice('엑셀을 읽는 중입니다.');state.busy=true;$('#pw-main').inert=true;$('#pw-nav').inert=true;try{const data=await reader.read(await file.arrayBuffer(),file.name);
+  function upload(opener,official=false){
+    const section=state.section,carrierId=state.carrier,input=document.createElement('input');input.type='file';input.accept='.xlsx,.csv,.tsv';input.onchange=safe(async()=>{const file=input.files?.[0];if(!file)return;
+      const reading='엑셀을 읽는 중입니다.';
+      notice(reading);state.busy=true;$('#pw-main').inert=true;$('#pw-nav').inert=true;
+      let data;
+      try{data=await reader.read(await file.arrayBuffer(),file.name);}
+      finally{
+        state.busy=false;
+        if(!destroyed){
+          $('#pw-main').inert=false;$('#pw-nav').inert=false;
+          if($('#pw-notice').textContent===reading)notice('');
+          opener?.focus({preventScroll:true});
+        }
+      }
+      if(destroyed)return;
       const desired={costs:'개별 비용',classification:'상품 분류',carriers:'배송수단',products:'판매 상품'}[section],sheet=official?data.sheets[0]:data.sheets.find(s=>s.name===desired)||data.sheets[0];
       modal(official?'공식 운임표 가져오기':'엑셀 가져오기 확인','<p>'+esc(file.name)+' · '+esc(official?data.sheets.length+'개 시트':sheet.name)+'</p>'+(data.warnings.length?'<p>'+esc(data.warnings.join(' '))+'</p>':'')+'<div class="pw-table-scroll"><table><tbody>'+sheet.rows.slice(0,8).map((r,i)=>'<tr>'+r.map(v=>'<'+(i===0?'th':'td')+'>'+esc(v)+'</'+(i===0?'th':'td')+'>').join('')+'</tr>').join('')+'</tbody></table></div>'+(section==='costs'&&!official?'<label class="pw-check"><input type="checkbox" name="replace"> 파일에 있는 난각번호의 판수 구간을 통째로 교체</label><p>기본은 같은 최소 판수의 값만 갱신합니다. 통째로 교체하면 파일에 없는 구간과 그 구간의 포장비가 삭제됩니다.</p>':'')+'<p>미리보기에는 처음 8행이 표시됩니다. 가져온 뒤 저장 버튼으로 반영하세요.</p>','가져오기',form=>{const imported=official?null:importWorkbook(model,state.doc,data,section,{replaceRanges:form.has('replace')});change(()=>{if(official){const c=state.doc.carriers.find(x=>x.id===carrierId);if(!c)throw Error('배송수단이 변경되었습니다. 파일을 다시 선택해 주세요.');c.official={name:file.name.slice(0,100),sheets:data.sheets};}else {state.doc=imported.document;if(!state.doc.shells.some(s=>s.id===state.shell))state.shell=state.doc.shells[0].id;}});notice('엑셀을 가져왔습니다. 내용을 확인하고 저장해 주세요.');});
-    }finally{state.busy=false;$('#pw-main').inert=false;$('#pw-nav').inert=false;render();}});input.click();
+    });input.click();
   }
   listen(root,'click',safe(async event=>{
     const b=event.target.closest('button');if(!b||b.closest('.pw-dialog,.pw-bubble'))return;
@@ -431,7 +444,7 @@ export function mountPriceWorkspace(root,model,reader,importWorkbook,mountTree,s
     if(b.dataset.productEdit){editProduct(b.dataset.productEdit);return;}
     if(b.dataset.productRanges){productRanges(b.dataset.productRanges);return;}
     if(b.dataset.deleteProduct){removeItem('products',b.dataset.deleteProduct,'판매 상품을 삭제합니다. 이전 버전은 유지됩니다.');return;}
-    const actions={draft:()=>save('draft'),save:confirmSave,versions,active:async()=>{await refreshPublication();if(!state.effective)return;const go=async()=>{await load(state.effective.revision);state.folder=null;state.section='costs';render();};if(state.dirty)confirmAction('현재 적용본을 열까요?','저장하지 않은 변경을 바꾸고 현재 적용 중인 단가표를 엽니다.',go,'적용본 열기');else await go();},upload:()=>upload(false),'upload-official':()=>upload(true),'add-shell':editShell,'add-grade':()=>editGrade(),'add-pack':()=>editPack(),'add-product':()=>editProduct(),'add-range':addRange,'add-carrier':addCarrier,'add-delivery-rule':()=>editDeliveryRule(),'consumer-markup':consumerMarkup,'clear-consumer-selection':()=>{state.productSelection.clear();state.productAnchor=null;refreshProductSelection();},
+    const actions={draft:()=>save('draft'),save:confirmSave,versions,active:async()=>{await refreshPublication();if(!state.effective)return;const go=async()=>{await load(state.effective.revision);state.folder=null;state.section='costs';render();};if(state.dirty)confirmAction('현재 적용본을 열까요?','저장하지 않은 변경을 바꾸고 현재 적용 중인 단가표를 엽니다.',go,'적용본 열기');else await go();},upload:()=>upload(b),'upload-official':()=>upload(b,true),'add-shell':editShell,'add-grade':()=>editGrade(),'add-pack':()=>editPack(),'add-product':()=>editProduct(),'add-range':addRange,'add-carrier':addCarrier,'add-delivery-rule':()=>editDeliveryRule(),'consumer-markup':consumerMarkup,'clear-consumer-selection':()=>{state.productSelection.clear();state.productAnchor=null;refreshProductSelection();},
       pg:()=>change(()=>model.pg(state.doc,!state.doc.pg.applied)),undo:()=>restoreHistory(state.undo,state.redo),redo:()=>restoreHistory(state.redo,state.undo),
       'delete-shell':()=>removeItem('shells',shell().id,'선택한 난각번호의 단가·포장비·판매 상품이 삭제됩니다. 이전 버전은 유지됩니다.'),'clear-selection':()=>{state.selection.clear();state.anchor=null;refreshSelection();},'clear-carriers':()=>change(()=>{for(const k of state.selection){const [g,p]=k.split('/');packRule(g,p).carriers=[];}}),
       'delete-carrier':()=>removeItem('carriers',state.carrier,'배송수단을 삭제하고 상품 분류의 연결도 해제합니다. 이전 버전은 유지됩니다.'),'delete-official':()=>confirmAction('공식 운임표를 삭제할까요?','현재 버전의 운임표를 삭제합니다.',()=>change(()=>state.doc.carriers.find(c=>c.id===state.carrier).official=null),'삭제')};

@@ -42,7 +42,6 @@ export const researchAuthPolishCss=researchAuthMotionCss+strengthCss+String.raw`
 @media(hover:hover){.ds .product-auth-sheet .order-recovery [data-close]:hover{background:#f2f4f6;color:#191f28}}
 .ds .product-auth-sheet .auth-sheet .order-recovery [data-step=methods] button{padding-inline:6px;min-width:0;font-size:clamp(11.5px,3.95cqi,13px)}
 .ds .product-auth-sheet .auth-sheet .order-recovery [data-choose]>span:last-child{min-height:auto;max-width:none;white-space:nowrap}
-@media(forced-colors:none){.ds .product-auth-sheet .order-recovery :is(button,.lookup-title):focus-visible{outline:none;box-shadow:none}}
 .ds .product-auth-sheet .order-recovery [data-step]:is([data-step=passkey],[data-step=social],[data-step=found],[data-step=failed],[data-step=received]){text-align:center;word-break:keep-all}
 .ds .product-auth-sheet .order-recovery .lookup-title{font-size:17px;line-height:1.5;letter-spacing:-.035em}
 .ds .product-auth-sheet .order-recovery .lookup-note{margin:0 0 8px;overflow-wrap:anywhere}

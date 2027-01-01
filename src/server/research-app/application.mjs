@@ -318,6 +318,9 @@ export async function mountResearchApplication(config, environment) {
     // Workflow scenes reuse the same container as onboarding and account
     // pages. A prior visit must not alter the next scene's style or pin path.
     page.classList.remove('research-workflow');
+    delete page.dataset.appConnection;
+    delete page.dataset.researchSceneConnection;
+    delete page.dataset.businessVerificationId;
   }
   function removeDocumentChrome(scope){
     // The parent app alone owns the brand; remove the inherited page chrome at
@@ -343,14 +346,14 @@ export async function mountResearchApplication(config, environment) {
     route={...researchRoute({screen:'quote-result',state,mode},route),kind:'quote'};
     pageRoute=route;
   }
-  let ledgerReturn=null;
+  let ledgerReturn=null,directoryReturn=null;
   async function mountPage(next,sequence,{restartQuote=false,introScene=null,priceSelected=false,quoteFixtureScope=false,resumeIssued=false}={}){
     const issuedId=new URL(win.location.href).searchParams.get('quote')||'';
     if(next.screen==='quote-result'&&!fixtureSelecting&&(resumeIssued||!config.inspect&&/^[a-z0-9_-]{1,128}$/i.test(issuedId))){
       // The isolated calculator's locked example has no receipt to reread.
       // Keep its locked controls and input focus without issuing another quote.
       if(resumeIssued&&!issuedId&&workspace?.fixtureScope&&workspace.mode===next.mode&&authenticated()&&
-        quote.querySelector('#page-result.active [data-order-result][data-state=unverified] .oq-actions [data-action=verify]')){
+        quote.querySelector('#page-result.active [data-order-result][data-state=unverified] [data-action=verify]')){
         clearPage();page.hidden=true;quote.hidden=false;pricing.hidden=true;
         markWorkspaceResult(next.mode);
         return true;
@@ -360,6 +363,12 @@ export async function mountResearchApplication(config, environment) {
       // only its explicitly isolated examples.
       await mountPage(researchRoute({screen:'q1',mode:next.mode}),sequence);
       if(sequence!==epoch||disposed||!workspace.navigate({page:'result'}))return false;
+      // The product keeps the result inert until the outgoing form has faded.
+      const leaving=quote.querySelector('#page-form.leaving');
+      if(leaving){
+        await Promise.allSettled((leaving.getAnimations?.()||[]).map(animation=>animation.finished));
+        if(sequence!==epoch||disposed)return false;
+      }
       markWorkspaceResult(next.mode);
       return true;
     }
@@ -435,7 +444,12 @@ export async function mountResearchApplication(config, environment) {
           if(change.type==='back')return back.click();
           if(change.type==='mode')return navigate({screen:'q1',mode:change.mode},{quoteFixtureScope:fixtureScope});
           if(change.type==='application'&&change.screen==='business'&&route.screen==='quote-result'&&route.kind==='quote'&&isQuoteLock(route.state))return startQuoteVerification('verify','workspace');
-          if(change.type==='application')return navigate(change);
+          if(change.type==='application'){
+            if(change.screen==='store-settings'&&change.opener?.isConnected){
+              directoryReturn={opener:change.opener,y:win.scrollY};
+            }
+            return navigate(change);
+          }
           if(change.type!=='quote')return;
           if(change.page==='home')return navigate({screen:'onboarding',state:authenticated()?'member-4':'guest-4'});
           if(change.page==='result'){markWorkspaceResult(route.mode);updateLocation(true);emit();}
@@ -454,7 +468,9 @@ export async function mountResearchApplication(config, environment) {
             pageRoute=route=researchRoute({screen:state.step,mode:route.mode},route);syncHeader(route);updateLocation(true);emit();
           }
         },signal});
-      else await workspace.navigate({step:next.screen==='quote-review'?'review':next.screen});
+      else if(!(next.screen==='q3'&&directoryReturn?.opener.isConnected&&workspace.inspect().step==='q3')){
+        await workspace.navigate({step:next.screen==='quote-review'?'review':next.screen});
+      }
       if(scenarioFixtureScope&&workspace.applyScenario)await workspace.applyScenario({screen:next.screen,state:next.state});
       pageRoute=next;return;
     }
@@ -654,7 +670,7 @@ export async function mountResearchApplication(config, environment) {
       else if(next.kind==='account'){
         authSheet?.close?.({immediate:true});
         const workingAccount=config.accountRun&&(next.screen==='profile'&&next.state==='restricted'||next.screen==='account-settings'&&next.state==='normal');
-        const panel=next.screen==='account-settings'&&['sessions','normal','notifications'].includes(next.state)?next.state==='sessions'?'profile.sessions':next.state==='normal'?'profile.account':'notifications':workingAccount?'profile.account':input.panel||(next.screen==='profile'?next.panel:next.screen==='account-settings'&&next.state==='edit'?'profile.personal':['account-settings','saved-quote','delivery-schedule'].includes(next.screen)?(next.screen==='account-settings'?'profile':'manage')+'.research.'+next.screen+'.'+next.state:next.panel);
+        const panel=next.screen==='account-settings'&&['sessions','normal','notifications','edit'].includes(next.state)?next.panel:workingAccount?'profile.account':input.panel||(next.screen==='profile'?next.panel:['account-settings','saved-quote','delivery-schedule'].includes(next.screen)?(next.screen==='account-settings'?'profile':'manage')+'.research.'+next.screen+'.'+next.state:next.panel);
         if(!authenticated())return await navigate({screen:'login',state:'empty',parent});
         activeAccountPanel=panel||'root';brandMenu?.open?.(panel,{title:panel==='profile.sessions'?'연결된 기기':panel==='profile.connections'?'간편 로그인':next.screen==='saved-quote'&&next.state==='expired'?'만료된 오더 패스':accountPanelStates[next.state]?.[1]||panelTitles[next.screen]||null,parents:true});
       }else{
@@ -697,6 +713,18 @@ export async function mountResearchApplication(config, environment) {
     const returning=route.screen==='quote-result'&&(quoteVerification||resumeIssued);
     if(route.kind!=='auth'&&!pinLookup(route)&&route.screen!=='business')quoteVerification=null;
     syncHeader(route);
+    if(directoryReturn&&route.screen==='store-settings'){
+      win.scrollTo({top:0,behavior:'instant'});
+      back.focus({preventScroll:true});
+    }else if(directoryReturn){
+      const restore=directoryReturn;directoryReturn=null;
+      // The browser restores its own offset at the end of popstate.
+      if(!history&&route.screen==='q3')win.requestAnimationFrame(()=>{
+        if(disposed||sequence!==epoch||route.screen!=='q3'||!restore.opener.isConnected)return;
+        win.scrollTo({top:restore.y,behavior:'instant'});
+        restore.opener.focus({preventScroll:true});
+      });
+    }
     if(history&&!scenario&&route.screen==='notifications'&&doc.activeElement===doc.body)back.focus({preventScroll:true});
     if(verifying||returning){
       if(win.scrollY)win.scrollTo({top:0,behavior:'instant'});
@@ -748,6 +776,9 @@ export async function mountResearchApplication(config, environment) {
     const anchor=event.target.closest('a[href]');if(!anchor||event.defaultPrevented)return;
     const href=new URL(anchor.href,win.location.href);if(href.origin!==win.location.origin)return;
     const view=href.searchParams.get('view');
+    if(adapter.fixture&&route.kind==='pricing'&&pricing.contains(anchor)&&anchor.matches('.pw-text-link')&&view==='pricing-r3'&&href.searchParams.get('mode')==='contract'){
+      event.preventDefault();navigate({screen:'admin-contracts',state:'list'});return;
+    }
     if(['simple-r3','detailed-r3','product-r3','businesses-r3','roles-r3','pricing-r3'].includes(view)){event.preventDefault();navigate({screen:view==='product-r3'?href.searchParams.get('screen'):view==='businesses-r3'?'store-settings':view==='roles-r3'?'role-'+(href.searchParams.get('menu')||'consult'):view,state:href.searchParams.get('state')});}
   },{signal});
   win.addEventListener('popstate',async event=>{
@@ -802,7 +833,7 @@ function mountResearchQuickTools({root,api,loadScene,authenticated,signal}){
     const ended=route.screen==='session-access'||route.screen==='account-settings'&&route.state==='closed';
     const dialApi=ended?visitor:api;
     if(signal.aborted||(!ended&&!authenticated())||route.screen==='onboarding'||root.querySelector('#order-app-page .quick-pin')||route.screen==='account-settings'&&route.state==='withdraw'||root.querySelector('.ob .ob-quick')||
-      ['auth','sheet'].includes(route.kind)||!win.ORDER_ADMIN_MOTION?.mountGooey){clear();return;}
+      ['auth','sheet','pricing'].includes(route.kind)||root.querySelector('#order-app-page:not([hidden])[data-admin-workspace]')||!win.ORDER_ADMIN_MOTION?.mountGooey){clear();return;}
     const next=dialApi.applicationHeader.menu;
     const nextKey=dialApi.adapter?.context?.persona;
     if(life&&owner===next&&key===nextKey)return;

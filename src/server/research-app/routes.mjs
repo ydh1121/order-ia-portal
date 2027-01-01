@@ -61,7 +61,11 @@ export function researchRoute(input={}, previous={},accountRun) {
   if(screen==='profile'&&Object.hasOwn(accountPanelStates,state))panel=accountPanelStates[state][0];
   if(screen==='profile'&&state==='connections')panel='profile.account';
   if(screen==='profile'&&state==='device')panel='notifications';
-  if(screen==='account-settings'&&state==='sessions')panel='profile.sessions';
+  if(screen==='account-settings'){
+    if(state==='sessions')panel='profile.sessions';
+    if(state==='edit')panel='profile.personal';
+    if(state==='notifications')panel='notifications';
+  }
   if(managementPage)panel=null;
   return {screen,state,variant,mode,kind,parent,panel};
 }

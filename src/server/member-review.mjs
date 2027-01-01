@@ -125,7 +125,7 @@ async function buyerPriceGuide(){
       rules('.obm-panel .product-panel-body .btn{','.obm-panel .product-panel-body :is(.ops-table-wrap',productPanelCss)+
       rules('.obm-panel .product-panel-body h1,','.obm-panel .product-panel-body .note{',productPanelCss)+
       '@scope (.obm-panel .obm-panel-content:has(>.research-scene-panel[data-app-screen=passes])){'+panel+base.slice(base.indexOf('.ds{'))+
-      titleWeight+
+      titleWeight+':scope{'+rules('--duration-quick:', ';',base)+'}:scope .pass-search [data-search-detail] .ticket-item small{font-size:revert}'+
       rules('.ds .icon-btn{','.ds .btn{display')+rules('.ds .btn.wide{','.ds .btn.is-loading{')+
       rules('.ds .row{','.ds .stack{')+rules('.ds .empty{','.ds .check-row{')+
       rules('.ds .segmented{','.ds .spinner{')+passSearchTagCss+
@@ -174,12 +174,14 @@ function runMemberReview(commit,protocol,examples,createResearchPriceStore){
     port?.close();port=null;frame?.remove();frame=null;
   }
   function mount(mode){
+    const restoreFocus=mode&&document.hasFocus()&&document.activeElement===frame;
     dispose();
     frame=document.createElement('iframe');
     frame.title='합성 계정으로 정규본 검수';
     frame.setAttribute('sandbox','allow-scripts');
     frame.src='/ia?view=member-review&frame=1'+(mode==='simple'?'&mode=simple':'')+(mode?'#/form':'');
     stage.append(frame);
+    if(restoreFocus)frame.focus({preventScroll:true});
     render();
   }
   function reset(){member=null;save();mount();}

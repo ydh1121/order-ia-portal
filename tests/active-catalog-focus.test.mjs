@@ -11,7 +11,7 @@ test('live catalogue and scoped panel suppress inherited rings and retain semant
     const live = activeCatalogFocusCss(source);
     for (const selector of [' :focus-visible', ' .ops-file-drop:focus-within']) {
       const target = prefix + selector;
-      assert.ok(live.includes(target + '{outline:0}'));
+      assert.ok(!live.includes(target + '{outline:0}'));
       assert.ok(live.includes('@media(forced-colors:active){' + target + '{outline:2px solid Highlight;'));
     }
     assert.doesNotMatch(live, /outline:\s*3px solid #(?:8ca8ff|315de65c)/);

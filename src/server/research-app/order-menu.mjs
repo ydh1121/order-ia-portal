@@ -40,7 +40,7 @@ export function mountResearchOrderMenu({brand,adapter,signal,getRoute,onChoose,b
 /** Select only declarations owned by the pinned regular stylesheet. The host
  * adds its member-only wordmark/icons and right-aligned toolbar placement. */
 const toolbarField=':is(#order-single,.obm-panel.ds) .order-toolbar-choice';
-export const orderToolbarFocusCss=`${toolbarField}>.order-toolbar-trigger:focus-visible{outline:0}@media(forced-colors:active){${toolbarField}>.order-toolbar-trigger:focus-visible{outline:2px solid Highlight;outline-offset:2px}}`;
+export const orderToolbarFocusCss=`@media(forced-colors:active){${toolbarField}>.order-toolbar-trigger:focus-visible{outline:2px solid Highlight;outline-offset:2px}}`;
 
 export function researchOrderMenuCss(regularCss, {toolbarOnly=false}={}){
   const rule=(selector)=>{
@@ -68,7 +68,7 @@ export function researchOrderMenuCss(regularCss, {toolbarOnly=false}={}){
 #order-single .research-order-menu[hidden],#order-single .research-order-menu [hidden]{display:none!important}
 #order-single .research-order-trigger{position:relative;display:flex;align-items:center;justify-content:flex-start;gap:4px;height:44px;min-height:44px;margin:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;border-radius:8px;cursor:pointer;touch-action:manipulation}
 #order-single .research-order-trigger:is(:hover,:active){background:transparent}
-#order-single .research-order-trigger:focus-visible,#order-single .research-order-row:focus-visible{outline:0}@media(forced-colors:active){#order-single .research-order-trigger:focus-visible,#order-single .research-order-row:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
+@media(forced-colors:active){#order-single .research-order-trigger:focus-visible,#order-single .research-order-row:focus-visible{outline:2px solid Highlight;outline-offset:2px}}
 /* Match the canonical direct-child geometry after moving the same node into
    the one native button. The word's x/y, size and font never animate. */
 #order-single .order-product-brand.obm-brand .research-order-trigger>.brand-word{position:relative;top:2.5234375px;display:block;box-sizing:border-box;flex:none;width:auto;height:25px;margin:0;font:inherit;line-height:25px;letter-spacing:inherit}

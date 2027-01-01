@@ -56,7 +56,6 @@ const retainedStack = '#order-single .qa-quote .qf-stack:focus-within';
 const withoutError = ':not(:where([aria-invalid=true],.is-error,.has-error,.is-over,[aria-invalid=true] *,.is-error *,.has-error *))';
 export const retainedControlFocusCss = `
 @media(forced-colors:none){
-  ${retainedButton}${withoutError},${retainedStack}${withoutError}:not(:has([aria-invalid=true])){outline:0}
   #order-single .obm-panel .obm-row:focus-visible:not(:hover){background:transparent}
   #order-single .ob .ob-quick-items button:focus-visible:not(:hover,:active){background:#292f32}
 }
@@ -68,7 +67,7 @@ export const retainedControlFocusCss = `
 
 export const selectionControlsCss = `
 :root{--order-choice-size:20px;--order-choice-target:44px;--order-control-neutral:#617387;--order-control-active:#315de6;--order-control-error:#d33443;--order-control-disabled:#8b95a1}
-label.order-choice-row{position:relative;align-items:center;cursor:pointer}
+label.order-choice-row:where(:not(.q4-check-row)){position:relative;align-items:center;cursor:pointer}
 label.order-choice-row:not(.q4-check-row):not([hidden]){display:flex}
 label.order-choice-row:has(input:disabled){cursor:default}
 label.order-choice-row>.order-choice-mark{
@@ -110,16 +109,17 @@ label.q4-check-row--multiline>.order-choice-mark{align-self:flex-start}
 .q4-regular-dialog .order-choice-mark.q4-just-checked{animation:none}
 @media(prefers-reduced-motion:reduce){label.order-choice-row>.order-choice-mark,label.order-choice-row>.order-choice-mark path{transition:none}}
 @media(forced-colors:active){label.order-choice-row>.order-choice-mark{forced-color-adjust:none;color:Canvas;border-color:CanvasText;background:Canvas}label.order-choice-row>input:checked+.order-choice-mark{color:HighlightText;background:Highlight;border-color:Highlight}label.order-choice-row>input:disabled+.order-choice-mark{color:GrayText;border-color:GrayText}}
+.research-notification-back-direction svg{color:var(--order-control-neutral)}
 ${retainedControlFocusCss}
 `;
 
-export const directionalControlsCss = `
-:is(.t-acc-chevron,.ui-chevron,.obm-chevron,.research-notification-back-direction,.t-learn-chevron) svg{color:var(--order-control-neutral)}
-:is([data-complete=true]>.accordion-trigger,[aria-current=page],[aria-selected=true],.t-learn:hover) :is(.t-acc-chevron,.ui-chevron,.t-learn-chevron) svg{color:var(--order-control-active)}
-:is([data-order-error-stage=true]>.accordion-trigger,[data-error=true]>.accordion-trigger,[data-order-invalid=true]>.accordion-trigger,[aria-invalid=true]) :is(.t-acc-chevron,.ui-chevron) svg{color:var(--order-control-error)}
-:is(button:disabled,[aria-disabled=true]) :is(.t-acc-chevron,.ui-chevron,.t-learn-chevron) svg{color:var(--order-control-disabled)}
-:is(.btn.primary,.primary[aria-current=page]) .t-learn-chevron svg{color:inherit}
-`;
+export {directionalControlsCss} from '../order-engine/browser/notification-preferences-ui.mjs';
+
+// Keep catalogue defaults at the same cascade proximity in each host.
+export function scopeCatalogCss(css,limit='') {
+  const rules=css.replace(/:root(?=\s*\{)/g,':scope').replace(/(^|[{},\s])html(?=[\s,.#[:{>+~])/g,'$1:scope');
+  return '@scope (html)'+limit+'{\n'+rules+'\n}\n';
+}
 
 // The immutable catalogue and its panel-scoped projection share this fallback.
 // Adapt the generic declaration for live documents without outranking their
@@ -128,7 +128,7 @@ export function activeCatalogFocusCss(css) {
   const generic = /((?:\.obm-panel)?\.ds (?:\.ops-file-drop:focus-within|:focus-visible))\s*\{\s*outline:\s*3px solid #8ca8ff;\s*outline-offset:\s*3px;?\s*\}/g;
   const calculator = /((?:\.qa-(?:quote|admin) (?:button|input|select):focus-visible(?:,\s*)?)+)\s*\{\s*outline:\s*3px solid #315de65c;\s*outline-offset:\s*3px;?\s*\}/g;
   const focus = (_, selector) =>
-    selector + '{outline:0}@media(forced-colors:active){' + selector + '{outline:2px solid Highlight;outline-offset:2px}}';
+    '@media(forced-colors:active){' + selector + '{outline:2px solid Highlight;outline-offset:2px}}';
   return css.replace(generic, focus).replace(calculator, focus)
     .replace(/\.qa-admin \.qa-cost-day:hover,\s*\.qa-admin \.qa-cost-day:focus-visible/g, '.qa-admin .qa-cost-day:hover');
 }

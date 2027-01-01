@@ -187,7 +187,16 @@ test('sales review calculates business and campaign totals, filters dates and ta
     search.value='';search.dispatchEvent(new w.Event('input'));period.value='previous';period.dispatchEvent(new w.Event('change'));
     assert.equal(total('orders'),'1건');assert.equal(total('net'),state==='business-sales'?'49,600원':'348,000원');
     period.value='month';period.dispatchEvent(new w.Event('change'));
-    search.value=state==='business-sales'?'QA-B-1103':'QA-C-1104';search.dispatchEvent(new w.Event('input'));
+    const id=state==='business-sales'?'QA-B-1103':'QA-C-1104';
+    const range=()=>[$('[data-sales-from]').value,$('[data-sales-to]').value];
+    const dates=range(),before=calls.length;
+    [...root.querySelectorAll('[data-sales-source-rows] button')].find(button=>button.textContent===id).click();
+    assert.equal(search.value,id);assert.deepEqual(range(),dates);assert.equal(calls.length,before);
+    assert.equal($('[data-sales-source-rows] button').textContent,id);
+    if(state==='campaign-sales'){
+      const partner=$('[data-qa-go=partner-settlements]');
+      assert.ok(partner.disabled&&partner.title);assert.equal($('[data-qa-go=admin-settlements]').disabled,false);
+    }
     assert.equal(total('orders'),'1건');assert.equal(total('net'),'0원');assert.equal(total('unpaid'),'0원','cancelled orders do not become unpaid after refund');
     search.value='no-such-target';search.dispatchEvent(new w.Event('input'));assert.equal($('[data-sales-empty]').hidden,false);assert.equal(total('orders'),'0건');
     search.value='';$('[data-sales-from]').value='2026-11-20';$('[data-sales-to]').value='2026-11-01';$('[data-sales-from]').dispatchEvent(new w.Event('input'));assert.equal($('[data-sales-error]').hidden,false);assert.equal(total('net'),'0원','invalid period must not retain stale totals');

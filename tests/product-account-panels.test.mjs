@@ -54,6 +54,14 @@ async function workspace(t){
   };
   for(const script of w.document.querySelectorAll('script'))if(!script.src)w.eval(script.textContent);
   await w.ORDER_APP_ADAPTER.ready;await tick();
+  if(persona==='operator'&&new URL(url).searchParams.get('screen')==='admin-shipments'){
+   const root=w.document.getElementById('order-single');
+   assert.equal(root.dataset.adminWorkspace,'admin-shipments');
+   assert.equal(root.querySelector('.aw-bar button')?.textContent,'전체 메뉴');
+   assert.equal(root.querySelector('.obm-brand'),null);
+   assert.deepEqual(errors,[]);
+   return {w,root};
+  }
   const brand=w.document.querySelector('.obm-brand'),menu=brand.__orderAccountMenu,panel=menu.panel,svg=brand.querySelector('svg');
   const open=async id=>{
    menu.close({immediate:true});menu.open('manage');assert.equal(menu.show(id),true);

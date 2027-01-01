@@ -1,6 +1,6 @@
 import {mountResearchRegistration,createQaRecoveryClient} from './recovery-registration.mjs';
 import {mountRecoveryRegistration} from '../product-ui/account-recovery.mjs';
-import {createAccountViews,linkStrength,mountOptionalChoice,mountLookupProviders} from '../order-engine/browser/account-access.mjs';
+import {createAccountViews,fieldMessageDuration,linkStrength,mountOptionalChoice,mountLookupProviders} from '../order-engine/browser/account-access.mjs';
 import {browserFunction} from '../browser-source.mjs';
 import {fitAuthEditor,revealSheetField} from '../order-engine/browser/bottom-sheet.mjs';
 import {installResearchAuthPolish} from './auth-polish.mjs';
@@ -21,7 +21,7 @@ export function researchLoginMessageSource(source){
     if(opts.error)opts={...opts,error:fieldCopy(opts.error)};`);
   replace("const hint=isEmail?'my@order.ooo':placeholder||label;", "const hint=isEmail?'my@order.ooo':fieldCopy(placeholder||label);");
   replace("function setFieldError(input,message='') {","function setFieldError(input,message='') {\n    message=fieldCopy(message);");
-  replace('errorTimers.delete(input);\n    }, 1800);',"errorTimers.delete(input);\n    }, input.closest('[data-auth-screen=login]')?5000:1800);");
+  replace('errorTimers.delete(input);\n    }, 1800);',"errorTimers.delete(input);\n    }, ("+browserFunction(fieldMessageDuration)+")(input.closest('[data-auth-screen]')?.dataset.authScreen,input.name));");
   return source;
 }
 

@@ -79,7 +79,9 @@ test('only the owner operator lab offers isolated previews for each approved adm
     for(const options of [{persona:'operator'},{persona:'guest'},{persona:'buyer'},{persona:'supplier'},{normal:true}]){
       const res=await f.page(screen,state,options);
       assert.equal(res.status,200);assert.equal(res.headers.get('Referrer-Policy'),'no-referrer');
-      const config=(await res.text()).match(/,(\{"admin-[^{}<>]+\})\);<\/script>/)?.[1];
+      const html=await res.text();
+      assert.equal(html.includes('function mountAdminNavigation('),options.persona==='operator',screen+'/'+state+' protected menu');
+      const config=html.match(/,(\{"admin-[^{}<>]+\})\);<\/script>/)?.[1];
       assert.deepEqual(config?JSON.parse(config):{},options.persona==='operator'?expected:{},screen+'/'+state+' '+(options.persona||'ordinary product'));
     }
   }
@@ -89,6 +91,23 @@ test('only the owner operator lab offers isolated previews for each approved adm
     assert.equal(isBusinessSurface(url),false);
     const res=await onRequest({request:new Request(url),env:{}});
     assert.equal(res.status,302);assert.match(res.headers.get('Location'),/^\/login[?]/);
+  }
+});
+
+test('operator tabs retain the active filter or draft, while other authorised tabs can still open',async t=>{
+  const f=await workspace(t);
+  for(const [screen,state,next,field,value] of [
+    ['admin-analytics','business-sales','campaign-sales','[data-sales-search]','검수'],
+    ['member-email-templates','verification','welcome','[data-email-subject]','검수 제목']
+  ]){
+    const {root,w,navigationAttempts,errors}=await f.mount(screen,state,{persona:'operator'});
+    await until(()=>screen==='admin-analytics'?root.querySelector('[data-sales-total=orders]')?.textContent==='0건':!root.querySelector('[data-email-editor]').inert,'operator data loaded');
+    const input=root.querySelector(field);
+    input.value=value;input.dispatchEvent(new w.Event('input',{bubbles:true}));
+    root.querySelector('.mf-chips [data-qa-state="'+state+'"]').click();
+    assert.equal(input.value,value);assert.equal(navigationAttempts.length,0);
+    root.querySelector('.mf-chips [data-qa-state="'+next+'"]').click();
+    assert.equal(navigationAttempts.length,1);assert.deepEqual(errors,[]);
   }
 });
 
