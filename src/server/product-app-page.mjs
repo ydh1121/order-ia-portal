@@ -1,5 +1,8 @@
+import {adminSections,mountAdminNavigation} from './research-app/admin-workspace.mjs';
+import {createAdminControls} from './research-app/admin-records.mjs';
+import {adminStyle} from './research-app/admin-style.mjs';
 import {adminControlsCss,adminSummaryRuntime} from './product-ui/admin-controls.mjs';
-import {activeCatalogFocusCss} from './product-ui/selection-controls.mjs';
+import {activeCatalogFocusCss,scopeCatalogCss} from './product-ui/selection-controls.mjs';
 import {recoveryBootstrap,accountRecoveryCss} from './account-recovery-bootstrap.mjs';
 import {installAccountFeedback,accountFeedbackCss,accountFeedbackRuntime} from './product-ui/auth-feedback.mjs';
 import {accountPanelStates} from './research-app/account-panel-states.mjs';
@@ -14,7 +17,7 @@ import {productFontCss} from './product-fonts.mjs';
 import {onboardingGooeyCss} from './product-ui/onboarding-gooey-style.mjs';
 import {runtimes} from './product-ui/runtime.gen.mjs';
 import {getProductApplicationDocument} from './product-ui/documents.mjs';
-import {getProductUiBootstrap} from './product-ui/bootstrap.gen.mjs';
+import {getProductUiBootstrap,buttonCss} from './product-ui/bootstrap.gen.mjs';
 import {browserFunction} from './browser-source.mjs';
 import {installProductAdapter} from './product-app-adapter.mjs';
 import {brandMotionScript,brandAccountCss,sharedCoreScript,commonMotionScript,sharedTemplates} from './product-ui/assets.gen.mjs';
@@ -32,7 +35,7 @@ export function productBootstrap(nonce,context,panels,authSheet){return `<script
 export function injectProductContext(html,nonce,context,panels){
  return html.replace('</head>',()=>'<style>'+productFontCss+brandPanelUiCss+getProductUiBootstrap().css+notificationSettingsCss+(panels?.css||'')+'</style>'+productBootstrap(nonce,context,panels)+'</head>');
 }
-function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,panelState=null,adminPreviews=null){
+function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,panelState=null,operator=null,adminPreviews=null){
  const root=document.getElementById('order-single'),adapter=window.ORDER_APP_ADAPTER;
  let currentState=state,authSheet=null;
  const announce=()=>window.parent?.postMessage({scope:'ORDER_PRODUCT_RUNTIME',type:'ready',runId:adapter?.context.runId,persona:adapter?.context.persona,documentId:adapter?.context.documentId,screen,state:currentState,payload:{path:location.pathname+location.search},componentVariant:document.documentElement.dataset.productComponentVariant||null,source:adapter?.context.source},location.origin);
@@ -41,6 +44,8 @@ function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,pan
   reduced:()=>matchMedia('(prefers-reduced-motion: reduce)').matches,
   select(next,nextState,nextOptions={}){
    if(authSheet?.select(next,nextState,nextOptions))return;
+   // Keep the current sales filters or email draft when reselecting the active tab.
+   if(operator&&next===screen&&nextState===currentState&&(screen==='admin-analytics'||screen==='member-email-templates'))return;
    if(['simple-r3','detailed-r3'].includes(next)){
     const url=new URL(location.href);url.searchParams.set('view',next);url.searchParams.delete('screen');url.searchParams.delete('state');url.searchParams.delete('componentVariant');location.assign(url);return;
    }
@@ -69,6 +74,8 @@ function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,pan
   demoSuccess(){status('이 동작은 연결된 서버 기능이 필요해요. 완료 처리하지 않았습니다.');return Promise.resolve({ok:false,error:'PRODUCT_ADAPTER_REQUIRED'});}
  };
  if(screen==='onboarding')authSheet=window.ORDER_AUTH_SHEET?.attach(root,api,{getState:()=>currentState});
+ const accountController=new AbortController();
+ if(operator)api.adminControls=operator.controls(root,accountController.signal,status);
  const disposeShared=window.QAUI?.sharedMount?.(root,api);
  const management=['delivery-schedule','payment-settlements'].includes(screen);
  const module=window.ORDER_DESIGN_MODULES?.find(m=>m.id===(management?'profile':screen));
@@ -76,8 +83,8 @@ function bootProductDocument(screen,state,introArtSource,reviewLibrary=false,pan
  const mountState=fullInbox||panelState||management?'default':state;
  if(screen==='otp')window.ORDER_ACCOUNT_FEEDBACK?.bindOtp(root,api);
  const dispose=window.ORDER_PRODUCT_UI?.mount(module,root,mountState,api)||module?.mount?.(root,mountState,api);
+ if(operator)operator.mount(root,{screen,state,label:operator.label},operator.sections,api.adminControls,api.select);
  if(!module)status('이 화면의 동작 연결을 준비하고 있어요.');
- const accountController=new AbortController();
  if(screen==='password')window.ORDER_ACCOUNT_LOOKUP?.(root,{...api,state:currentState},accountController.signal);
  if(['signup','otp','terms'].includes(screen))window.ORDER_ACCOUNT_FEEDBACK?.mount(root,api,{screen,state,signal:accountController.signal});
  if(panelState&&!fullInbox)root.querySelector('.obm-brand')?.__orderAccountMenu?.open(panelState[0],{title:panelState[1],parents:true});
@@ -142,7 +149,7 @@ export async function renderProductUiDocument(nonce,context,document,{reviewLibr
  if(!document?.row||typeof document.body!=='string')return null;
  const {screen,state}=document.row;
  // Only the owner-validated operator lab may link to these preserved destinations.
- let adminPreviews=null;
+ let adminPreviews=null,operator=null;
  if(context?.mode==='lab'&&context.persona==='operator'&&context.actor?.authenticated===true&&/^[a-f0-9]{32}$/.test(context.runId)){
   if(screen==='admin-overview'&&['normal','empty'].includes(state))adminPreviews={'admin-quotes':'list'};
   if(screen==='admin-revenue-rules'&&state==='settings')adminPreviews={'admin-settlements':'summary'};
@@ -154,17 +161,25 @@ export async function renderProductUiDocument(nonce,context,document,{reviewLibr
     if(state==='campaign-sales')adminPreviews['admin-campaigns']='normal';
    }
   }
+  if(document.row.role==='admin'){
+   const sections=adminSections.map(([name,items])=>[name,items.filter(([id,key])=>
+    adminPreviews?.[id]===key||['admin-overview','admin-billing','admin-revenue-rules','member-email-templates'].includes(id)||
+    id==='admin-analytics'&&['business-sales','campaign-sales'].includes(key)
+   )]).filter(([,items])=>items.length);
+   const label=adminSections.flatMap(([,items])=>items).find(([id])=>id===screen)?.[2];
+   if(label)operator='{sections:'+js(sections)+',label:'+js(label)+',controls:'+browserFunction(createAdminControls)+',mount:'+browserFunction(mountAdminNavigation)+'}';
+  }
  }
- if(screen==='admin-overview'&&adminPreviews){
-  // The archived overview root lacks data-app-screen. Scope shared controls to the dialog itself.
-  const dialog='#order-single > .aw-dialog';
-  document={...document,mount:adminSummaryRuntime(document.mount),css:(document.css||'')+adminControlsCss(dialog,dialog)};
+ if(operator){
+  if(screen==='admin-overview'&&adminPreviews)document={...document,mount:adminSummaryRuntime(document.mount)};
+  document={...document,css:(document.css||'')+adminControlsCss('#order-single[data-admin-workspace]')+adminStyle.replaceAll('#order-app-page','#order-single')};
  }else if(document.row.role==='admin')document={...document,css:(document.css||'')+adminControlsCss('#order-single[data-app-screen]')};
  if(['signup','otp','terms'].includes(screen))document={...document,mount:accountFeedbackRuntime(document.mount),css:(document.css||'')+accountFeedbackCss};
  if(!/^[a-f0-9]{16,128}$/.test(nonce)||!/^[-\w]{1,100}$/.test(screen)||!/^[-\w]{1,100}$/.test(state))throw Error('INVALID_PRODUCT_ROUTE');
  styles??=inflate(cssGzip).then(activeCatalogFocusCss);const [css,panels,authSheet]=await Promise.all([styles,getProductPanelBootstrap(),screen==='onboarding'?getProductAuthSheetBootstrap():null]);
+ const sceneCss=document.row.role==='admin'?scopeCatalogCss(css)+buttonCss:css;
  // Authored families register their retained modules and may carry an earlier
  // global menu factory. Install the current common owner after registration,
  // before any consumer mounts, without rewriting those historical runtimes.
- return '<!doctype html><html lang="ko" data-product-runtime="canonical" data-product-screen="'+esc(screen)+'"'+(document.componentVariantId?' data-product-component-variant="'+esc(document.componentVariantId)+'"':'')+'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'+esc(document.row.label)+' · Order</title><style>'+productFontCss+css+(document.css||'')+brandPanelUiCss+brandAccountCss+getProductUiBootstrap().css+notificationSettingsCss+accountRecoveryCss+panels.css+(authSheet?.css||'')+(screen==='onboarding'?onboardingGooeyCss+eggMarketChartCss+passOrderCss:'')+'\nbody{margin:0;min-height:100dvh}#order-single{min-height:100dvh;max-width:100%;overflow-x:clip}</style>'+productBootstrap(nonce,context,panels,authSheet)+'</head><body>'+document.body+'<script nonce="'+nonce+'">'+brandMotionScript+'\n'+(screen==='onboarding'?'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n':'')+document.mount+'\n'+ 'window.mountBrandAccountMenu=('+browserFunction(mountBrandAccountMenu)+');'+'\n'+sharedCoreScript+'\n('+browserFunction(bootProductDocument)+')('+js(screen)+','+js(state)+','+js(screen==='onboarding'?sharedTemplates.introArtSource||null:null)+','+js(reviewLibrary)+','+js(screen==='profile'&&Object.hasOwn(accountPanelStates,state)?accountPanelStates[state]:null)+(adminPreviews?','+js(adminPreviews):'')+');</script></body></html>';
+ return '<!doctype html><html lang="ko" data-product-runtime="canonical" data-product-screen="'+esc(screen)+'"'+(document.componentVariantId?' data-product-component-variant="'+esc(document.componentVariantId)+'"':'')+'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>'+esc(document.row.label)+' · Order</title><style>'+productFontCss+sceneCss+(document.css||'')+brandPanelUiCss+brandAccountCss+getProductUiBootstrap().css+notificationSettingsCss+accountRecoveryCss+panels.css+(authSheet?.css||'')+(screen==='onboarding'?onboardingGooeyCss+eggMarketChartCss+passOrderCss:'')+'\nbody{margin:0;min-height:100dvh}#order-single{min-height:100dvh;max-width:100%;overflow-x:clip}</style>'+productBootstrap(nonce,context,panels,authSheet)+'</head><body>'+document.body+'<script nonce="'+nonce+'">'+brandMotionScript+'\n'+(screen==='onboarding'?'window.ORDER_OPEN_PASS_ORDER='+browserFunction(openPassOrder)+';\nwindow.ORDER_OPEN_EGG_MARKET='+browserFunction(openEggMarketChart)+';\n':'')+document.mount+'\n'+ 'window.mountBrandAccountMenu=('+browserFunction(mountBrandAccountMenu)+');'+'\n'+sharedCoreScript+'\n('+browserFunction(bootProductDocument)+')('+js(screen)+','+js(state)+','+js(screen==='onboarding'?sharedTemplates.introArtSource||null:null)+','+js(reviewLibrary)+','+js(screen==='profile'&&Object.hasOwn(accountPanelStates,state)?accountPanelStates[state]:null)+(operator||adminPreviews?','+(operator||'null'):'')+(adminPreviews?','+js(adminPreviews):'')+');</script></body></html>';
 }

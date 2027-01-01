@@ -1,6 +1,3 @@
-import {browserFunction} from '../browser-source.mjs';
-import {createAdminControls} from '../research-app/admin-records.mjs';
-
 // The archived adminCommon runtime only printed a toast. Change its existing
 // handler on the owner operator dashboard, without installing a second listener.
 export function adminSummaryRuntime(source){
@@ -9,8 +6,7 @@ export function adminSummaryRuntime(source){
   if(source.split(entry).length!==2||source.split(action).length!==2||!source.includes('const abort=new AbortController();')){
     throw Error('ADMIN_SUMMARY_SOURCE_MISMATCH');
   }
-  return source.replace(entry,()=>'const {copySummary}=('+browserFunction(createAdminControls)+')(root,abort.signal,api.toast);\n  '+entry)
-    .replace(action,"if(a==='copy-summary'){copySummary(e,b);return;}");
+  return source.replace(action,"if(a==='copy-summary'){api.adminControls.copySummary(e,b);return;}");
 }
 
 // One control treatment for the live operator documents and the research workspace.

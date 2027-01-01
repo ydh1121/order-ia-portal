@@ -151,6 +151,7 @@ test('only the current opaque frame controls a 30 minute, commit-bound synthetic
     assert.deepEqual(Object.keys(examples.passOrderOptions.passes[0].offers[0]).sort(),['id','label','minQuantity','unit']);
     assert.match(examples.passStyle,/\.passes?-|\.order-pass/);
     assert.match(examples.passStyle,/\.order-toolbar-trigger:focus-visible\{outline:2px solid Highlight/);
+    assert.doesNotMatch(examples.passStyle,/\.order-toolbar-trigger:focus-visible\{outline:(?:0|none)\b/);
     assert.deepEqual(Object.keys(JSON.parse(examples.priceGuide).pages),['overview','validity','conditions']);
     assert.doesNotMatch(examples.priceGuide+examples.passStyle,/<script|javascript:|@import|url\(/i);
 
@@ -202,12 +203,16 @@ test('only the current opaque frame controls a 30 minute, commit-bound synthetic
     a.send('examples');assert.equal(a.sent.length,3);
     w.location.hash='#saved-quote/empty/email';
     const first=frame();b.send('ready');b.send('https://outside.invalid/');assert.equal(frame(),first);
+    first.focus();assert.equal(doc.activeElement,first);
     b.send('simple');assert.equal(frame().src,origin+child+'&mode=simple#/form');assert.ok(b.port.closed);
+    assert.equal(doc.activeElement,frame());
     const simple=bind(frame().contentWindow);assert.equal(simple.sent[0],'{"active":true,"unread":false}');
     simple.send('examples');simple.send('examples');assert.equal(simple.sent.length,2);
     assert.deepEqual(JSON.parse(simple.sent[1]).examples,{...examples,quotes:[]});
     w.location.hash='#saved-quote/empty/email/other';
+    frame().blur();
     simple.send('ready');simple.send('detailed');assert.equal(frame().src,origin+child+'#/form');
+    assert.notEqual(doc.activeElement,frame());
     const old=frame(),detailed=bind(old.contentWindow);
     detailed.send('examples');assert.deepEqual(JSON.parse(detailed.sent[1]).examples,examples);
     detailed.send('signed-out');assert.ok(detailed.port.closed);assert.notEqual(frame(),old);

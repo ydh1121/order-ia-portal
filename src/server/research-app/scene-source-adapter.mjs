@@ -32,11 +32,6 @@ export function researchSceneSource(screen,source){
       '      const {sync,render}=api.customerView?.controls?.(()=>{const item=current();return {item,orders,actions:allowed(item)};})||(()=>{\n'+
       controls[0]+'\n        return {sync,render};\n      })();');
     source=once(source,"form.inert=true;select.value='';documents.hidden=true;","api.customerView?.loading?.();form.inert=true;select.value='';documents.hidden=true;");
-    // For every product scene (including newly inserted controls) use the
-    // shared centered press. Keep field sync and the form controllers intact.
-    const binding=source.match(/    const magnetic=new WeakMap\(\);\n    const mountButtons=scope=>[^\n]+\n    const applyShared=scope=>\{mountButtons\(scope\);/g);
-    if(binding?.length!==1||!binding[0].includes('window.OrderMagneticAction(button,'))throw Error('RESEARCH_PRODUCT_BUTTON_SOURCE_CHANGED');
-    source=once(source,binding[0],'    const applyShared=scope=>{');
   }
   if(screen==='onboarding')return researchOnboardingSource();
   if(screen==='quoteWait'){

@@ -298,7 +298,7 @@ function isExampleSite(s){
   },
 window:scopedWindow,location,history,localStorage:local,sessionStorage:session,fetch:fetcher,
     siteDirectory:mountSiteDirectoryChoice(root,{mode,context,adapter:services.adapter,signal:controller.signal}),
-    openBusinessDirectory:()=>onNavigate({type:'application',screen:'store-settings',state:'list'}),
+    openBusinessDirectory:opener=>onNavigate({type:'application',screen:'store-settings',state:'list',opener}),
     requestDetailedLogin:()=>onNavigate({type:'mode',mode:'detailed'}),
     issuedQuotes:{
       read(id,{signal}){

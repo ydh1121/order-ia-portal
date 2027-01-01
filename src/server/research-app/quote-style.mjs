@@ -20,7 +20,6 @@ export function researchConfirmationCss(regularCss,buttonColors,formCss){
     choice+'{'+rule(regularCss,'.ui-transaction-action')+';border:0;background:'+buttonColors.rest+';color:'+buttonColors.ink+';white-space:nowrap}\n'+
     '@media(hover:hover){'+choice+':not(:disabled):has(~.oq-choice):hover{background:'+buttonColors.hover+'}}\n'+
     choice+':not(:has(~.oq-choice)){'+rule(regularCss,'.ui-transaction-action--primary')+'}\n'+
-    choice+':focus-visible{outline:0}\n'+
     '@media(forced-colors:active){'+choice+':focus-visible{outline:2px solid Highlight;outline-offset:2px}}\n'+
     choice+':disabled{'+rule(regularCss,'.ui-transaction-action:disabled')+'}\n';
   const address='#order-single .research-address-results';

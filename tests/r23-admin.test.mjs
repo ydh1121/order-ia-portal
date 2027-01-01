@@ -37,6 +37,8 @@ test('every admin family and cross-link resolves to a current research catalog t
       if(['admin-evidence','price-workspace'].includes(screen))continue; // Each has its own authenticated workspace.
       await h.navigate({screen,state});
       assert.equal(h.page.dataset.adminWorkspace,screen);
+      if(screen!=='admin-access')assert.equal(h.page.querySelectorAll('.aw-bar').length,1);
+      assert.equal(h.page.querySelectorAll('.ops-side-brand .brand,.qa-admin-brand .brand').length,0);
       for(const b of h.page.querySelectorAll('[data-op-route],[data-qa-go],[data-qa-action=admin-route]')){
         const id=b.dataset.opRoute||b.dataset.qaGo||b.dataset.target;
         if(id==='partner-settlements'&&screen==='admin-analytics'&&state==='campaign-sales'){

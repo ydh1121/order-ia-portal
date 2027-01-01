@@ -1,4 +1,5 @@
-import {getProductUiBootstrap} from './product-ui/bootstrap.gen.mjs';
+import {productFontCss} from './product-fonts.mjs';
+import {getProductUiBootstrap,catalogBaseCss} from './product-ui/bootstrap.gen.mjs';
 import {workspaceSharedCss} from './r3-workspace-theme.mjs';
 import {browserFunction} from './browser-source.mjs';
 import {installQaSession} from './qa-session-client.mjs';
@@ -178,5 +179,5 @@ export function priceWorkspaceFragment({header=true}={}){
 
 export function renderPriceWorkspace(nonce){
   const fragment=priceWorkspaceFragment();
-  return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>단가표 | Order</title><style>'+fragment.css+'</style></head><body class="ds">'+fragment.body+'<script type="module" nonce="'+nonce+'">import "/ia/r3-product/web/common-ui.mjs";'+getProductUiBootstrap().script+browserFunction(installQaSession)+'();'+browserFunction(mountPriceWorkspace)+'(document.getElementById("price-workspace-app"),'+browserFunction(createPriceWorkspaceModel)+'(),'+browserFunction(createPriceWorkbookReader)+'(),'+browserFunction(importPriceWorkbook)+','+browserFunction(mountPriceWorkspaceTree)+');</script></body></html>';
+  return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>단가표 | Order</title><style>'+productFontCss+catalogBaseCss+fragment.css+'</style></head><body class="ds">'+fragment.body+'<script type="module" nonce="'+nonce+'">import "/ia/r3-product/web/common-ui.mjs";'+getProductUiBootstrap().script+browserFunction(installQaSession)+'();'+browserFunction(mountPriceWorkspace)+'(document.getElementById("price-workspace-app"),'+browserFunction(createPriceWorkspaceModel)+'(),'+browserFunction(createPriceWorkbookReader)+'(),'+browserFunction(importPriceWorkbook)+','+browserFunction(mountPriceWorkspaceTree)+');</script></body></html>';
 }

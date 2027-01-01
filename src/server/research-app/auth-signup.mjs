@@ -69,31 +69,6 @@ function signupPresentation(win,accountViews){
       root.querySelector('[data-action=submit-signup]').addEventListener('click',clear,{signal,once:true});
     }
 
-    // Signup uses a longer timeout for the shared email format warning.
-    function holdMessage(input,expected,delay){
-      const field=input.closest('.field'),feedback=field.querySelector('[data-field-message]');
-      let held=false,timer;
-      function release(){
-        held=false;win.clearTimeout(timer);
-        field.classList.remove('shows-message');
-      }
-      function update(){
-        win.clearTimeout(timer);
-        held=feedback.textContent===expected&&input.getAttribute('aria-invalid')==='true';
-        if(held&&delay)timer=win.setTimeout(release,delay);
-      }
-      const observer=new win.MutationObserver(records=>{
-        if(records.some(r=>r.target===feedback))update();
-        if(held&&!field.classList.contains('shows-message'))field.classList.add('shows-message');
-      });
-      observer.observe(field,{attributes:true,attributeFilter:['class']});
-      observer.observe(feedback,{childList:true});
-      update();
-      for(const name of ['input','compositionstart'])input.addEventListener(name,release,{signal});
-      signal.addEventListener('abort',()=>{observer.disconnect();win.clearTimeout(timer);},{once:true});
-    }
-    holdMessage(email,'이메일 양식을 확인해 주세요',2500);
-
     accountViews.bindSignupEditing(root,signal,{
       setFieldError:ui.setFieldError,validEmail:value=>win.OrderEmail.parse(value).valid
     });
@@ -111,6 +86,10 @@ export function signupSource(source,replaceOne,replaceSyntax){
   result=replaceOne(result,mount,mount+'signupPresentation.mount(root,s,api,c.signal,restore);');
   result=replaceOne(result,"required:root.querySelector('[name=required-consent]').checked",
     "required:root.querySelector('[name=required-consent]').checked,privacyAck:Boolean(root.querySelector('[name=privacy-ack]')?.checked)");
+  // Only one owner for required feedback, including simultaneous field errors.
+  result=replaceOne(result,"const consent=root.querySelector('[name=required-consent]'),agreed=consent.checked;\n        root.querySelector('.consent-block').classList.toggle('consent-error',!agreed);root.querySelector('[data-consent-feedback]').hidden=agreed;consent.setAttribute('aria-invalid',String(!agreed));",
+    "const consent=root.querySelector('[name=required-consent]'),agreed=accountViews.checkRequiredConsent(root,consent);");
+  result=replaceOne(result,"root.querySelector('[name=required-consent]')?.addEventListener('change',e=>{if(e.target.checked){root.querySelector('.consent-block').classList.remove('consent-error');root.querySelector('[data-consent-feedback]').hidden=true;e.target.setAttribute('aria-invalid','false');}},{signal:c.signal});",'');
   const requiredGuard="if(!agreed){consent.focus({preventScroll:true});return;}";
   result=replaceOne(result,requiredGuard,'if(!agreed){accountViews.reportConsentError(root,consent);return;}if(!signupPresentation.acknowledged(root))return;');
   result=replaceSyntax(result,/if\(a==='allow-notices'\|\|a==='skip-notices'\)\{[\s\S]*?\n      \}/g,
@@ -160,9 +139,6 @@ export const signupCss=String.raw`
 .ds .product-auth-sheet .auth-sheet .consent-block .check-row:has(input:disabled){color:#8b95a1}
 .ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .sheet-title h1{word-break:keep-all;overflow-wrap:anywhere}
 /* Let multiline feedback set the row height at larger text sizes. */
-.ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .field.is-floating.shows-message .input-shell{display:grid;grid-template-columns:minmax(0,1fr);height:auto;min-height:64px}
-.ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .field.is-floating.shows-message .input-shell>:is(input,.ui-email-field){grid-area:1/1}
-.ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .field.is-floating.shows-message .inline-field-state{grid-area:1/1;position:relative;inset:auto;margin:6px 38px 6px 14px;transform:none;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
 .ds .product-auth-sheet[data-auth-screen=signup] .auth-sheet .meter-label{font-size:12px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere;color:var(--ink,#191f28)}
 .ds .product-auth-sheet[data-auth-screen=signup] .meter-label [data-requirement=met]{color:var(--blue,#2563eb)}
 .ds .product-auth-sheet[data-auth-screen=signup] .meter-label [data-requirement=missing]{display:inline-block;color:var(--danger,#d33443)}

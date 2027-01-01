@@ -12,12 +12,13 @@ import * as beforeLogoCorrection from './r3-ui/logo-correction-history.gen.mjs';
 import {approvedHash,reviewHashes,approvedWidths} from './r3-ui/approved-width.mjs';
 import {approvedRegistry} from './r3-ui/approved-registry.mjs';
 import {readPublication} from './r3-qa-publication.mjs';
+import {qaMvpRuntimeCode} from './r3-ui/qa-assets.gen.mjs';
 import {getQaSupplemental,qaMvpCss} from './r3-qa-assets.mjs';
 import {defaultQaNavigation} from './r3-qa-navigation.mjs';
 import * as supplementalHistory from './r3-ui/supplemental-history.gen.mjs';
 import {isProductLiveTarget} from './product-lab-page.mjs';
 import {qaReviewHash,qaReviewHashes,priorReviewRuntime,withQaReviewRuntime} from './r3-qa-review-runtime.mjs';
-import {isReviewedEpochTarget,readReviewedEpochArtifact,readReviewedEpochBody,readReviewedSignatures} from './r3-qa-epoch-history.mjs';
+import {isReviewedEpochTarget,readReviewedEpochArtifact,readReviewedEpochBody,readReviewedSignatures,readRecordedShowcase} from './r3-qa-epoch-history.mjs';
 import {isResearchRow,isRetiredResearchRow,researchNativeRows,researchArtifactHash,researchArtifact,archivedResearchTarget,archivedResearchArtifact} from './research-app/page.mjs';
 
 const utf8=new TextEncoder();
@@ -45,6 +46,18 @@ async function pinnedSignature(row,width,pin){
     }
   }
 }
+async function pinnedBoard(doc,width,pin){
+  if(!pin||doc?.row.screen!=='component-library'||!approvedWidths.includes(width))return;
+  const saved=await pinnedSignature(doc.row,width,pin);
+  if(saved)doc={...doc,...(await getQaSupplemental()).signatureBoard(saved.css,saved.runtime)};
+  const recorded=await readRecordedShowcase();
+  const mount=doc.mount.replace(qaMvpRuntimeCode,()=>recorded);
+  const content=await sha([doc.row.id,width,doc.body,cssHash,doc.css,mount].join('|'));
+  if(saved&&content!==saved.hashes[width])return;
+  if(pin===content||pin===await qaReviewHash(doc.row,content)||await priorReviewRuntime(doc.row,content,pin)){
+    return {...doc,mount,hashes:{[width]:content}};
+  }
+}
 export async function isR3ReviewTarget(target,revision=release,env,origin){
   if(revision!==release||!target||!approvedWidths.includes(target.viewport))return false;
   if(Object.hasOwn(target,'mode')&&!['simple','detailed'].includes(target.mode))return false;
@@ -55,13 +68,14 @@ export async function isR3ReviewTarget(target,revision=release,env,origin){
   if(await archivedResearchTarget(target))return true;
   if(mode==='detailed')return false;
   if(await isReviewedEpochTarget(target,revision,env,origin))return true;
-  if(await pinnedSignature(researchRow,target.viewport,target.artifactHash))return true;
+  if(target.screen==='common'&&await pinnedSignature(researchRow,target.viewport,target.artifactHash))return true;
   const preserved=supplementalHistory.supplementalHistoryRows[[target.screen,target.state,target.variant].join('/')];
   if(preserved?.hashes[target.viewport]===target.artifactHash)return true;
   const additional=(await getQaSupplemental()).documents.get([target.screen,target.state,target.variant].join('/'));
   if(additional?.hashes[target.viewport]===target.artifactHash)return true;
   if(additional&&target.artifactHash&&(await qaReviewHash(additional.row,additional.hashes[target.viewport])===target.artifactHash||
       await priorReviewRuntime(additional.row,additional.hashes[target.viewport],target.artifactHash)))return true;
+  if(await pinnedBoard(additional,target.viewport,target.artifactHash))return true;
   const row=catalog.find(f=>f.screen===target.screen&&f.state===target.state&&f.variant===target.variant);
   if(!row)return false;
   const [current,previous]=await Promise.all(['current','previous'].map(version=>approvedHash(row,target.viewport,version)));
@@ -165,8 +179,7 @@ export async function serveR3Artifact(request,env){
   let supplement=['current','recorded'].includes(q.get('version'))?(await getQaSupplemental()).documents.get(q.get('id')):null;
   if(supplement&&approvedWidths.includes(Number(q.get('width')))&&['current','recorded'].includes(q.get('version'))&&[...q.keys()].every(k=>['id','width','version','artifactHash'].includes(k))){
     const width=Number(q.get('width')),pinned=q.get('artifactHash');
-    const saved=await pinnedSignature(supplement.row,width,pinned);
-    if(saved)supplement={...supplement,hashes:saved.hashes,...(await getQaSupplemental()).signatureBoard(saved.css,saved.runtime)};
+    supplement=await pinnedBoard(supplement,width,pinned)??supplement;
     const artifactHash=supplement.hashes[width];
     const reviewHash=await qaReviewHash(supplement.row,artifactHash);
     const prior=await priorReviewRuntime(supplement.row,artifactHash,pinned);

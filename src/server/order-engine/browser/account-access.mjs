@@ -176,7 +176,7 @@ function lookupPicker(){
     ['document','사업자등록증','으로',art('<rect x="4" y="2.5" width="19.5" height="23" rx="3"/><path d="M8 8h11M8 12h8M8 16h4M8 20h3"/><circle cx="18.5" cy="19.5" r="2.7"/>',1.85)]
   ];
   return `<div class="auth-account-lookup">
-    <button type="button" class="btn access-button text lookup-link" data-action="lookup" aria-haspopup="dialog" aria-controls="access-lookup" aria-expanded="false">가입한 이메일을 모르겠어요</button>
+    <button type="button" class="lookup-link" data-action="lookup" aria-haspopup="dialog" aria-controls="access-lookup" aria-expanded="false">가입한 이메일을 모르겠어요</button>
     <dialog id="access-lookup" class="order-recovery" aria-label="가입 이메일 찾기">
       <header><h2>가입 이메일 찾기</h2><button type="button" data-close aria-label="닫기">${window.OrderIcons.svg('close')}</button></header>
       <section data-step="methods">${choices.map(([method,label,particle,icon])=>
@@ -273,11 +273,11 @@ export function createAccountViews({field,button,social,mark='',arrow='',meter,n
     return `<div class="sheet-title"><h1 tabindex="-1">Order 시작하기</h1></div><form method="dialog" novalidate autocomplete="off" data-submit-action="submit-signup">${emailField(email)}${passwordField(true,password)}${meter(level)}
       <div class="consent-block${missing?' consent-error':''}">
         <label class="check-row access-check"><input type="checkbox" name="required-consent" required aria-errormessage="access-consent-error" autocomplete="off" ${agreed?'checked':''}>${mark}<span>[필수] 오더 서비스 이용약관 동의</span></label>
-        <button type="button" class="consent-details" data-action="open-terms" aria-label="이용약관 및 개인정보처리방침 보기">${arrow}</button>
+        <button type="button" class="consent-details t-learn" data-action="open-terms" aria-label="이용약관 및 개인정보처리방침 보기">${arrow}</button>
         <label class="check-row access-check ad-use"><input type="checkbox" name="ad-use" autocomplete="off">${mark}<span>[선택] 마케팅 목적 개인정보 수집 및 이용 동의</span></label>
-        <button type="button" class="consent-details" data-action="read-ad-use" aria-label="마케팅 목적 개인정보 수집 및 이용 내용 보기" data-section="optional.5.3">${arrow}</button>
+        <button type="button" class="consent-details t-learn" data-action="read-ad-use" aria-label="마케팅 목적 개인정보 수집 및 이용 내용 보기" data-section="optional.5.3">${arrow}</button>
         <label class="check-row access-check"><input type="checkbox" name="marketing-consent" autocomplete="off">${mark}<span>[선택] 광고성 웹 푸시 수신 동의</span></label>
-        <button type="button" class="consent-details" data-action="read-optional" aria-label="광고성 웹 푸시 수신 내용 보기" data-section="optional.5.4">${arrow}</button>
+        <button type="button" class="consent-details t-learn" data-action="read-optional" aria-label="광고성 웹 푸시 수신 내용 보기" data-section="optional.5.4">${arrow}</button>
       </div><section class="consent-choice" data-opt-choice hidden aria-label="선택 알림"><p>할인 행사와 이벤트에 관한 광고를 웹 푸시로 수신할 수 있습니다.</p>${button('받을게요','allow-notices','text')}${button('받지 않고 계속','skip-notices','secondary')}</section><div class="sr-only access-sr" id="access-consent-error" data-consent-feedback role="status" ${missing?'':'hidden'}>${note('필수 약관에 동의해 주세요.','error')}</div>
       ${button(submit,'submit-signup','primary wide',disabled?'disabled':'')}${disabled?'':separator+social('signup')}</form>`;
   }
@@ -494,7 +494,7 @@ export function createAccountViews({field,button,social,mark='',arrow='',meter,n
   }
 
   function terms(s,o={}) {
-    return `<div class="terms-page">${head('약관을<br>확인해 주세요','',{...o,back:true})}<div class="segmented" role="group" aria-label="약관 종류"><button type="button" data-term="required" class="${s==='missing'||s==='required'?'active':''}">이용약관</button><button type="button" data-term="privacy" class="${s==='privacy'?'active':''}">개인정보</button><button type="button" data-term="optional" class="${s==='optional'?'active':''}">선택 동의</button></div><p class="pm-policy-meta" data-policy-meta></p><div class="terms-reading"><div class="scroll-region terms-body" tabindex="0" role="region" aria-label="약관 내용" aria-busy="true"><div data-policy-content></div><p class="pm-policy-status" data-policy-status role="status">약관 본문을 불러오고 있습니다.</p><button type="button" class="btn text" data-policy-retry hidden>다시 불러오기</button></div></div><label class="check-row access-check"><input aria-invalid="${s==='missing'}" name="terms-check" type="checkbox" disabled ${s==='optional'?'':'required'}>${mark}${s==='optional'?'[선택] 광고성 웹 푸시 수신 동의':'[필수] 오더 서비스 이용약관에 동의합니다'}</label><div class="sr-only" data-terms-feedback ${s==='missing'?'':'hidden'}>${note('필수 약관에 동의해 주세요.','error')}</div><div class="bottom-actions"><button type="button" class="btn primary access-button" data-action="terms-done" disabled>확인</button></div></div>`;
+    return `<div class="terms-page">${head('약관을<br>확인해 주세요','',{...o,back:true})}<div class="segmented" role="group" aria-label="약관 종류"><button type="button" data-term="required" class="${s==='missing'||s==='required'?'active':''}">이용약관</button><button type="button" data-term="privacy" class="${s==='privacy'?'active':''}">개인정보</button><button type="button" data-term="optional" class="${s==='optional'?'active':''}">선택 동의</button></div><p class="pm-policy-meta" data-policy-meta></p><div class="terms-reading"><div class="scroll-region terms-body" tabindex="0" role="region" aria-label="약관 내용" aria-busy="true"><div data-policy-content></div><p class="pm-policy-status" data-policy-status role="status">약관 본문을 불러오고 있습니다.</p><button type="button" class="btn text" data-policy-retry hidden>다시 불러오기</button></div></div><label class="check-row access-check"><input aria-invalid="${s==='missing'}" name="terms-check" type="checkbox" disabled ${s==='optional'?'':'required'}>${mark}${s==='optional'?'[선택] 광고성 웹 푸시 수신 동의':'[필수] 오더 서비스 이용약관에 동의합니다'}</label><div class="sr-only access-sr" data-terms-feedback ${s==='missing'?'':'hidden'}>${note('필수 약관에 동의해 주세요.','error')}</div><div class="bottom-actions"><button type="button" class="btn primary access-button" data-action="terms-done" disabled>확인</button></div></div>`;
   }
   function bindTerms(root,s,api,session,interactive=true){
     const document=root.ownerDocument,c=new AbortController(),check=root.querySelector('[name=terms-check]');
@@ -566,6 +566,14 @@ export function createAccountViews({field,button,social,mark='',arrow='',meter,n
     return()=>{c.abort();index?.destroy();};
   }
 
+  function checkRequiredConsent(root,consent){
+    const agreed=consent.checked,feedback=root.querySelector('[data-consent-feedback]');
+    root.querySelector('.consent-block').classList.toggle('consent-error',!agreed);
+    if(!agreed&&feedback.textContent!=='필수 약관에 동의해 주세요.')feedback.textContent='필수 약관에 동의해 주세요.';
+    feedback.hidden=agreed;
+    consent.setAttribute('aria-invalid',String(!agreed));
+    return agreed;
+  }
   function reportConsentError(root,target){
     target.setAttribute('aria-invalid','true');
     const feedback=root.querySelector('[data-consent-feedback]');
@@ -590,7 +598,13 @@ export function createAccountViews({field,button,social,mark='',arrow='',meter,n
       }
       else {check.checked=false;check.removeAttribute('aria-invalid');row.remove();detail.remove();}
     }
-    required.addEventListener('change',()=>{feedback.hidden=true;sync();},{signal});
+    required.addEventListener('change',()=>{
+      feedback.hidden=true;
+      root.querySelector('.consent-block').classList.remove('consent-error');
+      if(required.checked)required.setAttribute('aria-invalid','false');
+      else required.removeAttribute('aria-invalid');
+      sync();
+    },{signal});
     check.addEventListener('change',()=>{feedback.hidden=true;check.removeAttribute('aria-invalid');},{signal});
     check.checked=Boolean(checked);sync();
     if(returnAction==='read-privacy')(required.checked?detail:terms).focus({preventScroll:true});
@@ -678,7 +692,7 @@ export function createAccountViews({field,button,social,mark='',arrow='',meter,n
       if(!label)return;
       label.hidden=password.disabled;
       if(label.hidden)return;
-      if(!started){label.textContent='비밀번호를 입력해 주세요';return;}
+      if(!started){parts=null;label.textContent='비밀번호를 입력해 주세요';return;}
       parts??=ruleSpans(label);
       // Keep the same sentence and geometry before and after the tenth character.
       parts.forEach((part,i)=>{
@@ -695,12 +709,12 @@ export function createAccountViews({field,button,social,mark='',arrow='',meter,n
       if(event.type!=='focus')checking=false;
       describe();
     }
-    function checkRequirements(){
+    function checkRequirements({restore=false}={}){
       if(password.disabled||password.readOnly)return;
-      started=true;
+      started=!restore||Boolean(password.value);
       const first=!checking;
-      checking=true;
-      describe(first);
+      checking=!restore;
+      describe(first&&checking);
     }
     for(const name of ['focus','input','change','compositionend'])password.addEventListener(name,edit,{signal});
     password.addEventListener('blur',event=>{
@@ -731,7 +745,7 @@ export function createAccountViews({field,button,social,mark='',arrow='',meter,n
         setFieldError(email,validEmail(email.value)?'':'이메일 양식을 확인해 주세요');
     },{signal});
   }
-  return {prepareProviders,providerIssue,login,signup,terms,bindTerms,bindNotice,answerNotice,offerNotice,bindPrivacy,reportConsentError,recovery,bindRecovery,newPassword,otp,bindOtp,bindPasswordRules,ruleSpans,meetsPasswordRule,bindSignupEditing};
+  return {prepareProviders,providerIssue,login,signup,terms,bindTerms,bindNotice,answerNotice,offerNotice,bindPrivacy,checkRequiredConsent,reportConsentError,recovery,bindRecovery,newPassword,otp,bindOtp,bindPasswordRules,ruleSpans,meetsPasswordRule,bindSignupEditing};
 }
 
 const views=createAccountViews({field,button,social,mark,arrow:`<span class="order-arrow-direction" data-direction="right" aria-hidden="true"><span class="t-learn-chevron">${chevron}</span></span>`,
@@ -741,6 +755,10 @@ const views=createAccountViews({field,button,social,mark,arrow:`<span class="ord
   note:text=>text
 });
 const meetsPasswordRule=views.meetsPasswordRule,strength=createStrengthMeter(meetsPasswordRule);
+
+export function fieldMessageDuration(screen,name){
+  return screen==='login'?5000:screen==='signup'&&name==='email'?2500:1800;
+}
 
 export function createAccountAccess(root,{signIn,policies}={}){
   const sheet=root.closest('dialog'),scroll=root.parentElement;
@@ -798,7 +816,7 @@ export function createAccountAccess(root,{signIn,policies}={}){
     // state remain until editing resumes.
     clearTimeout(timers.get(input));timers.delete(input);
     if(message){
-      const duration=now()==='login'?5000:now()==='signup'&&input.name==='email'?2500:1800;
+      const duration=fieldMessageDuration(now(),input.name);
       timers.set(input,setTimeout(()=>{wrapper.classList.remove('shows-message');timers.delete(input);},duration));
     }
     const target=wrapper.querySelector('.t-input');
@@ -822,7 +840,7 @@ export function createAccountAccess(root,{signIn,policies}={}){
       if(signup)checkPassword();
     }
     const required=signup&&find('[name=required-consent]'),privacy=signup&&find('[name=privacy-ack]');
-    if(signup)required.setAttribute('aria-invalid',String(!required.checked));
+    if(signup)views.checkRequiredConsent(root,required);
     if(!emailOK||password?.getAttribute('aria-invalid')==='true'){
       const target=emailOK?password:email;
       target.focus({preventScroll:true});target.closest('.access-field').scrollIntoView({block:'nearest',behavior:'instant'});
@@ -880,6 +898,8 @@ export function createAccountAccess(root,{signIn,policies}={}){
     delete root.dataset.policyIndex;delete root.dataset.termsContext;delete sheet.dataset.termsContext;
     find('.access-body').hidden=false;
     for(const input of root.querySelectorAll('.access-field input[name]'))error(input);
+    // The retained form restores the draft with the same hints as a fresh mount.
+    checkPassword({restore:true});
     stage('signup','회원가입');
     const required=find('[name=required-consent]');
     required.checked=draft.required;
@@ -946,10 +966,9 @@ export function createAccountAccess(root,{signIn,policies}={}){
       dialog.addEventListener('close',()=>button.setAttribute('aria-expanded','false'),{once:true});
     }else if(action===find('[data-submit-action]')?.dataset.submitAction)submit();
   }
-  function change({target}){
+  function change(){
     if(now()==='terms')return;
     notice('');
-    if(target.type==='checkbox')target.removeAttribute('aria-invalid');
   }
   function edit({type,target,isComposing}){
     if(!target.matches('.access-field input')||isComposing||composing)return;
@@ -965,7 +984,7 @@ export function createAccountAccess(root,{signIn,policies}={}){
       <p class="access-notice" data-auth-feedback role="status" aria-live="polite" hidden></p></div>`;
     const email=find('[name=email]');
     const choices=window.OrderEmailUI.mount(email,{suggestionsOnly:true});
-    const motion=bindInputMotion(email);
+    const motion=bindInputMotion(email.closest('[data-submit-action]'));
     life.signal.addEventListener('abort',()=>{motion.destroy();choices.cancel();},{once:true});
     if(mode==='password'){
       views.bindRecovery(root,life.signal);

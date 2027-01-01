@@ -14,9 +14,5 @@ export const researchQuoteFormCss=`
 #order-app-quote [data-research-quote] .main{width:calc(100% - 48px);max-width:342px;margin-inline:auto}
 /* Guests have no business actions row to separate the region and submit controls. */
 #order-app-quote [data-research-quote=simple] #section-q3 .r3-saved-business-actions[hidden]+.stage-footer{padding-block-start:var(--ui-field-nested-gap)}
-@media(forced-colors:none){#order-app-quote #saved-business-picker :is(.directory-link,.directory-scope select,.directory-next):focus-visible{outline:none}}
-@media(forced-colors:none){
-  #order-app-quote :is(#site-directory-choice,#saved-business-picker) input:focus-visible+.q4-check-icon{outline:none}
-}
 #order-app-quote [data-research-quote] #site-editor-dialog .r3-input-glyphs>span{font-weight:inherit;letter-spacing:inherit}
 `;

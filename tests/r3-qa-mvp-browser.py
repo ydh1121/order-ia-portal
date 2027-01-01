@@ -51,19 +51,23 @@ def create_run(page, origin, width):
     return run
 
 
-def geometry(target, width, selector='#order-single'):
-    result=target.locator(selector).evaluate("""(element)=>{
+def geometry(target, width, workspace=None):
+    result=target.locator('#order-single').evaluate("""(element)=>{
+      const icon=element.querySelector(element.dataset.adminWorkspace
+        ? '.aw-bar[aria-label="관리자 경로"] button[aria-haspopup="dialog"] svg' : '.brand svg.brand-mark');
       const bounds=element.getBoundingClientRect();
       const controls=[...element.querySelectorAll('.field,.ops-select-field,.ops-panel,.ops-metric')]
         .filter(el=>el.getClientRects().length&&!el.closest('[inert]'))
         .map(el=>({className:el.className,left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,
           over:el.scrollWidth>el.clientWidth+2}));
       return {viewport:innerWidth,document:document.documentElement.scrollWidth,root:bounds.width,controls,
-        font:getComputedStyle(element).fontFamily,hasSvg:!!element.querySelector('.brand svg.brand-mark')};
+        font:getComputedStyle(element).fontFamily,workspace:element.dataset.adminWorkspace,
+        hasSvg:!!icon?.getClientRects().length};
     }""")
     assert result['viewport']==width,result
     assert result['document']<=width+1,result
     assert result['root']<=width+1,result
+    assert result.get('workspace')==workspace,result
     assert result['hasSvg'],result
     assert 'Pretendard' in result['font'] and 'Arial' not in result['font'],result
     for control in result['controls']:
@@ -229,7 +233,7 @@ def check(page, origin, width, receipt):
     target.locator('[data-sales-search]').fill('no-such-order')
     expect(target.locator('[data-sales-total=orders]')).to_have_text('0건')
     target.locator('[data-sales-search]').fill('')
-    receipt['geometry']['sales']=geometry(target,width)
+    receipt['geometry']['sales']=geometry(target,width,'admin-analytics')
     metrics=target.locator('.ops-metric').evaluate_all("""cards=>cards.map(card=>{
       const n=card.querySelector('strong');return {card:card.getBoundingClientRect().width,
         value:n.getBoundingClientRect().width,fits:n.scrollWidth<=n.clientWidth+1};
@@ -255,7 +259,7 @@ def check(page, origin, width, receipt):
         target.locator('[data-revenue-apply]').click()
     assert revenue_event.value.ok,revenue_event.value.text()
     expect(target.locator('[data-revenue-note]')).to_contain_text('저장했어요')
-    receipt['geometry']['revenue']=geometry(target,width)
+    receipt['geometry']['revenue']=geometry(target,width,'admin-revenue-rules')
     shared_button=button_design(target,'[data-revenue-apply]')
     page.locator('#live-reload').click()
     target=frame(page)
@@ -271,7 +275,7 @@ def check(page, origin, width, receipt):
         target.locator('[data-email-save]').click()
     assert email_event.value.ok,email_event.value.text()
     expect(target.locator('[data-email-status]')).to_contain_text('저장했어요')
-    receipt['geometry']['email']=geometry(target,width)
+    receipt['geometry']['email']=geometry(target,width,'member-email-templates')
     page.locator('#live-reload').click()
     expect(frame(page).locator('[data-email-subject]')).to_have_value('회원가입 완료 안내 '+str(width))
     receipt['checks']['emailReloadedFromDb']=True
@@ -334,9 +338,20 @@ def check(page, origin, width, receipt):
         expect(target.locator('[data-component-runtime]')).to_contain_text('원본 화면과 런타임이 연결')
     receipt['checks']['newUsageIndexed']={'usageCount':1,'variants':indexed,'selectedOriginalTargets':[entry['name'] for entry in indexed]}
 
-    # Brand popover behaviour is independently covered by its dedicated test;
-    # this verifies the new pages actually consume that same module.
+    # The operator workspace uses the sitemap, the buyer page uses the brand menu.
     target=open_screen(page,'member-email-templates','operator')
+    menu=target.locator('.aw-bar').get_by_role('button', name='전체 메뉴')
+    menu.click()
+    search=target.get_by_role('searchbox', name='관리자 메뉴 검색')
+    expect(search).to_be_focused()
+    expect(target.locator('[data-admin-link="member-email-templates"]')).to_have_attribute('aria-current','page')
+    search.press('Escape')
+    expect(search).to_be_hidden()
+    expect(menu).to_be_focused()
+    receipt['checks']['emailUsesSharedAdminMenu']=True
+    target.locator('#order-single').screenshot(path=str(OUT/f'common-email-{width}.png'))
+
+    target=open_screen(page,'store-purchase','buyer')
     expect(target.locator('[data-order-account-trigger]')).to_have_count(1)
     target.locator('[data-order-account-trigger]').click()
     expect(target.locator('[data-obm-item=profile]')).to_be_visible()
@@ -351,8 +366,6 @@ def check(page, origin, width, receipt):
     expect(target.locator('[data-order-account-trigger]')).to_have_attribute('aria-expanded','false')
     assert target.locator('[data-order-account-trigger] svg').evaluate('e=>Number(getComputedStyle(e).opacity)') > .99
     receipt['checks']['newHeaderUsesSharedAccountMenu']=True
-
-    target.locator('#order-single').screenshot(path=str(OUT/f'common-email-{width}.png'))
     print(json.dumps(receipt,ensure_ascii=False),flush=True)
     return receipt
 

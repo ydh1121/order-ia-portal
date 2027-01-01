@@ -724,6 +724,24 @@ test('public entry remains nonconfidential and private releases are confined to 
   ['b90db7e15808f8c921e1879ab51c886d28d440db323919e4a88430119e37f089',{
    pack:'6f21308497aaac74a43c0367187da296822fda19211ad4e81497f7ff1b50775a',
    simple:'1516889d5684607adb0f22fadb2b2b6dd8c4820dc851ac781a987305eae6b43a',detailed:'46b74ac80f347595a8bc08367f9a7ded72e0a3d05375e0675e47f790c724be02'
+  }],
+  // PR85: keep the deployed release and its two immutable catalog identities.
+  ['84de80abf4d2c74d9f62c8fe1c796955a601ace233ada5158af586e334fd38db',{
+   pack:'26d97e7687df6dc97eac3fcae5a634569b815185070a219d912bb584e2d1ef4d',
+   simple:'ece9c0ef4842ea713ee0cba548aefa1c0132b9b3a55e54396db755336b7ae781',detailed:'06caf5127e8174fa4f547bbf4163621cf5bd9e3e59432931251adaa51ca43107'
+  }],
+  // The two retained PR86 review builds use the PR85 inventory, not PR30's.
+  ['6e0eba9b1c84bf6db9feb7fca2960a0f9b6002a2de8c27e3178ab289a2fd4c87',{
+   pack:'023f34e60c35a2af0e92067b857afc733a2f0511b4d102cbc6756ac24fe5fcbf',
+   simple:'286107a2d9af1c8c1304fde987dd68045591920b593f14515a9feae94e754ae2',detailed:'7ce25e07c634b773b09e8c1a8c7af7f570a89b96bf2f9a1cbf8f09a2c54a8026'
+  }],
+  ['3d0fc68e446acca001a336d39c2ce975a7ec63c70aecf410b7154343ce4ec6c7',{
+   pack:'b7dc4700f8138bd51eb2bd064fdeb3363c8146d8bac04d54d0095078b8deabac',
+   simple:'4d672249c4d988781a91cf232605e9d816d338b0da513882e5ef4fc0e5fe64d0',detailed:'f7208430e565dea185bf8436a045abaf90a8f436f1fba398a46b47aa5d4c1875'
+  }],
+  ['92e2d04f745a96f1648c6740c2dc89c475b4400c8c01b868aa3a201c12b56773',{
+   pack:'4d806d392dcf65cdd4ea67fd2be0b4cbbcf268702e42a6e5f69f7273b4ad267d',
+   simple:'10d122fbad7a2ab92dfc1d7ad1505e943f6e02bcdab8f92bef3929f6ae630446',detailed:'0b6907d802611e27024cc708949925d522af904a97904234bbe2e663e408b5aa'
   }]
  ]);
  for(const [build,identity]of pinnedResearch){

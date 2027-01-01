@@ -61,6 +61,33 @@ test('R1 price documents share the standalone fragment and freeze the canonical 
   assert.doesNotMatch(source,/^\s*(?:import|export)\s/m,'opaque frames require no external module imports');
 });
 
+test('workbook rejection and closing its next preview leave the editor and opener usable',async()=>{
+  const frame=await review('costs'),{w,q,control,d}=frame;
+  try{
+    await control.ready;
+    const opener=q('[data-action=upload]'),field=q('[data-cost=raw]'),revision=control.transport.inspect().revision;
+    const choose=text=>{
+      const inputClick=w.HTMLInputElement.prototype.click;
+      w.HTMLInputElement.prototype.click=function(){
+        if(this.type!=='file')return inputClick.call(this);
+        Object.defineProperty(this,'files',{value:[{name:'preview.csv',arrayBuffer:async()=>new TextEncoder().encode(text).buffer}]});
+        this.dispatchEvent(new w.Event('change'));
+      };
+      try{opener.click();}finally{w.HTMLInputElement.prototype.click=inputClick;}
+    };
+    choose('"incomplete');
+    await wait(()=>q('#pw-notice').dataset.error==='true','read error');
+    assert.equal(q('#pw-main').inert,false);assert.equal(q('#pw-nav').inert,false);
+    assert.equal(d.activeElement,opener);
+    choose('item,cost\nA,10');
+    await wait(()=>d.querySelector('.pw-dialog[open]'),'workbook preview');
+    assert.equal(q('#pw-notice').textContent,'');assert.equal(q('[data-cost=raw]'),field);
+    frame.click('.pw-dialog [data-close]');await frame.closed();
+    assert.equal(q('#pw-notice').textContent,'');await wait(()=>d.activeElement===opener,'modal restores upload focus');
+    assert.equal(control.transport.inspect().revision,revision);
+  }finally{frame.close();}
+});
+
 test('R1 executes actual consumer percent/KRW modal, blank-base skip, manual override, and isolated save/reload',async()=>{
   const frame=await review('consumer-products'),{control,click,input,row,q,d,submit}=frame;
   try{

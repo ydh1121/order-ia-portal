@@ -39,9 +39,75 @@ export const adminSections = [
 ];
 const links=adminSections.flatMap(([,items])=>items);
 const entry=screen=>links.find(link=>link[0]===screen);
-const clean=value=>value.toLocaleLowerCase().replace(/\s/g,'');
 const actionOf=button=>button?.dataset.action||button?.dataset.qaAction;
-const svgIcon='<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="6" height="6" rx="1.5"/><rect x="12" y="2" width="6" height="6" rx="1.5"/><rect x="2" y="12" width="6" height="6" rx="1.5"/><rect x="12" y="12" width="6" height="6" rx="1.5"/></svg>';
+
+// Both callers provide only the routes they can open.
+export function mountAdminNavigation(page,route,sections,controls,go){
+  const {one,on,element,button,dialog}=controls;
+  const links=sections.flatMap(([,items])=>items);
+  const entry=id=>links.find(link=>link[0]===id);
+  const {screen,state}=route,home=entry(screen);
+  page.dataset.adminWorkspace=screen;
+  const stop=e=>{e.preventDefault();e.stopImmediatePropagation();};
+  const clean=value=>value.toLocaleLowerCase().replace(/\s/g,'');
+  const svgIcon='<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="6" height="6" rx="1.5"/><rect x="12" y="2" width="6" height="6" rx="1.5"/><rect x="2" y="12" width="6" height="6" rx="1.5"/><rect x="12" y="12" width="6" height="6" rx="1.5"/></svg>';
+  const main=one('.qa-admin-main,.ops-workspace')||page;
+  if(main.classList.contains('qa-admin-main')){
+    const body=element('div',undefined,'aw-body');
+    body.append(...main.childNodes);main.append(body);
+  }
+  function sitemap(){
+    const el=dialog('관리자 메뉴',menu),search=element('input'),grid=element('div',undefined,'aw-grid');
+    search.type='search';search.placeholder='업무나 화면 이름으로 검색';search.setAttribute('aria-label','관리자 메뉴 검색');
+    const empty=element('p','일치하는 메뉴가 없어요.','aw-empty');empty.hidden=true;
+    el.append(search,grid,empty);
+    for(const [group,items] of sections){
+      const section=element('section');section.append(element('h3',group));grid.append(section);
+      for(const [target,next,label] of items){
+        const b=button(label,()=>{el.close();go(target,next);});
+        b.className='';b.dataset.adminLink=target;b.dataset.adminState=next;
+        if(target===screen&&(screen!=='admin-analytics'||next===state))b.setAttribute('aria-current','page');
+        section.append(b);
+      }
+    }
+    const matches=()=>Array.from(grid.querySelectorAll('button:not([hidden])'));
+    on(search,'input',()=>{
+      const term=clean(search.value);
+      for(const section of grid.children){
+        for(const b of section.querySelectorAll('button'))b.hidden=!clean(section.firstChild.textContent+b.textContent).includes(term);
+        section.hidden=!section.querySelector('button:not([hidden])');
+      }
+      empty.hidden=Boolean(matches().length);
+    });
+    on(el,'keydown',e=>{
+      if(e.isComposing)return;
+      const choices=matches(),i=choices.indexOf(e.target);
+      if(e.key==='Enter'&&e.target===search){stop(e);choices[0]?.click();}
+      if(['ArrowUp','ArrowDown'].includes(e.key)&&choices.length){
+        stop(e);const delta=e.key==='ArrowDown'?1:-1;
+        choices[i<0?(delta>0?0:choices.length-1):(i+delta+choices.length)%choices.length].focus();
+      }
+    });
+    search.focus();
+  }
+  const bar=element('nav',undefined,'aw-bar'),menu=button('전체 메뉴',sitemap);
+  menu.insertAdjacentHTML('afterbegin',svgIcon);menu.setAttribute('aria-haspopup','dialog');
+  bar.setAttribute('aria-label','관리자 경로');
+  bar.append(menu,element('span',links.find(([id,s])=>id===screen&&s===state)?.[2]||home?.[2]||route.label));
+  if(home&&state!==home[1])bar.append(button(['normal','draft','before','settings'].includes(home[1])?'처음으로':'목록으로',()=>go(screen,home[1])));
+  else if(screen!=='admin-overview'&&entry('admin-overview'))bar.append(button('운영 현황',()=>go('admin-overview',entry('admin-overview')[1])));
+  if(screen!=='admin-access')main.prepend(bar);
+  const brand=one('.qa-admin-brand,.ops-side-brand'),toggle=one('.qa-sidebar-toggle,.ops-collapse');
+  brand?.querySelector('.brand')?.remove();
+  if(brand&&toggle)brand.append(toggle);
+  const sidebar=one('nav[aria-label="관리자 메뉴"]');
+  for(const b of sidebar?.querySelectorAll('button[data-op-route],button[data-target]')||[]){
+    const target=b.dataset.opRoute||b.dataset.target;
+    if(target===screen)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+    b.title=entry(target)?.[2]||b.textContent.trim();
+  }
+  return bar;
+}
 
 // Deliberately scoped to one mounted application. Fixture edits never enter
 // localStorage, the URL, an account API or the review record store.
@@ -54,7 +120,8 @@ export function createAdminWorkspace(){
     // owns access checks. Operator navigation is not a customer control.
     if(screen==='receipt'&&!(adapter.context?.actor?.authenticated===true&&adapter.context?.persona==='operator'))return;
     const doc=page.ownerDocument,win=doc.defaultView,life=new win.AbortController();
-    const {one,all,on,element,button,dialog,copySummary}=createAdminControls(page,life.signal,notify);
+    const controls=createAdminControls(page,life.signal,notify);
+    const {one,all,on,element,button,dialog,copySummary}=controls;
     const stop=e=>{e.preventDefault();e.stopImmediatePropagation();};
     let leaving=false;
     async function go(to=screen,next=entry(to)?.[1],options){
@@ -64,64 +131,10 @@ export function createAdminWorkspace(){
       catch{if(!life.signal.aborted)notify('화면을 열지 못했어요. 다시 시도해 주세요.');}
       finally{leaving=false;}
     }
-    page.dataset.adminWorkspace=screen;
     const style=element('style',adminStyle);
     if(adapter.context?.persona==='operator')style.textContent+='#order-single > .research-quick{display:none!important}';
     doc.head.append(style);
-    const main=one('.qa-admin-main,.ops-workspace')||page;
-    if(main.classList.contains('qa-admin-main')){
-      const body=element('div',undefined,'aw-body');
-      body.append(...main.childNodes);main.append(body);
-    }
-    function sitemap(){
-      const el=dialog('관리자 메뉴',menu),search=element('input'),grid=element('div',undefined,'aw-grid');
-      search.type='search';search.placeholder='업무나 화면 이름으로 검색';search.setAttribute('aria-label','관리자 메뉴 검색');
-      const empty=element('p','일치하는 메뉴가 없어요.','aw-empty');empty.hidden=true;
-      el.append(search,grid,empty);
-      for(const [group,items] of adminSections){
-        const section=element('section');section.append(element('h3',group));grid.append(section);
-        for(const [target,next,label] of items){
-          const b=button(label,()=>{el.close();go(target,next);});
-          b.className='';b.dataset.adminLink=target;b.dataset.adminState=next;
-          if(target===screen&&(screen!=='admin-analytics'||next===state))b.setAttribute('aria-current','page');
-          section.append(b);
-        }
-      }
-      const matches=()=>Array.from(grid.querySelectorAll('button:not([hidden])'));
-      on(search,'input',()=>{
-        const term=clean(search.value);
-        for(const section of grid.children){
-          for(const b of section.querySelectorAll('button'))b.hidden=!clean(section.firstChild.textContent+b.textContent).includes(term);
-          section.hidden=!section.querySelector('button:not([hidden])');
-        }
-        empty.hidden=Boolean(matches().length);
-      });
-      on(el,'keydown',e=>{
-        if(e.isComposing)return;
-        const choices=matches(),i=choices.indexOf(e.target);
-        if(e.key==='Enter'&&e.target===search){stop(e);choices[0]?.click();}
-        if(['ArrowUp','ArrowDown'].includes(e.key)&&choices.length){
-          stop(e);const delta=e.key==='ArrowDown'?1:-1;
-          choices[i<0?(delta>0?0:choices.length-1):(i+delta+choices.length)%choices.length].focus();
-        }
-      });
-      search.focus();
-    }
-    const bar=element('nav',undefined,'aw-bar'),menu=button('전체 메뉴',sitemap);
-    menu.insertAdjacentHTML('afterbegin',svgIcon);menu.setAttribute('aria-haspopup','dialog');
-    bar.setAttribute('aria-label','관리자 경로');
-    bar.append(menu,element('span',links.find(([id,s])=>id===screen&&s===state)?.[2]||home[2]));
-    if(state!==home[1])bar.append(button(['normal','draft','before','settings'].includes(home[1])?'처음으로':'목록으로',()=>go()));
-    else if(screen!=='admin-overview')bar.append(button('운영 현황',()=>go('admin-overview')));
-    if(screen!=='admin-access')main.prepend(bar);
-    const brand=one('.qa-admin-brand,.ops-side-brand'),toggle=one('.qa-sidebar-toggle,.ops-collapse');
-    if(brand&&toggle)brand.append(toggle);
-    const sidebar=one('nav[aria-label="관리자 메뉴"]');
-    for(const b of sidebar?.querySelectorAll('button[data-op-route],button[data-target]')||[]){
-      const target=b.dataset.opRoute||b.dataset.target;
-      if(target===screen)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
-      b.title=entry(target)?.[2]||b.textContent.trim();
-    }
+    const bar=mountAdminNavigation(page,route,adminSections,controls,go);
     on(page,'click',event=>{
       const b=event.target.closest('button');if(!b||b.disabled)return;
       const to=b.dataset.opRoute||b.dataset.qaGo||(actionOf(b)==='admin-route'?b.dataset.target:null);
@@ -137,15 +150,6 @@ export function createAdminWorkspace(){
     if(screen==='admin-access'&&state==='expired'){
       const title=one('h1');
       if(title)title.textContent='로그인 시간이 만료됐어요';
-    }
-    // Partner settlement is outside the operator catalogue. The separate
-    // operator settlement link remains available.
-    if(screen==='admin-analytics'&&state==='campaign-sales'){
-      const partner=one('button[data-qa-go="partner-settlements"][data-qa-state="summary"]');
-      if(partner){
-        partner.disabled=true;
-        partner.title='이 화면의 동작은 아직 서비스에 연결되지 않았어요.';
-      }
     }
     if(fixture&&screen==='admin-analytics'&&one('.ops-funnel')){
       // The projected sample only includes this time window. The dashboard

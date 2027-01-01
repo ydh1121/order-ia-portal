@@ -218,6 +218,19 @@ def main():
         issued = body(buyer, 'buyer', 'delivery-request', 'ready')
         expect(issued.locator('[data-pass-payment]')).to_have_text('결제 확인')
         expect(issued).to_contain_text('31판')
+        # The dispatch workspace has the operator sitemap. Check its sales
+        # destination, then return to the original account ledger for the panel.
+        operator.bring_to_front()
+        delivery.locator('.aw-bar').get_by_role('button', name='전체 메뉴').click()
+        with operator.expect_navigation():
+            delivery.locator('[data-admin-link="admin-analytics"][data-admin-state="business-sales"]').click()
+        sales = operator.locator('#order-single[data-admin-workspace="admin-analytics"]')
+        expect(sales.locator('[data-sales-total=orders]')).to_have_text('1건')
+        expect(sales.locator('[data-sales-total=paid]')).to_have_text('185,070원')
+        operator.go_back()
+        expect(delivery.locator('[data-shipment-order]')).to_have_value(order['id'])
+        operator.go_back()
+        expect(schedule).to_contain_text(order['id'])
         dashboard = menu(operator, 'manage.dashboard')
         expect(dashboard.locator('[data-sales-total=orders]')).to_have_text('1건')
         expect(dashboard.locator('[data-sales-total=paid]')).to_have_text('185,070원')

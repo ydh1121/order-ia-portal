@@ -26,7 +26,7 @@ export function registerProductModules() {
       if(form&&!validate(form))return;
       const controls=form?[...form.querySelectorAll('input,textarea,select,button')]:[button],disabled=controls.map(el=>el.disabled);
       button.dataset.busy='true';button.setAttribute('aria-busy','true');controls.forEach(el=>el.disabled=true);
-      try{if(api.motion?.run)await api.motion.run(button,work);else await work();}catch(error){setStatus(status,message(error),true);}finally{if(alive){controls.forEach((el,index)=>el.disabled=disabled[index]);button.dataset.busy='false';button.removeAttribute('aria-busy');root.dispatchEvent(new CustomEvent('order-app-operation-end'));}}
+      try{if(api.motion?.run)await api.motion.run(button,work,{releaseBusy:true});else await work();}catch(error){setStatus(status,message(error),true);}finally{if(alive){controls.forEach((el,index)=>el.disabled=disabled[index]);button.dataset.busy='false';button.removeAttribute('aria-busy');root.dispatchEvent(new CustomEvent('order-app-operation-end'));}}
     };
     function fieldError(input,text){
       if(shared?.setFieldError)shared.setFieldError(input,text);else input.setAttribute('aria-invalid',String(Boolean(text)));
@@ -54,14 +54,13 @@ export function registerProductModules() {
       form.addEventListener('submit',submit);form.addEventListener('keydown',keydown);
       cleanups.push(()=>{form.removeEventListener('submit',submit);form.removeEventListener('keydown',keydown);});
     }
-    const magnetic=new WeakMap();
-    const mountButtons=scope=>{if(!window.OrderMagneticAction)return;for(const button of scope.querySelectorAll('.btn')){if(button.closest('[inert]')||!owned(button)||magnetic.has(button))continue;const instance=window.OrderMagneticAction(button,{reducedMotion:()=>Boolean(api.reduced?.())});magnetic.set(button,instance);cleanups.push(()=>instance?.destroy());}};
-    const applyShared=scope=>{mountButtons(scope);for(const input of scope.querySelectorAll('input,textarea'))if(owned(input))shared?.syncField?.(input);};
+    const applyShared=scope=>{for(const input of scope.querySelectorAll('input,textarea'))if(owned(input))shared?.syncField?.(input);};
     root.dataset.appConnection=connected?'connected':'unconnected';
     // The operations sidebar is hidden by the canonical narrow-layout rule.
     // Move its existing brand into the existing topline; never clone its SVG,
     // authenticated menu or motion owner.
-    for(const shell of all('.ops-page')){
+    // The shared operator navigation owns the brand slot at every width.
+    for(const shell of api.adminControls?[]:all('.ops-page')){
       const brand=shell.querySelector('.ops-side-brand .brand'),top=shell.querySelector('.ops-topline');if(!brand||!top)continue;
       const parent=brand.parentNode,next=brand.nextSibling,query=window.matchMedia?.('(max-width:760px)');
       const place=()=>{if(query?.matches)top.append(brand);else parent.insertBefore(brand,next?.parentNode===parent?next:null);};
@@ -151,6 +150,7 @@ export function registerProductModules() {
       const format=(value,key)=>Number(value).toLocaleString('ko-KR')+(key==='orders'?'건':key==='trays'?'판':'원');
       const calculate=order=>{const trays=Number(order.trays??order.quantity)||0,ordered=Number(order.total??trays*order.unitPrice)||0,cancelled=(Number(order.cancelledTrays)||0)*Number(order.unitPrice),paid=Number(order.paid)||0,refunded=Number(order.refunded)||0,net=paid-refunded;return {orders:1,trays,ordered,paid,cancelled,refunded,net,unpaid:Math.max(0,ordered-cancelled-net)};};
       const cell=(row,value,label,tag='td')=>{const el=document.createElement(tag);el.textContent=value;if(label)el.dataset.label=label;row.append(el);return el;};
+      const filterBy=id=>{query.value=id;shared?.syncField(query);render();};
       const render=()=>{
         if(!source)return;
         const invalid=Boolean(from.value&&to.value&&from.value>to.value),term=query.value.trim().toLocaleLowerCase('ko-KR');
@@ -161,7 +161,7 @@ export function registerProductModules() {
         for(const group of [...groups.values()].sort((a,b)=>String(a.id).localeCompare(String(b.id)))){
           const tr=document.createElement('tr');tr.dataset.salesTarget=group.id;
           const target=cell(tr,'',channel==='campaign'?'공동구매 회차':'사업장');target.className='ops-primary-cell';
-          const open=document.createElement('button');open.type='button';open.className='btn text';open.textContent=group.name;open.onclick=()=>{query.value=group.id;shared?.syncField(query);render();};target.append(open);
+          const open=document.createElement('button');open.type='button';open.className='btn text';open.textContent=group.name;open.onclick=()=>filterBy(group.id);target.append(open);
           const id=document.createElement('small');id.textContent=group.id;target.append(id);
           for(const key of keys){const td=cell(tr,format(group[key],key),labels[key]);td.dataset.salesValue=key;}rows.append(tr);
         }
@@ -170,7 +170,7 @@ export function registerProductModules() {
         $('[data-sales-empty]').hidden=invalid||selected.length>0;
         const detail=$('[data-sales-source-rows]');detail.replaceChildren();
         for(const order of selected.slice().sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id))){
-          const tr=document.createElement('tr'),id=cell(tr,'','주문');id.className='ops-primary-cell';const button=document.createElement('button');button.type='button';button.className='btn text';button.textContent=order.id;button.onclick=()=>{adapter.selectedPurchaseId=order.id;api.select('admin-orders','detail');};id.append(button);
+          const tr=document.createElement('tr'),id=cell(tr,'','주문');id.className='ops-primary-cell';const button=document.createElement('button');button.type='button';button.className='btn text';button.textContent=order.id;button.onclick=()=>filterBy(order.id);id.append(button);
           for(const [value,label] of [[order.date,'주문일'],[order.target,'대상'],[format(order.trays??order.quantity,'trays'),'판수'],[format(order.unitPrice,'price'),'판당 단가'],[format(order.paid,'paid'),'결제'],[format(order.cancelledTrays,'trays'),'취소 판수'],[format(order.refunded,'refunded'),'환불']])cell(tr,value,label);detail.append(tr);
         }
         applyShared(section);
